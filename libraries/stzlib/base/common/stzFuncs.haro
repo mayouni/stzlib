@@ -780,41 +780,28 @@ end
 
 func @NXT(xN, pxStrOrItem, pxInStrOrList)
 	# EXAMPLES
-	# ? @NXT(3 ,"A", :InAString)	#--> "AAA"
-	# ? @NXT(3, "A", :InAList)	#--> [ "A", "A", "A" ]
+	# ? @NXT(3, "A", StzAs.String)	#--> "AAA"
+	# ? @NXT(3, "A", StzAs.List)	#--> [ "A", "A", "A" ]
+	# the older words :InAString and :InAList are still read
 
 	if CheckParams()
 		if not IsNumber(xN)
 			StzRaise("Incorrect param type! n must be a number.")
 		end
-
-		if not IsString(pxInStrOrList)
-			StzRaise("Incorrect param type! pcInStrOrList must be a string.")
-		end
 	end
 
-	if pxInStrOrList = :inlist or pxInStrOrList = :inalist or
-	   pxInStrOrList = :aslist or pxInStrOrList = :asalist or
-	   pxInStrOrList = :list
-
+	if StzWantsList(pxInStrOrList)
 		xResult = []
-	
+
 		for i = 1 to xN
 			xResult + pxStrOrItem
 		end
-	
+
 		return xResult
-
-	elseif pxInStrOrList = :instring or pxInStrOrList = :inastring or
-	    pxInStrOrList = :asstring or pxInStrOrList = :asastring or
-	    pxInStrOrList = :string
-
-		tResult = Copy(pxStrOrItem, xN)
-		return tResult
-
-	else
-		StzRaise("Incorrect syntax! pcInStrOrList must be a string equal to :InString or :InList.")
 	end
+
+	tResult = Copy(pxStrOrItem, xN)
+	return tResult
 end
 	#< @FunctionSpecificForms
 
@@ -2408,32 +2395,32 @@ end
 	end
 	#==
 
-	func SetParamChecking(xTrueOrFalse)
-		if IsList(xTrueOrFalse) and StzIsTrue(Q(xTrueOrFalse).IsToNamedParam())
-			xTrueOrFalse = xTrueOrFalse[2]
+	func SetParamChecking(pxTo)
+		if IsList(pxTo) and StzIsTrue(Q(pxTo).IsToNamedParam())
+			pxTo = pxTo[2]
 		end
 
-		SetParamCheckingTo(xTrueOrFalse)
+		SetParamCheckingTo(pxTo)
 	end
-	func SetCheckParam(xTrueOrFalse)
-		SetParamChecking(xTrueOrFalse)
+	func SetCheckParam(pxTo)
+		SetParamChecking(pxTo)
 	end
-	func SetCheckingParam(xTrueOrFalse)
-		SetParamChecking(xTrueOrFalse)
+	func SetCheckingParam(pxTo)
+		SetParamChecking(pxTo)
 	end
 	#--
 
-	func SetParamsCheck(xTrueOrFalse)
-		SetParamChecking(xTrueOrFalse)
+	func SetParamsCheck(pxTo)
+		SetParamChecking(pxTo)
 	end
 	func SetParamsChecking(bTrueOrFalse)
 		SetParamCheckingTo(bTrueOrFalse)
 	end
-	func SetCheckParams(xTrueOrFalse)
-		SetParamChecking(xTrueOrFalse)
+	func SetCheckParams(pxTo)
+		SetParamChecking(pxTo)
 	end
-	func SetCheckingParams(xTrueOrFalse)
-		SetParamChecking(xTrueOrFalse)
+	func SetCheckingParams(pxTo)
+		SetParamChecking(pxTo)
 	end
 	#>
 
@@ -3194,30 +3181,30 @@ end
 #                                        the haystack, p2 the needle).
 # The canonical StzFind / StzFindCS instead return the full LIST of positions of
 # the NEEDLE (first arg) in the HAYSTACK (second arg).
-func StzFindFirstCS(xP1, xP2, pxCaseSensitive)
+func StzFindFirstCS(pxThing, pxIn, pxCaseSensitive)
 
 	# Natural :In form -- StzFindFirst(needle, :In = haystack) -- resolves via
 	# the canonical StzFindCS and takes the first hit. (:In before the needle is
 	# not natural language and is not supported.) The legacy positional behavior
 	# below handles the no-:In calls.
-	if IsList(xP2) and StzIsInNamedParamList(xP2)
-		xFfPos = StzFindCS(xP1, xP2, pxCaseSensitive)
+	if IsList(pxIn) and StzIsInNamedParamList(pxIn)
+		xFfPos = StzFindCS(pxThing, pxIn, pxCaseSensitive)
 		if IsList(xFfPos) and Len(xFfPos) > 0 return xFfPos[1] end
 		return 0
 	end
 
 	# p2 is a list -> find p1 in p2. Route through the engine (StzFindCS) so a
 	# LIST needle is matched structurally (Ring's "=" does not deep-compare lists).
-	if IsList(xP2)
-		xFfPos = StzFindCS(xP1, xP2, pxCaseSensitive)
+	if IsList(pxIn)
+		xFfPos = StzFindCS(pxThing, pxIn, pxCaseSensitive)
 		if IsList(xFfPos) and Len(xFfPos) > 0 return xFfPos[1] end
 		return 0
 	end
 
 	# p1 is a list -> find p2 in p1 (backward-compat haystack-first). Engine-backed
 	# too, so a LIST needle (p2) is matched structurally.
-	if IsList(xP1)
-		xFfPos = StzFindCS(xP2, xP1, pxCaseSensitive)
+	if IsList(pxThing)
+		xFfPos = StzFindCS(pxIn, pxThing, pxCaseSensitive)
 		if IsList(xFfPos) and Len(xFfPos) > 0 return xFfPos[1] end
 		return 0
 	end
@@ -3226,18 +3213,18 @@ func StzFindFirstCS(xP1, xP2, pxCaseSensitive)
 	# matching StzFind/StzFindCS and the library-wide (item/substr, container)
 	# convention. (Historically this path was haystack-first -- swapped 2026-07-18
 	# together with a library-wide caller migration.)
-	if IsString(xP1) and IsString(xP2) and xP1 != ""
+	if IsString(pxThing) and IsString(pxIn) and pxThing != ""
 		bCase = StzIsTrue(CaseSensitive(pxCaseSensitive))
-		xH = StzEngineString(xP2)
-		nPos = StzEngineStringFindFirstFromCS(xH, xP1, 1, StzBoolAsNumber(bCase))
+		xH = StzEngineString(pxIn)
+		nPos = StzEngineStringFindFirstFromCS(xH, pxThing, 1, StzBoolAsNumber(bCase))
 		StzEngineStringFree(xH)
 		if nPos > 0 return nPos end
 	end
 
 	return 0
 end
-	func @StzFindFirstCS(xP1, xP2, pxCaseSensitive)
-		return StzFindFirstCS(xP1, xP2, pxCaseSensitive)
+	func @StzFindFirstCS(pxThing, pxIn, pxCaseSensitive)
+		return StzFindFirstCS(pxThing, pxIn, pxCaseSensitive)
 	end
 func StzFindFirst(pxThing, pxIn)
 	return StzFindFirstCS(pxThing, pxIn, 1)
@@ -3250,38 +3237,38 @@ end
 # or a list) SECOND. The container may also be written [ :In, container ] for
 # expressiveness. They delegate to the canonical StzFindCS (all positions).
 
-func StzFindLastCS(pxSubStrOrItem, pxStrOrList, pxCaseSensitive)
-	xPos = StzFindCS(pxSubStrOrItem, pxStrOrList, pxCaseSensitive)
+func StzFindLastCS(pxThing, pxIn, pxCaseSensitive)
+	xPos = StzFindCS(pxThing, pxIn, pxCaseSensitive)
 	if IsList(xPos) and Len(xPos) > 0
 		return xPos[ Len(xPos) ]
 	end
 	return 0
 end
-	func @StzFindLastCS(pxSubStrOrItem, pxStrOrList, pxCaseSensitive)
-		return StzFindLastCS(pxSubStrOrItem, pxStrOrList, pxCaseSensitive)
+	func @StzFindLastCS(pxThing, pxIn, pxCaseSensitive)
+		return StzFindLastCS(pxThing, pxIn, pxCaseSensitive)
 	end
-func StzFindLast(pxSubStrOrItem, pxStrOrList)
-	return StzFindLastCS(pxSubStrOrItem, pxStrOrList, 1)
+func StzFindLast(pxThing, pxIn)
+	return StzFindLastCS(pxThing, pxIn, 1)
 end
-	func @StzFindLast(pxSubStrOrItem, pxStrOrList)
-		return StzFindLast(pxSubStrOrItem, pxStrOrList)
+	func @StzFindLast(pxThing, pxIn)
+		return StzFindLast(pxThing, pxIn)
 	end
-func StzFindNthCS(pxSubStrOrItem, pxStrOrList, xN, pxCaseSensitive)
+func StzFindNthCS(pxThing, pxIn, xN, pxCaseSensitive)
 	if not IsNumber(xN) return 0 end
-	xPos = StzFindCS(pxSubStrOrItem, pxStrOrList, pxCaseSensitive)
+	xPos = StzFindCS(pxThing, pxIn, pxCaseSensitive)
 	if IsList(xPos) and xN >= 1 and Len(xPos) >= xN
 		return xPos[ xN ]
 	end
 	return 0
 end
-	func @StzFindNthCS(pxSubStrOrItem, pxStrOrList, xN, pxCaseSensitive)
-		return StzFindNthCS(pxSubStrOrItem, pxStrOrList, xN, pxCaseSensitive)
+	func @StzFindNthCS(pxThing, pxIn, xN, pxCaseSensitive)
+		return StzFindNthCS(pxThing, pxIn, xN, pxCaseSensitive)
 	end
-func StzFindNth(pxSubStrOrItem, pxStrOrList, xN)
-	return StzFindNthCS(pxSubStrOrItem, pxStrOrList, xN, 1)
+func StzFindNth(pxThing, pxIn, xN)
+	return StzFindNthCS(pxThing, pxIn, xN, 1)
 end
-	func @StzFindNth(pxSubStrOrItem, pxStrOrList, xN)
-		return StzFindNth(pxSubStrOrItem, pxStrOrList, xN)
+	func @StzFindNth(pxThing, pxIn, xN)
+		return StzFindNth(pxThing, pxIn, xN)
 	end
 # StzFind / StzFindCS ALWAYS return the LIST of all positions of pThing (needle)
 # in paIn (haystack), or an empty list if not found. Engine-backed; works for
@@ -3890,37 +3877,37 @@ end
 	func ListOfListsOfStzTypes
 		return StzListOfListsOfStzTypes()
 	end
-func StzBothAreNumbers(xP1, xP2)
-	if IsList(xP2) and StzIsTrue(Q(xP2).IsAndNamedParam())
-		xP2 = xP2[2]
+func StzBothAreNumbers(xP1, pxAnd)
+	if IsList(pxAnd) and StzIsTrue(Q(pxAnd).IsAndNamedParam())
+		pxAnd = pxAnd[2]
 	end
 
-	if IsNumber(xP1) and IsNumber(xP2)
+	if IsNumber(xP1) and IsNumber(pxAnd)
 		return true
 	else
 		return false
 	end
 end
-	func BothAreNumbers(xP1, xP2)
-		return StzBothAreNumbers(xP1, xP2)
+	func BothAreNumbers(xP1, pxAnd)
+		return StzBothAreNumbers(xP1, pxAnd)
 	end
-	func AreBothNumbers(xP1, xP2)
-		return StzBothAreNumbers(xP1, xP2)
+	func AreBothNumbers(xP1, pxAnd)
+		return StzBothAreNumbers(xP1, pxAnd)
 	end
-	func @BothAreNumbers(xP1, xP2)
-		return StzBothAreNumbers(xP1, xP2)
+	func @BothAreNumbers(xP1, pxAnd)
+		return StzBothAreNumbers(xP1, pxAnd)
 	end
-	func @AreBothNumbers(xP1, xP2)
-		return StzBothAreNumbers(xP1, xP2)
+	func @AreBothNumbers(xP1, pxAnd)
+		return StzBothAreNumbers(xP1, pxAnd)
 	end
-func StzBothAreNumbersInStrings(xP1, xP2)
-	if IsList(xP2) and StzIsTrue(Q(xP2).IsAndNamedParam())
-		xP2 = xP2[2]
+func StzBothAreNumbersInStrings(xP1, pxAnd)
+	if IsList(pxAnd) and StzIsTrue(Q(pxAnd).IsAndNamedParam())
+		pxAnd = pxAnd[2]
 	end
 
-	if IsString(xP1) and IsString(xP2) and
+	if IsString(xP1) and IsString(pxAnd) and
 	   Q(xP1).IsNumberInString() and
-	   Q(xP2).IsNumberInString()
+	   Q(pxAnd).IsNumberInString()
 
 		return true
 	else
@@ -3929,64 +3916,64 @@ func StzBothAreNumbersInStrings(xP1, xP2)
 end
 	#< @FunctionAlternativeForms
 
-	func BothAreNumbersInStrings(xP1, xP2)
-		return StzBothAreNumbersInStrings(xP1, xP2)
+	func BothAreNumbersInStrings(xP1, pxAnd)
+		return StzBothAreNumbersInStrings(xP1, pxAnd)
 	end
-	func AreBothNumbersInStrings(xP1, xP2)
-		return StzBothAreNumbersInStrings(xP1, xP2)
+	func AreBothNumbersInStrings(xP1, pxAnd)
+		return StzBothAreNumbersInStrings(xP1, pxAnd)
 	end
-	func @BothAreNumbersInStrings(xP1, xP2)
-		return StzBothAreNumbersInStrings(xP1, xP2)
+	func @BothAreNumbersInStrings(xP1, pxAnd)
+		return StzBothAreNumbersInStrings(xP1, pxAnd)
 	end
-	func @AreBothNumbersInStrings(xP1, xP2)
-		return StzBothAreNumbersInStrings(xP1, xP2)
+	func @AreBothNumbersInStrings(xP1, pxAnd)
+		return StzBothAreNumbersInStrings(xP1, pxAnd)
 	end
 	#--
 
-	func BothAreNumbersInString(xP1, xP2)
-		return StzBothAreNumbersInStrings(xP1, xP2)
+	func BothAreNumbersInString(xP1, pxAnd)
+		return StzBothAreNumbersInStrings(xP1, pxAnd)
 	end
-	func AreBothNumbersInString(xP1, xP2)
-		return StzBothAreNumbersInStrings(xP1, xP2)
+	func AreBothNumbersInString(xP1, pxAnd)
+		return StzBothAreNumbersInStrings(xP1, pxAnd)
 	end
-	func @BothAreNumbersInString(xP1, xP2)
-		return StzBothAreNumbersInStrings(xP1, xP2)
+	func @BothAreNumbersInString(xP1, pxAnd)
+		return StzBothAreNumbersInStrings(xP1, pxAnd)
 	end
-	func @AreBothNumbersInString(xP1, xP2)
-		return StzBothAreNumbersInStrings(xP1, xP2)
+	func @AreBothNumbersInString(xP1, pxAnd)
+		return StzBothAreNumbersInStrings(xP1, pxAnd)
 	end
 	#>
 
-func StzBothAreIntegers(xP1, xP2)
-	if IsList(xP2) and StzIsTrue(Q(xP2).IsAndNamedParam())
-		xP2 = xP2[2]
+func StzBothAreIntegers(xP1, pxAnd)
+	if IsList(pxAnd) and StzIsTrue(Q(pxAnd).IsAndNamedParam())
+		pxAnd = pxAnd[2]
 	end
 
-	if IsNumber(xP1) and IsNumber(xP2) and Q(xP1).IsInteger() and Q(xP2).IsInteger()
+	if IsNumber(xP1) and IsNumber(pxAnd) and Q(xP1).IsInteger() and Q(pxAnd).IsInteger()
 		return true
 	else
 		return false
 	end
 end
-	func BothAreIntegers(xP1, xP2)
-		return StzBothAreIntegers(xP1, xP2)
+	func BothAreIntegers(xP1, pxAnd)
+		return StzBothAreIntegers(xP1, pxAnd)
 	end
-	func AreBothIntegers(xP1, xP2)
-		return StzBothAreIntegers(xP1, xP2)
+	func AreBothIntegers(xP1, pxAnd)
+		return StzBothAreIntegers(xP1, pxAnd)
 	end
-	func @BothAreIntegers(xP1, xP2)
-		return StzBothAreIntegers(xP1, xP2)
+	func @BothAreIntegers(xP1, pxAnd)
+		return StzBothAreIntegers(xP1, pxAnd)
 	end
-	func @AreBothIntegers(xP1, xP2)
-		return StzBothAreIntegers(xP1, xP2)
+	func @AreBothIntegers(xP1, pxAnd)
+		return StzBothAreIntegers(xP1, pxAnd)
 	end
-func StzBothAreIntegersInStrings(xP1, xP2)
-	if IsList(xP2) and StzIsTrue(Q(xP2).IsAndNamedParam())
-		xP2 = xP2[2]
+func StzBothAreIntegersInStrings(xP1, pxAnd)
+	if IsList(pxAnd) and StzIsTrue(Q(pxAnd).IsAndNamedParam())
+		pxAnd = pxAnd[2]
 	end
 
-	if IsString(xP1) and IsString(xP2) and
-	   Q(xP1).IsIntegerInString() and Q(xP2).IsIntegerInString()
+	if IsString(xP1) and IsString(pxAnd) and
+	   Q(xP1).IsIntegerInString() and Q(pxAnd).IsIntegerInString()
 
 		return true
 	else
@@ -3995,40 +3982,40 @@ func StzBothAreIntegersInStrings(xP1, xP2)
 end
 	#< @FunctionAlternativeForms
 
-	func BothAreIntegersInStrings(xP1, xP2)
-		return StzBothAreIntegersInStrings(xP1, xP2)
+	func BothAreIntegersInStrings(xP1, pxAnd)
+		return StzBothAreIntegersInStrings(xP1, pxAnd)
 	end
-	func AreBothIntegersInStrings(xP1, xP2)
-		return StzBothAreIntegersInStrings(xP1, xP2)
+	func AreBothIntegersInStrings(xP1, pxAnd)
+		return StzBothAreIntegersInStrings(xP1, pxAnd)
 	end
-	func @BothAreIntegersInStrings(xP1, xP2)
-		return StzBothAreIntegersInStrings(xP1, xP2)
+	func @BothAreIntegersInStrings(xP1, pxAnd)
+		return StzBothAreIntegersInStrings(xP1, pxAnd)
 	end
-	func @AreBothIntegersInStrings(xP1, xP2)
-		return StzBothAreIntegersInStrings(xP1, xP2)
+	func @AreBothIntegersInStrings(xP1, pxAnd)
+		return StzBothAreIntegersInStrings(xP1, pxAnd)
 	end
 	#--
 
-	func BothAreIntegersInString(xP1, xP2)
-		return StzBothAreIntegersInStrings(xP1, xP2)
+	func BothAreIntegersInString(xP1, pxAnd)
+		return StzBothAreIntegersInStrings(xP1, pxAnd)
 	end
-	func AreBothIntegersInString(xP1, xP2)
-		return StzBothAreIntegersInStrings(xP1, xP2)
+	func AreBothIntegersInString(xP1, pxAnd)
+		return StzBothAreIntegersInStrings(xP1, pxAnd)
 	end
-	func @BothAreIntegersInString(xP1, xP2)
-		return StzBothAreIntegersInStrings(xP1, xP2)
+	func @BothAreIntegersInString(xP1, pxAnd)
+		return StzBothAreIntegersInStrings(xP1, pxAnd)
 	end
-	func @AreBothIntegersInString(xP1, xP2)
-		return StzBothAreIntegersInStrings(xP1, xP2)
+	func @AreBothIntegersInString(xP1, pxAnd)
+		return StzBothAreIntegersInStrings(xP1, pxAnd)
 	end
 	#>
 
-func StzBothAreReals(xP1, xP2)
-	if IsList(xP2) and StzIsTrue(Q(xP2).IsAndNamedParam())
-		xP2 = xP2[2]
+func StzBothAreReals(xP1, pxAnd)
+	if IsList(pxAnd) and StzIsTrue(Q(pxAnd).IsAndNamedParam())
+		pxAnd = pxAnd[2]
 	end
 
-	if IsNumber(xP1) and IsNumber(xP2) and Q(xP1).IsReal() and Q(xP2).IsReal()
+	if IsNumber(xP1) and IsNumber(pxAnd) and Q(xP1).IsReal() and Q(pxAnd).IsReal()
 		return true
 	else
 		return false
@@ -4036,41 +4023,41 @@ func StzBothAreReals(xP1, xP2)
 end
 	#< @FunctionAlternativeForms
 
-	func BothAreReals(xP1, xP2)
-		return StzBothAreReals(xP1, xP2)
+	func BothAreReals(xP1, pxAnd)
+		return StzBothAreReals(xP1, pxAnd)
 	end
-	func AreBothReals(xP1, xP2)
-		return StzBothAreReals(xP1, xP2)
+	func AreBothReals(xP1, pxAnd)
+		return StzBothAreReals(xP1, pxAnd)
 	end
-	func @BothAreReals(xP1, xP2)
-		return StzBothAreReals(xP1, xP2)
+	func @BothAreReals(xP1, pxAnd)
+		return StzBothAreReals(xP1, pxAnd)
 	end
-	func @AreBothReals(xP1, xP2)
-		return StzBothAreReals(xP1, xP2)
+	func @AreBothReals(xP1, pxAnd)
+		return StzBothAreReals(xP1, pxAnd)
 	end
 	#--
 
-	func BothAreRealNumbers(xP1, xP2)
-		return StzBothAreReals(xP1, xP2)
+	func BothAreRealNumbers(xP1, pxAnd)
+		return StzBothAreReals(xP1, pxAnd)
 	end
-	func AreBothRealNumbers(xP1, xP2)
-		return StzBothAreReals(xP1, xP2)
+	func AreBothRealNumbers(xP1, pxAnd)
+		return StzBothAreReals(xP1, pxAnd)
 	end
-	func @BothAreRealNumbers(xP1, xP2)
-		return StzBothAreReals(xP1, xP2)
+	func @BothAreRealNumbers(xP1, pxAnd)
+		return StzBothAreReals(xP1, pxAnd)
 	end
-	func @AreBothRealNumbers(xP1, xP2)
-		return StzBothAreReals(xP1, xP2)
+	func @AreBothRealNumbers(xP1, pxAnd)
+		return StzBothAreReals(xP1, pxAnd)
 	end
 	#>
 
-func StzBothAreRealsInStrings(xP1, xP2)
-	if IsList(xP2) and StzIsTrue(Q(xP2).IsAndNamedParam())
-		xP2 = xP2[2]
+func StzBothAreRealsInStrings(xP1, pxAnd)
+	if IsList(pxAnd) and StzIsTrue(Q(pxAnd).IsAndNamedParam())
+		pxAnd = pxAnd[2]
 	end
 
-	if IsString(xP1) and IsString(xP2) and
-	   Q(xP1).IsRealInString() and Q(xP2).IsRealInString()
+	if IsString(xP1) and IsString(pxAnd) and
+	   Q(xP1).IsRealInString() and Q(pxAnd).IsRealInString()
 
 		return true
 	else
@@ -4079,66 +4066,66 @@ func StzBothAreRealsInStrings(xP1, xP2)
 end
 	#< @FunctionAlternativeForms
 
-	func BothAreRealsInStrings(xP1, xP2)
-		return StzBothAreRealsInStrings(xP1, xP2)
+	func BothAreRealsInStrings(xP1, pxAnd)
+		return StzBothAreRealsInStrings(xP1, pxAnd)
 	end
-	func AreBothRealsInStrings(xP1, xP2)
-		return StzBothAreRealsInStrings(xP1, xP2)
+	func AreBothRealsInStrings(xP1, pxAnd)
+		return StzBothAreRealsInStrings(xP1, pxAnd)
 	end
-	func @BothAreRealsInStrings(xP1, xP2)
-		return StzBothAreRealsInStrings(xP1, xP2)
+	func @BothAreRealsInStrings(xP1, pxAnd)
+		return StzBothAreRealsInStrings(xP1, pxAnd)
 	end
-	func @AreBothRealsInStrings(xP1, xP2)
-		return StzBothAreRealsInStrings(xP1, xP2)
+	func @AreBothRealsInStrings(xP1, pxAnd)
+		return StzBothAreRealsInStrings(xP1, pxAnd)
 	end
 	#--
 
-	func BothAreRealsInString(xP1, xP2)
-		return StzBothAreRealsInStrings(xP1, xP2)
+	func BothAreRealsInString(xP1, pxAnd)
+		return StzBothAreRealsInStrings(xP1, pxAnd)
 	end
-	func AreBothRealsInString(xP1, xP2)
-		return StzBothAreRealsInStrings(xP1, xP2)
+	func AreBothRealsInString(xP1, pxAnd)
+		return StzBothAreRealsInStrings(xP1, pxAnd)
 	end
-	func @BothAreRealsInString(xP1, xP2)
-		return StzBothAreRealsInStrings(xP1, xP2)
+	func @BothAreRealsInString(xP1, pxAnd)
+		return StzBothAreRealsInStrings(xP1, pxAnd)
 	end
-	func @AreBothRealsInString(xP1, xP2)
-		return StzBothAreRealsInStrings(xP1, xP2)
+	func @AreBothRealsInString(xP1, pxAnd)
+		return StzBothAreRealsInStrings(xP1, pxAnd)
 	end
 	#==
 
-	func BothAreRealInString(xP1, xP2)
-		return StzBothAreRealsInStrings(xP1, xP2)
+	func BothAreRealInString(xP1, pxAnd)
+		return StzBothAreRealsInStrings(xP1, pxAnd)
 	end
-	func AreBothRealInString(xP1, xP2)
-		return StzBothAreRealsInStrings(xP1, xP2)
+	func AreBothRealInString(xP1, pxAnd)
+		return StzBothAreRealsInStrings(xP1, pxAnd)
 	end
-	func @BothAreRealInString(xP1, xP2)
-		return StzBothAreRealsInStrings(xP1, xP2)
+	func @BothAreRealInString(xP1, pxAnd)
+		return StzBothAreRealsInStrings(xP1, pxAnd)
 	end
-	func @AreBothRealInString(xP1, xP2)
-		return StzBothAreRealsInStrings(xP1, xP2)
+	func @AreBothRealInString(xP1, pxAnd)
+		return StzBothAreRealsInStrings(xP1, pxAnd)
 	end
 	#--
 
-	func BothAreRealInStrings(xP1, xP2)
-		return StzBothAreRealsInStrings(xP1, xP2)
+	func BothAreRealInStrings(xP1, pxAnd)
+		return StzBothAreRealsInStrings(xP1, pxAnd)
 	end
-	func AreBothRealInStrings(xP1, xP2)
-		return StzBothAreRealsInStrings(xP1, xP2)
+	func AreBothRealInStrings(xP1, pxAnd)
+		return StzBothAreRealsInStrings(xP1, pxAnd)
 	end
-	func @BothAreRealInStrings(xP1, xP2)
-		return StzBothAreRealsInStrings(xP1, xP2)
+	func @BothAreRealInStrings(xP1, pxAnd)
+		return StzBothAreRealsInStrings(xP1, pxAnd)
 	end
-	func @AreBothRealInStrings(xP1, xP2)
-		return StzBothAreRealsInStrings(xP1, xP2)
+	func @AreBothRealInStrings(xP1, pxAnd)
+		return StzBothAreRealsInStrings(xP1, pxAnd)
 	end
 	#>
 
-func StzBothArePairsOfNumbers(xP1, xP2)
-	if StzIsTrue(BothAreLists(xP1, xP2)) and
+func StzBothArePairsOfNumbers(xP1, pxAnd)
+	if StzIsTrue(BothAreLists(xP1, pxAnd)) and
 	   IsList(xP1) and StzIsTrue(Q(xP1).IsPairOfNumbers()) and
-	   IsList(xP2) and StzIsTrue(Q(xP2).IsPairOfNumbers())
+	   IsList(pxAnd) and StzIsTrue(Q(pxAnd).IsPairOfNumbers())
 
 		return true
 	else
@@ -4147,60 +4134,60 @@ func StzBothArePairsOfNumbers(xP1, xP2)
 end
 	#< @FunctionAlternativeForms
 
-	func BothArePairsOfNumbers(xP1, xP2)
-		return StzBothArePairsOfNumbers(xP1, xP2)
+	func BothArePairsOfNumbers(xP1, pxAnd)
+		return StzBothArePairsOfNumbers(xP1, pxAnd)
 	end
-	func AreBothPairsOfNumbers(xP1, xP2)
-		return StzBothArePairsOfNumbers(xP1, xP2)
+	func AreBothPairsOfNumbers(xP1, pxAnd)
+		return StzBothArePairsOfNumbers(xP1, pxAnd)
 	end
-	func @BothArePairsOfNumbers(xP1, xP2)
-		return StzBothArePairsOfNumbers(xP1, xP2)
+	func @BothArePairsOfNumbers(xP1, pxAnd)
+		return StzBothArePairsOfNumbers(xP1, pxAnd)
 	end
-	func @AreBothPairsOfNumbers(xP1, xP2)
-		return StzBothArePairsOfNumbers(xP1, xP2)
+	func @AreBothPairsOfNumbers(xP1, pxAnd)
+		return StzBothArePairsOfNumbers(xP1, pxAnd)
 	end
-	func BothArePairOfNumbers(xP1, xP2)
-		return StzBothArePairsOfNumbers(xP1, xP2)
+	func BothArePairOfNumbers(xP1, pxAnd)
+		return StzBothArePairsOfNumbers(xP1, pxAnd)
 	end
-	func AreBothPairOfNumbers(xP1, xP2)
-		return StzBothArePairsOfNumbers(xP1, xP2)
+	func AreBothPairOfNumbers(xP1, pxAnd)
+		return StzBothArePairsOfNumbers(xP1, pxAnd)
 	end
-	func @BothArePairOfNumbers(xP1, xP2)
-		return StzBothArePairsOfNumbers(xP1, xP2)
+	func @BothArePairOfNumbers(xP1, pxAnd)
+		return StzBothArePairsOfNumbers(xP1, pxAnd)
 	end
-	func @AreBothPairOfNumbers(xP1, xP2)
-		return StzBothArePairsOfNumbers(xP1, xP2)
+	func @AreBothPairOfNumbers(xP1, pxAnd)
+		return StzBothArePairsOfNumbers(xP1, pxAnd)
 	end
-	func BothArePairOfNumber(xP1, xP2)
-		return StzBothArePairsOfNumbers(xP1, xP2)
+	func BothArePairOfNumber(xP1, pxAnd)
+		return StzBothArePairsOfNumbers(xP1, pxAnd)
 	end
-	func AreBothPairOfNumber(xP1, xP2)
-		return StzBothArePairsOfNumbers(xP1, xP2)
+	func AreBothPairOfNumber(xP1, pxAnd)
+		return StzBothArePairsOfNumbers(xP1, pxAnd)
 	end
-	func @BothArePairOfNumber(xP1, xP2)
-		return StzBothArePairsOfNumbers(xP1, xP2)
+	func @BothArePairOfNumber(xP1, pxAnd)
+		return StzBothArePairsOfNumbers(xP1, pxAnd)
 	end
-	func @AreBothPairOfNumber(xP1, xP2)
-		return StzBothArePairsOfNumbers(xP1, xP2)
+	func @AreBothPairOfNumber(xP1, pxAnd)
+		return StzBothArePairsOfNumbers(xP1, pxAnd)
 	end
-	func BothArePairsOfNumber(xP1, xP2)
-		return StzBothArePairsOfNumbers(xP1, xP2)
+	func BothArePairsOfNumber(xP1, pxAnd)
+		return StzBothArePairsOfNumbers(xP1, pxAnd)
 	end
-	func AreBothPairsOfNumber(xP1, xP2)
-		return StzBothArePairsOfNumbers(xP1, xP2)
+	func AreBothPairsOfNumber(xP1, pxAnd)
+		return StzBothArePairsOfNumbers(xP1, pxAnd)
 	end
-	func @BothArePairsOfNumber(xP1, xP2)
-		return StzBothArePairsOfNumbers(xP1, xP2)
+	func @BothArePairsOfNumber(xP1, pxAnd)
+		return StzBothArePairsOfNumbers(xP1, pxAnd)
 	end
-	func @AreBothPairsOfNumber(xP1, xP2)
-		return StzBothArePairsOfNumbers(xP1, xP2)
+	func @AreBothPairsOfNumber(xP1, pxAnd)
+		return StzBothArePairsOfNumbers(xP1, pxAnd)
 	end
 	#>
 
-func StzBothArePairsOfStrings(xP1, xP2)
-	if StzIsTrue(BothAreLists(xP1, xP2)) and
+func StzBothArePairsOfStrings(xP1, pxAnd)
+	if StzIsTrue(BothAreLists(xP1, pxAnd)) and
 	   IsList(xP1) and StzIsTrue(Q(xP1).IsPairOfStrings()) and
-	   IsList(xP2) and StzIsTrue(Q(xP2).IsPairOfStrings())
+	   IsList(pxAnd) and StzIsTrue(Q(pxAnd).IsPairOfStrings())
 
 		return true
 	else
@@ -4209,60 +4196,60 @@ func StzBothArePairsOfStrings(xP1, xP2)
 end
 	#< @FunctionAlternativeForms
 
-	func BothArePairsOfStrings(xP1, xP2)
-		return StzBothArePairsOfStrings(xP1, xP2)
+	func BothArePairsOfStrings(xP1, pxAnd)
+		return StzBothArePairsOfStrings(xP1, pxAnd)
 	end
-	func AreBothPairsOfStrings(xP1, xP2)
-		return StzBothArePairsOfStrings(xP1, xP2)
+	func AreBothPairsOfStrings(xP1, pxAnd)
+		return StzBothArePairsOfStrings(xP1, pxAnd)
 	end
-	func @BothArePairsOfStrings(xP1, xP2)
-		return StzBothArePairsOfStrings(xP1, xP2)
+	func @BothArePairsOfStrings(xP1, pxAnd)
+		return StzBothArePairsOfStrings(xP1, pxAnd)
 	end
-	func @AreBothPairsOfStrings(xP1, xP2)
-		return StzBothArePairsOfStrings(xP1, xP2)
+	func @AreBothPairsOfStrings(xP1, pxAnd)
+		return StzBothArePairsOfStrings(xP1, pxAnd)
 	end
-	func BothArePairOfStrings(xP1, xP2)
-		return StzBothArePairsOfStrings(xP1, xP2)
+	func BothArePairOfStrings(xP1, pxAnd)
+		return StzBothArePairsOfStrings(xP1, pxAnd)
 	end
-	func AreBothPairOfStrings(xP1, xP2)
-		return StzBothArePairsOfStrings(xP1, xP2)
+	func AreBothPairOfStrings(xP1, pxAnd)
+		return StzBothArePairsOfStrings(xP1, pxAnd)
 	end
-	func @BothArePairOfStrings(xP1, xP2)
-		return StzBothArePairsOfStrings(xP1, xP2)
+	func @BothArePairOfStrings(xP1, pxAnd)
+		return StzBothArePairsOfStrings(xP1, pxAnd)
 	end
-	func @AreBothPairOfStrings(xP1, xP2)
-		return StzBothArePairsOfStrings(xP1, xP2)
+	func @AreBothPairOfStrings(xP1, pxAnd)
+		return StzBothArePairsOfStrings(xP1, pxAnd)
 	end
-	func BothArePairOfString(xP1, xP2)
-		return StzBothArePairsOfStrings(xP1, xP2)
+	func BothArePairOfString(xP1, pxAnd)
+		return StzBothArePairsOfStrings(xP1, pxAnd)
 	end
-	func AreBothPairOfString(xP1, xP2)
-		return StzBothArePairsOfStrings(xP1, xP2)
+	func AreBothPairOfString(xP1, pxAnd)
+		return StzBothArePairsOfStrings(xP1, pxAnd)
 	end
-	func @BothArePairOfString(xP1, xP2)
-		return StzBothArePairsOfStrings(xP1, xP2)
+	func @BothArePairOfString(xP1, pxAnd)
+		return StzBothArePairsOfStrings(xP1, pxAnd)
 	end
-	func @AreBothPairOfString(xP1, xP2)
-		return StzBothArePairsOfStrings(xP1, xP2)
+	func @AreBothPairOfString(xP1, pxAnd)
+		return StzBothArePairsOfStrings(xP1, pxAnd)
 	end
-	func BothArePairsOfString(xP1, xP2)
-		return StzBothArePairsOfStrings(xP1, xP2)
+	func BothArePairsOfString(xP1, pxAnd)
+		return StzBothArePairsOfStrings(xP1, pxAnd)
 	end
-	func AreBothPairsOfString(xP1, xP2)
-		return StzBothArePairsOfStrings(xP1, xP2)
+	func AreBothPairsOfString(xP1, pxAnd)
+		return StzBothArePairsOfStrings(xP1, pxAnd)
 	end
-	func @BothArePairsOfString(xP1, xP2)
-		return StzBothArePairsOfStrings(xP1, xP2)
+	func @BothArePairsOfString(xP1, pxAnd)
+		return StzBothArePairsOfStrings(xP1, pxAnd)
 	end
-	func @AreBothPairsOfString(xP1, xP2)
-		return StzBothArePairsOfStrings(xP1, xP2)
+	func @AreBothPairsOfString(xP1, pxAnd)
+		return StzBothArePairsOfStrings(xP1, pxAnd)
 	end
 	#>
 
-func StzBothArePairsOfLists(xP1, xP2)
-	if StzIsTrue(BothAreLists(xP1, xP2)) and
+func StzBothArePairsOfLists(xP1, pxAnd)
+	if StzIsTrue(BothAreLists(xP1, pxAnd)) and
 	   IsList(xP1) and StzIsTrue(Q(xP1).IsPairOfLists()) and
-	   IsList(xP2) and StzIsTrue(Q(xP2).IsPairOfLists())
+	   IsList(pxAnd) and StzIsTrue(Q(pxAnd).IsPairOfLists())
 
 		return true
 	else
@@ -4271,60 +4258,60 @@ func StzBothArePairsOfLists(xP1, xP2)
 end
 	#< @FunctionAlternativeForms
 
-	func BothArePairsOfLists(xP1, xP2)
-		return StzBothArePairsOfLists(xP1, xP2)
+	func BothArePairsOfLists(xP1, pxAnd)
+		return StzBothArePairsOfLists(xP1, pxAnd)
 	end
-	func AreBothPairsOfLists(xP1, xP2)
-		return StzBothArePairsOfLists(xP1, xP2)
+	func AreBothPairsOfLists(xP1, pxAnd)
+		return StzBothArePairsOfLists(xP1, pxAnd)
 	end
-	func @BothArePairsOfLists(xP1, xP2)
-		return StzBothArePairsOfLists(xP1, xP2)
+	func @BothArePairsOfLists(xP1, pxAnd)
+		return StzBothArePairsOfLists(xP1, pxAnd)
 	end
-	func @AreBothPairsOfLists(xP1, xP2)
-		return StzBothArePairsOfLists(xP1, xP2)
+	func @AreBothPairsOfLists(xP1, pxAnd)
+		return StzBothArePairsOfLists(xP1, pxAnd)
 	end
-	func BothArePairOfLists(xP1, xP2)
-		return StzBothArePairsOfLists(xP1, xP2)
+	func BothArePairOfLists(xP1, pxAnd)
+		return StzBothArePairsOfLists(xP1, pxAnd)
 	end
-	func AreBothPairOfLists(xP1, xP2)
-		return StzBothArePairsOfLists(xP1, xP2)
+	func AreBothPairOfLists(xP1, pxAnd)
+		return StzBothArePairsOfLists(xP1, pxAnd)
 	end
-	func @BothArePairOfLists(xP1, xP2)
-		return StzBothArePairsOfLists(xP1, xP2)
+	func @BothArePairOfLists(xP1, pxAnd)
+		return StzBothArePairsOfLists(xP1, pxAnd)
 	end
-	func @AreBothPairOfLists(xP1, xP2)
-		return StzBothArePairsOfLists(xP1, xP2)
+	func @AreBothPairOfLists(xP1, pxAnd)
+		return StzBothArePairsOfLists(xP1, pxAnd)
 	end
-	func BothArePairOfList(xP1, xP2)
-		return StzBothArePairsOfLists(xP1, xP2)
+	func BothArePairOfList(xP1, pxAnd)
+		return StzBothArePairsOfLists(xP1, pxAnd)
 	end
-	func AreBothPairOfList(xP1, xP2)
-		return StzBothArePairsOfLists(xP1, xP2)
+	func AreBothPairOfList(xP1, pxAnd)
+		return StzBothArePairsOfLists(xP1, pxAnd)
 	end
-	func @BothArePairOfList(xP1, xP2)
-		return StzBothArePairsOfLists(xP1, xP2)
+	func @BothArePairOfList(xP1, pxAnd)
+		return StzBothArePairsOfLists(xP1, pxAnd)
 	end
-	func @AreBothPairOfList(xP1, xP2)
-		return StzBothArePairsOfLists(xP1, xP2)
+	func @AreBothPairOfList(xP1, pxAnd)
+		return StzBothArePairsOfLists(xP1, pxAnd)
 	end
-	func BothArePairsOfList(xP1, xP2)
-		return StzBothArePairsOfLists(xP1, xP2)
+	func BothArePairsOfList(xP1, pxAnd)
+		return StzBothArePairsOfLists(xP1, pxAnd)
 	end
-	func AreBothPairsOfList(xP1, xP2)
-		return StzBothArePairsOfLists(xP1, xP2)
+	func AreBothPairsOfList(xP1, pxAnd)
+		return StzBothArePairsOfLists(xP1, pxAnd)
 	end
-	func @BothArePairsOfList(xP1, xP2)
-		return StzBothArePairsOfLists(xP1, xP2)
+	func @BothArePairsOfList(xP1, pxAnd)
+		return StzBothArePairsOfLists(xP1, pxAnd)
 	end
-	func @AreBothPairsOfList(xP1, xP2)
-		return StzBothArePairsOfLists(xP1, xP2)
+	func @AreBothPairsOfList(xP1, pxAnd)
+		return StzBothArePairsOfLists(xP1, pxAnd)
 	end
 	#>
 
-func StzBothArePairsOfObjects(xP1, xP2)
-	if StzIsTrue(BothAreLists(xP1, xP2)) and
+func StzBothArePairsOfObjects(xP1, pxAnd)
+	if StzIsTrue(BothAreLists(xP1, pxAnd)) and
 	   IsList(xP1) and StzIsTrue(Q(xP1).IsPairOfObjects()) and
-	   IsList(xP2) and StzIsTrue(Q(xP2).IsPairOfObjects())
+	   IsList(pxAnd) and StzIsTrue(Q(pxAnd).IsPairOfObjects())
 
 		return true
 	else
@@ -4333,70 +4320,70 @@ func StzBothArePairsOfObjects(xP1, xP2)
 end
 	#< @FunctionAlternativeForms
 
-	func BothArePairsOfObjects(xP1, xP2)
-		return StzBothArePairsOfObjects(xP1, xP2)
+	func BothArePairsOfObjects(xP1, pxAnd)
+		return StzBothArePairsOfObjects(xP1, pxAnd)
 	end
-	func AreBothPairsOfObjects(xP1, xP2)
-		return StzBothArePairsOfObjects(xP1, xP2)
+	func AreBothPairsOfObjects(xP1, pxAnd)
+		return StzBothArePairsOfObjects(xP1, pxAnd)
 	end
-	func @BothArePairsOfObjects(xP1, xP2)
-		return StzBothArePairsOfObjects(xP1, xP2)
+	func @BothArePairsOfObjects(xP1, pxAnd)
+		return StzBothArePairsOfObjects(xP1, pxAnd)
 	end
-	func @AreBothPairsOfObjects(xP1, xP2)
-		return StzBothArePairsOfObjects(xP1, xP2)
+	func @AreBothPairsOfObjects(xP1, pxAnd)
+		return StzBothArePairsOfObjects(xP1, pxAnd)
 	end
-	func BothArePairOfObjects(xP1, xP2)
-		return StzBothArePairsOfObjects(xP1, xP2)
+	func BothArePairOfObjects(xP1, pxAnd)
+		return StzBothArePairsOfObjects(xP1, pxAnd)
 	end
-	func AreBothPairOfObjects(xP1, xP2)
-		return StzBothArePairsOfObjects(xP1, xP2)
+	func AreBothPairOfObjects(xP1, pxAnd)
+		return StzBothArePairsOfObjects(xP1, pxAnd)
 	end
-	func @BothArePairOfObjects(xP1, xP2)
-		return StzBothArePairsOfObjects(xP1, xP2)
+	func @BothArePairOfObjects(xP1, pxAnd)
+		return StzBothArePairsOfObjects(xP1, pxAnd)
 	end
-	func @AreBothPairOfObjects(xP1, xP2)
-		return StzBothArePairsOfObjects(xP1, xP2)
+	func @AreBothPairOfObjects(xP1, pxAnd)
+		return StzBothArePairsOfObjects(xP1, pxAnd)
 	end
-	func BothArePairOfObject(xP1, xP2)
-		return StzBothArePairsOfObjects(xP1, xP2)
+	func BothArePairOfObject(xP1, pxAnd)
+		return StzBothArePairsOfObjects(xP1, pxAnd)
 	end
-	func AreBothPairOfObject(xP1, xP2)
-		return StzBothArePairsOfObjects(xP1, xP2)
+	func AreBothPairOfObject(xP1, pxAnd)
+		return StzBothArePairsOfObjects(xP1, pxAnd)
 	end
-	func @BothArePairOfObject(xP1, xP2)
-		return StzBothArePairsOfObjects(xP1, xP2)
+	func @BothArePairOfObject(xP1, pxAnd)
+		return StzBothArePairsOfObjects(xP1, pxAnd)
 	end
-	func @AreBothPairOfObject(xP1, xP2)
-		return StzBothArePairsOfObjects(xP1, xP2)
+	func @AreBothPairOfObject(xP1, pxAnd)
+		return StzBothArePairsOfObjects(xP1, pxAnd)
 	end
-	func BothArePairsOfObject(xP1, xP2)
-		return StzBothArePairsOfObjects(xP1, xP2)
+	func BothArePairsOfObject(xP1, pxAnd)
+		return StzBothArePairsOfObjects(xP1, pxAnd)
 	end
-	func AreBothPairsOfObject(xP1, xP2)
-		return StzBothArePairsOfObjects(xP1, xP2)
+	func AreBothPairsOfObject(xP1, pxAnd)
+		return StzBothArePairsOfObjects(xP1, pxAnd)
 	end
-	func @BothArePairsOfObject(xP1, xP2)
-		return StzBothArePairsOfObjects(xP1, xP2)
+	func @BothArePairsOfObject(xP1, pxAnd)
+		return StzBothArePairsOfObjects(xP1, pxAnd)
 	end
-	func @AreBothPairsOfObject(xP1, xP2)
-		return StzBothArePairsOfObjects(xP1, xP2)
+	func @AreBothPairsOfObject(xP1, pxAnd)
+		return StzBothArePairsOfObjects(xP1, pxAnd)
 	end
 	#>
 
-func StzBothAreCharsInComputableForm(xP1, xP2)
-	if IsList(xP2) and StzIsTrue(Q(xP2).IsAndNamedParam())
-		xP2 = xP2[2]
+func StzBothAreCharsInComputableForm(xP1, pxAnd)
+	if IsList(pxAnd) and StzIsTrue(Q(pxAnd).IsAndNamedParam())
+		pxAnd = pxAnd[2]
 	end
 
 	bResult = false
 
-	if BothAreStringsInComputableForm(xP1, xP2)
+	if BothAreStringsInComputableForm(xP1, pxAnd)
 		tC1 = '"'
 		tC2 = "'"
 
 		tClean1 = StzReplace(StzReplace(xP1, tC1, ""), tC2, "")
 		bOk1 = (Len(tClean1) = 1)
-		tClean2 = StzReplace(StzReplace(xP2, tC1, ""), tC2, "")
+		tClean2 = StzReplace(StzReplace(pxAnd, tC1, ""), tC2, "")
 		bOk2 = (Len(tClean2) = 1)
 
 		if bOk1 and bOk2
@@ -4406,33 +4393,33 @@ func StzBothAreCharsInComputableForm(xP1, xP2)
 
 	return bResult
 end
-	func BothAreCharsInComputableForm(xP1, xP2)
-		return StzBothAreCharsInComputableForm(xP1, xP2)
+	func BothAreCharsInComputableForm(xP1, pxAnd)
+		return StzBothAreCharsInComputableForm(xP1, pxAnd)
 	end
-	func AreBothCharsInComputableForm(xP1, xP2)
-		return StzBothAreCharsInComputableForm(xP1, xP2)
+	func AreBothCharsInComputableForm(xP1, pxAnd)
+		return StzBothAreCharsInComputableForm(xP1, pxAnd)
 	end
-	func @BothAreCharsInComputableForm(xP1, xP2)
-		return StzBothAreCharsInComputableForm(xP1, xP2)
+	func @BothAreCharsInComputableForm(xP1, pxAnd)
+		return StzBothAreCharsInComputableForm(xP1, pxAnd)
 	end
-	func @AreBothCharsInComputableForm(xP1, xP2)
-		return StzBothAreCharsInComputableForm(xP1, xP2)
+	func @AreBothCharsInComputableForm(xP1, pxAnd)
+		return StzBothAreCharsInComputableForm(xP1, pxAnd)
 	end
-func StzBothAreStringsInComputableForm(xP1, xP2)
-	if IsList(xP2) and StzIsTrue(Q(xP2).IsAndNamedParam())
-		xP2 = xP2[2]
+func StzBothAreStringsInComputableForm(xP1, pxAnd)
+	if IsList(pxAnd) and StzIsTrue(Q(pxAnd).IsAndNamedParam())
+		pxAnd = pxAnd[2]
 	end
 
 	tC1 = '"'
 	tC2 = "'"
 
-	if StzIsTrue(BothAreStrings(xP1, xP2)) and
+	if StzIsTrue(BothAreStrings(xP1, pxAnd)) and
 
 	   ( ( Q(xP1).FirstChar() = tC1 and Q(xP1).LastChar() = tC1 ) or
 	     ( Q(xP1).LastChar()  = tC2 and Q(xP1).LastChar() = tC2 ) ) and
 
-	   ( ( Q(xP2).FirstChar() = tC1 and Q(xP2).LastChar() = tC1 ) or
-	     ( Q(xP2).LastChar()  = tC2 and Q(xP2).LastChar() = tC2 ) )
+	   ( ( Q(pxAnd).FirstChar() = tC1 and Q(pxAnd).LastChar() = tC1 ) or
+	     ( Q(pxAnd).LastChar()  = tC2 and Q(pxAnd).LastChar() = tC2 ) )
 
 		return true
 
@@ -4440,178 +4427,178 @@ func StzBothAreStringsInComputableForm(xP1, xP2)
 		return false
 	end
 end
-	func BothAreStringsInComputableForm(xP1, xP2)
-		return StzBothAreStringsInComputableForm(xP1, xP2)
+	func BothAreStringsInComputableForm(xP1, pxAnd)
+		return StzBothAreStringsInComputableForm(xP1, pxAnd)
 	end
-	func AreBothStringsInComputableForm(xP1, xP2)
-		return StzBothAreStringsInComputableForm(xP1, xP2)
+	func AreBothStringsInComputableForm(xP1, pxAnd)
+		return StzBothAreStringsInComputableForm(xP1, pxAnd)
 	end
-	func @BothAreStringsInComputableForm(xP1, xP2)
-		return StzBothAreStringsInComputableForm(xP1, xP2)
+	func @BothAreStringsInComputableForm(xP1, pxAnd)
+		return StzBothAreStringsInComputableForm(xP1, pxAnd)
 	end
-	func @AreBothStringsInComputableForm(xP1, xP2)
-		return StzBothAreStringsInComputableForm(xP1, xP2)
+	func @AreBothStringsInComputableForm(xP1, pxAnd)
+		return StzBothAreStringsInComputableForm(xP1, pxAnd)
 	end
-func StzBothAreStzNumbers(xP1, xP2)
-	if IsList(xP2) and StzIsTrue(Q(xP2).IsAndNamedParam())
-		xP2 = xP2[2]
+func StzBothAreStzNumbers(xP1, pxAnd)
+	if IsList(pxAnd) and StzIsTrue(Q(pxAnd).IsAndNamedParam())
+		pxAnd = pxAnd[2]
 	end
 
-	if IsStzNumber(xP1) and IsStzNumber(xP2)
+	if IsStzNumber(xP1) and IsStzNumber(pxAnd)
 		return true
 	else
 		return false
 	end
 end
-	func BothAreStzNumbers(xP1, xP2)
-		return StzBothAreStzNumbers(xP1, xP2)
+	func BothAreStzNumbers(xP1, pxAnd)
+		return StzBothAreStzNumbers(xP1, pxAnd)
 	end
-	func AreBothStzNumbers(xP1, xP2)
-		return StzBothAreStzNumbers(xP1, xP2)
+	func AreBothStzNumbers(xP1, pxAnd)
+		return StzBothAreStzNumbers(xP1, pxAnd)
 	end
-	func @BothAreStzNumbers(xP1, xP2)
-		return StzBothAreStzNumbers(xP1, xP2)
+	func @BothAreStzNumbers(xP1, pxAnd)
+		return StzBothAreStzNumbers(xP1, pxAnd)
 	end
-	func @AreBothStzNumbers(xP1, xP2)
-		return StzBothAreStzNumbers(xP1, xP2)
+	func @AreBothStzNumbers(xP1, pxAnd)
+		return StzBothAreStzNumbers(xP1, pxAnd)
 	end
-func StzBothAreStrings(xP1, xP2)
-	if IsList(xP2) and StzIsTrue(Q(xP2).IsAndNamedParam())
-		xP2 = xP2[2]
+func StzBothAreStrings(xP1, pxAnd)
+	if IsList(pxAnd) and StzIsTrue(Q(pxAnd).IsAndNamedParam())
+		pxAnd = pxAnd[2]
 	end
 
-	if IsString(xP1) and IsString(xP2)
+	if IsString(xP1) and IsString(pxAnd)
 		return true
 	else
 		return false
 	end
 end
-	func BothAreStrings(xP1, xP2)
-		return StzBothAreStrings(xP1, xP2)
+	func BothAreStrings(xP1, pxAnd)
+		return StzBothAreStrings(xP1, pxAnd)
 	end
-	func AreBothStrings(xP1, xP2)
-		return StzBothAreStrings(xP1, xP2)
+	func AreBothStrings(xP1, pxAnd)
+		return StzBothAreStrings(xP1, pxAnd)
 	end
-	func @BothAreStrings(xP1, xP2)
-		return StzBothAreStrings(xP1, xP2)
+	func @BothAreStrings(xP1, pxAnd)
+		return StzBothAreStrings(xP1, pxAnd)
 	end
-	func @AreBothStrings(xP1, xP2)
-		return StzBothAreStrings(xP1, xP2)
+	func @AreBothStrings(xP1, pxAnd)
+		return StzBothAreStrings(xP1, pxAnd)
 	end
-func StzBothAreStzStrings(xP1, xP2)
-	if IsList(xP2) and StzIsTrue(Q(xP2).IsAndNamedParam())
-		xP2 = xP2[2]
+func StzBothAreStzStrings(xP1, pxAnd)
+	if IsList(pxAnd) and StzIsTrue(Q(pxAnd).IsAndNamedParam())
+		pxAnd = pxAnd[2]
 	end
 
-	if IsStzString(xP1) and IsStzString(xP2)
+	if IsStzString(xP1) and IsStzString(pxAnd)
 		return true
 	else
 		return false
 	end
 end
-	func BothAreStzStrings(xP1, xP2)
-		return StzBothAreStzStrings(xP1, xP2)
+	func BothAreStzStrings(xP1, pxAnd)
+		return StzBothAreStzStrings(xP1, pxAnd)
 	end
-	func AreBothStzStrings(xP1, xP2)
-		return StzBothAreStzStrings(xP1, xP2)
+	func AreBothStzStrings(xP1, pxAnd)
+		return StzBothAreStzStrings(xP1, pxAnd)
 	end
-	func @BothAreStzStrings(xP1, xP2)
-		return StzBothAreStzStrings(xP1, xP2)
+	func @BothAreStzStrings(xP1, pxAnd)
+		return StzBothAreStzStrings(xP1, pxAnd)
 	end
-	func @AreBothStzStrings(xP1, xP2)
-		return StzBothAreStzStrings(xP1, xP2)
+	func @AreBothStzStrings(xP1, pxAnd)
+		return StzBothAreStzStrings(xP1, pxAnd)
 	end
-func StzBothAreLists(xP1, xP2)
-	if IsList(xP2) and StzIsTrue(Q(xP2).IsAndNamedParam())
-		xP2 = xP2[2]
+func StzBothAreLists(xP1, pxAnd)
+	if IsList(pxAnd) and StzIsTrue(Q(pxAnd).IsAndNamedParam())
+		pxAnd = pxAnd[2]
 	end
 
-	if IsList(xP1) and IsList(xP2)
+	if IsList(xP1) and IsList(pxAnd)
 		return true
 	else
 		return false
 	end
 end
-	func BothAreLists(xP1, xP2)
-		return StzBothAreLists(xP1, xP2)
+	func BothAreLists(xP1, pxAnd)
+		return StzBothAreLists(xP1, pxAnd)
 	end
-	func AreBothLists(xP1, xP2)
-		return StzBothAreLists(xP1, xP2)
+	func AreBothLists(xP1, pxAnd)
+		return StzBothAreLists(xP1, pxAnd)
 	end
-	func @BothAreLists(xP1, xP2)
-		return StzBothAreLists(xP1, xP2)
+	func @BothAreLists(xP1, pxAnd)
+		return StzBothAreLists(xP1, pxAnd)
 	end
-	func @AreBothLists(xP1, xP2)
-		return StzBothAreLists(xP1, xP2)
+	func @AreBothLists(xP1, pxAnd)
+		return StzBothAreLists(xP1, pxAnd)
 	end
-func StzBothAreStzLists(xP1, xP2)
-	if IsList(xP2) and StzIsTrue(Q(xP2).IsAndNamedParam())
-		xP2 = xP2[2]
+func StzBothAreStzLists(xP1, pxAnd)
+	if IsList(pxAnd) and StzIsTrue(Q(pxAnd).IsAndNamedParam())
+		pxAnd = pxAnd[2]
 	end
 
-	if IsStzlist(xP1) and IsStzlist(xP2)
+	if IsStzlist(xP1) and IsStzlist(pxAnd)
 		return true
 	else
 		return false
 	end
 end
-	func BothAreStzLists(xP1, xP2)
-		return StzBothAreStzLists(xP1, xP2)
+	func BothAreStzLists(xP1, pxAnd)
+		return StzBothAreStzLists(xP1, pxAnd)
 	end
-	func AreBothStzLists(xP1, xP2)
-		return StzBothAreStzLists(xP1, xP2)
+	func AreBothStzLists(xP1, pxAnd)
+		return StzBothAreStzLists(xP1, pxAnd)
 	end
-	func @BothAreStzLists(xP1, xP2)
-		return StzBothAreStzLists(xP1, xP2)
+	func @BothAreStzLists(xP1, pxAnd)
+		return StzBothAreStzLists(xP1, pxAnd)
 	end
-	func @AreBothStzLists(xP1, xP2)
-		return StzBothAreStzLists(xP1, xP2)
+	func @AreBothStzLists(xP1, pxAnd)
+		return StzBothAreStzLists(xP1, pxAnd)
 	end
-func StzBothAreObjects(xP1, xP2)
-	if IsList(xP2) and StzIsTrue(Q(xP2).IsAndNamedParam())
-		xP2 = xP2[2]
+func StzBothAreObjects(xP1, pxAnd)
+	if IsList(pxAnd) and StzIsTrue(Q(pxAnd).IsAndNamedParam())
+		pxAnd = pxAnd[2]
 	end
 
-	if IsObject(xP1) and IsObject(xP2)
+	if IsObject(xP1) and IsObject(pxAnd)
 		return true
 	else
 		return false
 	end
 end
-	func BothAreObjects(xP1, xP2)
-		return StzBothAreObjects(xP1, xP2)
+	func BothAreObjects(xP1, pxAnd)
+		return StzBothAreObjects(xP1, pxAnd)
 	end
-	func AreBothObjects(xP1, xP2)
-		return StzBothAreObjects(xP1, xP2)
+	func AreBothObjects(xP1, pxAnd)
+		return StzBothAreObjects(xP1, pxAnd)
 	end
-	func @BothAreObjects(xP1, xP2)
-		return StzBothAreObjects(xP1, xP2)
+	func @BothAreObjects(xP1, pxAnd)
+		return StzBothAreObjects(xP1, pxAnd)
 	end
-	func @AreBothObjects(xP1, xP2)
-		return StzBothAreObjects(xP1, xP2)
+	func @AreBothObjects(xP1, pxAnd)
+		return StzBothAreObjects(xP1, pxAnd)
 	end
-func StzBothAreStzObjects(xP1, xP2)
-	if IsList(xP2) and StzIsTrue(Q(xP2).IsAndNamedParam())
-		xP2 = xP2[2]
+func StzBothAreStzObjects(xP1, pxAnd)
+	if IsList(pxAnd) and StzIsTrue(Q(pxAnd).IsAndNamedParam())
+		pxAnd = pxAnd[2]
 	end
 
-	if ObjectIsStzObject(xP1) and IsStzObject(xP2)
+	if ObjectIsStzObject(xP1) and IsStzObject(pxAnd)
 		return true
 	else
 		return false
 	end
 end
-	func BothAreStzObjects(xP1, xP2)
-		return StzBothAreStzObjects(xP1, xP2)
+	func BothAreStzObjects(xP1, pxAnd)
+		return StzBothAreStzObjects(xP1, pxAnd)
 	end
-	func AreBothStzObjects(xP1, xP2)
-		return StzBothAreStzObjects(xP1, xP2)
+	func AreBothStzObjects(xP1, pxAnd)
+		return StzBothAreStzObjects(xP1, pxAnd)
 	end
-	func @BothAreStzObjects(xP1, xP2)
-		return StzBothAreStzObjects(xP1, xP2)
+	func @BothAreStzObjects(xP1, pxAnd)
+		return StzBothAreStzObjects(xP1, pxAnd)
 	end
-	func @AreBothStzObjects(xP1, xP2)
-		return StzBothAreStzObjects(xP1, xP2)
+	func @AreBothStzObjects(xP1, pxAnd)
+		return StzBothAreStzObjects(xP1, pxAnd)
 	end
 func StzBothHaveSameStzType(xP1, xP2)
 
@@ -4628,18 +4615,18 @@ end
 	end
 # ARE TWO OBJECTS THE SAME?
 
-func StzAreSameObject(pxVarName1, pxVarName2) #TODO
-	if IsList(pxVarName2) and StzIsTrue(Q(pxVarName2).IsAndNamedParam())
-		pxVarName2 = pxVarName2[2]
+func StzAreSameObject(pxVarName1, pxAnd) #TODO
+	if IsList(pxAnd) and StzIsTrue(Q(pxAnd).IsAndNamedParam())
+		pxAnd = pxAnd[2]
 	end
 
-	return StzObjectQ(pxVarName1).IsEqualTo( pxVarName2 )
+	return StzObjectQ(pxVarName1).IsEqualTo( pxAnd )
 end
-	func AreSameObject(pxVarName1, pxVarName2)
-		return StzAreSameObject(pxVarName1, pxVarName2)
+	func AreSameObject(pxVarName1, pxAnd)
+		return StzAreSameObject(pxVarName1, pxAnd)
 	end
-	func @AreSameObject(pxVarName1, pxVarName2)
-		return StzAreSameObject(pxVarName1, pxVarName2)
+	func @AreSameObject(pxVarName1, pxAnd)
+		return StzAreSameObject(pxVarName1, pxAnd)
 	end
 # OTHER STAFF
 
@@ -4759,17 +4746,17 @@ end
 		return StzHowMany(pxList)
 	end
 	func @HowMany(pxList)
-		return StzHowMany(palist)
+		return StzHowMany(pxList)
 	end
 	func HowManyItemsIn(pxList)
 		return StzHowMany(pxList)
 	end
-	func HowManyItems(pxList)
-		if IsList(pxList) and StzIsTrue(Q(pxList).IsInNamedParam())
-			pxList = pxList[2]
+	func HowManyItems(pxIn)
+		if IsList(pxIn) and StzIsTrue(Q(pxIn).IsInNamedParam())
+			pxIn = pxIn[2]
 		end
 
-		return StzHowMany(pxList)
+		return StzHowMany(pxIn)
 	end
 	func HwoMany(pxList)
 		return StzHowMany(pxList)
@@ -4782,121 +4769,123 @@ end
 	end
 	#>
 
-func StzUnicode(xP)
-	if IsList(xP) and StzIsTrue(Q(xP).IsOfNamedParam())
-		xP = xP[2]
+func StzUnicode(pxOf)
+	if IsList(pxOf) and StzIsTrue(Q(pxOf).IsOfNamedParam())
+		pxOf = pxOf[2]
 	end
 
-	if IsString(xP)
-		nResult = StzStringQ(xP).Unicode()
-		return nResult
-
-	elseif IsList(xP)
-		viResult = StzListQ(xP).Unicode()
-		return viResult
-
-	else
-		StzRaise("Incorrect param type! p must be either a string or list.")
-	end
-end
-	func Unicode(xP)
-		return StzUnicode(xP)
-	end
-	func @Unicode(xP)
-		return StzUnicode(xP)
-	end
-	func UnicodeOf(xP)
-		return StzUnicode(xP)
-	end
-	func @UnicodeOf(xP)
-		return StzUnicode(xP)
-	end
-func StzHexUnicode(xP)
-	if IsList(xP) and StzIsTrue(Q(xP).IsOfNamedParam())
-		xP = xP[2]
-	end
-
-	if IsString(xP)
-		nResult = StzStringQ(xP).HexUnicode()
-		return nResult
-
-	elseif IsList(xP)
-		viResult = StzListQ(xP).HexUnicode()
-		return viResult
-
-	else
-		StzRaise("Incorrect param type! p must be either a string or list.")
-	end
-end
-	func HexUnicode(xP)
-		return StzHexUnicode(xP)
-	end
-	func @HexUnicode(xP)
-		return StzHexUnicode(xP)
-	end
-	func HexUnicodeOf(xP)
-		return StzHexUnicode(xP)
-	end
-	func @HexUnicodeOf(xP)
-		return StzHexUnicode(xP)
-	end
-func StzUnicodes(xP)
-	if IsList(xP) and StzIsTrue(Q(xP).IsOfNamedParam())
-		xP = xP[2]
-	end
-
-	if IsString(xP)
-		xResult = StzStringQ(xP).Unicodes()
+	if IsString(pxOf)
+		# a number for one character, a list of numbers for more
+		xResult = StzStringQ(pxOf).Unicode()
 		return xResult
 
-	elseif IsList(xP)
-		xResult = StzListQ(xP).Unicodes()
+	elseif IsList(pxOf)
+		viResult = StzListQ(pxOf).Unicode()
+		return viResult
+
+	else
+		StzRaise("Incorrect param type! p must be either a string or list.")
+	end
+end
+	func Unicode(pxOf)
+		return StzUnicode(pxOf)
+	end
+	func @Unicode(pxOf)
+		return StzUnicode(pxOf)
+	end
+	func UnicodeOf(pxOf)
+		return StzUnicode(pxOf)
+	end
+	func @UnicodeOf(pxOf)
+		return StzUnicode(pxOf)
+	end
+func StzHexUnicode(pxOf)
+	if IsList(pxOf) and StzIsTrue(Q(pxOf).IsOfNamedParam())
+		pxOf = pxOf[2]
+	end
+
+	if IsString(pxOf)
+		xResult = StzStringQ(pxOf).HexUnicode()
+		return xResult
+
+	elseif IsList(pxOf)
+		xResult = StzListQ(pxOf).HexUnicode()
 		return xResult
 
 	else
 		StzRaise("Incorrect param type! p must be either a string or list.")
 	end
 end
-	func Unicodes(xP)
-		return StzUnicodes(xP)
+	func HexUnicode(pxOf)
+		return StzHexUnicode(pxOf)
 	end
-	func @Unicodes(xP)
-		return StzUnicodes(xP)
+	func @HexUnicode(pxOf)
+		return StzHexUnicode(pxOf)
 	end
-	func UnicodesOf(xP)
-		return StzUnicodes(xP)
+	func HexUnicodeOf(pxOf)
+		return StzHexUnicode(pxOf)
 	end
-	func @UnicodesOf(xP)
-		return StzUnicodes(xP)
+	func @HexUnicodeOf(pxOf)
+		return StzHexUnicode(pxOf)
 	end
-func StzHexUnicodes(xP)
-	if IsList(xP) and StzIsTrue(Q(xP).IsOfNamedParam(xP))
-		xP = xP[2]
+func StzUnicodes(pxOf)
+	if IsList(pxOf) and StzIsTrue(Q(pxOf).IsOfNamedParam())
+		pxOf = pxOf[2]
 	end
 
-	if IsString(xP)
-		viResult = StzStringQ(xP).HexUnicodes()
-		return viResult
+	if IsString(pxOf)
+		xResult = StzStringQ(pxOf).Unicodes()
+		return xResult
 
-	elseif IsList(xP)
-		viResult = StzListQ(xP).HexUnicodes()
-		return viResult
+	elseif IsList(pxOf)
+		xResult = StzListQ(pxOf).Unicodes()
+		return xResult
 
 	else
 		StzRaise("Incorrect param type! p must be either a string or list.")
 	end
 end
-	func HexUnicodes(xP)
-		return StzHexUnicodes(xP)
+	func Unicodes(pxOf)
+		return StzUnicodes(pxOf)
 	end
-	func @HexUnicodes(xP)
-		return StzHexUnicodes(xP)
+	func @Unicodes(pxOf)
+		return StzUnicodes(pxOf)
 	end
-	func HexUnicodesOf(xP)
-		return StzHexUnicodes(xP)
+	func UnicodesOf(pxOf)
+		return StzUnicodes(pxOf)
 	end
-	func @HexUnicodesOf(xP)
-		return StzHexUnicodes(xP)
+	func @UnicodesOf(pxOf)
+		return StzUnicodes(pxOf)
+	end
+func StzHexUnicodes(pxOf)
+	if IsList(pxOf) and StzIsTrue(Q(pxOf).IsOfNamedParam())
+		pxOf = pxOf[2]
+	end
+
+	if IsString(pxOf)
+		# texts such as "U+0061", so no list of whole numbers
+		xResult = StzStringQ(pxOf).HexUnicodes()
+		return xResult
+
+	elseif IsList(pxOf)
+		xResult = StzListQ(pxOf).HexUnicodes()
+		return xResult
+
+	else
+		StzRaise("Incorrect param type! p must be either a string or list.")
+	end
+end
+	func HexUnicodes(pxOf)
+		return StzHexUnicodes(pxOf)
+	end
+	func @HexUnicodes(pxOf)
+		return StzHexUnicodes(pxOf)
+	end
+	func HexUnicodesOf(pxOf)
+		return StzHexUnicodes(pxOf)
+	end
+	func @HexUnicodesOf(pxOf)
+		return StzHexUnicodes(pxOf)
 	end
 
 
@@ -5336,36 +5325,36 @@ end
 	func AreBothListsOfObjects(xList1, xList2)
 		return StzAreBothListsOfObjects(xList1, xList2)
 	end
-func StzEuclideanDistance(viNumbers1, viNumbers2)
+func StzEuclideanDistance(pxBetween, pxAnd)
 
 	if CheckParams()
-		if IsList(viNumbers1) and IsBetweenNamedParamList(viNumbers1)
-			viNumbers1 = viNumbers1[1]
+		if IsList(pxBetween) and IsBetweenNamedParamList(pxBetween)
+			pxBetween = pxBetween[2]
 		end
-		if IsList(viNumbers2) and IsAndNamedParamList(viNumbers2)
-			viNumbers2 = viNumbers2[1]
+		if IsList(pxAnd) and IsAndNamedParamList(pxAnd)
+			pxAnd = pxAnd[2]
 		end
 		
-		if not AreBothListsOfNumbers(viNumbers1, viNumbers2)
+		if not AreBothListsOfNumbers(pxBetween, pxAnd)
 			StzRaise("Incorrect param types! anNumbers1 and anNumbers2 must be both lists of numbers.")
 		end
 		
-		if Len(viNumbers1) != Len(viNumbers2)
+		if Len(pxBetween) != Len(pxAnd)
 			StzRaise("Incorrect lists sizes! anNumbers1 and anNumbers2 must both have the same size.")
 		end
 	end
 
-	nResult = euc_dist(viNumbers1, viNumbers2)
+	nResult = euc_dist(pxBetween, pxAnd)
 	return nResult
 end
-	func EuclideanDistance(viNumbers1, viNumbers2)
-		return StzEuclideanDistance(viNumbers1, viNumbers2)
+	func EuclideanDistance(pxBetween, pxAnd)
+		return StzEuclideanDistance(pxBetween, pxAnd)
 	end
 func euc_dist(xA,xB)
 
 	if CheckParams()
-		if not ( IsNumber(xA) and IsNumber(xB) )
-			StzRaise("Incorrect param types! a and b must be bother numbers.")
+		if not ( IsList(xA) and IsList(xB) )
+			StzRaise("Incorrect param types! a and b must be both lists of numbers.")
 		end
 	end
 
@@ -5821,11 +5810,11 @@ class stzForEachObjectOld from stzObject
 	#
 	#   xP         the name of the loop variable as text, or a list of names when each item is
 	#              itself a list
-	#   pxIn       the data, written as a named parameter :In = ...
+	#   pxIn       the data; named In: in a .haro file, :In = ... in a .ring one, or simply second
 	#   returns    nothing; the object is built
 	#   note       superseded by stzForEachObject, which adds positions and the v reader
-	#   warning    Raises an error unless pIn is written as :In = ...; a single name wraps each item
-	#              in a list of one, so Values answers [ [ 1 ], [ 2 ] ] for [ 1, 2 ]
+	#   warning    a single name wraps each item in a list of one, so Values answers [ [ 1 ], [ 2 ] ]
+	#              for [ 1, 2 ]
 	#   see        @, stzForEachObject
 	def init(xP, pxIn)
 
@@ -5833,8 +5822,6 @@ class stzForEachObjectOld from stzObject
 	
 		if IsList(pxIn) and StzIsTrue(Q(pxIn).IsInNamedParam())
 			pxIn = pxIn[2]
-		else
-			StzRaise("Syntax error! pIn must be a named param of the form :In = ...")
 		end
 	
 		if not ( IsString(xP) or ( IsList(xP) and StzIsTrue(@IsListOfStrings(xP)) ) )
@@ -6001,12 +5988,11 @@ class stzForEachObject from stzObject
 	#
 	#   xP         the name of the loop variable as text, or a list of names when each item is
 	#              itself a list
-	#   pxIn       the data, written as a named parameter :In = ... holding a list (or a text, for a
-	#              single variable)
+	#   pxIn       the data, a list, or a text for a single variable; named In: in a .haro file,
+	#              :In = ... in a .ring one, or simply second
 	#   returns    nothing; the object is built
 	#   note       use @ForEach(p, pIn) to build it
-	#   warning    Raises an error unless pIn is written as :In = ...; with several names every item
-	#              of the list must be a list with as many values as there are names; a text can
+	#   warning    with several names every item of the list must be a list with as many values as there are names; a text can
 	#              only be used with a single name and is walked byte by byte, so a multi-byte
 	#              letter splits into broken pieces; an empty list or text builds the loop, but
 	#              running it raises an index error
@@ -6017,8 +6003,6 @@ class stzForEachObject from stzObject
 	
 		if IsList(pxIn) and StzIsTrue(Q(pxIn).IsInNamedParam())
 			pxIn = pxIn[2]
-		else
-			StzRaise("Syntax error! pIn must be a named param of the form :In = ...")
 		end
 	
 		if not ( IsString(xP) or ( IsList(xP) and StzIsTrue(@IsListOfStrings(xP)) ) )

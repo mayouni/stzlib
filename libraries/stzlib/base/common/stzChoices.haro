@@ -10,6 +10,29 @@ choice StzPlace
 	Last
 end
 
+# What a function that repeats or gathers values gives back: StzAs.List or StzAs.String.
+choice StzAs
+	List
+	String
+end
+
+# Whether a caller wants a list: true for StzAs.List, false for StzAs.String, and the same for the older
+# words, "inlist", "aslist", "asalist", "instring", "asstring" and so on.
+func StzWantsList(pxAs)
+	if IsString(pxAs)
+		tWord = StzLower(pxAs)
+		if tWord = "list" or tWord = "inlist" or tWord = "inalist" or tWord = "aslist" or tWord = "asalist"
+			return true
+		end
+		if tWord = "string" or tWord = "instring" or tWord = "inastring" or tWord = "asstring" or tWord = "asastring"
+			return false
+		end
+	elseif Type(pxAs) = "CHOICE"
+		return pxAs = StzAs.List
+	end
+	StzRaise("Can't read what to give back. Pass StzAs.List or StzAs.String.")
+end
+
 # The position a caller means, among pnMany: a number as it is, StzPlace.First or StzPlace.Last, or the
 # older words "first" and "last". It stands here and not in a class: inside a class of the library,
 # Type(x) calls the object's own Type method and not Haro's function.

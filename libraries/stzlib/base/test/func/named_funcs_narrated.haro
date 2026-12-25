@@ -1,0 +1,99 @@
+# STZFUNCS BY NAME -- the global functions that took [ :And = x ], [ :Of = x ],
+# [ :In = x ] or a fixed word now take them by name (HARO-SYMBOL-RETIRE-01), and
+# still read the older form. Expected values are written out by hand.
+#
+#   cd libraries/stzlib/base/test/func
+#   haro named_funcs_narrated.haro      (STZ_ENGINE_DIR names the engine root)
+
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+Scenario("1. two things compared: And")
+
+Given("the family of functions that ask whether both are of one kind")
+When("the second is named, left by position, or given in the older form")
+Then("numbers, by name", StzBothAreNumbers(3, And: 5), true)
+Then("numbers, by position", StzBothAreNumbers(3, 5), true)
+Then("numbers, the older form", StzBothAreNumbers(3, [ "and", 5 ]), true)
+Then("a number and a text are not both numbers", BothAreNumbers(3, And: "5"), false)
+Then("strings", @BothAreStrings("a", And: "b"), true)
+Then("lists", AreBothLists([ 1 ], And: [ 2 ]), true)
+Then("numbers in strings", StzBothAreNumbersInStrings("12", And: "3"), true)
+EndScenario()
+
+Scenario("2. something of something: Of")
+
+Given("the code of a character")
+When("it is asked for by name, by position, and in the older form")
+Then("the code of a, by name", @@(StzUnicode(Of: "a")), "97")
+Then("the code of a, by position", @@(UnicodeOf("a")), "97")
+Then("the code of a, the older form", @@(StzUnicode([ "of", "a" ])), "97")
+Then("the codes of ab", @@(StzUnicodes(Of: "ab")), "[ 97, 98 ]")
+EndScenario()
+
+Scenario("3. looking in something: In")
+
+Given("a needle and what it is looked for in")
+When("the container is named")
+Then("every place of b in abcb", @@(StzFind("b", In: "abcb")), "[ 2, 4 ]")
+Then("the first, whatever the case", @@(StzFindFirstCS("B", In: "abcb", CaseSensitive: false)), "2")
+Then("the last", @@(StzFindLast("b", In: "abcb")), "4")
+Then("the second", @@(StzFindNth("b", In: "abcb", N: 2)), "4")
+Then("the first, the older form", @@(StzFindFirst("b", [ "in", "abcb" ])), "2")
+Then("an item in a list", @@(StzFindFirst("c", In: [ "a", "b", "c" ])), "3")
+Then("how many items in a list", @@(HowManyItems(In: [ 7, 8, 9 ])), "3")
+EndScenario()
+
+Scenario("4. a list or a text: the choice StzAs")
+
+Given("a letter to repeat three times")
+When("what to give back is said with the choice, then with the older words")
+Then("as a text", @NXT(3, "A", StzAs.String), "AAA")
+Then("as a list", @@(@NXT(3, "A", StzAs.List)), '[ "A", "A", "A" ]')
+Then("by the short name", @@(@3XT("A", StzAs.List)), '[ "A", "A", "A" ]')
+Then("the older word for a text", @NXT(3, "A", "inastring"), "AAA")
+Then("the older word for a list", @@(ThreeXT("A", "aslist")), '[ "A", "A", "A" ]')
+EndScenario()
+
+Scenario("5. six that did not work before")
+
+Given("functions that failed or misread what they were given")
+When("they are called")
+Then("the distance from 0,0 to 3,4 is 5", @@(StzEuclideanDistance([ 0, 0 ], [ 3, 4 ])), "5")
+Then("the same, by name", @@(StzEuclideanDistance(Between: [ 0, 0 ], And: [ 3, 4 ])), "5")
+Then("the same, the older form", @@(StzEuclideanDistance([ "between", [ 0, 0 ] ], [ "and", [ 3, 4 ] ])), "5")
+Then("@HowMany counts as HowMany does", @@(@HowMany([ 1, 2, 3 ])), "3")
+Then("the codes of a longer text come as a list", @@(StzUnicode(Of: "abc")), "[ 97, 98, 99 ]")
+Then("the hex code of a, as the class gives it", StzHexUnicode(Of: "a"), StzStringQ("a").HexUnicode())
+Then("the hex codes of a text, in the older form", @@(StzHexUnicodes([ "of", "ab" ])), @@(StzHexUnicodes("ab")))
+Then("a loop takes its data by position", @@((new stzForEachObjectOld("x", [ 1, 2 ])).VALUES()), "[ [ 1 ], [ 2 ] ]")
+Then("and by name", @@((new stzForEachObjectOld("x", In: [ 1, 2 ])).VALUES()), "[ [ 1 ], [ 2 ] ]")
+Then("and in the older form", @@((new stzForEachObjectOld("x", [ "in", [ 1, 2 ] ])).VALUES()), "[ [ 1 ], [ 2 ] ]")
+EndScenario()
+
+Scenario("6. what is refused")
+
+# A name a function has not, StzBothAreNumbers(3, With: 5), cannot be tried here: Haro refuses it when
+# compiling, with the names there are ("its parameters are P1, And"), so this file would not run at all.
+Given("a word outside the set, a value of another choice, and a loop over a number")
+When("each is passed")
+nNo = 0
+try
+	@NXT(3, "A", "tuple")
+catch oErr
+	nNo += 1
+end
+try
+	@NXT(3, "A", StzPlace.Last)
+catch oErr
+	nNo += 1
+end
+try
+	new stzForEachObject("x", In: 5)
+catch oErr
+	nNo += 1
+end
+Then("all three are refused", nNo, 3)
+EndScenario()
+
+Summary()

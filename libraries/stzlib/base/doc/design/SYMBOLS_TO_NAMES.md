@@ -48,18 +48,26 @@ The parameter keeps the letter `x` while it must also read the older list. Sever
 - A text and a choice's value cannot be compared; Haro refuses it. Settle texts first, then the choice.
 - `other`, `to`, `or` are keywords in any case. `To:` as an argument's name is accepted; a choice named `Other` is not.
 
+## What `stzFuncs` added
+
+- `And:`, `Of:`, `In:` and `CaseSensitive:` all work as argument names, though `and` and `in` are keywords. So
+  `StzBothAreNumbers(3, And: 5)`, `StzUnicode(Of: "a")`, `StzFind("b", In: tText)`.
+- Rename the parameter in the short names that forward to the function too, or `BothAreNumbers(3, And: 5)` is refused.
+- Haro refuses a wrong argument name of a global function when COMPILING. A guard cannot hold such a call, even inside
+  a `try`: the whole file would not run. A method's is refused when it runs, so there a guard can.
+- Ten words for two answers (`:InAList`, `:AsList`, `:List`...) became the choice `StzAs`, with `StzWantsList(x)`
+  beside it to read both forms.
+- Left alone: functions whose main work is to read the older form (`StzStartingAt`, `StzStoppingAt`, `StzDirection`,
+  `StzBounds`, `StzCaseSensitive`, `StzIsCaseSensitive`). They go with the symbols.
+- Look for a result held in a name of the wrong letter (`nResult` given a list): five functions raised for that, or for
+  another old fault, before anyone converted them.
+
 ## The order of work, per class
 
 1. List its callers and its tests. Leave the tests alone.
 2. Convert, and write a new guard that asks for each result both ways, with the expected values written by hand.
 3. `haro check` each file (seconds), try a new helper alone in a file that does not load the library (seconds), and
    only then pay for the full runs.
-4. New guard, old tests, doc gate, then commit.
-
-## How much there is
-
-Haro's count of stzlib at 4760d0adf (`study/symbols/s0.txt`): 1,556 tests for a named parameter, 567 comparisons and 312
-cases. The first figure is smaller work than it looks. The file `list/stzListNamedParams.haro` holds 1,350 symbols,
-nearly all of them in small helper functions that each test for one spelling, and those go together at the end, when
-nothing calls them. What needs a person is the 410 functions, in 61 files, that accept a named parameter; `stzTable`
-(73), `stzList` (71) and `stzFuncs` (33) hold the most.
+4. Build the library once, `haro prefix stzBase.ring` with a private `HARO_CACHE`; each test then takes about a second
+   or two. Run every existing test that calls the class BEFORE and AFTER, and compare the outputs line by line.
+5. New guard, doc gate, then commit. A rebuilt `haro.exe` or an edited library file needs a new prefix.
