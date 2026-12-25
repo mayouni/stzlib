@@ -202,7 +202,7 @@ func StzRunImplementation(ptFaculty, ptImplId, pxInput, pvParams)
 	# the memo: a parcel made by the same implementation (same version) from the same input is deterministic and free
 	tMemo = ""
 	if StzIsTrue(xImpl[:deterministic]) and _StzParamsAreMemoisable(pvParams)
-		tMemo = StzEngineCryptoSha256(ptFaculty + "|" + ptImplId + "|" + xImpl[:version] + "|" + StzParcelCanonical(pxInput) + "|" + @@(pvParams))
+		tMemo = StzEngineCryptoSha256(ptFaculty + "|" + ptImplId + "|" + xImpl[:version] + "|" + StzParcelCanonical(pxInput) + "|" + StzParcelCanonical(pvParams))
 		nM = _StzMemoRow(tMemo)
 		if nM > 0
 			$bStzMemoHit = true
