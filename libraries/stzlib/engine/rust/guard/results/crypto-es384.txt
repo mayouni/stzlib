@@ -1,0 +1,37 @@
+crypto_es384.haro -- ES384 (P-384 with SHA-384) in stz_crypto, RUST-ES384-01, 2026-12-24
+Contract: stzlib 64aeab3fc and d0b965b0c (engine/src/crypto.zig, webauthn.zig, x509.zig, xmldsig.zig).
+The guard was run on the Zig, then committed, before the Rust had the calls. Runner: haro.exe as installed that day.
+
+Zig  stz_crypto.dll 9756ba6291716115 (stzlib 42693b009, ReleaseSafe)       51 of 51
+Rust stz_crypto.dll 2fc68d6d339bf89b (Mbed TLS from engine/vendor)         51 of 51, the same lines
+
+crypto_guard.haro (309 assertions), on both:
+  Zig   292: 16 are the input rule, which the Zig does not keep, and 1 is the line below
+  Rust  308: 1 is the line below
+  The line: "ISRG Root X2 is P-384, which ES256 does not read: key empty". Out of date since d0b965b0c, which makes the
+  engine read P-384 certificates. That guard is frozen and is left as it is; scene 5 of crypto_es384 holds the answer.
+Unit tests: 21 of 21. names_check: 3,202 names in the Zig bridges, 0 the Rust does not have.
+
+Time of 300 calls, in ms, two runs each:
+                 Zig          Rust
+  ES256 sign     228  239     163  142
+  ES256 check    203  214     600  623
+  ES384 sign     818  857     306  346
+  ES384 check    851  885    1033  944
+A check on P-256 takes 2 ms in the Rust and 0.7 ms in the Zig.
+
+The library's own tests, on the two libraries in copies of the shared folder that differ in stz_crypto alone:
+60 programs (every one under base/test that names a signature, sign-in, certificate or crypto call), 2026-12-25. No
+program answers differently on the two; where two outputs differ, it is in times, random ids and paths.
+  42  pass whole on both. Among them signature (37 of 37), signin_es384 (33), the SAML, passkey, OpenID, one-time-code
+      and password programs, federation admission, plan approval, broker_door (33, with HARO_EXE set), boundary_run (22)
+      and mtls (15, with its test certificates in place).
+  18  are not proof of anything, or only in part; the same on both:
+      no output: image/_golden/doc_vlm_v1 and v2, security/_boundary_run (data and helper files)
+      wants an argument, a model or a file this copy has not: _federation_once_host, clusterbench/run, codebench/judge,
+      atelier_edition, screenshot_facts, bench_render, payments_live_adapter, crypto_planted/receipts
+      passes until a part that wants a model, a certificate or a second host: reading_ranker, model_journal,
+      stzWebSocket (11 checks), stzWebSocketServer (3), image_quality, federation_once (stops in scene 7)
+      did not end in 420 s: slice_narrated, whose only call here is SHA-256
+A first pass over the 60 was thrown away: the copy lacked the engine's name files, so every program stopped at the load
+on both sides and read as identical. boundary_run failed once on the Zig, in its first, uncompiled run (a 60 s wait).

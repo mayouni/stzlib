@@ -88,7 +88,8 @@ list: a build without them would put their Zig back.
 
    | Guard | Library | Also needs |
    |---|---|---|
-   | crypto_guard | stz_crypto | |
+   | crypto_guard | stz_crypto | One of its 309 is out of date (ISRG Root X2, below) |
+   | crypto_es384 | stz_crypto | |
    | image_guard | stz_image | |
    | testoor_t1 to t5_guard | stz_testoor | |
    | ws_guard | stz_ws | `STZ_OPENSSL`, an openssl program, for its TLS scenes |
@@ -169,3 +170,17 @@ the Rust stz_reactor it is green, 60 of 60, and so it goes with part 4b.
 checked, and it can go in the same build as part 4a.**
 
 Evidence: `guard/results/wave4-rehearsal-evidence.txt`.
+
+### ES384 in stz_crypto (RUST-ES384-01, 2026-12-24)
+
+The Zig gained ES384 at stzlib 64aeab3fc and d0b965b0c, after this group was ported and after the rehearsal above. The
+Rust now has it: the three calls (`StzEngineCryptoEs384KeyPair`, `SignEs384`, `VerifyEs384`), and P-384 keys in
+passkeys, SAML and certificates, where the length of the key decides the curve. ES256 and ES384 are one code over a
+curve (`mbed.rs`, `Curve`), so the ES256 checks cover it too.
+
+`guard/crypto_es384.haro`: 51 of 51 on both libraries, with values from RFC 6979, OpenSSL, a published certificate and
+Python's integers. The frozen `crypto_guard.haro` holds one answer that the change made out of date (a P-384
+certificate's key was empty and is now read): 308 of 309 is its right result from now on. A stz_crypto built before
+this section lacks the three names: `tools/names_check.haro` says so.
+
+Evidence: `guard/results/crypto-es384.txt`.
