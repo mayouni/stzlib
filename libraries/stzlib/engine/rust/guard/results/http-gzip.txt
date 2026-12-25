@@ -1,0 +1,23 @@
+Compressed answers in the Rust stz_http (HTTP-GZIP-01), 2026-12-25
+
+Rust stz_http.dll e227dea837bf81fe -- Zig stz_http.dll d6f722f53c365e23, stzlib main with 39e662415 in it
+Each ran with the Rust stz_testsrv and with the Zig one, both with the route /encoded/: the same counts.
+testsrv_guard.haro on the two servers: Rust 74 of 74; Zig 56, 18 failed, the number on record.
+
+Before: the Rust gave a gzip body as it came, and sent no Accept-Encoding when the option was named with no value, which is
+what stzHttpClient.AcceptGzip() sends. Now both are libcurl 8.24's: decode.rs says which encodings, in which order, and what
+is refused.
+
+http_guard.haro, revision 3 (267 assertions):
+  Rust 267 of 267
+  Zig  248; scene 11 (the 22 new ones) 22 of 22; the 19 are the ones its first run recorded
+The crate's tests: 15 of 15, among them a stream given one byte at a time and a chunked answer cut inside the stream.
+
+The library's programs, on two engine folders that differ in stz_http alone:
+  72_http_features   Rust 13 of 13, Zig 13 of 13 (a real gzip answer from the network)
+  73_http_loopback   Rust 14 of 15, Zig 15: a plain body past 4 MiB is read whole by the Rust, where the Zig answers -2
+  71_http2           Rust 2 of 6, Zig 6: the Rust speaks HTTP/1.1
+The last two are as they were on 2026-12-20.
+
+One difference in the limits: a decoded body may grow to 64 MiB in the Rust and 4 MiB in the Zig; past it both answer -2
+and the same words.

@@ -407,6 +407,10 @@ class stzHttpTask from stzReactiveTask
 	        _cBody_ = pData
 	    ok
 
+	    # an acting agent carries no credential it came across (stzFoundCredential)
+	    if $tStzCaller != ""
+	        StzRequireNoFoundCredential("stzReactiveHttp", "" + purl + char(10) + _cBody_)
+	    ok
 	    _cOut_ = StzEngineHttpRequestEx(pnCode, "" + purl, "", "", _cBody_, 0, 0, "")
 	    @lastStatus = StzEngineHttpLastStatus()
 

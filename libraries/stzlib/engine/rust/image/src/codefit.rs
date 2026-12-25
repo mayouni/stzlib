@@ -2,6 +2,7 @@
 //! Every border between a dark and a light square is found in the gray picture where the brightness crosses half way, and
 //! one perspective, with one spread of the ink, is fitted to them. Coordinates are on pixel EDGES, as quirc's corners are.
 
+use crate::lens::Glass;
 use crate::imcore::{f64_of, usize_of};
 
 pub struct Fit {
@@ -87,13 +88,18 @@ struct Pic<'a> {
     h: usize,
     ox: f64,
     oy: f64,
+    /// the lens the picture was taken through: the fit is then in the straight picture
+    glass: Option<&'a Glass>,
 }
 
 impl Pic<'_> {
     /// The brightness at a point, between pixel centres by straight lines; None outside the picture.
     fn at(&self, x: f64, y: f64) -> Option<f64> {
-        let fx = x + self.ox - 0.5;
-        let fy = y + self.oy - 0.5;
+        let mut fx = x + self.ox - 0.5;
+        let mut fy = y + self.oy - 0.5;
+        if let Some(g) = self.glass {
+            [fx, fy] = g.bent(fx, fy)?;
+        }
         if !(fx >= 0.0 && fy >= 0.0) || fx > f64_of(self.w - 1) || fy > f64_of(self.h - 1) {
             return None;
         }
@@ -317,11 +323,11 @@ fn least_certain(p: &Persp, now: &[f64; 8], normal: &[[f64; N]; N], rms: f64) ->
 
 /// The place of a decoded code whose squares are `bits` (quirc's `cell_bitmap`, `n` squares a side), starting from the
 /// corners quirc gave. None when the borders do not agree on a place near them; the caller then keeps what it had.
-pub fn fit(gray: &[u8], w: usize, h: usize, n: usize, bits: &[u8], start: &[f64; 8]) -> Option<Fit> {
+pub fn fit(gray: &[u8], w: usize, h: usize, n: usize, bits: &[u8], start: &[f64; 8], glass: Option<&Glass>) -> Option<Fit> {
     if n < 21 || w < 2 || h < 2 {
         return None;
     }
-    let mut pic = Pic { g: gray, w, h, ox: 0.0, oy: 0.0 };
+    let mut pic = Pic { g: gray, w, h, ox: 0.0, oy: 0.0, glass };
     for k in 0..4 {
         pic.ox += start[2 * k] / 4.0;
         pic.oy += start[2 * k + 1] / 4.0;

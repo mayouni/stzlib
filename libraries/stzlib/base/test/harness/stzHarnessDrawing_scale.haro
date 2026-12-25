@@ -107,6 +107,46 @@ else
 	Add($vSkipped, "the pixel scenario (5 assertions): no graphics device answered")
 end
 
+? "SCENARIO: one wire seen against its plan (REQ-10 item 2)"
+# the observation of stzHarnessDeviation_measured.haro: W3 takes a detour 42 mm above the trunk between x = 300
+# and x = 480, and is seen no farther than (940,120), 100 mm short of XC
+vSeen = [ [ 100, 300 ], [ 300, 300 ], [ 330, 342 ], [ 450, 342 ], [ 480, 300 ], [ 700, 300 ], [ 940, 120 ] ]
+oDev = new stzHarnessDeviation(oH, [ [ "wire", "W3" ], [ "points", vSeen ] ])
+oD2 = new stzHarnessDrawing(oH)
+oD2.SetObservation(oDev)
+vSize2 = oD2.Size()
+Check("the observation adds 80 pixels above the board for its summary and legend", vSize2[1] = vSize[1] and vSize2[2] = vSize[2] + 80)
+Check("the board keeps its scale", Same(oD2.PixelOf(100, 300)[1], oD.PixelOf(100, 300)[1]) and Same(oD2.PixelOf(100, 300)[2], oD.PixelOf(100, 300)[2] + 80.0f))
+nBoardSvg = Len(tSvg)
+oD2.ToSVG("guard-seen.svg")
+tSvg = Read("guard-seen.svg")
+Remove("guard-seen.svg")
+# the canvas writes a colour as rgb(r,g,b) and a text as the outlines of its glyphs, so the SVG is searched for
+# the four colours in that form; the words themselves are checked through stzHarnessDeviation's own guard
+vCol = oD2.ObservationColors()
+Check("the four colours are the documented ones", vCol[1] = "#1D4ED8" and vCol[2] = "#C2410C" and vCol[3] = "#DC2626" and vCol[4] = "#F7A8A8")
+Check("the planned route is drawn in its colour", SubStr(tSvg, "rgb(29,78,216)") > 0)
+Check("the seen route is drawn in its colour", SubStr(tSvg, "rgb(194,65,12)") > 0)
+Check("the deviation is marked in its colour", SubStr(tSvg, "rgb(220,38,38)") > 0)
+Check("the stretch that deviates lies on its pale band", SubStr(tSvg, "rgb(247,168,168)") > 0)
+Check("the summary, the legend and the three labels add to the picture", Len(tSvg) > nBoardSvg + 20000)
+if StzGraphicsDevice()
+	xPix = oD2.ToPixels()
+	nW = vSize2[1]
+	vP = oD2.PixelOf(440, 342)
+	Check("the seen route runs along the top of the detour", HexAt(xPix, nW, Integer(Floor(vP[1])), Integer(Floor(vP[2]))) = vCol[2])
+	Check("and a pale red band marks it off the band", HexAt(xPix, nW, Integer(Floor(vP[1])), Integer(Floor(vP[2])) - 6) = vCol[4])
+	vP = oD2.PixelOf(440, 300)
+	Check("the planned route runs along the trunk under the detour", HexAt(xPix, nW, Integer(Floor(vP[1])), Integer(Floor(vP[2]))) = vCol[1])
+	vP = oD2.PixelOf(600, 300)
+	Check("where the two agree the seen route lies over the planned one", HexAt(xPix, nW, Integer(Floor(vP[1])), Integer(Floor(vP[2]))) = vCol[2])
+	# 925 mm along the plan, 25 mm past where the wire was last seen and clear of the mark at 955 mm
+	vP = oD2.PixelOf(960, 105)
+	Check("beyond the last point seen the planned route is alone", HexAt(xPix, nW, Integer(Floor(vP[1])), Integer(Floor(vP[2]))) = vCol[1])
+else
+	Add($vSkipped, "the observation's pixels (5 assertions): no graphics device answered")
+end
+
 ? ""
 for i = 1 to Len($vSkipped)
 	? "SKIPPED: " + $vSkipped[i]

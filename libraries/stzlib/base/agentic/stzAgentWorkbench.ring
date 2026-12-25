@@ -244,6 +244,7 @@ class stzAgentWorkbench from stzObject
 		_cText_ = "" + $aStzAgentWorkbenches[This._Slot()][2].ContentOf(pcPath)
 		# a decoy secret mirrored into the workbench is seen when its copy is read (stzDecoy)
 		StzDecoyGate("" + $tStzCaller, "a file in its workbench", _cText_)
+		StzNoteCredentialsInText("the file " + pcPath, _cText_)
 		return _cText_
 
 	# Returns how many operations have been rehearsed.
@@ -306,6 +307,8 @@ class stzAgentWorkbench from stzObject
 		_cText_ = $aStzAgentWorkbenches[This._Slot()][2].ReadReal(pcPath)
 		# a decoy secret ends the run here, before its text reaches the agent (stzDecoy)
 		StzDecoyGate("" + $tStzCaller, "a file it read", _cText_)
+		# a credential in it is remembered, and leaves with no request, mail or prompt (stzFoundCredential)
+		StzNoteCredentialsInText("the file " + pcPath, _cText_)
 		return _cText_
 
 	# TRUE if the file exists as the agent should see it: held by the workbench, or not deleted and present on the real disk.

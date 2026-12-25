@@ -22,7 +22,8 @@ use crate::buffers::{
 use crate::ffi;
 use crate::num::{f32_of, f64_of_u64, f64_of_usize, i16_trunc, usize_trunc};
 use crate::ring::{OwnedRing, round_up_pow2};
-use std::ffi::c_void;
+use std::ffi::{CString, c_void};
+use std::io::{Read, Seek, SeekFrom};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use stz_zmath::ZigMath;
 
@@ -60,12 +61,63 @@ pub fn last_error() -> Vec<u8> {
 
 // ---------------------------------------------------------------- decode
 
+/// What a decode reads: a file, through a buffer of 64 KB, or bytes in memory (sound.zig's Source; the seek that
+/// refuses to pass the end is in csrc/ma_shim.c).
+enum Input<'a> {
+    File { f: std::fs::File, base: u64, held: Vec<u8> },
+    Bytes(&'a [u8]),
+}
+
+impl Input<'_> {
+    /// Up to dst.len() bytes from `pos`; fewer at the end, or when the file cannot be read further.
+    fn read_at(&mut self, pos: u64, dst: &mut [u8]) -> usize {
+        match self {
+            Input::Bytes(b) => {
+                let from = usize::try_from(pos).ok().and_then(|p| b.get(p..)).unwrap_or(&[]);
+                let k = from.len().min(dst.len());
+                dst[..k].copy_from_slice(&from[..k]);
+                k
+            }
+            Input::File { f, base, held } => {
+                let mut done = 0;
+                while done < dst.len() {
+                    let at = pos + u64::try_from(done).unwrap_or(0);
+                    let skip = at.checked_sub(*base).and_then(|d| usize::try_from(d).ok()).filter(|d| *d < held.len());
+                    let from = if let Some(d) = skip {
+                        &held[d..]
+                    } else {
+                        held.clear();
+                        *base = at;
+                        let ok = f.seek(SeekFrom::Start(at)).is_ok() && f.by_ref().take(64 * 1024).read_to_end(held).is_ok();
+                        if !ok || held.is_empty() {
+                            break;
+                        }
+                        &held[..]
+                    };
+                    let k = from.len().min(dst.len() - done);
+                    dst[done..done + k].copy_from_slice(&from[..k]);
+                    done += k;
+                }
+                done
+            }
+        }
+    }
+}
+
+/// The C source's read: `user` is the Input the decoder was opened with.
+unsafe extern "C" fn read_input(user: *mut c_void, pos: u64, dst: *mut c_void, n: usize) -> usize {
+    // SAFETY: `user` is the Input that `decode` lends for the decoder's whole life, reached by no one else meanwhile;
+    // `dst` has room for `n` bytes, as the C glue passes miniaudio's own buffer and length.
+    let (input, out) = unsafe { (&mut *user.cast::<Input>(), std::slice::from_raw_parts_mut(dst.cast::<u8>(), n)) };
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| input.read_at(pos, out))).unwrap_or(0)
+}
+
 /// The opened decoder, closed when dropped.
 struct Decoder(*mut c_void);
 
 impl Drop for Decoder {
     fn drop(&mut self) {
-        // SAFETY: self.0 is a decoder stz_ma_decoder_open_* answered, closed once, here.
+        // SAFETY: self.0 is a decoder stz_ma_decoder_open answered, closed once, here.
         unsafe { ffi::stz_ma_decoder_close(self.0) };
     }
 }
@@ -75,7 +127,10 @@ fn read_all_frames(st: &mut Sound, dec: &Decoder, channels: u32) -> Option<(Vec<
     // SAFETY: dec.0 is a live decoder.
     let total = unsafe { ffi::stz_ma_decoder_length(dec.0) };
     let ch = usize::try_from(channels).unwrap_or(0);
-    let mut cap: usize = if total > 0 { usize::try_from(total).unwrap_or(usize::MAX) } else { 48000 };
+    // The length is the FILE's word: a FLAC of 1.6 KB may declare 2^36 samples. What it declares is reserved up to
+    // 64 MB; past that the buffer grows with the frames that really arrive.
+    let believed = (64 << 20) / size_of::<f32>() / ch.max(1);
+    let mut cap: usize = if total > 0 { usize::try_from(total).unwrap_or(usize::MAX).min(believed).max(1) } else { 48000 };
     let Some(mut data) = cap.checked_mul(ch).and_then(zeros) else {
         st.set_err("out of memory allocating the decoded buffer");
         return None;
@@ -122,39 +177,42 @@ fn finish_decode(st: &mut Sound, dec: &Decoder) -> i64 {
     st.adopt(data, frames, ch, rate)
 }
 
-/// loadfile(path) -> a buffer of the file's samples at its own channels and rate, or 0 (lasterror says why)
-pub fn load_file(path: &[u8]) -> i64 {
-    let mut st = sound();
-    let dec = match wide(path) {
-        // SAFETY: w is a UTF-16 path ending in 0.
-        Some(w) => unsafe { ffi::stz_ma_decoder_open_file_w(w.as_ptr()) },
-        None => {
-            st.set_err("path is not valid UTF-8");
-            std::ptr::null_mut()
-        }
-    };
+/// `name` only tells the decoder which format to try first, by its extension.
+fn decode(st: &mut Sound, mut input: Input, size: u64, name: &CString, refusal: &str) -> i64 {
+    // SAFETY: name ends in 0; `input` outlives the decoder, which is closed before this function returns.
+    let dec = unsafe { ffi::stz_ma_decoder_open(name.as_ptr(), size, read_input, (&raw mut input).cast()) };
     if dec.is_null() {
         st.bump(CTR_DECODE_ERRORS, 1.0);
-        st.set_err("could not open or decode the file (unknown format, or missing)");
+        st.set_err(refusal);
         return 0;
     }
     let dec = Decoder(dec);
-    finish_decode(&mut st, &dec)
+    finish_decode(st, &dec)
+}
+
+/// loadfile(path) -> a buffer of the file's samples at its own channels and rate, or 0 (lasterror says why)
+pub fn load_file(path: &[u8]) -> i64 {
+    const REFUSAL: &str = "could not open or decode the file (unknown format, or missing)";
+    let mut st = sound();
+    let opened = std::str::from_utf8(path).ok().and_then(|p| Some((std::fs::File::open(p).ok()?, CString::new(p).ok()?)));
+    let Some((f, name)) = opened else {
+        st.bump(CTR_DECODE_ERRORS, 1.0);
+        st.set_err(REFUSAL);
+        return 0;
+    };
+    let size = f.metadata().map(|m| m.len()).unwrap_or(0);
+    decode(&mut st, Input::File { f, base: 0, held: Vec::new() }, size, &name, REFUSAL)
 }
 
 /// loadmemory(bytes) -> a buffer of the bytes' samples, or 0; the bytes are not kept
 pub fn load_memory(bytes: &[u8]) -> i64 {
     let mut st = sound();
-    // SAFETY: bytes are lent for this call, and the decoder is closed before it returns.
-    let dec = unsafe { ffi::stz_ma_decoder_open_memory(bytes.as_ptr().cast(), bytes.len()) };
-    if dec.is_null() {
-        st.bump(CTR_DECODE_ERRORS, 1.0);
-        st.set_err("could not decode the memory block (unknown format)");
-        return 0;
+    let size = u64::try_from(bytes.len()).unwrap_or(0);
+    let id = decode(&mut st, Input::Bytes(bytes), size, &CString::from(c"memory"), "could not decode the memory block (unknown format)");
+    if id != 0 {
+        st.bump(CTR_DECODE_BYTES, f64_of_usize(bytes.len()));
     }
-    let dec = Decoder(dec);
-    st.bump(CTR_DECODE_BYTES, f64_of_usize(bytes.len()));
-    finish_decode(&mut st, &dec)
+    id
 }
 
 /// newsilent(frames, channels, rate) -> a buffer of silence, or 0 (refused: every one positive, channels 1..64)

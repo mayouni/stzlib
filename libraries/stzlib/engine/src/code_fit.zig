@@ -9,9 +9,14 @@
 //! One more number is fitted with them: how far every border has moved from dark towards light. Printing ink spreads, and a
 //! picture's gamma moves the half-way brightness; both move all borders alike, and neither may move a corner.
 //!
+//! Through a LENS that bends, a code's sides are curves and no perspective fits them: its corners would come out pushed
+//! away from the middle of the picture. With the lens known, the same fit works in the straight picture and reads each
+//! brightness where the lens put it, on the pixels of the picture itself; the corners are then the straight picture's.
+//!
 //! Coordinates are on pixel EDGES (the left edge of pixel 0 is 0), as quirc's corners are.
 
 const std = @import("std");
+const optics = @import("lens.zig");
 
 pub const Fit = struct {
     pts: [8]f64, // the four corners, from the top left, clockwise
@@ -80,10 +85,16 @@ const Pic = struct {
     h: usize,
     ox: f64, // the fit works about the middle of the code
     oy: f64,
+    glass: ?*const optics.Glass = null, // the lens the picture was taken through
     /// the brightness at a point, between pixel centres by straight lines; null outside the picture
     fn at(s: *const Pic, x: f64, y: f64) ?f64 {
-        const fx = x + s.ox - 0.5;
-        const fy = y + s.oy - 0.5;
+        var fx = x + s.ox - 0.5;
+        var fy = y + s.oy - 0.5;
+        if (s.glass) |g| {
+            const b = g.bent(fx, fy) orelse return null;
+            fx = b[0];
+            fy = b[1];
+        }
         if (!(fx >= 0 and fy >= 0)) return null;
         if (fx > @as(f64, @floatFromInt(s.w - 1)) or fy > @as(f64, @floatFromInt(s.h - 1))) return null;
         const x0: usize = @intFromFloat(fx);
@@ -197,10 +208,10 @@ fn lessThan(_: void, a: f64, b: f64) bool {
 }
 
 /// The place of a decoded code whose squares are `bits` (quirc's cell_bitmap, `n` squares a side), starting from the
-/// corners quirc gave. null when the borders do not agree on a place near them; the caller then keeps what it had.
-pub fn fit(alloc: std.mem.Allocator, gray: []const u8, w: usize, h: usize, n: usize, bits: []const u8, start: [8]f64) ?Fit {
+/// corners quirc gave; with a `glass`, both are in the straight picture. null when the borders do not agree on a place near them; the caller then keeps what it had.
+pub fn fit(alloc: std.mem.Allocator, gray: []const u8, w: usize, h: usize, n: usize, bits: []const u8, start: [8]f64, glass: ?*const optics.Glass) ?Fit {
     if (n < 21 or w < 2 or h < 2) return null;
-    var pic = Pic{ .g = gray, .w = w, .h = h, .ox = 0, .oy = 0 };
+    var pic = Pic{ .g = gray, .w = w, .h = h, .ox = 0, .oy = 0, .glass = glass };
     for (0..4) |k| {
         pic.ox += start[2 * k] / 4;
         pic.oy += start[2 * k + 1] / 4;

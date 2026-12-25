@@ -1,0 +1,111 @@
+# A FILE FROM OUTSIDE DOES NOT END THE PROGRAM -- RADAR-USB2SHELL-01 (a), narrated
+#
+# Four files, each of which ended or held the program that opened it before 2026-12-25, through the engine's own doors.
+# They were found by `zig build fuzz-media` and are kept in engine/src/fuzz_seeds. Beside each, a good file of the same
+# kind still opens.
+#
+#   Scene 1  a sound whose signal overflows the decoder's sum: the program ended
+#   Scene 2  a WAV whose `fact` chunk says it is shorter than the four bytes it holds: the program hung
+#   Scene 3  a PSD with transparency, whose white border goes below zero: the program ended
+#   Scene 4  a font whose tables point outside the file: memory outside the font was read
+#
+# The fifth, an HTTP/2 server that sends 0xFFFFFFFF as a setting, needs a TLS server that speaks HTTP/2 and is not here:
+# the fuzz harness covers its parser, and it was run by hand on a loopback server (SOFTANZA_THREAT_MODEL.md, G82).
+#
+# RUNS ON haro.exe with the library, on an engine built from this commit or after: an older one ends the guard itself.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+$tSeeds = "../../../engine/src/fuzz_seeds/"
+
+Scenario("1. a sound that overflows")
+nS = StzEngineSoundLoadFile($tSeeds + "ms.wav")
+Then("a Microsoft ADPCM file of noise is decoded from a file", nS > 0, true)
+Then("...to its two blocks of 500 frames, as it declares 1,000", StzEngineSoundFrames(nS), 1000)
+Then("...with sound in it", StzEngineSoundPeak(nS) > 0, true)
+StzEngineSoundFree(nS)
+nS = StzEngineSoundLoadMemory(Read($tSeeds + "ms.wav"))
+Then("the same from memory", StzEngineSoundFrames(nS), 1000)
+StzEngineSoundFree(nS)
+
+Scenario("2. a length that wraps")
+nT = StzEngineTimeNowMs()
+nS = StzEngineSoundLoadFile($tSeeds + "found/fact_shorter_than_itself.wav")
+Then("it comes back from a file, and quickly", StzEngineTimeNowMs() - nT < 2000, true)
+if nS > 0
+    StzEngineSoundFree(nS)
+end
+nT = StzEngineTimeNowMs()
+nS = StzEngineSoundLoadMemory(Read($tSeeds + "found/fact_shorter_than_itself.wav"))
+Then("and from memory", StzEngineTimeNowMs() - nT < 2000, true)
+if nS > 0
+    StzEngineSoundFree(nS)
+end
+nS = StzEngineSoundLoadFile($tSeeds + "s16.wav")
+Then("an ordinary WAV has its 300 frames", StzEngineSoundFrames(nS), 300)
+Then("...its two channels", StzEngineSoundChannels(nS), 2)
+StzEngineSoundFree(nS)
+nS = StzEngineSoundLoadFile($tSeeds + "mix.flac")
+Then("a FLAC its 576", StzEngineSoundFrames(nS), 576)
+StzEngineSoundFree(nS)
+nS = StzEngineSoundLoadFile($tSeeds + "l3.mp3")
+Then("an MP3 opens", StzEngineSoundFrames(nS) > 0, true)
+StzEngineSoundFree(nS)
+
+Scenario("3. a colour below zero")
+nI = StzEngineImageLoad($tSeeds + "found/below_zero.psd")
+Then("the PSD opens", nI > 0, true)
+StzEngineImageFree(nI)
+nI = StzEngineImageLoad($tSeeds + "rgba.png")
+Then("a PNG opens", nI > 0, true)
+StzEngineImageFree(nI)
+
+Scenario("4. a font that points outside itself")
+nF = StzEngineGpuFontLoad(Read($tSeeds + "found/altered_offsets.ttf"))
+nGlyphs = 0
+if nF > 0
+    nGlyphs = StzEngineGpuFontGlyphCount(nF)
+end
+nDrawn = 0
+for nG = 0 to nGlyphs - 1
+    vB = StzEngineGpuGlyphBitmap(nF, nG, 24)
+    nDrawn = nDrawn + 1
+end
+Then("every glyph it claims is asked for, and answered", nDrawn, nGlyphs)
+if nF > 0
+    StzEngineGpuFontFree(nF)
+end
+nF = StzEngineGpuFontLoad(Read($tSeeds + "seed.ttf"))
+Then("the font it was made from has its 8 glyphs", StzEngineGpuFontGlyphCount(nF), 8)
+vB = StzEngineGpuGlyphBitmap(nF, 3, 24)
+Then("...and its round one is 12 pixels wide at 24", vB[1], 12)
+StzEngineGpuFontFree(nF)
+nF = StzEngineGpuFontLoad(Read($tSeeds + "seed.otf"))
+vB = StzEngineGpuGlyphBitmap(nF, 3, 24)
+Then("the same in cubic outlines", vB[1], 12)
+StzEngineGpuFontFree(nF)
+Then("bytes that are no font are refused", StzEngineGpuFontLoad("this is not a font file"), 0)
+
+? ""
+? "================================================"
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+? "================================================"
+Shutdown($nFail)
+
+func Scenario(tTitle)
+    ? ""
+    ? "SCENARIO: " + tTitle
+end
+
+func Then(tWhat, xGot, xExpected)
+    if StrCmp(String(xGot), String(xExpected)) = 0
+        $nPass = $nPass + 1
+        ? "  THEN  " + tWhat + "  [PASS]"
+    else
+        $nFail = $nFail + 1
+        ? "  THEN  " + tWhat + "  [FAIL]"
+        ? "    expected: " + String(xExpected)
+        ? "    got:      " + String(xGot)
+    end
+end

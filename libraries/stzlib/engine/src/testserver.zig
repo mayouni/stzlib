@@ -20,6 +20,7 @@
 //   /auth           -> 401 unless an Authorization header is present
 //   /setcookie      -> 200 + "Set-Cookie: sid=abc123"
 //   /checkcookie    -> 200, body = the received Cookie header (or "none")
+//   /encoded/{e}    -> 200, body = the request's own, + "Content-Encoding: {e}"
 //   /reqheaders     -> 200, body = the request's header block, and its X-Key
 //                      header sent back as "X-Seen-Key" (the credential broker's
 //                      echo case: the value must come back masked in both)
@@ -177,6 +178,10 @@ fn handle(stream: std.net.Stream) void {
     } else if (std.mem.eql(u8, path, "/checkcookie")) {
         const cv = headerValue(req, "cookie") orelse "none";
         respondBytes(stream, 200, cv, "");
+    } else if (std.mem.startsWith(u8, path, "/encoded/")) {
+        var hbuf: [256]u8 = undefined;
+        const ce = std.fmt.bufPrint(&hbuf, "Content-Encoding: {s}\r\n", .{path["/encoded/".len..]}) catch "";
+        respondBytes(stream, 200, body, ce);
     } else {
         respond(stream, 200, "ok", "");
     }

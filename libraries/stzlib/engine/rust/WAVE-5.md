@@ -136,3 +136,8 @@ The seven the Zig misses are the seam's input rule: a fraction, a text for a num
 - **Not run:** a real camera on Linux.
 
 Evidence: `guard/results/camera.txt`.
+
+## Files that lie (RUST-READERFLAGS-01, 2026-12-25)
+
+stz_sound, stz_audiodev and stz_gui are taken from the commit that adds this section or a later one: before it, a WAV
+could end the program or never return. The record is `guard/results/readerflags.txt`.

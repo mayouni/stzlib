@@ -10,6 +10,10 @@
 #                  clip and the taped stretch, every wire in   #
 #                  its colour, and the wiring table under it.  #
 #                                                              #
+#                  With SetObservation, one wire as seen: its  #
+#                  planned route, its seen route, and every    #
+#                  deviation marked (REQ-10 item 2).           #
+#                                                              #
 #                  HARNESS-REQS-01, REQ-10 item 1. The probe   #
 #                  harness-vision/probes/board/board_judge.haro#
 #                  (PictureOf) was its seed. Written in Haro.  #
@@ -66,7 +70,7 @@ end
 #
 #   receiver   o1 = new stzHarnessDrawing(oHarness)
 #   example    o1.ToPNG("board.png")
-#   see        stzHarness, stzHarnessPlan, stzCanvas
+#   see        stzHarness, stzHarnessPlan, stzHarnessDeviation, stzCanvas
 class stzHarnessDrawing
 
 	@vSteps = []
@@ -83,6 +87,14 @@ class stzHarnessDrawing
 	@vMarkers = []
 	@vPaths = []
 	@vConnectors = []
+	@bObs = false
+	@tObsWire = ""
+	@nObsStep = 0
+	@tObsSummary = ""
+	@vObsPlanned = []
+	@vObsSeen = []
+	@vObsOff = []
+	@vObsUnseen = []
 
 	# Prepares the drawing of a sound harness.
 	#
@@ -152,6 +164,36 @@ class stzHarnessDrawing
 		@vColors = pvTable
 	end
 
+	# Draws one observed wire over the harness, its deviations marked.
+	#
+	# Its planned route is drawn in blue, the route it was seen along in orange, and each deviation in red with what
+	# it measures. The other wires are drawn in grey, a legend names every colour on the board, and the wire's row
+	# in the table is marked.
+	#
+	#   poDeviation   a stzHarnessDeviation of the same harness
+	#   returns       nothing
+	#   see           stzHarnessDeviation
+	def SetObservation(poDeviation)
+		@bObs = true
+		@tObsWire = poDeviation.Wire()
+		@nObsStep = poDeviation.Step()
+		@tObsSummary = poDeviation.Summary()
+		@vObsPlanned = poDeviation.PlannedPoints()
+		@vObsSeen = poDeviation.SeenPoints()
+		@vObsOff = poDeviation.OffBand()
+		@vObsUnseen = poDeviation.NotSeen()
+	end
+
+	# Returns the four colours an observation is drawn in.
+	#
+	# They are the planned route, the seen route, the marks of a deviation (its ring, its line and its box), and the
+	# pale band laid under the stretch that deviates.
+	#
+	#   returns    a list of four hex texts
+	def ObservationColors
+		return [ "#1D4ED8", "#C2410C", "#DC2626", "#F7A8A8" ]
+	end
+
 	# Sets the font file the labels and the table are written with.
 	#
 	#   ptPath     the path of a TrueType or OpenType font
@@ -218,6 +260,9 @@ class stzHarnessDrawing
 	end
 
 	def _Top
+		if @bObs
+			return 176.0f
+		end
 		return 96.0f
 	end
 
@@ -277,9 +322,18 @@ class stzHarnessDrawing
 		tInk = "#1D2733"
 		tSoft = "#4A5563"
 
-		# the title and the scale
-		this._Text(oC, oF, @tTitle, this._Margin(), 44.0f, 24, tInk)
-		this._Text(oC, oF, "Board " + String(Integer(@fBoardW)) + " x " + String(Integer(@fBoardH)) + " mm, drawn to scale (1 mm = " + StzHarnessFixed(@fScale, 2) + " px). The pale corridor is the on-path band, " + StzHarnessFixed(@fBand, 1) + " mm each side.", this._Margin(), 74.0f, 18, tSoft)
+		# the title and the scale, or with an observation the step, what was seen, and the legend
+		if @bObs
+			this._Text(oC, oF, @tTitle + " -- step " + String(@nObsStep) + ", wire " + @tObsWire + " as seen", this._Margin(), 44.0f, 24, tInk)
+			vLines = this._Wrapped(oF, @tObsSummary, 18, Float(this._PicW()) - 2.0f * this._Margin())
+			for i = 1 to Len(vLines)
+				this._Text(oC, oF, vLines[i], this._Margin(), 74.0f + 26.0f * Float(i - 1), 18, tInk)
+			end
+			this._Legend(oC, oF, 140.0f, tSoft)
+		else
+			this._Text(oC, oF, @tTitle, this._Margin(), 44.0f, 24, tInk)
+			this._Text(oC, oF, "Board " + String(Integer(@fBoardW)) + " x " + String(Integer(@fBoardH)) + " mm, drawn to scale (1 mm = " + StzHarnessFixed(@fScale, 2) + " px). The pale corridor is the on-path band, " + StzHarnessFixed(@fBand, 1) + " mm each side.", this._Margin(), 74.0f, 18, tSoft)
+		end
 
 		# the board
 		oC.AddRect(this._X(0.0f), this._Y(@fBoardH), @fBoardW * @fScale, @fBoardH * @fScale)
@@ -328,17 +382,26 @@ class stzHarnessDrawing
 			if fWidth < 3.0f
 				fWidth = 3.0f
 			end
-			tHex = this._Hex(StzHarnessField(vS, "colour"))
-			# a light wire gets a dark edge so it shows on the pale board
-			if Float(StzContrastOf(tHex, "#F2F4F7")) < 1.6f
+			if @bObs
+				# with an observation every wire is grey, so the planned and the seen route stand out
 				oC.AddPolyline(this._Flat(oPath.Points()))
-				oC.Stroke("#5B6470", fWidth + 2.0f)
+				oC.Stroke("#AEB6C0", 2.5f)
+			else
+				tHex = this._Hex(StzHarnessField(vS, "colour"))
+				# a light wire gets a dark edge so it shows on the pale board
+				if Float(StzContrastOf(tHex, "#F2F4F7")) < 1.6f
+					oC.AddPolyline(this._Flat(oPath.Points()))
+					oC.Stroke("#5B6470", fWidth + 2.0f)
+				end
+				oC.AddPolyline(this._Flat(oPath.Points()))
+				oC.Stroke(tHex, fWidth)
+				if StzHarnessField(vS, "stripe") != ""
+					this._Stripe(oC, oPath, this._Hex(StzHarnessField(vS, "stripe")), fWidth)
+				end
 			end
-			oC.AddPolyline(this._Flat(oPath.Points()))
-			oC.Stroke(tHex, fWidth)
-			if StzHarnessField(vS, "stripe") != ""
-				this._Stripe(oC, oPath, this._Hex(StzHarnessField(vS, "stripe")), fWidth)
-			end
+		end
+		if @bObs
+			this._Observed(oC)
 		end
 
 		# the forks, the clips, the markers, the holders
@@ -356,6 +419,9 @@ class stzHarnessDrawing
 		end
 		for i = 1 to Len(@vHolders)
 			this._Holder(oC, oF, @vHolders[i], tInk)
+		end
+		if @bObs
+			this._Callouts(oC, oF, tInk)
 		end
 		this._Table(oC, oF, vWireSteps, tInk, tSoft)
 		return oC
@@ -438,6 +504,10 @@ class stzHarnessDrawing
 			fY = fY + this._RowH()
 			tId = StzHarnessField(vS, "id")
 			vW = this._Wire(tId)
+			if @bObs and tId = @tObsWire
+				poC.AddRect(fX0 - 8.0f, fY - 23.0f, 876.0f, this._RowH())
+				poC.Fill("#FDECC8")
+			end
 			this._Text(poC, poF, String(StzHarnessField(vS, "step")), fX0 + vCols[1], fY, 18, ptInk)
 			this._Text(poC, poF, tId, fX0 + vCols[2], fY, 18, ptInk)
 			this._Text(poC, poF, StzHarnessField(vW, "from"), fX0 + vCols[3], fY, 18, ptInk)
@@ -454,6 +524,203 @@ class stzHarnessDrawing
 			this._Text(poC, poF, String(Integer(Floor(StzHarnessField(vS, "length") + 0.5f))) + " mm", fX0 + vCols[6], fY, 18, ptInk)
 			this._Text(poC, poF, StzHarnessField(vW, "route"), fX0 + vCols[7], fY, 18, ptInk)
 		end
+	end
+
+	# ------------------------------------------------------------ an observation
+
+	# a text cut into lines no wider than pfMax pixels, at the spaces
+	def _Wrapped(poF, ptText, pnSize, pfMax)
+		vWords = StzHarnessSplit(ptText, " ")
+		vLines = []
+		tLine = ""
+		for i = 1 to Len(vWords)
+			tTry = vWords[i]
+			if tLine != ""
+				tTry = tLine + " " + vWords[i]
+			end
+			if tLine != "" and Float(poF.WidthOf(tTry, pnSize)) > pfMax
+				vLines + tLine
+				tLine = vWords[i]
+			else
+				tLine = tTry
+			end
+		end
+		if tLine != ""
+			vLines + tLine
+		end
+		return vLines
+	end
+
+	# the legend: every colour on the board, named, in one row
+	def _Legend(poC, poF, pfY, ptSoft)
+		vCol = this.ObservationColors()
+		vItems = [ [ vCol[1], 8.0f, "Planned route of " + @tObsWire ], [ vCol[2], 4.5f, "Seen route" ],
+			   [ vCol[4], 16.0f, "Deviation" ], [ "#AEB6C0", 2.5f, "Other wires" ],
+			   [ "#CBD5E1", 12.0f, "On-path band, " + StzHarnessFixed(@fBand, 0) + " mm each side" ] ]
+		bTape = false
+		for i = 1 to Len(@vSteps)
+			if StzHarnessField(@vSteps[i], "kind") = "covering"
+				bTape = true
+			end
+		end
+		if bTape
+			vItems + [ "#E9D9B0", 12.0f, "Tape" ]
+		end
+		fX = this._Margin()
+		for i = 1 to Len(vItems)
+			poC.AddLine(fX, pfY - 6.0f, fX + 34.0f, pfY - 6.0f)
+			poC.Stroke(vItems[i][1], vItems[i][2])
+			# a wide line has round ends half its width long, so its text starts that much further on
+			fGap = 44.0f + vItems[i][2] / 2.0f
+			this._Text(poC, poF, vItems[i][3], fX + fGap, pfY, 18, ptSoft)
+			fX = fX + fGap + Float(poF.WidthOf(vItems[i][3], 18)) + 32.0f
+		end
+		tScale = "1 mm = " + StzHarnessFixed(@fScale, 2) + " px"
+		if fX + Float(poF.WidthOf(tScale, 18)) <= Float(this._PicW()) - this._Margin()
+			this._Text(poC, poF, tScale, fX, pfY, 18, ptSoft)
+		end
+	end
+
+	# the planned route, the seen route, and under them the deviations as a red band
+	def _Observed(poC)
+		vCol = this.ObservationColors()
+		for i = 1 to Len(@vObsOff)
+			poC.AddPolyline(this._Flat(this._Stretch(@vObsSeen, StzHarnessField(@vObsOff[i], "from"), StzHarnessField(@vObsOff[i], "to"))))
+			poC.Stroke(vCol[4], 18.0f)
+		end
+		for i = 1 to Len(@vObsUnseen)
+			poC.AddPolyline(this._Flat(this._Stretch(@vObsPlanned, StzHarnessField(@vObsUnseen[i], "from"), StzHarnessField(@vObsUnseen[i], "to"))))
+			poC.Stroke(vCol[4], 18.0f)
+		end
+		poC.AddPolyline(this._Flat(@vObsPlanned))
+		poC.Stroke(vCol[1], 8.0f)
+		poC.AddPolyline(this._Flat(@vObsSeen))
+		poC.Stroke(vCol[2], 4.5f)
+	end
+
+	# the part of a route between two distances along it, at least 2 mm long so a short stretch still shows
+	def _Stretch(pvPts, pfFrom, pfTo)
+		oP = new stzPlanePath(pvPts)
+		fL = oP.Length()
+		fA = Float(pfFrom)
+		fB = Float(pfTo)
+		if fB - fA < 2.0f
+			fA = fA - 1.0f
+			fB = fB + 1.0f
+		end
+		if fA < 0.0f
+			fA = 0.0f
+		end
+		if fB > fL
+			fB = fL
+		end
+		vD = oP.DistancesOfPoints()
+		vP = oP.Points()
+		vOut = [ oP.PointAt(fA) ]
+		for i = 1 to Len(vD)
+			if vD[i] > fA and vD[i] < fB
+				vOut + vP[i]
+			end
+		end
+		vOut + oP.PointAt(fB)
+		return vOut
+	end
+
+	# each deviation named beside it: a ring where it is, a line out, and what it measures in a box
+	def _Callouts(poC, poF, ptInk)
+		for i = 1 to Len(@vObsOff)
+			vR = @vObsOff[i]
+			vAt = StzHarnessField(vR, "at")
+			vNear = StzHarnessField(vR, "nearest")
+			fDx = vAt[1] - vNear[1]
+			fDy = vAt[2] - vNear[2]
+			fL = Sqrt(fDx * fDx + fDy * fDy)
+			if fL < 0.001f
+				fDx = 0.0f
+				fDy = 1.0f
+			else
+				fDx = fDx / fL
+				fDy = fDy / fL
+			end
+			tText = "Off the band: " + StzHarnessFixed(StzHarnessField(vR, "length"), 0) + " mm, up to " + StzHarnessFixed(StzHarnessField(vR, "farthest"), 0) + " mm out"
+			this._Callout(poC, poF, vAt, fDx, fDy, tText, ptInk)
+		end
+		oPlanned = new stzPlanePath(@vObsPlanned)
+		oSeen = new stzPlanePath(@vObsSeen)
+		for i = 1 to Len(@vObsUnseen)
+			vR = @vObsUnseen[i]
+			# the mark sits where the plan is farthest from what was seen, unless that is at an end of the
+			# route, where the holder stands; there it sits in the middle of the stretch
+			fMark = StzHarnessField(vR, "at_along")
+			if fMark < 20.0f or fMark > oPlanned.Length() - 20.0f
+				fMark = (StzHarnessField(vR, "from") + StzHarnessField(vR, "to")) / 2.0f
+			end
+			vP = oPlanned.PointAt(fMark)
+			vN = oPlanned.NormalAt(fMark)
+			fNx = vN[1]
+			fNy = vN[2]
+			# the label goes to the side away from the seen route
+			if oSeen.DistanceTo([ vP[1] + fNx * 10.0f, vP[2] + fNy * 10.0f ]) < oSeen.DistanceTo([ vP[1] - fNx * 10.0f, vP[2] - fNy * 10.0f ])
+				fNx = 0.0f - fNx
+				fNy = 0.0f - fNy
+			end
+			tText = "Not seen: " + StzHarnessFixed(StzHarnessField(vR, "length"), 0) + " mm of the planned route"
+			this._Callout(poC, poF, vP, fNx, fNy, tText, ptInk)
+		end
+	end
+
+	def _Callout(poC, poF, pvAt, pfDx, pfDy, ptText, ptInk)
+		vCol = this.ObservationColors()
+		fPx = this._X(pvAt[1])
+		fPy = this._Y(pvAt[2])
+		poC.AddCircle(fPx, fPy, 12.0f)
+		poC.Stroke(vCol[3], 3)
+		fW = Float(poF.WidthOf(ptText, 18)) + 20.0f
+		fH = 32.0f
+		fDx = pfDx
+		fDy = pfDy
+		# a box that would be pushed back over the drawing by the page's edge goes to the other side instead
+		if not this._BoxFits(fPx + fDx * 64.0f, fW, fDx) and this._BoxFits(fPx - fDx * 64.0f, fW, 0.0f - fDx)
+			fDx = 0.0f - fDx
+			fDy = 0.0f - fDy
+		end
+		fAx = fPx + fDx * 64.0f
+		fAy = fPy - fDy * 64.0f
+		fLeft = this._BoxLeft(fAx, fW, fDx)
+		fTop = fAy - fH / 2.0f
+		if fDy > 0.2f
+			fTop = fAy - fH
+		elseif fDy < -0.2f
+			fTop = fAy
+		end
+		if fLeft < this._Margin()
+			fLeft = this._Margin()
+		end
+		if fLeft + fW > Float(this._PicW()) - this._Margin()
+			fLeft = Float(this._PicW()) - this._Margin() - fW
+		end
+		poC.AddLine(fPx + fDx * 12.0f, fPy - fDy * 12.0f, fAx, fAy)
+		poC.Stroke(vCol[3], 2)
+		poC.AddRect(fLeft, fTop, fW, fH)
+		poC.Fill("#FFFFFF")
+		poC.AddRect(fLeft, fTop, fW, fH)
+		poC.Stroke(vCol[3], 2)
+		this._Text(poC, poF, ptText, fLeft + 10.0f, fTop + 23.0f, 18, ptInk)
+	end
+
+	# where a label box of width pfW starts, its anchor at pfAx, on the side its direction points to
+	def _BoxLeft(pfAx, pfW, pfDx)
+		if pfDx > 0.2f
+			return pfAx
+		elseif pfDx < -0.2f
+			return pfAx - pfW
+		end
+		return pfAx - pfW / 2.0f
+	end
+
+	def _BoxFits(pfAx, pfW, pfDx)
+		fLeft = this._BoxLeft(pfAx, pfW, pfDx)
+		return fLeft >= this._Margin() and fLeft + pfW <= Float(this._PicW()) - this._Margin()
 	end
 
 	def _Wire(ptId)

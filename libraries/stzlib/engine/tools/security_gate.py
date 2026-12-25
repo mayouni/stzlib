@@ -27,7 +27,7 @@ a skip nobody can see is coverage nobody earned:
   guards     base/test/security/*_narrated.ring, each from its own folder.
              They exercise the BUILT engine: build it first when engine
              sources changed, or they judge the previous build.
-  fuzz       `zig build fuzz -j2`: the five memory-safety harnesses (HTTP
+  fuzz       `zig build fuzz -j2`: the memory-safety harnesses (HTTP
              framing, TLS cert/record, PCRE2, utf8proc, SQLite). Seeded, so an
              unchanged harness is a cache hit. Scoped: it runs when engine
              sources, vendored code or build.zig are staged, or with --full.
@@ -122,7 +122,7 @@ def gate_guards():
 
 def gate_fuzz():
     r = run(["zig", "build", "fuzz", "-j2"], ENGINE, 1800)
-    passes = [l.strip() for l in (r.stdout + r.stderr).splitlines() if "PASS" in l or "no crash" in l]
+    passes = [l.strip() for l in (r.stdout + r.stderr).splitlines() if "PASS" in l or "no crash" in l or "no stop" in l]
     for p in passes:
         print(f"      {p}")
     return r.returncode == 0, f"{len(passes)} harness reports, exit {r.returncode}"

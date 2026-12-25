@@ -6,7 +6,7 @@
 # or a level the Zig reads with @intFromFloat is an i64; one it reads through its u() helper (a size, a 1-based index, a
 # colour, a window) a u32, which refuses a fraction and a negative where u() would truncate or answer 0; a flag it tests
 # against 0 is a finite number; a sigma, a constant or a matrix entry it handles as a double (NaN included) an f64;
-# texts and paths are bytes. The fourteen names whose answer is a list are natives written by hand (native.rs).
+# texts and paths are bytes. The eighteen names whose answer is a list are natives written by hand (native.rs).
 #
 # name                               function                                                            answer
 stzengineimagelasterror              image::last_error()                                                 -> bytes
@@ -87,6 +87,11 @@ stzengineimagegridmask               pixcolor::grid_mask(i64, f64, f64)         
 stzengineimageforeground             ops::foreground(i64, u32)                                           -> i64
 stzengineimageforegroundtolerance    ops::foreground_tolerance()                                         -> i32
 stzengineimagewarp                   geom::warp(i64, finite, u32, u32, u32, f64, f64, f64, f64, f64, f64, f64, f64, f64) -> i64
+stzengineimagelensfit                native::lens_fit!
+stzengineimagelenspoints             native::lens_points!
+stzengineimagelenswarp               lens::warp(i64, bytes, bytes, u32, u32, u32)                           -> i64
+stzengineimagelenscodes              native::lens_codes!
+stzengineimagelensrefit              native::lens_refit!
 stzengineimageperspectivefrom        native::perspective_from!
 stzengineimageaffinefrom             native::affine_from!
 stzengineimagerotationmatrix         native::rotation_matrix!

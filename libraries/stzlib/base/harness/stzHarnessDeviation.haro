@@ -1,0 +1,274 @@
+#--------------------------------------------------------------#
+#      SOFTANZA LIBRARY - STZHARNESSDEVIATION                   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : stzHarnessDeviation -- one wire as it was   #
+#                  seen on the board, set against its planned  #
+#                  step: where the seen wire leaves the band   #
+#                  it may lie in, where the planned route is   #
+#                  not seen, how far, and the colour seen.     #
+#                                                              #
+#                  HARNESS-REQS-01, REQ-10 item 2: the plan    #
+#                  and the observation on one drawing.         #
+#                  stzHarnessDrawing.SetObservation draws it.  #
+#                  Written in Haro.                            #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+# Sets one observed wire against its planned step, and says where the two part.
+#
+# An observation is a vector of [ name, value ] pairs, the same shape as a step:
+#
+#   [ [ "wire", "W3" ], [ "points", [ [ 100, 300 ], [ 700, 300 ], [ 940, 120 ] ] ], [ "colour", "BK" ] ]
+#
+# "points" is the route the wire was seen along, in board millimetres, from its first end; "colour" is optional.
+# The seen route is walked every 2 mm, and a station farther from the planned path than the on-path band is OFF
+# THE BAND. The planned path is walked the same way, and a station with no seen route within the band is NOT
+# SEEN. Each stretch of either kind is one deviation, with where it begins and ends along its own route, its
+# length, and its farthest point. Its ends are found to within the 2 mm of the walk.
+#
+#   receiver   o1 = new stzHarnessDeviation(oHarness, vObservation)
+#   example    ? o1.Summary()
+#   see        stzHarnessPlan, stzHarnessDrawing, stzPlanePath
+class stzHarnessDeviation
+
+	@tWire = ""
+	@nStep = 0
+	@vPlanned = []
+	@vSeen = []
+	@fBand = 0.0f
+	@fWalk = 2.0f
+	@tColourPlanned = ""
+	@tColourSeen = ""
+	@vOff = []
+	@vUnseen = []
+
+	# Sets an observation against the step of the wire it names.
+	#
+	#   poHarness       a stzHarness with no finding
+	#   pvObservation   a vector of [ name, value ] pairs: "wire", "points" and, if known, "colour"
+	#   returns         nothing; the deviations are measured
+	#   warning         a harness with findings, a wire the plan does not hold, or fewer than two points seen is
+	#                   refused by name
+	def init(poHarness, pvObservation)
+		if not IsList(pvObservation)
+			StzRaise("An observation is a list of [ name, value ] pairs, with a wire and the points it was seen along.")
+		end
+		oPlan = new stzHarnessPlan(poHarness)
+		@tWire = StzHarnessField(pvObservation, "wire")
+		if @tWire = ""
+			StzRaise("An observation names the wire it saw, as [ " + Char(34) + "wire" + Char(34) + ", its id ].")
+		end
+		vStep = oPlan.StepOf(@tWire)
+		if Len(vStep) = 0
+			StzRaise("The plan holds no wire " + @tWire + ", so it cannot be set against an observation.")
+		end
+		if StzHarnessField(vStep, "kind") != "wire"
+			StzRaise(@tWire + " is a " + StzHarnessField(vStep, "kind") + " in the plan, and only a wire is observed along a route.")
+		end
+		vPts = StzHarnessField(pvObservation, "points")
+		if not IsList(vPts)
+			StzRaise("The points seen are a list of [ x, y ] board millimetres.")
+		end
+		if Len(vPts) < 2
+			StzRaise("A route seen needs two points at least; this observation of " + @tWire + " has " + String(Len(vPts)) + ".")
+		end
+		@nStep = StzHarnessField(vStep, "step")
+		@vPlanned = StzHarnessField(vStep, "path")
+		@fBand = StzHarnessField(vStep, "band")
+		@tColourPlanned = StzHarnessField(vStep, "colour")
+		@tColourSeen = StzHarnessField(pvObservation, "colour")
+		oPlanned = new stzPlanePath(@vPlanned)
+		oSeen = new stzPlanePath(vPts)
+		@vSeen = oSeen.Points()
+		@vOff = this._Runs(oSeen, oPlanned)
+		@vUnseen = this._Runs(oPlanned, oSeen)
+	end
+
+	# Returns the identifier of the wire observed.
+	#
+	#   returns    a text
+	def Wire
+		return @tWire
+	end
+
+	# Returns the number of the wire's step in the plan.
+	#
+	#   returns    an integer
+	def Step
+		return @nStep
+	end
+
+	# Returns the planned path of the wire, from its first end, as a list of [ x, y ] board millimetres.
+	#
+	#   returns    a list of points
+	def PlannedPoints
+		return @vPlanned
+	end
+
+	# Returns the route the wire was seen along, as a list of [ x, y ] board millimetres.
+	#
+	#   returns    a list of points
+	def SeenPoints
+		return @vSeen
+	end
+
+	# Returns how far from its planned path a wire may lie, in millimetres each side.
+	#
+	#   returns    a float
+	def Band
+		return @fBand
+	end
+
+	# Returns the stretches of the seen route that lie outside the band.
+	#
+	#   returns    a list of stretches, each a vector of pairs: "from" and "to" along the seen route, "length",
+	#              "farthest" (the greatest distance from the planned path), "at" (that point), "at_along" (how far along it lies) and "nearest"
+	#              (the point of the planned path nearest it), in millimetres
+	def OffBand
+		return @vOff
+	end
+
+	# Returns the stretches of the planned path with no seen route within the band.
+	#
+	#   returns    a list of stretches, of the same shape as OffBand, measured along the planned path
+	def NotSeen
+		return @vUnseen
+	end
+
+	# Returns the greatest distance of the seen route from the planned path, in millimetres.
+	#
+	#   returns    a float, 0 for a wire seen exactly on its path
+	def FarthestDistance
+		fMax = 0.0f
+		oPlanned = new stzPlanePath(@vPlanned)
+		vS = new stzPlanePath(@vSeen).StationsEvery(@fWalk)
+		for i = 1 to Len(vS)
+			fD = oPlanned.DistanceTo([ vS[i][2], vS[i][3] ])
+			if fD > fMax
+				fMax = fD
+			end
+		end
+		return fMax
+	end
+
+	# TRUE if the wire was seen within its band along the whole planned route.
+	#
+	#   returns    a boolean
+	def IsWithinBand
+		if Len(@vOff) = 0 and Len(@vUnseen) = 0
+			return true
+		end
+		return false
+	end
+
+	# Returns what the colour seen says: "same", "different", or "not given" when the observation gave none.
+	#
+	#   returns    a text
+	def ColourAnswer
+		if @tColourSeen = ""
+			return "not given"
+		end
+		if @tColourSeen = @tColourPlanned
+			return "same"
+		end
+		return "different"
+	end
+
+	# Returns the deviation in one sentence a person can read, in whole millimetres.
+	#
+	#   returns    a text
+	def Summary
+		tBand = StzHarnessFixed(@fBand, 0)
+		vParts = []
+		if Len(@vOff) > 0
+			vParts + ("seen off its band over " + StzHarnessFixed(this._Total(@vOff), 0) + " mm, at most " + StzHarnessFixed(this._Farthest(@vOff), 0) + " mm from its planned route")
+		end
+		if Len(@vUnseen) > 0
+			vParts + ("not seen along " + StzHarnessFixed(this._Total(@vUnseen), 0) + " mm of its planned route")
+		end
+		if this.ColourAnswer() = "different"
+			vParts + ("seen " + @tColourSeen + " where " + @tColourPlanned + " is planned")
+		end
+		if Len(vParts) = 0
+			return @tWire + " lies within its band of " + tBand + " mm along the whole planned route."
+		end
+		tOut = @tWire + " is "
+		for i = 1 to Len(vParts)
+			if i > 1
+				if i = Len(vParts)
+					tOut = tOut + ", and "
+				else
+					tOut = tOut + ", "
+				end
+			end
+			tOut = tOut + vParts[i]
+		end
+		return tOut + " (band " + tBand + " mm)."
+	end
+
+	# ------------------------------------------------------------ measuring
+
+	# walks one route and gathers the stretches lying farther than the band from the other
+	def _Runs(poAlong, poOther)
+		vvRuns = []
+		vS = poAlong.StationsEvery(@fWalk)
+		bOpen = false
+		fFrom = 0.0f
+		fTo = 0.0f
+		fMax = 0.0f
+		fAtAlong = 0.0f
+		vAt = []
+		vNear = []
+		for i = 1 to Len(vS)
+			vN = poOther.NearestTo([ vS[i][2], vS[i][3] ])
+			if vN[4] > @fBand
+				if not bOpen
+					bOpen = true
+					fFrom = vS[i][1]
+					fMax = 0.0f
+				end
+				fTo = vS[i][1]
+				if vN[4] > fMax
+					fMax = vN[4]
+					vAt = [ vS[i][2], vS[i][3] ]
+					fAtAlong = vS[i][1]
+					vNear = [ vN[2], vN[3] ]
+				end
+			else
+				if bOpen
+					vvRuns + this._Run(fFrom, fTo, fMax, vAt, fAtAlong, vNear)
+					bOpen = false
+				end
+			end
+		end
+		if bOpen
+			vvRuns + this._Run(fFrom, fTo, fMax, vAt, fAtAlong, vNear)
+		end
+		return vvRuns
+	end
+
+	def _Run(pfFrom, pfTo, pfMax, pvAt, pfAtAlong, pvNear)
+		return [ [ "from", pfFrom ], [ "to", pfTo ], [ "length", pfTo - pfFrom ], [ "farthest", pfMax ],
+			 [ "at", pvAt ], [ "at_along", pfAtAlong ], [ "nearest", pvNear ] ]
+	end
+
+	def _Total(pvRuns)
+		fT = 0.0f
+		for i = 1 to Len(pvRuns)
+			fT = fT + StzHarnessField(pvRuns[i], "length")
+		end
+		return fT
+	end
+
+	def _Farthest(pvRuns)
+		fM = 0.0f
+		for i = 1 to Len(pvRuns)
+			if StzHarnessField(pvRuns[i], "farthest") > fM
+				fM = StzHarnessField(pvRuns[i], "farthest")
+			end
+		end
+		return fM
+	end
+end

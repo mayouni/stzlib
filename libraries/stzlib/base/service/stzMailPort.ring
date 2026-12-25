@@ -97,6 +97,10 @@ class stzMailSandbox from stzObject
 	def Send(pcTo, pcSubject, pcBody)
 		# while an agent acts, the recipient must be one code allows or the agent's memory vouches for (SPILLWAY part C)
 		StzRequireTarget("recipient", pcTo)
+		# and the message holds no credential the agent came across (stzFoundCredential)
+		if $tStzCaller != ""
+			StzRequireNoFoundCredential("mail", "" + pcSubject + char(10) + pcBody)
+		ok
 		_i_ = This._SinkIndex()
 		_seq_ = len($aStzMailSinks[_i_][2]) + 1
 		$aStzMailSinks[_i_][2] + [ :to = "" + pcTo, :subject = "" + pcSubject,

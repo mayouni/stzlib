@@ -120,7 +120,7 @@ fn invert3(m: [f64; 9]) -> Option<[f64; 9]> {
 
 // ------------------------------------------------------------------ warps
 
-fn tap(im: &crate::image::Image, x: i64, y: i64, k: usize, fill: u8) -> f64 {
+pub fn tap(im: &crate::image::Image, x: i64, y: i64, k: usize, fill: u8) -> f64 {
     if x < 0 || y < 0 || x >= i64::from(im.w) || y >= i64::from(im.h) {
         return f64::from(fill);
     }

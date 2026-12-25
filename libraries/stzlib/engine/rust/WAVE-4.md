@@ -35,6 +35,13 @@ The three rows:
   the Zig answers -2, so `network/73_http_loopback` fails its overflow assertion; and a gzip body comes back as it came
   with status 200, where the Zig's libcurl (built without zlib) answers -1, so `network/72_http_features` passes one more
   assertion on Rust and still fails the decoded-body one, as it does on Zig.
+  **Corrected 2026-12-25:** the Zig's -1 was a fault, not a missing zlib. curl 8.24 had renamed the switch that turns
+  its zlib on, and build.zig still set the old name; repaired in stzlib 39e662415. From there the Zig decodes a gzip
+  body and the Rust does not, so decoding is owed by the Rust stz_http before part 4b switches it.
+  **Paid the same day**, in the commit that adds this line: the Rust reads gzip and deflate as libcurl does, and
+  `network/72_http_features` passes 13 of 13 on it (`guard/results/http-gzip.txt`). Take stz_http from that commit or a
+  later one. What is left of the row: no HTTP/2 (`71_http2`), and a plain body past 4 MiB is read (`73_http_loopback`).
+  http_guard's scene 11 needs a stz_testsrv from that commit or a later one, for its route /encoded/.
 - **stz_reactor: the version text**, the library desk's. `reactive/55_reactor` and `reactive/57_reactor_async_tcp`
   check that the version looks like libuv 1.x; the Rust answers "stz_reactor 1 (Rust standard library ...)". The kill
   before the child starts answers -4, as reactor.zig documents; the Zig's -4083 is a Zig defect, not copied.
@@ -196,3 +203,11 @@ them from `stz_zmath::hypot`, the Zig's function, and every picture gives the sa
 has 515 assertions since that commit: 515 of 515 on the Rust.
 
 Evidence: `guard/results/image-c857ca2e3.txt`.
+
+### Files that lie, and the lens (RUST-READERFLAGS-01, 2026-12-25)
+
+One odd picture, sound or font could end or hang the program that opened it; the Zig was repaired in 191627a86 and the
+Rust in the commit that adds this section. Part 4a takes stz_gpu and stz_image, and part 4b stz_neural, from that commit
+or a later one: an earlier one would bring the faults back. stz_image also holds the lens of aa6357013 there. The record
+is `guard/results/readerflags.txt`; the check to add after the build is
+`base/test/security/untrusted_media_narrated.haro` (17 assertions), run on the whole folder.

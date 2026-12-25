@@ -160,6 +160,8 @@ unsafe extern "C" {
     pub fn quirc_extract(q: *const Quirc, index: c_int, code: *mut QuircCode);
     /// `quirc_decode_error_t quirc_decode(const struct quirc_code *code, struct quirc_data *data)` (the enum is an int)
     pub fn quirc_decode(code: *const QuircCode, data: *mut QuircData) -> c_int;
+    /// `int stz_quirc_full(const struct quirc *q)` (engine/src/quirc_full.c)
+    pub fn stz_quirc_full(q: *const Quirc) -> c_int;
     /// `void quirc_flip(struct quirc_code *code)`
     pub fn quirc_flip(code: *mut QuircCode);
 }

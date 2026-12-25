@@ -454,6 +454,29 @@ wrote past its buffer. Any picture could do that. Both callers now drop a size n
 are the check (`image_guard.haro`). quirc is 16 commits newer (92ebeb543), for its bound on a search that a crafted picture
 could make almost endless.
 
-**The rest of IM10, in order:** lens distortion; thinning;
+**A lens that bends (REQ-02 item 2; 2026-12-25).** `stzImageLens` measures how a camera's lens bends its pictures, from
+pictures of a flat sheet of QR codes, and removes it. The measurement and the straightening are the engine's (`lens.zig` and
+its Rust twin `lens.rs`).
+
+- *The model* is OpenCV's five numbers k1, k2, p1, p2, k3 about a centre. Fewer were tried on simulated corners first: without
+  p1 and p2, a centre alone leaves 0.3 to 0.5 pixels at worst where the seven leave 0.03.
+- *The fit* gives each picture a perspective of its own and all pictures one lens. It asks for neither the camera's focal
+  length nor its place, so one picture is enough to measure and two to check.
+- *The corners* are found through the lens. A code's own sides are curves in a bent picture, so a perspective fitted to them
+  pushes its corners outwards, by up to 1.3 pixels here. Reading the codes again in a straightened picture lost up to half of
+  them; the borders are now fitted on the picture's own pixels, each looked for where the lens puts it, three rounds.
+- *How good a lens is* is said by the other pictures: each is judged by the lens measured without it.
+
+On pictures drawn by OpenCV (`_rig/make_lens_pictures.py`), whose lens moves a corner by up to 218 pixels, the bend that is
+left is 0.10 pixels at worst over the whole picture. A place on a board is 7.5 mm off without the lens and 0.03 mm off
+through it (`stzImageTie.TieThrough`). The same edge, straightened by OpenCV with the true lens and by ours with the measured
+one, agrees to 0.01 pixels. These pictures are drawn, not taken: no camera's picture has been through it yet.
+
+**A crowded picture (found by the sheet).** quirc keeps 32 finder patterns of a picture, those of about ten codes, and is
+silent about the rest: `Codes()` read 8 of the sheet's 40. When quirc is full (`src/quirc_full.c` asks it), the codes found are
+painted over with the light around their squares and the rest is read again, then in overlapping halves. And two labels of
+one text side by side were taken for one label read twice; they are now two.
+
+**The rest of IM10, in order:** thinning;
 Code 39, then Data Matrix. Code 39 and Data Matrix leave the deferred table of section 5: the vision harness is the
 consumer its trigger names.

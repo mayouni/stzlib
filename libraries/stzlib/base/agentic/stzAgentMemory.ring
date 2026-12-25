@@ -69,6 +69,8 @@ class stzAgentMemory from stzObject
 		_cWho_ = "" + $tStzCaller
 		if _cWho_ = ""  _cWho_ = "" + @cAgent  ok
 		StzDecoyGate(_cWho_, "a fact it learned", "" + pcS + char(10) + pcP + char(10) + pcO)
+		# a credential it learns is remembered as found (stzFoundCredential)
+		StzNoteCredentialsInText("a fact it learned", "" + pcP + " = " + pcO)
 		_aMeta_ = []
 		if isList(paMeta)
 			_n_ = len(paMeta)

@@ -1,6 +1,10 @@
 # gpu_guard_c.haro -- part C of the gpu guard (GPU-SPLIT-01): shaped text, the glyph atlas; loaded by gpu_guard.haro,
 # which holds the scaffolding (Scene, DeviceScene, Chk, SeamFail, ListText, ChkRefused, ChkAnswer)
 #
+# REVISION 3 (stzlib-rust, 2026-12-25). The contract changed at stzlib 191627a86: HarfBuzz, not stb_truetype, reads the
+# font, and it takes any 32-bit glyph id. glyphbitmap of glyph 2^31, which stopped the Zig and so was a refusal here, is
+# now answered by the Zig as any glyph the face does not have: no width, no height, no bytes. One line; the count stays.
+#
 # REVISION 2, frozen at its own commit (stzlib-rust, 2026-12-03). Revision 1 (e804c6616) asserted that bayt bayt
 # (beh yeh teh, twice) at 32 px, justified 40 px wider, takes at least one kashida; both libraries answered none (gpu
 # phase 2, results/gpu-*-first.txt), and the Zig source says they are right. gpu_text.zig's kashidaPoints offers ONE
@@ -687,7 +691,7 @@ func SceneC12
 	ChkRefused("textcaretrect(f, abc, 20, 0, NaN): a flag that is NaN",                    "c", "caretnan")
 	ChkRefused("textindexat(f, abc, 20, NaN)",                                             "c", "indexnan")
 	ChkRefused("glyphbitmap(f, -1, 20) (the Zig stops the host)",                          "c", "gidnegative")
-	ChkRefused("glyphbitmap(f, 2^31, 20): past a C int (the Zig stops the host)",          "c", "gidbig")
+	ChkAnswer("glyphbitmap(f, 2^31, 20): a glyph the face does not have, no ink",          "c", "gidbig", "0 0 0")
 	ChkRefused("glyphbitmap(f, 36, infinity) (the Zig stops the host)",                    "c", "bitmapinf")
 	ChkRefused("atlasstats(1): an argument where none is taken",                           "c", "statsextra")
 	ChkRefused("fontaddfallback(f, 1.5)",                                                  "c", "fallbackfraction")

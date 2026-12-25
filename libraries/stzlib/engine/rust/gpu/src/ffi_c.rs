@@ -37,6 +37,34 @@ pub struct HbUnicodeFuncs {
     _private: [u8; 0],
 }
 
+/// hb-draw.h: hb_draw_funcs_t, and hb_draw_state_t as the callbacks take it (never read here)
+#[repr(C)]
+pub struct HbDrawFuncs {
+    _private: [u8; 0],
+}
+#[repr(C)]
+pub struct HbDrawState {
+    _private: [u8; 0],
+}
+/// hb-draw.h: hb_draw_move_to_func_t and hb_draw_line_to_func_t, hb_draw_quadratic_to_func_t, hb_draw_cubic_to_func_t
+pub type HbDrawPoint = unsafe extern "C" fn(*mut HbDrawFuncs, *mut c_void, *mut HbDrawState, c_float, c_float, *mut c_void);
+pub type HbDrawQuad =
+    unsafe extern "C" fn(*mut HbDrawFuncs, *mut c_void, *mut HbDrawState, c_float, c_float, c_float, c_float, *mut c_void);
+pub type HbDrawCubic = unsafe extern "C" fn(
+    *mut HbDrawFuncs,
+    *mut c_void,
+    *mut HbDrawState,
+    c_float,
+    c_float,
+    c_float,
+    c_float,
+    c_float,
+    c_float,
+    *mut c_void,
+);
+/// hb-common.h: hb_destroy_func_t
+pub type HbDestroy = Option<unsafe extern "C" fn(*mut c_void)>;
+
 /// hb-blob.h: `HB_MEMORY_MODE_DUPLICATE, HB_MEMORY_MODE_READONLY, ...` -- READONLY is 1
 pub const HB_MEMORY_MODE_READONLY: c_int = 1;
 
@@ -104,9 +132,11 @@ unsafe extern "C" {
         destroy: Option<unsafe extern "C" fn(*mut c_void)>,
     ) -> *mut HbBlob;
     pub fn hb_blob_destroy(blob: *mut HbBlob);
+    pub fn hb_blob_get_length(blob: *mut HbBlob) -> c_uint;
     pub fn hb_face_create(blob: *mut HbBlob, index: c_uint) -> *mut HbFace;
     pub fn hb_face_destroy(face: *mut HbFace);
     pub fn hb_face_get_glyph_count(face: *const HbFace) -> c_uint;
+    pub fn hb_face_reference_table(face: *const HbFace, tag: u32) -> *mut HbBlob;
     pub fn hb_face_get_upem(face: *const HbFace) -> c_uint;
     pub fn hb_font_create(face: *mut HbFace) -> *mut HbFont;
     pub fn hb_font_destroy(font: *mut HbFont);
@@ -114,6 +144,13 @@ unsafe extern "C" {
     pub fn hb_font_get_nominal_glyph(font: *mut HbFont, unicode: HbCodepoint, glyph: *mut HbCodepoint) -> HbBool;
     pub fn hb_font_get_h_extents(font: *mut HbFont, extents: *mut HbFontExtents) -> HbBool;
     pub fn hb_font_get_glyph_extents(font: *mut HbFont, glyph: HbCodepoint, extents: *mut HbGlyphExtents) -> HbBool;
+    pub fn hb_font_draw_glyph(font: *mut HbFont, glyph: HbCodepoint, dfuncs: *mut HbDrawFuncs, draw_data: *mut c_void);
+    pub fn hb_draw_funcs_create() -> *mut HbDrawFuncs;
+    pub fn hb_draw_funcs_make_immutable(dfuncs: *mut HbDrawFuncs);
+    pub fn hb_draw_funcs_set_move_to_func(d: *mut HbDrawFuncs, f: HbDrawPoint, user: *mut c_void, destroy: HbDestroy);
+    pub fn hb_draw_funcs_set_line_to_func(d: *mut HbDrawFuncs, f: HbDrawPoint, user: *mut c_void, destroy: HbDestroy);
+    pub fn hb_draw_funcs_set_quadratic_to_func(d: *mut HbDrawFuncs, f: HbDrawQuad, user: *mut c_void, destroy: HbDestroy);
+    pub fn hb_draw_funcs_set_cubic_to_func(d: *mut HbDrawFuncs, f: HbDrawCubic, user: *mut c_void, destroy: HbDestroy);
     pub fn hb_buffer_create() -> *mut HbBuffer;
     pub fn hb_buffer_reset(buffer: *mut HbBuffer);
     pub fn hb_buffer_add_utf8(buffer: *mut HbBuffer, text: *const c_char, text_length: c_int, item_offset: c_uint, item_length: c_int);
@@ -186,71 +223,6 @@ unsafe extern "C" {
 
 // ---- stb_truetype (stb_truetype.h)
 
-/// stb_truetype.h: `typedef struct { unsigned char *data; int cursor; int size; } stbtt__buf`
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct StbttBuf {
-    pub data: *mut u8,
-    pub cursor: c_int,
-    pub size: c_int,
-}
-
-/// stb_truetype.h: `struct stbtt_fontinfo`, filled by stbtt_InitFont; its pointers point into the font's bytes, never
-/// into itself, so it may move.
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct StbttFontinfo {
-    pub userdata: *mut c_void,
-    pub data: *mut u8,
-    pub fontstart: c_int,
-    pub num_glyphs: c_int,
-    pub loca: c_int,
-    pub head: c_int,
-    pub glyf: c_int,
-    pub hhea: c_int,
-    pub hmtx: c_int,
-    pub kern: c_int,
-    pub gpos: c_int,
-    pub svg: c_int,
-    pub index_map: c_int,
-    pub index_to_loc_format: c_int,
-    pub cff: StbttBuf,
-    pub charstrings: StbttBuf,
-    pub gsubrs: StbttBuf,
-    pub subrs: StbttBuf,
-    pub fontdicts: StbttBuf,
-    pub fdselect: StbttBuf,
-}
-
-impl StbttFontinfo {
-    /// An unfilled fontinfo (the Zig's `undefined`; stbtt_InitFont writes every field it reads).
-    pub fn empty() -> StbttFontinfo {
-        let buf = StbttBuf { data: std::ptr::null_mut(), cursor: 0, size: 0 };
-        StbttFontinfo {
-            userdata: std::ptr::null_mut(),
-            data: std::ptr::null_mut(),
-            fontstart: 0,
-            num_glyphs: 0,
-            loca: 0,
-            head: 0,
-            glyf: 0,
-            hhea: 0,
-            hmtx: 0,
-            kern: 0,
-            gpos: 0,
-            svg: 0,
-            index_map: 0,
-            index_to_loc_format: 0,
-            cff: buf,
-            charstrings: buf,
-            gsubrs: buf,
-            subrs: buf,
-            fontdicts: buf,
-            fdselect: buf,
-        }
-    }
-}
-
 /// stb_truetype.h: `typedef struct { stbtt_vertex_type x,y,cx,cy,cx1,cy1; unsigned char type,padding; } stbtt_vertex`
 /// with `#define stbtt_vertex_type short`
 #[repr(C)]
@@ -266,29 +238,29 @@ pub struct StbttVertex {
     pub padding: u8,
 }
 
+/// stb_truetype.h: `typedef struct { int w,h,stride; unsigned char *pixels; } stbtt__bitmap`
+#[repr(C)]
+pub struct StbttBitmap {
+    pub w: c_int,
+    pub h: c_int,
+    pub stride: c_int,
+    pub pixels: *mut u8,
+}
+
+// stb_truetype only fills shapes: it never reads a font file here (gpu_text.rs, "WHO READS THE FONT FILE")
 unsafe extern "C" {
-    pub fn stbtt_InitFont(info: *mut StbttFontinfo, data: *const u8, offset: c_int) -> c_int;
-    pub fn stbtt_ScaleForMappingEmToPixels(info: *const StbttFontinfo, pixels: c_float) -> c_float;
-    pub fn stbtt_GetGlyphBitmapBox(
-        font: *const StbttFontinfo,
-        glyph: c_int,
+    pub fn stbtt_Rasterize(
+        result: *mut StbttBitmap,
+        flatness_in_pixels: c_float,
+        vertices: *mut StbttVertex,
+        num_verts: c_int,
         scale_x: c_float,
         scale_y: c_float,
-        ix0: *mut c_int,
-        iy0: *mut c_int,
-        ix1: *mut c_int,
-        iy1: *mut c_int,
+        shift_x: c_float,
+        shift_y: c_float,
+        x_off: c_int,
+        y_off: c_int,
+        invert: c_int,
+        userdata: *mut c_void,
     );
-    pub fn stbtt_MakeGlyphBitmap(
-        info: *const StbttFontinfo,
-        output: *mut u8,
-        out_w: c_int,
-        out_h: c_int,
-        out_stride: c_int,
-        scale_x: c_float,
-        scale_y: c_float,
-        glyph: c_int,
-    );
-    pub fn stbtt_GetGlyphShape(info: *const StbttFontinfo, glyph_index: c_int, vertices: *mut *mut StbttVertex) -> c_int;
-    pub fn stbtt_FreeShape(info: *const StbttFontinfo, vertices: *mut StbttVertex);
 }

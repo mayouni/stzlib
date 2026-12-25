@@ -1,0 +1,80 @@
+# stzTriggerAdmission -- a stored act is not set off by what an outsider wrote (RADAR-DECIDEDREUSE-02).
+#
+# A governed skill of an agent file waits on a condition: `when: fact order status approved`. The act was decided once,
+# by the file's author and by the grant; from then on, whoever can make the condition true decides when it runs. If the
+# condition is a fact a model proposed, or a text a tool brought back, that is whoever wrote the text.
+#
+# So stzPIAgent.Cycle asks, after governance and the target gate and before the act: does the condition rest on a fact
+# that something other than untrusted text vouches for? These do not vouch: model:<agent>, perceived:<reader>, and
+# inherited:<agent> until it is checked (stzFactSource.haro). A conclusion of the agent's mind that rests on a model's
+# field or on an unchecked claim carries that source and is refused with it. The refusal is the skill's, in the trace
+# and in the ledger as a refused agent.act.
+#
+# A function that takes free text from a tool says so, and code may name an act a text is meant to set off:
+#
+#   StzAgentLearnText(oMem, "order", "status", tWord, "ReadInbox")
+#   StzAllowTextTrigger("answer-customer")
+#
+# WHAT THIS DOES NOT SEE: a function that learns a tool's text with plain Learn, which records it as the agent's own; a
+# condition written as ring:<function>, which is code's; and a conclusion a rule of the mind drew from a perceived
+# text, which is derived:<rule>, since the author wrote the rule.
+
+$vStzTextTriggers = []
+
+func StzAllowTextTrigger(tAction)
+    tA = StzLower(Trim("" + tAction))
+    if not PiaInList($vStzTextTriggers, tA)
+        $vStzTextTriggers + tA
+    end
+    return true
+end
+
+func StzDisallowTextTrigger(tAction)
+    vKeep = []
+    for tA in $vStzTextTriggers
+        if tA != StzLower(Trim("" + tAction))
+            vKeep + tA
+        end
+    end
+    $vStzTextTriggers = vKeep
+    return true
+end
+
+# Learns what a function took from free text a tool brought back: recorded as perceived:<reader>.
+func StzAgentLearnText(oMemory, tS, tP, tO, tReader)
+    oMemory.LearnXT(tS, tP, tO, [[:source, StzFactSourcePerceived(tReader)]])
+    return oMemory
+end
+
+# "" when what a skill waits on may set off this action, else why not.
+func StzTriggerRefusal(tAction, vWhen, oMemory)
+    if Len(vWhen) = 0
+        return ""
+    end
+    if PiaInList($vStzTextTriggers, StzLower(Trim("" + tAction)))
+        return ""
+    end
+    vA = vWhen[:args]
+    vO = []
+    if vWhen[:verb] = "fact"
+        vO + vA[3]
+    elseif vWhen[:verb] = "recall"
+        vO = oMemory.Recall(vA[1], vA[2])
+    else
+        return ""
+    end
+    tWeak = ""
+    nN = Len(vO)
+    for i = 1 to nN
+        tSrc = StzTargetSourceOf(oMemory, "" + vA[1], "" + vA[2], "" + vO[i])
+        if not PiaInList(["model", "perceived", "inherited"], StzFactSourceClass(tSrc))
+            return ""
+        end
+        tWeak = tSrc
+    end
+    if tWeak = ""
+        return ""
+    end
+    return "trigger-admission: '" + tAction + "' waits on (" + vA[1] + " " + vA[2] + "), known only from " + tWeak +
+           ": untrusted text does not set off an act"
+end

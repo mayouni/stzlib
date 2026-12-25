@@ -1,0 +1,60 @@
+# The key of a parcel: two different values never share one, whatever their digits.
+#
+# FACULTY-PARCELNUMBER-01. A parcel holding a number stopped the program, and a number inside a list was written with
+# two decimals, so the memo of a faculty answered [0.122] with the parcel made for [0.121].
+
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+Scenario("1. a parcel that holds a number")
+	vMade = []
+	vPairs = [ [ 3, 4 ], [ -2, 2 ], [ 0.12345, 0.12346 ], [ 0.121f, 0.122f ] ]
+	for nI = 1 to 4
+		oA = StzParcelQ("number", vPairs[nI][1])
+		oB = StzParcelQ("number", vPairs[nI][1])
+		oC = StzParcelQ("number", vPairs[nI][2])
+		Add(vMade, oA.Key() = oB.Key() and oA.Key() != oC.Key())
+	end
+	Then("it is made, the same number has the same key, another number another", @@(vMade), "[ 1, 1, 1, 1 ]")
+	oA = StzParcelQ("number", 3)
+	Then("...and it gives its number back", oA.Value(), 3)
+	Then("a number and the text that looks like it are two values", oA.Key() = StzParcelQ("number", "3").Key(), false)
+EndScenario()
+
+Scenario("2. numbers inside a list keep their digits")
+	Then("decimals", PkeySame([ 0.121 ], [ 0.122 ]), false)
+	Then("floats", PkeySame([ 0.121f ], [ 0.122f ]), false)
+	Then("deeper down", PkeySame([ "a", [ :p, 0.121f ] ], [ "a", [ :p, 0.122f ] ]), false)
+	Then("equal lists still agree", PkeySame([ "a", [ :p, 0.121f ] ], [ "a", [ :p, 0.121f ] ]), true)
+	Then("a text cannot pass for two", PkeySame([ "a,s1:b" ], [ "a", "b" ]), false)
+	Then("one list of two is not two lists of one", PkeySame([ [ 1, 2 ] ], [ [ 1 ], [ 2 ] ]), false)
+EndScenario()
+
+Scenario("3. the memo of a faculty answers for its own input only")
+	oF = StzFacultyQ("pk-first")
+	oF.SetInputType("vector")
+	oF.SetOutputType("text")
+	oF.SetFloor("floor", "PkeyFirst")
+	Then("the first input", PkeyStarts(StzRunImplementation("pk-first", "floor", [ 0.121f ], []), "0.121"), true)
+	Then("another one, a thousandth away", PkeyStarts(StzRunImplementation("pk-first", "floor", [ 0.122f ], []), "0.122"), true)
+	Then("...was run and not remembered", StzIsTrue($bStzMemoHit), false)
+	StzRunImplementation("pk-first", "floor", [ 0.122f ], [])
+	Then("the same one again is remembered", StzIsTrue($bStzMemoHit), true)
+	StzRunImplementation("pk-first", "floor", [ 0.122f ], [ [:least, 0.501f] ])
+	StzRunImplementation("pk-first", "floor", [ 0.122f ], [ [:least, 0.502f] ])
+	Then("a parameter a thousandth away is another call", StzIsTrue($bStzMemoHit), false)
+EndScenario()
+
+Summary()
+
+func PkeySame(pvA, pvB)
+	return StzParcelQ("list", pvA).Key() = StzParcelQ("list", pvB).Key()
+end
+
+func PkeyFirst(pxInput, pvParams)
+	return String(pxInput[1])
+end
+
+func PkeyStarts(oParcel, tFirst)
+	return not oParcel.IsRefusal() and Left(oParcel.Value(), Len(tFirst)) = tFirst
+end

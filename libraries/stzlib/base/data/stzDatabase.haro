@@ -146,7 +146,12 @@ class stzDatabase from stzObject
 	#@ aka  rows with bound values, every cell as text (NULL -> "")
 	def RowsWith(pxSql, pxParams)
 		try
-			return StzEngineDbQueryP(@nHandle, "" + pxSql, pxParams, 0)
+			vGot = StzEngineDbQueryP(@nHandle, "" + pxSql, pxParams, 0)
+			if $tStzCaller != ""
+				# an acting agent: a credential among the rows is remembered (stzFoundCredential)
+				StzNoteCredentialsInRows(@nHandle, @tPath, "" + pxSql, vGot)
+			end
+			return vGot
 		catch
 			@tWhy = cCatchError
 			StzRaise(@tWhy)
@@ -162,7 +167,11 @@ class stzDatabase from stzObject
 	#@ aka  rows with bound values, INTEGER and REAL cells as Ring numbers
 	def TypedRowsWith(pxSql, pxParams)
 		try
-			return StzEngineDbQueryP(@nHandle, "" + pxSql, pxParams, 1)
+			vGot = StzEngineDbQueryP(@nHandle, "" + pxSql, pxParams, 1)
+			if $tStzCaller != ""
+				StzNoteCredentialsInRows(@nHandle, @tPath, "" + pxSql, vGot)
+			end
+			return vGot
 		catch
 			@tWhy = cCatchError
 			StzRaise(@tWhy)

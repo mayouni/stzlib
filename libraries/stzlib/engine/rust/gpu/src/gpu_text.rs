@@ -1,20 +1,22 @@
 //! Part C (GPU-SPLIT-01): the text pipeline, ported from engine/src/gpu_text.zig at stzlib 9f08c4dec function for
 //! function -- SheenBidi splits the first paragraph into visual-order runs with levels, HarfBuzz shapes each run (split
-//! by what each font of the fallback chain can draw), stb_truetype rasters glyph ids. CPU-side: no device.
+//! by what each font of the fallback chain can draw), stb_truetype fills glyph shapes. CPU-side: no device.
+//!
+//! WHO READS THE FONT FILE: HarfBuzz, and nobody else, as in the Zig since stzlib 191627a86 (RADAR-USB2SHELL-01 (a)).
+//! stb_truetype says of itself "do not use this on untrusted font files": it follows the file's offsets unchecked, and
+//! an altered font ended the program or read outside its memory. HarfBuzz checks every table before it reads it, so the
+//! outlines and boxes come from HarfBuzz, and stb_truetype only fills shapes this module hands it.
 //!
 //! The Zig's file-level `fonts` table and its reused HarfBuzz buffer are one static Mutex here; ids are the Zig's own
 //! integers, (generation << 32) | (slot + 1). Every number is computed as the Zig computes it, in the same order.
 //!
 //! Where the Zig stops the host, the call is refused instead (`TextError::Refused`, which the bridge turns into a
 //! refusal naming the native): a size whose `size * 64` rounds past a C int or is NaN (`@intFromFloat` for HarfBuzz's
-//! scale), a glyph id past a C int (`@intCast` for stb_truetype), a size whose stb_truetype scale would overflow a C
-//! int inside stb (C undefined behaviour, which the Zig's ReleaseSafe build traps), a text that is not UTF-8 handed to
+//! scale), a text that is not UTF-8 handed to
 //! justification (the Zig's Utf8Iterator reaches `catch unreachable`), and a length past a C int. Two fixed arrays of
 //! the Zig are not kept: a bidi run split into more than 64 font segments shapes every segment here, where the Zig
 //! drops the segments past the 64th; and an SVG outline number past 32 characters is written whole, where the Zig's
 //! 32-byte buffer fails the outline. Both are divergences, listed with the port.
-//!
-//! `stbttInfoOf` is not ported: its one caller is gui_font.zig, in another library (stz_gui).
 
 use crate::ffi_c as c;
 use std::ffi::{c_char, c_int, c_uint, c_void};
@@ -34,22 +36,25 @@ pub enum TextError {
     BadArg,
     BidiFailed,
     OutOfMemory,
+    /// a glyph no picture can hold: the box is the font file's word
+    TooLarge,
     Refused(String),
 }
 
 // ---------------------------------------------------------------- font table
 
 struct FontSlot {
-    /// owned copy of the font file bytes: HarfBuzz's blob and stb_truetype read it in place, through their pointers,
-    /// so it is held and never read here
+    /// owned copy of the font file bytes: HarfBuzz's blob reads it in place, through its pointer, so it is held and
+    /// never read here
     #[allow(dead_code)]
     data: Vec<u8>,
     blob: *mut c::HbBlob,
     face: *mut c::HbFace,
     font: *mut c::HbFont,
-    stbtt: c::StbttFontinfo,
-    /// units per em, kept as the Zig keeps it (nothing in the module reads it)
-    #[allow(dead_code)]
+    /// the face at one unit per font unit: glyph outlines and boxes
+    outline: *mut c::HbFont,
+    /// cubic outlines (CFF); else quadratic (glyf)
+    cff: bool,
     upem: u32,
     generation: u32,
     live: bool,
@@ -64,7 +69,8 @@ impl FontSlot {
             blob: std::ptr::null_mut(),
             face: std::ptr::null_mut(),
             font: std::ptr::null_mut(),
-            stbtt: c::StbttFontinfo::empty(),
+            outline: std::ptr::null_mut(),
+            cff: false,
             upem: 0,
             generation: 1,
             live: false,
@@ -78,13 +84,15 @@ struct Text {
     fonts: Vec<FontSlot>,
     /// reused; single-threaded contract
     shape_buf: *mut c::HbBuffer,
+    /// the outline callbacks below, made once
+    pen: *mut c::HbDrawFuncs,
 }
 
 // SAFETY: the HarfBuzz objects and the font bytes they point into are owned by this table alone and reached only
 // through the Mutex below, one caller at a time -- the Zig's single-threaded contract, kept by the lock.
 unsafe impl Send for Text {}
 
-static TEXT: Mutex<Text> = Mutex::new(Text { fonts: Vec::new(), shape_buf: std::ptr::null_mut() });
+static TEXT: Mutex<Text> = Mutex::new(Text { fonts: Vec::new(), shape_buf: std::ptr::null_mut(), pen: std::ptr::null_mut() });
 
 fn text() -> MutexGuard<'static, Text> {
     TEXT.lock().unwrap_or_else(|p| p.into_inner())
@@ -148,8 +156,19 @@ pub fn font_clear_fallbacks(font_id: i64) -> i32 {
     OK
 }
 
-/// Load a font from memory (TTF/OTF bytes): both HarfBuzz (a face with glyphs) and stb_truetype (an offset-0 font)
-/// must accept it. A generation-keyed id, 0 on refusal. A reused slot keeps the fallback chain it had, as the Zig's does.
+/// Whether the face has a table of that name, with bytes in it.
+fn has_table(face: *mut c::HbFace, tag: [u8; 4]) -> bool {
+    // SAFETY: a live face; the blob is ours to release, once.
+    unsafe {
+        let b = c::hb_face_reference_table(face, u32::from_be_bytes(tag));
+        let n = c::hb_blob_get_length(b);
+        c::hb_blob_destroy(b);
+        n > 0
+    }
+}
+
+/// Load a font from memory (TTF/OTF bytes): one font, not a collection, with a character map, its metrics and outlines
+/// of one of the two kinds. A generation-keyed id, 0 on refusal. A reused slot keeps the fallback chain it had, as the Zig's does.
 pub fn font_load(bytes: &[u8]) -> Result<i64, String> {
     if bytes.len() < 12 {
         return Ok(0);
@@ -173,7 +192,12 @@ pub fn font_load(bytes: &[u8]) -> Result<i64, String> {
         let face = c::hb_face_create(blob, 0);
         (blob, face, c::hb_face_get_glyph_count(face))
     };
-    if nglyphs == 0 {
+    let quad = has_table(face, *b"glyf") && has_table(face, *b"loca");
+    let cff = !quad && has_table(face, *b"CFF ");
+    let whole = !copy.starts_with(b"ttcf")
+        && (quad || cff)
+        && [*b"cmap", *b"head", *b"hhea", *b"hmtx"].into_iter().all(|t| has_table(face, t));
+    if !whole || nglyphs == 0 {
         // SAFETY: the face and blob made just above, destroyed once.
         unsafe {
             c::hb_face_destroy(face);
@@ -204,23 +228,13 @@ pub fn font_load(bytes: &[u8]) -> Result<i64, String> {
         t.fonts.push(FontSlot::new());
     }
     let s = &mut t.fonts[slot];
-    // SAFETY: stbtt_InitFont fills the fontinfo from the bytes at `copy`, which the slot keeps alive while it holds the
-    // fontinfo; the pointers it stores point into those bytes, never into the fontinfo.
-    if unsafe { c::stbtt_InitFont(&raw mut s.stbtt, copy.as_ptr(), 0) } == 0 {
-        // SAFETY: the font, face and blob made above, destroyed once, before `copy` is dropped.
-        unsafe {
-            c::hb_font_destroy(font);
-            c::hb_face_destroy(face);
-            c::hb_blob_destroy(blob);
-        }
-        return Ok(0);
-    }
     s.data = copy;
     s.blob = blob;
     s.face = face;
     s.font = font;
-    // SAFETY: the face made above.
-    s.upem = unsafe { c::hb_face_get_upem(face) };
+    // SAFETY: the face made above; the outline font's scale is the units per em, so one unit is one font unit.
+    (s.upem, s.outline) = unsafe { (c::hb_face_get_upem(face), c::hb_font_create(face)) };
+    s.cff = cff;
     s.live = true;
     Ok(make_id(slot, s.generation))
 }
@@ -232,8 +246,10 @@ pub fn font_free(id: i64) -> i32 {
     // SAFETY: the slot's own HarfBuzz objects, each destroyed once (the pointers are cleared below), before the bytes
     // they read are freed.
     unsafe {
-        if !s.font.is_null() {
-            c::hb_font_destroy(s.font);
+        for f in [s.font, s.outline] {
+            if !f.is_null() {
+                c::hb_font_destroy(f);
+            }
         }
         if !s.face.is_null() {
             c::hb_face_destroy(s.face);
@@ -244,6 +260,7 @@ pub fn font_free(id: i64) -> i32 {
     }
     s.data = Vec::new();
     s.font = std::ptr::null_mut();
+    s.outline = std::ptr::null_mut();
     s.face = std::ptr::null_mut();
     s.blob = std::ptr::null_mut();
     s.live = false;
@@ -1249,53 +1266,196 @@ pub struct GlyphBitmap {
     pub gray: Vec<u8>,
 }
 
-/// stb_truetype turns `coordinate * scale` into a C int; past |scale| 32768 a TrueType coordinate (16 bits) times
-/// the scale, or the difference of two, can pass a C int -- C undefined behaviour, which the Zig's ReleaseSafe build
-/// traps. Refused here.
-fn stbtt_scale_ok(scale: f32) -> bool {
-    scale.abs() < 32768.0
+/// The em-to-pixel scale of a font at a size: size / units per em, the mapping the layout uses.
+fn em_scale(s: &FontSlot, size_px: f64) -> f32 {
+    f32_of(size_px) / f32_of(f64::from(s.upem))
+}
+
+/// The top of a character's box above the baseline, in pixels at a size: gui_font.rs reads the 'x' for RmlUi's
+/// x-height. None when the id is stale or the font has no such character.
+#[allow(dead_code)] // stz_gui's alone; stz_gpu compiles this file too
+pub fn char_top(id: i64, cp: u32, size_px: f64) -> Option<f64> {
+    let t = text();
+    let s = &t.fonts[slot_of(&t, id)?];
+    let mut gid: c::HbCodepoint = 0;
+    let mut e = c::HbGlyphExtents::default();
+    // SAFETY: a live slot's font; the two answers are locals.
+    let has = unsafe {
+        c::hb_font_get_nominal_glyph(s.outline, cp, &raw mut gid) != 0
+            && gid != 0
+            && c::hb_font_get_glyph_extents(s.outline, gid, &raw mut e) != 0
+    };
+    has.then(|| f64::from(e.y_bearing) * f64::from(em_scale(s, size_px)))
+}
+
+// Each glyph's outline as stb_truetype's own vertices, in whole font units, rounded down as stb rounded the middle of two
+// control points.
+
+struct Pen {
+    v: Vec<c::StbttVertex>,
+    failed: bool,
+}
+
+/// A coordinate as the 16 bits of a vertex, rounded down and held inside them; NaN is the lowest.
+fn unit(x: f32) -> i16 {
+    if x.is_nan() || x <= -32768.0 {
+        return i16::MIN;
+    }
+    if x >= 32767.0 {
+        return i16::MAX;
+    }
+    i16::try_from(whole(x.floor())).unwrap_or(0)
+}
+
+/// A whole f32 as an i32; every caller's value is inside one.
+fn whole(x: f32) -> i32 {
+    cut_i32(f64::from(x), "a glyph's edge").unwrap_or(0)
+}
+
+fn put(pen: *mut c_void, kind: u8, p: [f32; 6]) {
+    // SAFETY: the Pen glyph_vertices lends for the drawing of one glyph.
+    let pen = unsafe { &mut *pen.cast::<Pen>() };
+    if pen.v.len() >= 1 << 20 || pen.v.try_reserve(1).is_err() {
+        pen.failed = true; // no glyph is a million strokes
+    }
+    if !pen.failed {
+        let [x, y, cx, cy, cx1, cy1] = p.map(unit);
+        pen.v.push(c::StbttVertex { x, y, cx, cy, cx1, cy1, kind, padding: 0 });
+    }
+}
+
+type Funcs = *mut c::HbDrawFuncs;
+type State = *mut c::HbDrawState;
+
+unsafe extern "C" fn pen_move(_: Funcs, p: *mut c_void, _: State, x: f32, y: f32, _: *mut c_void) {
+    put(p, 1, [x, y, 0.0, 0.0, 0.0, 0.0]);
+}
+unsafe extern "C" fn pen_line(_: Funcs, p: *mut c_void, _: State, x: f32, y: f32, _: *mut c_void) {
+    put(p, 2, [x, y, 0.0, 0.0, 0.0, 0.0]);
+}
+unsafe extern "C" fn pen_quad(_: Funcs, p: *mut c_void, _: State, cx: f32, cy: f32, x: f32, y: f32, _: *mut c_void) {
+    put(p, 3, [x, y, cx, cy, 0.0, 0.0]);
+}
+#[allow(clippy::too_many_arguments)] // hb-draw.h's own signature
+unsafe extern "C" fn pen_cubic(_: Funcs, p: *mut c_void, _: State, cx: f32, cy: f32, cx1: f32, cy1: f32, x: f32, y: f32, _: *mut c_void) {
+    put(p, 4, [x, y, cx, cy, cx1, cy1]);
+}
+
+/// A glyph's outline. Empty for a glyph with no ink or an unknown one.
+fn glyph_vertices(t: &mut Text, slot: usize, gid: u32) -> Result<Vec<c::StbttVertex>, TextError> {
+    if t.pen.is_null() {
+        // SAFETY: HarfBuzz's own object, made once and kept; the callbacks take exactly hb-draw.h's arguments.
+        unsafe {
+            let f = c::hb_draw_funcs_create();
+            c::hb_draw_funcs_set_move_to_func(f, pen_move, std::ptr::null_mut(), None);
+            c::hb_draw_funcs_set_line_to_func(f, pen_line, std::ptr::null_mut(), None);
+            c::hb_draw_funcs_set_quadratic_to_func(f, pen_quad, std::ptr::null_mut(), None);
+            c::hb_draw_funcs_set_cubic_to_func(f, pen_cubic, std::ptr::null_mut(), None);
+            c::hb_draw_funcs_make_immutable(f);
+            t.pen = f;
+        }
+    }
+    let mut pen = Pen { v: Vec::new(), failed: false };
+    // SAFETY: a live slot's font and the callbacks above; `pen` is lent for this call only.
+    unsafe { c::hb_font_draw_glyph(t.fonts[slot].outline, gid, t.pen, (&raw mut pen).cast()) };
+    if pen.failed { Err(TextError::TooLarge) } else { Ok(pen.v) }
+}
+
+/// Where a quadratic a, k, z turns on one axis; z when it does not turn between its ends.
+fn turn(a: f32, k: f32, z: f32) -> f32 {
+    let d = a - 2.0 * k + z;
+    if d == 0.0 {
+        return z;
+    }
+    let t = (a - k) / d;
+    if t > 0.0 && t < 1.0 { (1.0 - t) * (1.0 - t) * a + 2.0 * (1.0 - t) * t * k + t * t * z } else { z }
+}
+
+/// Widen a box to hold a quadratic outline: its points, and where a curve turns between them.
+fn hold_quads(b: &mut [i32; 4], verts: &[c::StbttVertex]) {
+    let (mut px, mut py) = (0.0f32, 0.0f32);
+    for v in verts {
+        let (x, y) = (f32::from(v.x), f32::from(v.y));
+        let (mut xs, mut ys) = ([x, x], [y, y]);
+        if v.kind == 3 {
+            xs[1] = turn(px, f32::from(v.cx), x);
+            ys[1] = turn(py, f32::from(v.cy), y);
+        }
+        for (axis, q) in xs.map(|q| (0, q)).into_iter().chain(ys.map(|q| (1, q))) {
+            b[axis] = b[axis].min(whole(q.floor()));
+            b[axis + 2] = b[axis + 2].max(whole(q.ceil()));
+        }
+        (px, py) = (x, y);
+    }
+}
+
+/// The box of a glyph in font units, x0 y0 x1 y1: the one the font declares, widened to what is really drawn (a font
+/// whose box is smaller than its glyph stopped stb's filler on an assertion); or for a CFF glyph, which declares none,
+/// the box of its points.
+fn glyph_box(s: &FontSlot, gid: u32, verts: &[c::StbttVertex]) -> [i32; 4] {
+    if !s.cff {
+        let mut e = c::HbGlyphExtents::default();
+        // SAFETY: a live slot's font; the answer is a local.
+        if unsafe { c::hb_font_get_glyph_extents(s.outline, gid, &raw mut e) } == 0 {
+            return [0; 4];
+        }
+        let mut d = [e.x_bearing, e.y_bearing.saturating_add(e.height), e.x_bearing.saturating_add(e.width), e.y_bearing];
+        hold_quads(&mut d, verts);
+        return d;
+    }
+    let Some(v) = verts.first() else { return [0; 4] };
+    let mut b = [v.x, v.y, v.x, v.y].map(i32::from);
+    for v in verts {
+        let pts = [(v.x, v.y), (v.cx, v.cy), (v.cx1, v.cy1)];
+        for &(x, y) in &pts[..if v.kind == 4 { 3 } else { 1 }] {
+            let (x, y) = (i32::from(x), i32::from(y));
+            b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
+        }
+    }
+    b
 }
 
 /// Raster one glyph BY GLYPH ID at the given pixel size (em-mapped, the scale contract of the layout). Whitespace
 /// glyphs yield w = h = 0: a valid, ink-free answer.
 pub fn glyph_bitmap(font_id: i64, gid: u32, size_px: f64) -> Result<GlyphBitmap, TextError> {
-    let t = text();
+    const EMPTY: GlyphBitmap = GlyphBitmap { w: 0, h: 0, xoff: 0, yoff: 0, gray: Vec::new() };
+    let mut t = text();
     let slot = slot_of(&t, font_id).ok_or(TextError::StaleFont)?;
     if size_px <= 0.0 {
         return Err(TextError::BadArg);
     }
-    let Ok(glyph) = c_int::try_from(gid) else {
-        return Err(TextError::Refused(format!("the glyph id {gid} is past a C int (the Zig's @intCast stops the host there)")));
-    };
+    let mut verts = glyph_vertices(&mut t, slot, gid)?;
+    if verts.is_empty() {
+        return Ok(EMPTY);
+    }
     let s = &t.fonts[slot];
-    // SAFETY: a live slot's fontinfo, filled by stbtt_InitFont over bytes the slot keeps.
-    let scale = unsafe { c::stbtt_ScaleForMappingEmToPixels(&raw const s.stbtt, f32_of(size_px)) };
-    if !stbtt_scale_ok(scale) {
-        return Err(TextError::Refused(format!(
-            "the size {size_px} px scales the font by {scale}, past what stb_truetype turns into a C int (the Zig traps there)"
-        )));
+    let scale = em_scale(s, size_px);
+    // the box is the FILE's word: a glyph no picture can hold is refused, not allocated
+    let edge = glyph_box(s, gid, &verts).map(|v| f32_of(f64::from(v)) * scale);
+    if !edge.iter().all(|v| v.abs() < 32768.0) {
+        return Err(TextError::TooLarge);
     }
-
-    let mut x0: c_int = 0;
-    let mut y0: c_int = 0;
-    let mut x1: c_int = 0;
-    let mut y1: c_int = 0;
-    // SAFETY: as above; the four ints are places for the answer.
-    unsafe { c::stbtt_GetGlyphBitmapBox(&raw const s.stbtt, glyph, scale, scale, &raw mut x0, &raw mut y0, &raw mut x1, &raw mut y1) };
-    let w = u32::try_from(0.max(x1 - x0)).unwrap_or(0);
-    let h = u32::try_from(0.max(y1 - y0)).unwrap_or(0);
+    let (x0, y0) = (whole(edge[0].floor()), whole((-edge[3]).floor()));
+    let (x1, y1) = (whole(edge[2].ceil()), whole((-edge[1]).ceil()));
+    let (wi, hi) = ((x1 - x0).max(0), (y1 - y0).max(0));
+    let (w, h) = (u32::try_from(wi).unwrap_or(0), u32::try_from(hi).unwrap_or(0));
     if w == 0 || h == 0 {
-        return Ok(GlyphBitmap { w: 0, h: 0, xoff: 0, yoff: 0, gray: Vec::new() });
+        return Ok(EMPTY);
     }
-
-    let n = usize::try_from(u64::from(w) * u64::from(h)).map_err(|_| TextError::OutOfMemory)?;
+    let n = u64::from(w) * u64::from(h);
+    if n > 64 << 20 {
+        return Err(TextError::TooLarge);
+    }
+    let n = usize::try_from(n).map_err(|_| TextError::OutOfMemory)?;
     let mut gray: Vec<u8> = Vec::new();
     gray.try_reserve_exact(n).map_err(|_| TextError::OutOfMemory)?;
     gray.resize(n, 0);
-    let wi = c_int_of(usize::try_from(w).unwrap_or(usize::MAX), "a glyph bitmap's width")?;
-    let hi = c_int_of(usize::try_from(h).unwrap_or(usize::MAX), "a glyph bitmap's height")?;
-    // SAFETY: as above; `gray` holds w * h bytes, the bitmap's size at stride w.
-    unsafe { c::stbtt_MakeGlyphBitmap(&raw const s.stbtt, gray.as_mut_ptr(), wi, hi, wi, scale, scale, glyph) };
+    let count = c_int_of(verts.len(), "a glyph's outline")?;
+    let mut bm = c::StbttBitmap { w: wi, h: hi, stride: wi, pixels: gray.as_mut_ptr() };
+    // SAFETY: `verts` holds `count` vertices; `gray` holds w * h bytes, the bitmap's size at stride w; stb keeps neither.
+    unsafe {
+        c::stbtt_Rasterize(&raw mut bm, 0.35, verts.as_mut_ptr(), count, scale, scale, 0.0, 0.0, x0, y0, 1, std::ptr::null_mut());
+    }
     Ok(GlyphBitmap { w, h, xoff: x0, yoff: y0, gray })
 }
 
@@ -1319,30 +1479,13 @@ fn append_num(out: &mut Vec<u8>, v: f64) {
 /// Append this glyph's outline as SVG path data ("M.. L.. Q.. C.. Z"); an ink-free glyph appends nothing and answers
 /// false.
 pub fn glyph_outline_svg(font_id: i64, gid: u32, size_px: f64, ox: f64, oy: f64, out: &mut Vec<u8>) -> Result<bool, TextError> {
-    let t = text();
+    let mut t = text();
     let slot = slot_of(&t, font_id).ok_or(TextError::StaleFont)?;
     if size_px <= 0.0 {
         return Err(TextError::BadArg);
     }
-    let Ok(glyph) = c_int::try_from(gid) else {
-        return Err(TextError::Refused(format!("the glyph id {gid} is past a C int (the Zig's @intCast stops the host there)")));
-    };
-    let s = &t.fonts[slot];
-    // SAFETY: a live slot's fontinfo.
-    let scale = f64::from(unsafe { c::stbtt_ScaleForMappingEmToPixels(&raw const s.stbtt, f32_of(size_px)) });
-
-    let mut verts: *mut c::StbttVertex = std::ptr::null_mut();
-    // SAFETY: as above; stb allocates the vertices and answers their count, freed below with stbtt_FreeShape.
-    let n = unsafe { c::stbtt_GetGlyphShape(&raw const s.stbtt, glyph, &raw mut verts) };
-    if n <= 0 || verts.is_null() {
-        return Ok(false);
-    }
-    // SAFETY: stb answered n vertices at verts; they are copied, then freed once.
-    let vs: Vec<c::StbttVertex> = unsafe {
-        let v = std::slice::from_raw_parts(verts, usize::try_from(n).unwrap_or(0)).to_vec();
-        c::stbtt_FreeShape(&raw const s.stbtt, verts);
-        v
-    };
+    let scale = f64::from(em_scale(&t.fonts[slot], size_px));
+    let vs = glyph_vertices(&mut t, slot, gid)?;
 
     let mut open = false;
     for v in &vs {
