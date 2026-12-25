@@ -683,15 +683,16 @@ never true; the court's test of a whole number read every word as one until a li
 
 ### The rules of a folder of agents (RADAR-FOLDERRULES-01, ADAPTED and built 2026-12-25)
 
-An agent file names its own authority, risks, guards and budget. A file `folder.zrules`, beside the agent files, says
+An agent file names its own authority, risks, guards and budget. A file `folder.rulz`, beside the agent files, says
 what holds for all of them: the most authority, the lowest tier of an action, refused actions, guards, and the largest
-budget of an agent that proposes (`agentic/stzAgentFolderRules.haro`).
+budget of an agent that proposes (`agentic/stzAgentFolderRules.haro`). The extension has four letters, as all of ours do
+(the Principal, 2026-12-25); the file was `folder.zrules` for a day, and that name is refused with the one to give it.
 
 - **An agent file may ask for less and never for more.** A file that asks for more is refused at load, and the refusal
   quotes the two lines.
 - **The folder's guards are added, not compared.** Two patterns cannot in general be ordered from loose to strict, so
   no rule asks which is tighter: every agent gets the folder's guards beside its own, and the act they refuse is
-  refused in the name of `folder.zrules`. A refused action is a guard too, so a grant given after the load does not
+  refused in the name of `folder.rulz`. A refused action is a guard too, so a grant given after the load does not
   bring it back.
 - **The rules never give.** An action whose agent declares no risk is refused by governance; a tier written in the
   rules does not become that agent's tier.

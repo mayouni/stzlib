@@ -48,7 +48,7 @@
 	about that, and it is also right about a file rewritten within the
 	same clock tick.
 
-	THE FOLDER'S OWN RULES: a file named folder.zrules, beside the agents,
+	THE FOLDER'S OWN RULES: a file named folder.rulz, beside the agents,
 	says what holds for all of them -- the most authority, the lowest
 	tiers, refused actions, guards and the largest budget. An agent file
 	that asks for more is refused like any other bad file, and the guards
@@ -78,7 +78,7 @@ func _StzAgentFolderEntryName(pcBase)
 # CoverageStatement and ReversibilityClass). A bad file does not stop the others: it is refused,
 # kept in Refusals with the file that caused it, and ReadAgents counts only the accepted. Rescan
 # compares a SHA-256 of each file, since a modification time is not available in this build. The
-# folder does not watch the disk; whoever owns the cadence calls Rescan. A folder.zrules file beside
+# folder does not watch the disk; whoever owns the cadence calls Rescan. A folder.rulz file beside
 # the agents holds rules for all of them, which an agent file may tighten and never loosen.
 #
 #   receiver   o1 = new stzAgentFolder("../agentic/agents")

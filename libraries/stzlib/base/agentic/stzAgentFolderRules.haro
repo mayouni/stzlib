@@ -1,6 +1,6 @@
 # stzAgentFolderRules -- the rules of a folder of agents (RADAR-FOLDERRULES-01, adapted from Cohere's North Code)
 #
-# An agent file names its own authority, risks, guards and budget. One file beside the agents, folder.zrules, says what
+# An agent file names its own authority, risks, guards and budget. One file beside the agents, folder.rulz, says what
 # holds for all of them:
 #
 #   rules: 1
@@ -15,7 +15,7 @@
 #
 # An agent file may ask for less than the folder allows, and never for more: a file that asks for more is refused at
 # load, and the refusal quotes the two lines. The folder's guards, and one guard for each refused action, are ADDED to
-# every agent, so no agent file can leave one out; the act they refuse is refused in the name of folder.zrules.
+# every agent, so no agent file can leave one out; the act they refuse is refused in the name of folder.rulz.
 #
 # What this file never does is give. A tier here does not declare a risk for an agent that declared none: such an act is
 # refused by governance today, and stays refused. A rules file that is not understood loads no agent at all, and so does
@@ -26,10 +26,10 @@
 
 # Returns the name of the file that holds a folder's rules.
 #
-#   returns    the text folder.zrules
+#   returns    the text folder.rulz
 #   see        StzAgentFolderRulesIn
 func StzAgentFolderRulesFile
-	return "folder.zrules"
+	return "folder.rulz"
 end
 
 # Returns the names a rules file may use at its top level.
@@ -55,7 +55,8 @@ func StzAgentFolderRulesIn(ptFolder)
 		tFile = String(vFiles[nF])
 		if tFile = StzAgentFolderRulesFile()
 			bThere = true
-		elseif Right(StzLower(tFile), 7) = ".zrules"
+		elseif Right(StzLower(tFile), 5) = ".rulz" or Right(StzLower(tFile), 7) = ".zrules"
+			# .zrules was the extension for one day (stzlib f51200612); its rules are never passed over in silence
 			tStray = tFile
 		end
 	end
@@ -75,7 +76,7 @@ end
 # holds one agent to the rules: it answers the findings that refuse the agent, or gives it the
 # folder's guards and answers an empty list.
 #
-#   receiver   o1 = new stzAgentFolderRules("rules: 1" + Char(10) + "authority: delegated" + Char(10) + "budget: 2", "folder.zrules")
+#   receiver   o1 = new stzAgentFolderRules("rules: 1" + Char(10) + "authority: delegated" + Char(10) + "budget: 2", "folder.rulz")
 #   example    ? o1.IsValid()
 #              #--> true
 #              ? o1.Authority()
@@ -303,7 +304,7 @@ class stzAgentFolderRules
 		         [:severity, :error], [:message, ptMessage] ]
 	end
 
-	# "'folder.zrules' line 4 says 'budget: 2'"
+	# "'folder.rulz' line 4 says 'budget: 2'"
 	def _Quote(ptKey, ptValue)
 		tWanted = StzLower(ptKey + ptValue)
 		vLines = StzSplit(StzReplace(@tText, Char(13), ""), Char(10))
