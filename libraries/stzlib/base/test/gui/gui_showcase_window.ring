@@ -32,16 +32,16 @@ ok
 decimals(2)
 
 # ---------------------------------------------------------------- state
-nLayout = 1          # 1 = sidebar left, 2 = sidebar right, 3 = stacked
-nTheme = 1
+$nLayout = 1          # 1 = sidebar left, 2 = sidebar right, 3 = stacked
+$nTheme = 1
 bDirty = 1
 
-aThemes = [
+$aThemes = [
 	[ "#0f1419", "#1a2028", "#2b6cb0", "#243040", "#e8eef5", "#7c9cbf" ],
 	[ "#f5f2ec", "#e6e0d6", "#a0522d", "#d9d2c5", "#2a2420", "#7a6a58" ]
 ]
 
-aCards = [ "Graphics", "Sound", "GPU", "Locale", "Graph", "Perf" ]
+$aCards = [ "Graphics", "Sound", "GPU", "Locale", "Graph", "Perf" ]
 
 # Ring calls `main` itself once the file is loaded, so there is no call
 # here -- adding one runs the whole showcase twice, which is exactly what
@@ -66,7 +66,7 @@ func BuildMarkup nLay, aT, nW, nH
 		_cRow_ = "column"
 	ok
 	_cCards_ = ""
-	_nC_ = len(aCards)
+	_nC_ = len($aCards)
 	for _i_ = 1 to _nC_
 		_cCards_ += '<div class="card" id="card' + _i_ + '"/>'
 	next
@@ -78,15 +78,18 @@ func BuildMarkup nLay, aT, nW, nH
 		_cBody_ = _cMain_ + _cSide_
 	ok
 
+	# flex-shrink: 0 is NOT decoration. A declared size on a flex item
+	# is a BASIS, not a floor -- G0 recorded that for width and it is
+	# just as true for height in a column. Without it this bar and the
+	# footer below are squeezed to ZERO height to feed #work's
+	# flex: 1 1 auto, and their children overflow into the panel.
+	# align-content: flex-start, or a wrapped row's LINES are spread
+	# down the whole container and the second row of cards lands at
+	# the bottom of the screen.
 	return '<rml><head><style>' +
 		'body { display: flex; flex-direction: column; width: 100%; height: 100%;' +
 		'       font-family: stub; font-size: 14px; background: ' + aT[1] + '; }' +
 		'div { display: block; }' +
-		# flex-shrink: 0 is NOT decoration. A declared size on a flex item
-		# is a BASIS, not a floor -- G0 recorded that for width and it is
-		# just as true for height in a column. Without it this bar and the
-		# footer below are squeezed to ZERO height to feed #work's
-		# flex: 1 1 auto, and their children overflow into the panel.
 		'#bar { display: flex; flex-direction: row; width: 100%; height: 52px;' +
 		'       flex-shrink: 0; background: ' + aT[3] + '; }' +
 		'#bar .tab { display: block; flex: 1 1 auto; height: 52px; }' +
@@ -94,9 +97,6 @@ func BuildMarkup nLay, aT, nW, nH
 		'        flex: 1 1 auto; background: ' + aT[1] + '; }' +
 		'#side { display: block; width: 210px; height: 100%; flex-shrink: 0;' +
 		'        background: ' + aT[2] + '; }' +
-		# align-content: flex-start, or a wrapped row's LINES are spread
-		# down the whole container and the second row of cards lands at
-		# the bottom of the screen.
 		'#main { display: flex; flex-direction: row; flex-wrap: wrap;' +
 		'        align-content: flex-start; flex: 1 1 auto; padding: 18px; }' +
 		'.card { display: block; width: 30%; height: 92px; margin: 9px;' +
@@ -144,9 +144,9 @@ func Paint oPanel, oCanvas, oFont, aT, nW, nH, cStatus
 		next
 	ok
 
-	_nC_ = len(aCards)
+	_nC_ = len($aCards)
 	for _i_ = 1 to _nC_
-		Label(oCanvas, oFont, oPanel, "card" + _i_, aCards[_i_], 16, aT[5], 14, 30)
+		Label(oCanvas, oFont, oPanel, "card" + _i_, $aCards[_i_], 16, aT[5], 14, 30)
 	next
 
 	Label(oCanvas, oFont, oPanel, "foot", cStatus, 13, aT[6], 14, 20)
@@ -186,8 +186,8 @@ func main
 		bShot = 1
 		# shot [layout] [theme] [name] -- so the variants can be captured
 		# without editing the file
-		if len(sysargv) >= 4 nLayout = 0 + sysargv[4] ok
-		if len(sysargv) >= 5 nTheme  = 0 + sysargv[5] ok
+		if len(sysargv) >= 4 $nLayout = 0 + sysargv[4] ok
+		if len(sysargv) >= 5 $nTheme  = 0 + sysargv[5] ok
 		if len(sysargv) >= 6 cOut    = "" + sysargv[6] ok
 	ok
 
@@ -205,10 +205,10 @@ func main
 	if bShot or NOT (StzWindowingAvailable() and oCanvas.CanDrawPixels())
 		# Asked for, or no window on this box: produce the picture anyway,
 		# so the phase is inspectable on a headless runner.
-		oPanel.LoadMarkup(BuildMarkup(nLayout, aThemes[nTheme], nW, nH))
+		oPanel.LoadMarkup(BuildMarkup($nLayout, $aThemes[$nTheme], nW, nH))
 		oPanel.Layout()
-		Paint(oPanel, oCanvas, oFont, aThemes[nTheme], nW, nH,
-			"layout " + nLayout + " / theme " + nTheme + " / " +
+		Paint(oPanel, oCanvas, oFont, $aThemes[$nTheme], nW, nH,
+			"layout " + $nLayout + " / theme " + $nTheme + " / " +
 			oPanel.TriangleCount() + " triangles")
 		oCanvas.ToPNG(cOut + ".png")
 		write(cOut + ".svg", oCanvas.ToSVG())
@@ -234,11 +234,11 @@ func main
 			exit
 		ok
 
-		if oWin.KeyPressed("1") nLayout = 1  bDirty = 1 ok
-		if oWin.KeyPressed("2") nLayout = 2  bDirty = 1 ok
-		if oWin.KeyPressed("3") nLayout = 3  bDirty = 1 ok
+		if oWin.KeyPressed("1") $nLayout = 1  bDirty = 1 ok
+		if oWin.KeyPressed("2") $nLayout = 2  bDirty = 1 ok
+		if oWin.KeyPressed("3") $nLayout = 3  bDirty = 1 ok
 		if oWin.KeyPressed("T")
-			nTheme = 3 - nTheme
+			$nTheme = 3 - $nTheme
 			bDirty = 1
 		ok
 
@@ -253,15 +253,15 @@ func main
 			# The markup is re-EMITTED, not patched: the layout comes
 			# from the declaration every time, which is the whole point
 			# of §4 and the reason a theme change is one line here.
-			oPanel.LoadMarkup(BuildMarkup(nLayout, aThemes[nTheme], nLastW, nLastH))
+			oPanel.LoadMarkup(BuildMarkup($nLayout, $aThemes[$nTheme], nLastW, nLastH))
 			oPanel.Layout()
 			bDirty = 0
 		ok
 
 		cStat = "" + oPanel.TriangleCount() + " triangles   " +
 			oWin.Width() + "x" + oWin.Height() + "   " +
-			floor(oWin.FPS()) + " fps   layout " + nLayout
-		Paint(oPanel, oCanvas, oFont, aThemes[nTheme], nLastW, nLastH, cStat)
+			floor(oWin.FPS()) + " fps   layout " + $nLayout
+		Paint(oPanel, oCanvas, oFont, $aThemes[$nTheme], nLastW, nLastH, cStat)
 
 		if oWin.KeyPressed("S")
 			oCanvas.ToPNG("gui_showcase.png")

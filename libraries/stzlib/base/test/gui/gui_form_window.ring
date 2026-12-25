@@ -27,8 +27,8 @@ ok
 
 decimals(2)
 
-cLastEvent = "ready"
-nClicks = 0
+$cLastEvent = "ready"
+$nClicks = 0
 $oFormFont = NULL
 
 func main
@@ -120,20 +120,20 @@ func main
 		nN = len(aE)
 		for i = 1 to nN
 			if aE[i][1] = 1        # a click
-				nClicks++
-				cLastEvent = "click on '" + aE[i][8] + "' via " + SourceName(aE[i][2])
+				$nClicks++
+				$cLastEvent = "click on '" + aE[i][8] + "' via " + SourceName(aE[i][2])
 			but aE[i][1] = 6       # focus
-				cLastEvent = "focus '" + aE[i][8] + "'"
+				$cLastEvent = "focus '" + aE[i][8] + "'"
 			ok
 		next
 		oP.ClearEvents()
 
-		Paint(oP, oC, cLastEvent + "   |   clicks " + nClicks +
+		Paint(oP, oC, $cLastEvent + "   |   clicks " + $nClicks +
 			"   |   focus '" + oP.Focused() + "'")
 		oWin.Draw(oC)
 	end
 
-	? "  " + oWin.FrameCount() + " frames, " + nClicks + " clicks."
+	? "  " + oWin.FrameCount() + " frames, " + $nClicks + " clicks."
 	oWin.Free()
 	oP.Free()
 
