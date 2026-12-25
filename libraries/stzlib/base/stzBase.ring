@@ -660,6 +660,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "security/stzPiaCheck.haro"           # what a .pia agent file says, judged at load (PIACHECK-01)
     load "security/stzRealPath.haro"           # a path confined to a folder by identity: links and junctions followed (GATESW49-01 b)
     load "security/stzDecoy.haro"              # secrets that open nothing and end the run that reads one (RADAR-DECOY-01)
+    load "security/stzOutsideDatabase.haro"    # a database file someone else made, opened as data and never as a program
     load "security/stzFoundCredential.haro"    # a credential an agent comes across leaves with nothing it sends (RADAR-DBDAMAGE-01 (c))
     load "security/stzSkillCheck.haro"         # an agent skill folder read before an agent loads it (AGENTACCESS-01 (2))
     # security/stzNodeBoundary.haro (a node's OS boundary installed and removed, OSBOUNDARY B2) is NOT loaded here: the

@@ -157,3 +157,26 @@ for ttf in (True, False):
     fb.setupOS2(sTypoAscender=800, usWinAscent=800, usWinDescent=200); fb.setupPost(); fb.setupNameTable({"familyName": "StzSeed", "styleName": "R"})
     fb.addOpenTypeFeatures(FEA)
     b = io.BytesIO(); fb.save(b); put("seed.ttf" if ttf else "seed.otf", b.getvalue())
+
+# ---- databases: small pages, so that a file of a few KB holds every kind of page
+import sqlite3, tempfile
+def database(name, page, vacuum, encoding):
+    p = os.path.join(tempfile.mkdtemp(), "s.db")
+    d = sqlite3.connect(p, isolation_level=None)
+    for t in (f"PRAGMA page_size={page}", f"PRAGMA auto_vacuum={vacuum}", f"PRAGMA encoding='{encoding}'",
+              "CREATE TABLE t(id INTEGER PRIMARY KEY AUTOINCREMENT, a TEXT, b REAL, c BLOB)",
+              "CREATE INDEX ia ON t(a, b)", "CREATE INDEX ie ON t(length(c)) WHERE b > 2",
+              "CREATE TABLE w(k TEXT PRIMARY KEY, v ANY) WITHOUT ROWID",
+              "CREATE TABLE g(x INT, y INT AS (x * 2), z TEXT AS (x || 'z') STORED, CHECK (x < 100000))",
+              "CREATE VIEW v AS SELECT t.a, w.v FROM t JOIN w ON t.a = w.k",
+              "CREATE TRIGGER r AFTER INSERT ON g BEGIN INSERT INTO w VALUES('t' || new.x, new.x); END"):
+        d.execute(t)
+    for i in range(24):
+        d.execute("INSERT INTO t(a, b, c) VALUES(?, ?, ?)", (f"key-{i * 7 % 24:02d}", i / 3, bytes([i]) * (1500 if i == 5 else 9 * (i % 4))))
+        d.execute("INSERT INTO w VALUES(?, ?)", (f"key-{i:02d}", [i, i / 7, "v" * i, None][i % 4]))
+    for i in range(6): d.execute("INSERT INTO g(x) VALUES(?)", (i * 300,))
+    d.execute("DELETE FROM t WHERE id BETWEEN 15 AND 20")      # free pages and free blocks
+    d.execute("ANALYZE"); d.close()
+    put(name, open(p, "rb").read()); os.remove(p); os.rmdir(os.path.dirname(p))
+database("small.db", 512, 0, "UTF-8")
+database("vacuum.db", 512, 1, "UTF-16le")

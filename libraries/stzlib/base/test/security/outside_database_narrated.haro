@@ -1,0 +1,128 @@
+# A DATABASE FILE SOMEONE ELSE MADE -- narrated (security/stzOutsideDatabase.haro)
+#
+#   Scene 1  an ordinary file opens, reads, and cannot be written
+#   Scene 2  a file that brings SQL of its own is refused before its rows are read
+#   Scene 3  a file that is not one, is cut, altered, or has a journal beside it
+#   Scene 4  what the application's own stzDatabase does is unchanged
+#
+# RUNS ON haro.exe with the library. Every file is made here.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+StzCloseSecurityLedger()
+StzOpenSecurityLedger(200)
+$tDir = SubStr("" + SysGet("TEMP"), Char(92), "/") + "/stz_outside_" + StzEngineCryptoRandomHex(6)
+StzEngineDirCreatePath($tDir)
+$vRows = ["CREATE TABLE orders (id INTEGER PRIMARY KEY, item TEXT)", "INSERT INTO orders VALUES (1, 'flour'), (2, 'rice')"]
+
+Scenario("1. an ordinary file")
+tF = Made("good", ["CREATE INDEX byitem ON orders (item)", "CREATE TABLE codes (code TEXT PRIMARY KEY, n INT) WITHOUT ROWID"])
+Then("nothing is wrong with it", StzOutsideDatabaseProblem(tF), "")
+oDb = StzOpenOutsideDatabase(tF)
+Then("its rows are read", oDb.ValueWith("SELECT item FROM orders WHERE id = ?", [2]), "rice")
+Then("a write is refused", Raised(oDb, "DELETE FROM orders"), true)
+Then("...and the rows stand", oDb.ValueWith("SELECT count(*) FROM orders", []), "2")
+oDb.Close()
+
+Scenario("2. SQL the file brings")
+Then("a view that never ends", Has("holds a view, 'orders'", Problem_("loop", "CREATE VIEW orders AS WITH RECURSIVE c(id, item) AS (SELECT 1, 'a' UNION ALL SELECT id + 1, item FROM c) SELECT count(*) AS id, item FROM c")), true)
+Then("a trigger that empties a table", Has("holds a trigger, 'r'", Problem("trigger", ["CREATE TRIGGER r AFTER INSERT ON orders BEGIN DELETE FROM orders; END"])), true)
+Then("a column computed to be gigabytes long", Has("is computed by the file", Problem("computed", ["CREATE TABLE big (id INT, item TEXT AS (hex(zeroblob(id * 100000000))))", "INSERT INTO big (id) VALUES (2)"])), true)
+Then("an index over an expression", Has("the index 'i' of 'orders'", Problem("expression", ["CREATE INDEX i ON orders (length(item))"])), true)
+Then("an index over a part of the table", Has("the index 'i' of 'orders'", Problem("partial", ["CREATE INDEX i ON orders (item) WHERE length(item) > 2"])), true)
+nT = StzEngineTimeNowMs()
+Problem_("loop2", "CREATE VIEW orders AS WITH RECURSIVE c(id) AS (SELECT 1 UNION ALL SELECT id + 1 FROM c) SELECT count(*) AS id FROM c")
+Then("the refusal comes at once", StzEngineTimeNowMs() - nT < 3000, true)
+Then("a name cannot write a line of its own in the message", Has(Char(10), Problem("name", ["CREATE VIEW " + Char(34) + "a" + Char(10) + "b" + Char(34) + " AS SELECT 1"])), false)
+
+Scenario("3. a file that does not hold")
+Write($tDir + "/text.db", "this is a letter, not a database")
+Then("a text", Has("not a SQLite database", StzOutsideDatabaseProblem($tDir + "/text.db")), true)
+Write($tDir + "/empty.db", "")
+Then("an empty file", Has("not a SQLite database", StzOutsideDatabaseProblem($tDir + "/empty.db")), true)
+Then("no file", Has("no such file", StzOutsideDatabaseProblem($tDir + "/none.db")), true)
+Then("...and none was made", FExists($tDir + "/none.db"), false)
+tF = Made("whole", [])
+tAll = Read(tF)
+Write($tDir + "/cut.db", Left(tAll, 4096 + 100))
+Then("a file cut in its second page", Has("damaged", StzOutsideDatabaseProblem($tDir + "/cut.db")), true)
+# the first cell pointer of the orders table, sent outside its page
+Write($tDir + "/altered.db", Left(tAll, 4096 + 8) + Char(255) + Char(255) + Right(tAll, Len(tAll) - 4096 - 10))
+Then("a file with one pointer changed", Has("damaged", StzOutsideDatabaseProblem($tDir + "/altered.db")), true)
+Write(tF + "-journal", "x")
+Then("a journal beside it", Has("a journal stands beside it", StzOutsideDatabaseProblem(tF)), true)
+Then("the ledger holds the refusals", Len(StzSecurityLedgerQ().OfKind("database.outside.refused")) > 9, true)
+
+Scenario("4. the application's own files")
+oDb = new stzDatabase(Path_("trigger"))
+oDb.Exec("INSERT INTO orders VALUES (9, 'salt')")
+Then("stzDatabase runs the trigger it was given, as before", oDb.ValueWith("SELECT count(*) FROM orders", []), "0")
+oDb.Close()
+
+StzCloseSecurityLedger()
+StzEngineDirDeleteTree($tDir)
+? ""
+? "================================================"
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+? "================================================"
+Shutdown($nFail)
+
+func Path_(tName)
+    return $tDir + "/" + tName + ".db"
+end
+
+# a file with the orders and what is added to them
+func Made(tName, vMore)
+    oNew = new stzDatabase(Path_(tName))
+    for tSql in $vRows
+        oNew.Exec(tSql)
+    end
+    for tSql in vMore
+        oNew.Exec(tSql)
+    end
+    oNew.Close()
+    return Path_(tName)
+end
+
+func Problem(tName, vMore)
+    return StzOutsideDatabaseProblem(Made(tName, vMore))
+end
+
+# a file that holds one statement alone
+func Problem_(tName, tSql)
+    oNew = new stzDatabase(Path_(tName))
+    oNew.Exec(tSql)
+    oNew.Close()
+    return StzOutsideDatabaseProblem(Path_(tName))
+end
+
+func Raised(oOn, tSql)
+    try
+        oOn.Exec(tSql)
+    catch
+        return true
+    end
+    return false
+end
+
+func Has(tPart, tWhole)
+    return SubStr("" + tWhole, "" + tPart) > 0
+end
+
+func Scenario(tTitle)
+    ? ""
+    ? "SCENARIO: " + tTitle
+end
+
+func Then(tWhat, xGot, xExpected)
+    if StrCmp(String(xGot), String(xExpected)) = 0
+        $nPass = $nPass + 1
+        ? "  THEN  " + tWhat + "  [PASS]"
+    else
+        $nFail = $nFail + 1
+        ? "  THEN  " + tWhat + "  [FAIL]"
+        ? "    expected: " + String(xExpected)
+        ? "    got:      " + String(xGot)
+    end
+end
