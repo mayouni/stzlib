@@ -454,7 +454,7 @@ func StzS(xP)
 		return xP
 
 	elseif IsNumber(xP)
-		return ""+ xP
+		return StzTextOf(xP)
 
 	elseif IsList(xP)
 		return StzQ(xP).ToCode()

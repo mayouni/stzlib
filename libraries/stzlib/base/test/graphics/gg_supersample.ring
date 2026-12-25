@@ -14,7 +14,7 @@ decimals(4)
 # there; the VARIANCE of that darkness along the line IS the beading. It
 # must fall when the same line is supersampled.
 
-nOk = 0  nBad = 0
+$nOk = 0  $nBad = 0
 
 # ---------------------------------------------------------------------
 ? "-- 1. THE OUTPUT SIZE IS UNCHANGED: a supersampled render downsamples --"
@@ -57,15 +57,15 @@ chk("ToPNG AND ToPNGXT ARE THE PLAIN RENDER, unchanged -- a test that " +
 
 ? ""
 ? "=========================================================="
-? " " + nOk + " ok, " + nBad + " failed"
+? " " + $nOk + " ok, " + $nBad + " failed"
 ? "=========================================================="
 
 func chk pcWhat, pbOk
 	if pbOk
-		nOk++
+		$nOk++
 		? "  ok   " + pcWhat
 	else
-		nBad++
+		$nBad++
 		? "  FAIL " + pcWhat
 	ok
 

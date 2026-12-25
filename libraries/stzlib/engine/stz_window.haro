@@ -111,7 +111,11 @@ func StzWindowKeyCode(pxName)
 		end
 	end
 	if Left(tU, 1) = "F" and Len(tU) <= 3
-		nN = Decimal(Right)(tU, Len(tU) - 1)
+		try
+			nN = StzNumberOf(Right(tU, Len(tU) - 1))
+		catch
+			return -1        # FOO names no key
+		end
 		if nN >= 1 and nN <= 25
 			return 289 + nN        # F1 = 290
 		end

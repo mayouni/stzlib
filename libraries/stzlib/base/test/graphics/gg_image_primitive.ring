@@ -17,7 +17,7 @@ load "../../stzBase.ring"
 ---------------------------------------------------------------------------*/
 
 decimals(2)
-nOk = 0  nBad = 0
+$nOk = 0  $nBad = 0
 
 ? "=============================================================="
 ? " ADDIMAGE -- one call instead of one rect per cell"
@@ -380,7 +380,7 @@ chkeq("...and it is the HEIGHT, not the constant those two share",
 chkeq("the promise the price buys : every pixel, both paths", nDiff + nDiffAA, 0)
 
 ? "=============================================================="
-? " " + nOk + " ok, " + nBad + " failed"
+? " " + $nOk + " ok, " + $nBad + " failed"
 ? "=============================================================="
 
 #---------------------------------------------------------------------------
@@ -388,10 +388,10 @@ chkeq("the promise the price buys : every pixel, both paths", nDiff + nDiffAA, 0
 func chk cWhat, bCond
 	if bCond
 		? "   ok   " + cWhat
-		nOk++
+		$nOk++
 	else
 		? "  FAIL  " + cWhat
-		nBad++
+		$nBad++
 	ok
 
 func chkeq cWhat, xGot, xWant

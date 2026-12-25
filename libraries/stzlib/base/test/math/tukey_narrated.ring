@@ -18,10 +18,10 @@
 
 load "../../stzBase.ring"
 
-nOk = 0
-nBad = 0
-nSecClock = 0
-nTkSeed = 12345
+$nOk = 0
+$nBad = 0
+$nSecClock = 0
+$nTkSeed = 12345
 aDeaths = [ [ 14, 15, 14 ], [ 7, 4, 7 ], [ 8, 2, 10 ], [ 15, 9, 10 ], [ 0, 2, 0 ] ]
 ? "=============================================================="
 ? " TUKEY GATE -- the mathematics plane, M4 / TK1: the resistant core"
@@ -402,28 +402,28 @@ chk("the polish through the seam stays under a second", nMs < 1000)
 
 #---------------------------------------------------------------------------
 
-if nSecClock > 0
-	? "        [section took " + ((clock() - nSecClock) / clockspersecond()) + "s]"
+if $nSecClock > 0
+	? "        [section took " + ((clock() - $nSecClock) / clockspersecond()) + "s]"
 ok
 ? "=============================================================="
-? " " + nOk + " ok, " + nBad + " failed"
+? " " + $nOk + " ok, " + $nBad + " failed"
 ? " skipped: none -- every section of this gate ran (the smoother family runs against R 4.5.1's transcript since 2026-09-26; the N-way polish is not built and owns no gate)"
 ? "=============================================================="
 
 func sec cTitle
-	if nSecClock > 0
-		? "        [section took " + ((clock() - nSecClock) / clockspersecond()) + "s]"
+	if $nSecClock > 0
+		? "        [section took " + ((clock() - $nSecClock) / clockspersecond()) + "s]"
 	ok
-	nSecClock = clock()
+	$nSecClock = clock()
 	? cTitle
 
 func chk cWhat, bCond
 	if bCond
 		? "   ok   " + cWhat
-		nOk++
+		$nOk++
 	else
 		? "  FAIL  " + cWhat
-		nBad++
+		$nBad++
 	ok
 
 func _TkClose aGot, aWant
@@ -526,8 +526,8 @@ func _TkFindingHas aF, cWhere, cWords
 # the seeded generator of probe_tk4.ring, so the gate sees the batches the
 # thresholds were measured on: Park-Miller, exact in a double
 func _TkU
-	nTkSeed = (nTkSeed * 16807) % 2147483647
-	return nTkSeed / 2147483647
+	$nTkSeed = ($nTkSeed * 16807) % 2147483647
+	return $nTkSeed / 2147483647
 
 func _TkGaussian
 	_u1_ = _TkU()
@@ -535,7 +535,7 @@ func _TkGaussian
 	return sqrt(-2 * log(_u1_)) * cos(2 * 3.14159265358979 * _u2_)
 
 func _TkBatch cKind, nCount
-	nTkSeed = 12345
+	$nTkSeed = 12345
 	_a_ = []
 	for _i_ = 1 to nCount
 		if cKind = "normal"
@@ -550,7 +550,7 @@ func _TkBatch cKind, nCount
 
 # five groups whose medians climb; spread constant, or proportional to level
 func _TkGroups bProp
-	nTkSeed = 777
+	$nTkSeed = 777
 	_g_ = []
 	for _i_ = 1 to 5
 		_lvl_ = 10 * _i_
@@ -568,7 +568,7 @@ func _TkStepSeries cKind, n
 	return _TkStepSeriesK(cKind, n, 1)
 
 func _TkStepSeriesK cKind, n, k
-	nTkSeed = 4242 + 1000 * (k - 1)
+	$nTkSeed = 4242 + 1000 * (k - 1)
 	_a_ = []
 	for _i_ = 1 to n
 		_v_ = 10 + _TkGaussian()
