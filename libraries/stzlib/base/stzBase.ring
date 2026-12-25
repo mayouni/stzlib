@@ -1032,6 +1032,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "agentic/stzAgentGuard.haro"           # the guard of an agent's acts (SOFTANZUTER SG)
     load "security/stzTargetAdmission.haro"     # may an acting agent's effect go to this target (SPILLWAY part C)
     load "agentic/stzTargetClause.haro"         # the target named before the gate, pia 3 (SPILLWAY part B)
+    load "agentic/stzAgentFolderRules.haro"     # what holds for every agent of a folder (RADAR-FOLDERRULES-01)
     load "agentic/stzAgentFolder.ring"
     # the roster: the estate's own PowerShell mechanisms as ring:
     # functions behind softanza/roster/*.pia (prompt 46). A front-end

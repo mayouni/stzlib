@@ -48,6 +48,12 @@
 	about that, and it is also right about a file rewritten within the
 	same clock tick.
 
+	THE FOLDER'S OWN RULES: a file named folder.zrules, beside the agents,
+	says what holds for all of them -- the most authority, the lowest
+	tiers, refused actions, guards and the largest budget. An agent file
+	that asks for more is refused like any other bad file, and the guards
+	are added to every agent. See stzAgentFolderRules.haro.
+
 	WHAT THIS DOES NOT DO: it does not watch the filesystem. Rescan() is
 	called by whoever owns the cadence -- a host tick, a supervisor, a
 	developer at a prompt -- because a watcher thread here would be a
@@ -72,7 +78,8 @@ func _StzAgentFolderEntryName(pcBase)
 # CoverageStatement and ReversibilityClass). A bad file does not stop the others: it is refused,
 # kept in Refusals with the file that caused it, and ReadAgents counts only the accepted. Rescan
 # compares a SHA-256 of each file, since a modification time is not available in this build. The
-# folder does not watch the disk; whoever owns the cadence calls Rescan.
+# folder does not watch the disk; whoever owns the cadence calls Rescan. A folder.zrules file beside
+# the agents holds rules for all of them, which an agent file may tighten and never loosen.
 #
 #   receiver   o1 = new stzAgentFolder("../agentic/agents")
 #   example    ? o1.ReadAgents()
@@ -83,7 +90,7 @@ func _StzAgentFolderEntryName(pcBase)
 #              #--> pia
 #              ? o1.NumberOfRefusedFiles()
 #              #--> 2
-#   see        stzAgentDeclaration, stzAgentHost, stzPIAgent
+#   see        stzAgentFolderRules, stzAgentDeclaration, stzAgentHost, stzPIAgent
 class stzAgentFolder from stzObject
 
 	@cPath = ""
@@ -91,6 +98,7 @@ class stzAgentFolder from stzObject
 	@aRefusals = []      # unified findings, one or more per refused file
 	@aRefusedFiles = []  # [ file, count ]
 	@cWhy = ""
+	@oRules = ""         # the folder's stzAgentFolderRules, as the last read found it
 
 	# Builds a folder reader on a path; nothing is read until ReadAgents is called.
 	#
@@ -134,12 +142,32 @@ class stzAgentFolder from stzObject
 		ok
 		_ac_ = This._AgentFiles()
 		_n_ = len(_ac_)
+		@oRules = StzAgentFolderRulesIn(@cPath)
+		if @oRules.IsValid() = 0
+			# rules that are not understood load no agent: the folder never runs as if it had none
+			This._Refuse(StzAgentFolderRulesFile(), @oRules.Findings())
+			for _i_ = 1 to _n_
+				This._Refuse(_ac_[_i_], [ [ :rule = "folder-rules-file",
+					:subject = "agent-folder-rules", :where = "(the whole file)",
+					:severity = :error,
+					:message = "not loaded: the rules of this folder were not understood." ] ])
+			next
+			@cWhy = "the rules of '" + @cPath + "' were not understood -- nothing was loaded"
+			return 0
+		ok
 		for _i_ = 1 to _n_
 			This._ReadOne(_ac_[_i_])
 		next
 		@cWhy = "loaded " + len(@aLoaded) + " agent(s) from '" + @cPath +
 			"', refused " + len(@aRefusedFiles) + " file(s)"
 		return len(@aLoaded)
+
+	# Returns the rules that bind every agent of the folder, as the last read found them.
+	#
+	#   returns    a stzAgentFolderRules; the empty text before the first ReadAgents
+	#   see        ReadAgents, Refusals
+	def RulesQ()
+		return @oRules
 
 	# Returns how many agents the last read accepted.
 	#
@@ -314,6 +342,17 @@ class stzAgentFolder from stzObject
 				_aRem_ + @aLoaded[_i_][:file]
 			ok
 		next
+		if isObject(@oRules)
+			_cWas_ = @oRules.Hash()
+			_cNow_ = StzAgentFolderRulesIn(@cPath).Hash()
+			if _cWas_ = "" and _cNow_ != ""
+				_aAdd_ + StzAgentFolderRulesFile()
+			but _cWas_ != "" and _cNow_ = ""
+				_aRem_ + StzAgentFolderRulesFile()
+			but _cWas_ != _cNow_
+				_aChg_ + StzAgentFolderRulesFile()
+			ok
+		ok
 		return [ :added = _aAdd_, :changed = _aChg_, :removed = _aRem_ ]
 
 	# TRUE if any file was added, changed or removed since the last read.
@@ -443,8 +482,14 @@ class stzAgentFolder from stzObject
 					"will not answer for you." ] ])
 			return
 		ok
+		_oAg_ = _oD_.ToAgent()
+		_aBad_ = @oRules.ApplyTo(_oAg_, pcFile)
+		if len(_aBad_) > 0
+			This._Refuse(pcFile, _aBad_)
+			return
+		ok
 		@aLoaded + [ :file = pcFile, :name = _oD_.Name_(),
-			     :agent = _oD_.ToAgent(), :schedule = _oD_.Schedule(),
+			     :agent = _oAg_, :schedule = _oD_.Schedule(),
 			     :kind = _oD_.Kind(), :hash = This._HashOf(pcFile),
 			     :notation = "pia" ]
 
@@ -542,6 +587,12 @@ class stzAgentFolder from stzObject
 				:subject = "ring-agent", :where = pcFile, :severity = :error,
 				:message = "an agent named '" + _cName_ + "' was already loaded " +
 					"from this folder." ] ])
+			return
+		ok
+
+		_aBad_ = @oRules.ApplyTo(_oAg_, pcFile)
+		if len(_aBad_) > 0
+			This._Refuse(pcFile, _aBad_)
 			return
 		ok
 
