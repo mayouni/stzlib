@@ -239,7 +239,7 @@ class stzListRandom from stzObject
 			xN = nNrpLen
 		end
 
-		viNrpResult = NUniqueRandomNumbersIn(xN, 1:_nNrpLen_)
+		viNrpResult = NUniqueRandomNumbersIn(xN, 1:nNrpLen)
 		return viNrpResult
 	end
 		def NRandomPositionsU(xN)

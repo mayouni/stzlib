@@ -299,7 +299,7 @@ class stzCache from stzObject
 	def CacheFileLineNumber(xN)
 		xLines = this.CacheFileLines()
 		if not IsNumber(xN) or xN < 1 or xN > ring_len(xLines)
-			StzRaise("stzCache.CacheFileLineNumber: the cache file has no line " + xN + ".")
+			StzRaise("stzCache.CacheFileLineNumber: the cache file has no line " + String(xN) + ".")
 		end
 		return xLines[xN]
 	end

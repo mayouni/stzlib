@@ -3335,7 +3335,7 @@ end
 			end
 		end
 
-		return RandomNumberInZ(pxMin:_nMax_)
+		return RandomNumberInZ(pxMin:pxMax)
 	end
 	func ARandomNumberBetweenZ(pxMin, pxMax)
 		return RandomNumberBetweenZ(pxMin, pxMax)
@@ -3399,7 +3399,7 @@ end
 			end
 		end
 
-		return NRandomNumberInXT(pxMin:_nMax_, pxSeed)
+		return NRandomNumberInXT(pxMin:pxMax, pxSeed)
 	end
 	func ARandomNumberBetweenXT(pxMin, pxMax, pxSeed)
 		return RandomNumberBetweenXT(pxMin, pxMax, pxSeed)
@@ -3469,7 +3469,7 @@ end
 			end
 		end
 
-		return NRandomNumberInXTZ(pxMin:_nMax_, pxSeed)
+		return NRandomNumberInXTZ(pxMin:pxMax, pxSeed)
 	end
 	func ARandomNumberBetweenXTZ(pxMin, pxMax, pxSeed)
 		return SomeRandomNumberBetweenXTZ(pxMin, pxMax, pxSeed)
@@ -4144,7 +4144,7 @@ end
 			end
 		end
 
-		return NRandomNumbersIn(pxN, pxMin:_nMax_)
+		return NRandomNumbersIn(pxN, pxMin:pxMax)
 	end
 	func RandomNNumbersBetween(pxN, pxMin, pxMax)
 		return NRandomNumbersBetween(pxN, pxMin, pxMax)
@@ -4212,7 +4212,7 @@ end
 			end
 		end
 
-		return NRandomNumbersInZ(pxN, pxMin:_nMax_)
+		return NRandomNumbersInZ(pxN, pxMin:pxMax)
 	end
 	func RandomNNumbersBetweenZ(pxN, pxMin, pxMax)
 		return NRandomNumbersBetweenZ(pxN, pxMin, pxMax)
@@ -4265,7 +4265,7 @@ end
 			end
 		end
 
-		return NRandomNumbersInXT(pxN, pxMin:_nMax_, pxSeed)
+		return NRandomNumbersInXT(pxN, pxMin:pxMax, pxSeed)
 	end
 	func RandomNNumbersBetwwenXT(pxN, pxMin, pxMax, pxSeed)
 		return NRandomNumbersBetweenXT(pxN, pxMin, pxMax, pxSeed)
@@ -4316,7 +4316,7 @@ end
 			end
 		end
 
-		return NRandomNumbersInXTZ(pxN, pxMin:_nMax_, pxSeed)
+		return NRandomNumbersInXTZ(pxN, pxMin:pxMax, pxSeed)
 	end
 	func RandomNNumbersBetweenXTZ(pxN, pxMin, pxMax, pxSeed)
 		return NRandomNumbersBetweenXTZ(pxN, pxMin, pxMax, pxSeed)
@@ -4414,7 +4414,7 @@ end
 			end
 		end
 
-		return NRandomNumbersInU(pxN, pxMin:_nMax_)
+		return NRandomNumbersInU(pxN, pxMin:pxMax)
 	end
 	func RandomNNumbersBetweenU(pxN, pxMin, pxMax)
 		return NRandomNumbersBetweenU(pxN, pxMin, pxMax)
@@ -4526,7 +4526,7 @@ end
 			end
 		end
 
-		return NRandomNumbersInUZ(pxN, pxMin:_nMax_)
+		return NRandomNumbersInUZ(pxN, pxMin:pxMax)
 	end
 	func RandomNNumbersBetweenUZ(pxN, pxMin, pxMax)
 		return NRandomNumbersBetweenUZ(pxN, pxMin, pxMax)
@@ -4621,7 +4621,7 @@ end
 			end
 		end
 
-		return NRandomNumbersInXTU(pxN, pxMin:_nMax_, pxSeed)
+		return NRandomNumbersInXTU(pxN, pxMin:pxMax, pxSeed)
 	end
 	func RandomNNumbersBetweenXTU(pxN, pxMin, pxMax, pxSeed)
 		return NRandomNumbersBetweenXTU(pxN, pxMin, pxMax, pxSeed)
@@ -4714,7 +4714,7 @@ end
 			end
 		end
 
-		return NRandomNumbersInXTUZ(pxN, pxMin:_nMax_, pxSeed)
+		return NRandomNumbersInXTUZ(pxN, pxMin:pxMax, pxSeed)
 	end
 	func RandomNNumbersBetweenXTUZ(pxN, pxMin, pxMax, pxSeed)
 		return NRandomNumbersBetweenXTUZ(pxN, pxMin, pxMax, pxSeed)

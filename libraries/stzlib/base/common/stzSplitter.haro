@@ -1056,7 +1056,7 @@ class stzSplitter from stzListOfNumbers
 		xSections = QRT(pxSections, :stzlistofpairs).Sorted()
 		
 		nLenMain = this.NumberOfItems()
-		oMain = StzListQ(1:_nLenMain_)
+		oMain = StzListQ(1:nLenMain)
 
 		# Managing the first and last splits
 
@@ -1995,7 +1995,7 @@ class stzSplitter from stzListOfNumbers
 		end
 
 		if xN < 1 or xN > @nNumberOfPositions
-			StzRaise("Out of range! The position " + xN + " is outside 1.." +
+			StzRaise("Out of range! The position " + String(xN) + " is outside 1.." +
 				 String(@nNumberOfPositions) + ".")
 		end
 	end

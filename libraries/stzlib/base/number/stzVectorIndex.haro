@@ -125,7 +125,7 @@ class stzVectorIndex from stzObject
 		nL = @nCount
 		for i = 2 to nL
 			if not IsList(pxVectors[i]) or Len(pxVectors[i]) != @nDim
-				StzRaise("stzVectorIndex: vector " + i + " has " +
+				StzRaise("stzVectorIndex: vector " + String(i) + " has " +
 					String(Len(pxVectors[i])) + " dimensions, not " + String(@nDim) +
 					" -- every vector must have the same width.")
 			end

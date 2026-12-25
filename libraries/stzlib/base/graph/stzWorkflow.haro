@@ -742,6 +742,7 @@ class stzWorkflow from stzDiagram
 	#   note       0 means no limit
 	#   see        SetStepDuration, SLAViolations
 	def SetStepSLA(pxStepId, nHours)
+		nHours = StzPlainNumber(nHours)
 		nStepsLen2 = Len(@vSteps)
 		for i = 1 to nStepsLen2
 			if @vSteps[i][:id] = pxStepId
@@ -759,6 +760,7 @@ class stzWorkflow from stzDiagram
 	#   returns    nothing
 	#   see        SetStepSLA, TotalDuration, CriticalPath
 	def SetStepDuration(pxStepId, nHours)
+		nHours = StzPlainNumber(nHours)
 		nStepsLen = Len(@vSteps)
 		for i = 1 to nStepsLen
 			if @vSteps[i][:id] = pxStepId
@@ -2192,9 +2194,9 @@ class stzFlowParser from stzObject
 			if tKey = "label"
 				xLabel = xValue
 			elseif tKey = "duration"
-				nDuration = xValue
+				nDuration = StzPlainNumber(StzNumberOf(xValue))
 			elseif tKey = "sla"
-				nSLA = xValue
+				nSLA = StzPlainNumber(StzNumberOf(xValue))
 			elseif tKey = "assignedto"
 				tAssigned = xValue
 			end

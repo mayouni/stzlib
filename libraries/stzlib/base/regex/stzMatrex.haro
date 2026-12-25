@@ -1671,7 +1671,7 @@ end
 			end
 		end
 
-		if not (IsMatrix(pxMatrix1) and StzIsTrue(IsMatrix(pxMatrix2)))
+		if not (StzIsTrue(IsMatrix(pxMatrix1)) and StzIsTrue(IsMatrix(pxMatrix2)))
 			StzRaise("Incorrect param types! aMatrix1 and aMatrix2 must be both matrices.")
 		end
 

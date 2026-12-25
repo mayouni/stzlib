@@ -971,7 +971,7 @@ class stzHashList from stzList # Also called stzAssociativeList
 
 		nNvLen = Len(this.Content())
 		if xN > nNvLen or xN < 1
-			StzRaise("Can't access item " + xN + " in the hashlist! The hashlist contains only " + nNvLen + "pairs.")
+			StzRaise("Can't access item " + String(xN) + " in the hashlist! The hashlist contains only " + String(nNvLen) + "pairs.")
 		end
 
 		return this.Content()[xN][2]

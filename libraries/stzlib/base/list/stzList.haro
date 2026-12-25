@@ -279,7 +279,7 @@ class stzList from stzObject
 
 		if xN > nLen
 			StzRaise("Index outside the list!" + Char(10) +
-			 "Trying to access position " + xN + " in a list of "  + nLen + " items!")
+			 "Trying to access position " + String(xN) + " in a list of "  + String(nLen) + " items!")
 		elseif xN < 0
 			xN = nLen + xN + 1
 		end
@@ -13456,7 +13456,7 @@ class stzList from stzObject
 		# (count) = the SHALLOW count -- exactly what Find returns (top-level
 		# items), so it matches the number of "^" carets drawn.
 		nCount = Len( this.FindAllCS(pxItem, pxCaseSensitive) )
-		xRow = [ [ @@(pxItem) + " : ", tMark, " (" + nCount + ")" ] ]
+		xRow = [ [ @@(pxItem) + " : ", tMark, " (" + String(nCount) + ")" ] ]
 		return this._VizWrap(tCode, xRow, this._VizWidth())
 	end
 	#-- VizDeepFind* : like VizFind*, but the markers ALSO cover occurrences
@@ -13486,7 +13486,7 @@ class stzList from stzObject
 		tMark = this._VizMarkerLine(pxItem, [], tCode, pxCaseSensitive, true)
 		oVdxCnt = new stzString(tCode)
 		nCount = Len( oVdxCnt.FindAllCS(@@(pxItem), pxCaseSensitive) )
-		xRow = [ [ @@(pxItem) + " : ", tMark, " (" + nCount + ")" ] ]
+		xRow = [ [ @@(pxItem) + " : ", tMark, " (" + String(nCount) + ")" ] ]
 		return this._VizWrap(tCode, xRow, this._VizWidth())
 	end
 	def VizDeepFindXT(pxItem)
@@ -13533,7 +13533,7 @@ class stzList from stzObject
 			tMark = this._VizMarkerLine(pxItems[iMx], xOthers, tCode, pxCaseSensitive, false)
 			# shallow count = what Find returns (top-level items), matching the carets
 			nCount = Len( this.FindAllCS(pxItems[iMx], pxCaseSensitive) )
-			xRows + [ @@(pxItems[iMx]) + " : ", tMark, " (" + nCount + ")" ]
+			xRows + [ @@(pxItems[iMx]) + " : ", tMark, " (" + String(nCount) + ")" ]
 		end
 		return this._VizWrap(tCode, xRows, this._VizWidth())
 	end
@@ -14573,7 +14573,7 @@ class stzList from stzObject
 	def ContainsNonDuplicatedItemsCS(pxCaseSensitive)
 		viPos = this.FindDuplicatesCSXT(pxCaseSensitive)
 		nLen = this.NumberOfItems()
-		if not StzIsTrue(Q(viPos).IsEqualTo(1:_nLen_))
+		if not StzIsTrue(Q(viPos).IsEqualTo(1:nLen))
 			return 1
 		else
 			return 0

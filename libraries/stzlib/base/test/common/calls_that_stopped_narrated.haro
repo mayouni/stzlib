@@ -1,0 +1,58 @@
+# CALLS THAT STOPPED INSTEAD OF ANSWERING. Run from inside test/common on haro.exe:
+#   STZ_ENGINE_DIR=<engine> haro calls_that_stopped_narrated.haro
+#
+# Each of these stopped with an error of its own: a range whose end was a name nobody had set, a number joined to a
+# text in the very sentence that explains a refusal, a truth value read as a number, a duration read as a text.
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+func Within(vN, pxMin, pxMax)
+	for xN in vN
+		if xN < pxMin or xN > pxMax
+			return false
+		end
+	end
+	return true
+end
+
+func RefusalOf(ptWhich)
+	try
+		if ptWhich = "splitter"
+			new stzSplitter(10).SplitAtPosition(11)
+		elseif ptWhich = "hashlist"
+			new stzHashList([ [ "one", 1 ] ]).NthValue(5)
+		end
+	catch
+		return cCatchError
+	end
+	return "nothing was refused"
+end
+
+Scenario("random numbers between two bounds")
+	Then("one from 3 to 9, given with its place", Within([ RandomNumberBetweenZ(3, 9)[1] ], 3, 9), true)
+	Then("three from 1 to 9", Within(NRandomNumbersBetween(3, 1, 9), 1, 9), true)
+	Then("three with a seed", Within(NRandomNumbersBetweenXT(3, 1, 9, 5), 1, 9), true)
+	Then("three different ones", Len(NRandomNumbersBetweenU(3, 1, 9)), 3)
+EndScenario()
+
+Scenario("a refusal says its sentence")
+	Then("a splitter names the position and the bounds", StzFindFirst("The position 11 is outside 1..10", RefusalOf("splitter")) > 0, true)
+	Then("a hash list names the item", StzFindFirst("item 5", RefusalOf("hashlist")) > 0, true)
+EndScenario()
+
+Scenario("answers that used to stop")
+	Then("a splitter cuts at sections", Len(new stzSplitter(10).SplitAtSections([ [ 3, 5 ] ])) > 0, true)
+	Then("10 to the power 300 is a float", ring_pow(10, 300) > 1.0e299f, true)
+	Then("2 to the power 10 is still the whole number 1024", ring_pow(2, 10) = 1024, true)
+EndScenario()
+
+Scenario("a workflow file keeps its hours")
+	oW = new stzFlowParser().ParseFile("../_data/loan_approval.stzflow")
+	xSteps = oW.Steps()
+	Then("the first step takes 1 hour", xSteps[1][:duration] = 1, true)
+	Then("the last one half an hour", StzNumbersAreEqual(xSteps[6][:duration], 0.5), true)
+	Then("the total is a number", IsNumber(oW.TotalDuration()), true)
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)

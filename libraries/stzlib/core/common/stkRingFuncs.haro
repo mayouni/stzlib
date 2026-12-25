@@ -190,11 +190,16 @@ end
 func ring_exp(xN)
 	return Exp(xN) # #TODO What's the difference with pow() ?
 end
+# x to the power n. A whole result past 64 bits, 10 to the 300, comes back as a float.
 func ring_pow(xN, nPower)
-	return Pow(xN, nPower)
+	try
+		return Pow(xN, nPower)
+	catch
+		return Pow(Float(xN), Float(nPower))
+	end
 end
 	func power(xN, nPower)
-		return Pow(xN, nPower)
+		return ring_pow(xN, nPower)
 	end
 func ring_left(xStr, xN)
 	return Left(xStr, xN)

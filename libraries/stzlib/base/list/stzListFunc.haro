@@ -7709,7 +7709,7 @@ func AnyOf(pxList)
 		StzRaise("Can't return any item! The list you provided is empty.")
 	end
 
-	return pxList[RandomIn(1:_nLen_)]
+	return pxList[RandomIn(1:nLen)]
 end
 	func AnyItemOf(pxList)
 		return AnyOf(pxList)
