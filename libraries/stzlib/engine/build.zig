@@ -400,6 +400,41 @@ fn addSqliteFuzz(mod: *std.Build.Module, lib: *std.Build.Step.Compile, b: *std.B
     lib.addCSourceFiles(.{ .files = &.{"vendor/sqlite/sqlite3.c"}, .flags = ubsanFlags(b, &.{ "-DSQLITE_THREADSAFE=1", "-DSQLITE_OMIT_LOAD_EXTENSION", "-DSQLITE_DQS=0" }) });
 }
 
+// The vendored C that reads lengths from outside data, for src/fuzz_media.zig (RADAR-USB2SHELL-01 (a)): production's
+// sources with malloc, calloc, realloc and free renamed to the fence allocator (src/fuzz_fence.c) and the UB sanitizer
+// trapping. libwebp and quirc shift by design, so there the sanitizer watches array bounds only.
+fn addMediaFuzz(mod: *std.Build.Module, lib: *std.Build.Step.Compile, b: *std.Build) void {
+    const fence = [_][]const u8{ "-Dmalloc=stz_fence_malloc", "-Dcalloc=stz_fence_calloc", "-Drealloc=stz_fence_realloc", "-Dfree=stz_fence_free" };
+    const bounds = fence ++ [_][]const u8{ "-fno-sanitize=undefined", "-fsanitize=bounds", "-fsanitize-trap=bounds" };
+    for ([_][]const u8{ "vendor/stb", "vendor/quirc", "vendor/libwebp", "vendor/zlib", "vendor/miniaudio", "vendor/harfbuzz", "vendor/nghttp2/lib/includes" }) |d| mod.addIncludePath(b.path(d));
+    lib.addCSourceFiles(.{ .files = &.{"src/fuzz_fence.c"}, .flags = &.{} });
+    lib.addCSourceFiles(.{ .files = &.{"vendor/stb/stz_stb_impl.c"}, .flags = std.mem.concat(b.allocator, []const u8, &.{ ubsanFlags(b, &fence), &reader_flags }) catch @panic("oom") });
+    // production's own flags come after the sanitizer's: the last one named wins
+    lib.addCSourceFiles(.{ .files = &.{"vendor/miniaudio/stz_miniaudio_dec_impl.c"}, .flags = std.mem.concat(b.allocator, []const u8, &.{ ubsanFlags(b, &fence), &reader_flags }) catch @panic("oom") });
+    lib.addCSourceFiles(.{ .files = &.{"vendor/stb/stz_stb_write_impl.c"}, .flags = &.{"-fno-sanitize=undefined"} });
+    lib.addCSourceFiles(.{ .files = &.{ "src/fuzz_quirc_shim.c", "vendor/quirc/identify.c", "vendor/quirc/quirc.c", "vendor/quirc/version_db.c" }, .flags = &bounds });
+    lib.addCSourceFiles(.{ .files = &.{"vendor/harfbuzz/harfbuzz.cc"}, .flags = ubsanFlags(b, &(fence ++ [_][]const u8{ "-fno-exceptions", "-fno-rtti" })) });
+    mod.addIncludePath(b.path("vendor/sheenbidi/Headers"));
+    lib.addCSourceFiles(.{ .files = &.{"vendor/sheenbidi/Source/SheenBidi.c"}, .flags = ubsanFlags(b, &(fence ++ [_][]const u8{ "-DSB_CONFIG_UNITY", "-Ivendor/sheenbidi/Source" })) });
+    lib.linkLibCpp();
+    addCDir(lib, b, &.{ "vendor/libwebp/src/dec", "vendor/libwebp/src/dsp", "vendor/libwebp/src/utils" }, &bounds);
+    addCDir(lib, b, &.{"vendor/zlib"}, ubsanFlags(b, &(fence ++ [_][]const u8{"-DHAVE_UNISTD_H=0"})));
+    addCDir(lib, b, &.{"vendor/nghttp2/lib"}, std.mem.concat(b.allocator, []const u8, &.{ ubsanFlags(b, &fence), &ng_flags }) catch @panic("oom"));
+}
+
+fn addCDir(lib: *std.Build.Step.Compile, b: *std.Build, dirs: []const []const u8, flags: []const []const u8) void {
+    var files: std.ArrayList([]const u8) = .{};
+    for (dirs) |d| {
+        var dir = std.fs.cwd().openDir(d, .{ .iterate = true }) catch |e| std.debug.panic("cannot open {s}: {s}", .{ d, @errorName(e) });
+        defer dir.close();
+        var it = dir.iterate();
+        while (it.next() catch null) |entry| {
+            if (entry.kind == .file and std.mem.endsWith(u8, entry.name, ".c")) files.append(b.allocator, b.fmt("{s}/{s}", .{ d, entry.name })) catch @panic("oom");
+        }
+    }
+    lib.addCSourceFiles(.{ .files = files.items, .flags = b.allocator.dupe([]const u8, flags) catch @panic("oom") });
+}
+
 // Vendored libuv (Tier 2 reactor backbone) -- compiled from source like
 // utf8proc / pcre2 / sqlite. File lists + defines + system libs mirror
 // libuv's own CMakeLists.txt (v1.52.1).
@@ -506,6 +541,12 @@ fn addLibuv(mod: *std.Build.Module, lib: *std.Build.Step.Compile, b: *std.Build,
 // dependency). Sources are globbed from the 7 lib dirs at configure time
 // so the list tracks the vendored tree. POSIX needs a generated
 // curl_config.h (future work); Windows is the supported target today.
+// nghttp2 reads a 32-bit number on Windows as `*p++ << 24`, a signed shift that loses its top bit's meaning on paper and
+// keeps it in every compiler: clang defines it. The sanitizer did not, so a server's legal SETTINGS value of 0xFFFFFFFF
+// ended the whole program (found by `zig build fuzz-media`, confirmed on a loopback server 2026-12-25;
+// RADAR-USB2SHELL-01 (a)). Only that check is off; every other one of the sanitizer stays.
+const ng_flags = [_][]const u8{ "-DNGHTTP2_STATICLIB", "-DBUILDING_NGHTTP2", "-fno-sanitize=shift-base" };
+
 fn addLibcurl(mod: *std.Build.Module, lib: *std.Build.Step.Compile, b: *std.Build, os_tag: std.Target.Os.Tag) void {
     const cu = "vendor/curl";
     mod.addIncludePath(b.path(cu ++ "/include"));
@@ -579,7 +620,6 @@ fn addLibcurl(mod: *std.Build.Module, lib: *std.Build.Step.Compile, b: *std.Buil
             ngfiles.append(b.allocator, b.fmt("{s}/{s}", .{ dirpath, entry.name })) catch @panic("oom");
         }
     }
-    const ng_flags = [_][]const u8{ "-DNGHTTP2_STATICLIB", "-DBUILDING_NGHTTP2" };
     lib.addCSourceFiles(.{ .files = ngfiles.items, .flags = &ng_flags });
 
     // Compile vendored zlib (flat .c list; zconf.h is committed -- no gen).
@@ -624,11 +664,18 @@ fn addZlib(mod: *std.Build.Module, lib: *std.Build.Step.Compile, b: *std.Build) 
     lib.addCSourceFiles(.{ .files = zfiles.items, .flags = &zl_flags });
 }
 
+// WHAT THE SANITIZER DOES IN A READER OF OUTSIDE FILES (stb_image, miniaudio). By default the C of this build stops the
+// WHOLE PROGRAM on any undefined arithmetic, and these two have plenty that is harmless: a sum that wraps before it is
+// clamped, a colour below zero turned into a byte. One such picture or sound ended the program that opened it, on the
+// shared engine too (`zig build fuzz-media`; RADAR-USB2SHELL-01 (a), 2026-12-25). So here signed arithmetic wraps, and
+// what stops the program is what touches memory: an index outside its array.
+const reader_flags = [_][]const u8{ "-fwrapv", "-fno-sanitize=undefined", "-fsanitize=bounds", "-fsanitize-trap=bounds" };
+
 // Vendored stb single-file libraries; stz_stb_impl.c is the ONE translation
 // unit owning the implementations (see vendor/stb/VERSION).
 fn addStb(mod: *std.Build.Module, lib: *std.Build.Step.Compile, b: *std.Build) void {
     mod.addIncludePath(b.path("vendor/stb"));
-    lib.addCSourceFiles(.{ .files = &.{"vendor/stb/stz_stb_impl.c"}, .flags = &.{} });
+    lib.addCSourceFiles(.{ .files = &.{"vendor/stb/stz_stb_impl.c"}, .flags = &reader_flags });
     // stb_image_write (IM1): its JPEG encoder shifts negative ints, so no UB sanitizer here
     lib.addCSourceFiles(.{ .files = &.{"vendor/stb/stz_stb_write_impl.c"}, .flags = &.{"-fno-sanitize=undefined"} });
 }
@@ -948,12 +995,12 @@ fn addGlfw(mod: *std.Build.Module, lib: *std.Build.Step.Compile, b: *std.Build, 
 // comment -- is what stops device code reaching the portable DLL.
 fn addMiniaudioDecode(mod: *std.Build.Module, lib: *std.Build.Step.Compile, b: *std.Build) void {
     mod.addIncludePath(b.path("vendor/miniaudio"));
-    lib.addCSourceFiles(.{ .files = &.{"vendor/miniaudio/stz_miniaudio_dec_impl.c"}, .flags = &.{} });
+    lib.addCSourceFiles(.{ .files = &.{"vendor/miniaudio/stz_miniaudio_dec_impl.c"}, .flags = &reader_flags });
 }
 
 fn addMiniaudioDevice(mod: *std.Build.Module, lib: *std.Build.Step.Compile, b: *std.Build, os_tag: std.Target.Os.Tag) void {
     mod.addIncludePath(b.path("vendor/miniaudio"));
-    lib.addCSourceFiles(.{ .files = &.{"vendor/miniaudio/stz_miniaudio_impl.c"}, .flags = &.{} });
+    lib.addCSourceFiles(.{ .files = &.{"vendor/miniaudio/stz_miniaudio_impl.c"}, .flags = &reader_flags });
     switch (os_tag) {
         // WASAPI/DirectSound/WinMM reach these through COM and the multimedia
         // timer; miniaudio LoadLibrary's the rest itself.
@@ -1312,6 +1359,29 @@ pub fn build(b: *std.Build) void {
         const fs_step = b.step("fuzz-sqlite", "Fuzz the SQLite SQL parser (memory safety)");
         fs_step.dependOn(&fs_run.step);
         fuzz_all.dependOn(&fs_run.step);
+
+        // Pictures, codes, sound, fonts, archives, HTTP/2: the vendored C that reads lengths from outside data.
+        // Windows only: the fence allocator is written on its page calls.
+        if (target.result.os.tag == .windows) {
+            const fd_mod = b.createModule(.{
+                .root_source_file = b.path("src/fuzz_media.zig"),
+                .target = target,
+                .optimize = .ReleaseSafe,
+                .link_libc = true,
+            });
+            const fd = b.addExecutable(.{ .name = "fuzz_media", .root_module = fd_mod });
+            addMediaFuzz(fd_mod, fd, b);
+            const fd_step = b.step("fuzz-media", "Fuzz the readers of pictures, codes, sound, fonts, zip and HTTP/2 (memory safety)");
+            fd_step.dependOn(&b.addInstallArtifact(fd, .{}).step);
+            for ([_][]const u8{ "picture", "webp", "tiff", "sound", "font", "zip", "http2", "qr" }) |t| {
+                const r = b.addRunArtifact(fd);
+                r.addArgs(&.{ t, "20000" });
+                fd_step.dependOn(&r.step);
+                fuzz_all.dependOn(&r.step);
+            }
+            const fd_exe = b.step("fuzz-media-exe", "Build fuzz_media without running it");
+            fd_exe.dependOn(&b.addInstallArtifact(fd, .{}).step);
+        }
     }
 
     // Property-based + mutation testing (quality track #3). Invariants over

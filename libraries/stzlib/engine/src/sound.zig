@@ -24,10 +24,9 @@
 //!
 //! miniaudio's `ma_decoder_init_file` takes a NARROW path and reaches `fopen`,
 //! which on Windows interprets bytes in the ANSI codepage. Hand it a UTF-8
-//! Arabic filename and it fails to open a file that plainly exists. The `_w`
-//! variants take wchar_t and work. So on Windows every path in this module is
-//! converted UTF-8 -> UTF-16 and routed to `_w`; on POSIX the UTF-8 bytes go
-//! straight through, which is already correct there.
+//! Arabic filename and it fails to open a file that plainly exists. So reading
+//! goes through Zig's own file calls (Source, below), which take UTF-8 on every
+//! system; writing converts to UTF-16 and uses the `_w` variant on Windows.
 //!
 //! Requirement 4 says the library's multilingual identity does not stop at the
 //! speaker. It very nearly stopped at `fopen`.
@@ -228,7 +227,11 @@ fn readAllFrames(dec: *c.ma_decoder, channels: u32) ?struct { data: []f32, frame
     // a wrong hint must not truncate the decode. Preallocate from it, then keep
     // reading and growing until the decoder says it is done.
     _ = c.ma_decoder_get_length_in_pcm_frames(dec, &total);
-    var cap: usize = if (total > 0) @intCast(total) else 48000;
+    // And it is the FILE's word: a FLAC of 1.6 KB may declare 2^36 samples. What it
+    // declares is reserved up to 64 MB; past that the buffer grows with the frames
+    // that really arrive (RADAR-USB2SHELL-01 (a)).
+    const believed = (64 << 20) / @sizeOf(f32) / @as(usize, @max(channels, 1));
+    var cap: usize = if (total > 0) @max(1, @min(total, believed)) else 48000;
     var data = alloc.alloc(f32, cap * channels) catch {
         setErr("out of memory allocating the decoded buffer");
         return null;
@@ -272,47 +275,137 @@ fn finishDecode(dec: *c.ma_decoder) i64 {
     return adopt(r.data, r.frames, ch, rate);
 }
 
-/// Decode a whole file into f32 at its native channel count and rate. Returns a
-/// buffer id, or 0 with lastError() set.
-pub fn loadFile(path: []const u8) i64 {
+/// WHAT THE DECODER READS THROUGH, a file or bytes in memory, and the reason it is ours: its seek REFUSES to pass the
+/// end. miniaudio's own answers yes and stays where it is, and its WAV reader skips a chunk in steps of 2 GB. A `fact`
+/// chunk that declares fewer bytes than the four it holds makes the length to skip wrap to 2^64, so a file of 600 bytes
+/// kept the program for minutes, and a W64 or RF64 chunk can do the same (found by `zig build fuzz-media`;
+/// RADAR-USB2SHELL-01 (a)). Refused at the first step, the loop ends there, in every format.
+const Source = struct {
+    cb: c.ma_vfs_callbacks, // first: miniaudio reads the table at the pointer it is given
+    file: ?std.fs.File = null,
+    bytes: []const u8 = &.{}, // the whole input, or the part of the file held in `buf`
+    base: u64 = 0, // where `bytes` starts in the input
+    size: u64 = 0,
+    pos: u64 = 0,
+    buf: [64 * 1024]u8 = undefined,
+
+    const table = c.ma_vfs_callbacks{
+        .onOpen = open,
+        .onOpenW = null,
+        .onClose = close,
+        .onRead = read,
+        .onWrite = null,
+        .onSeek = seek,
+        .onTell = tell,
+        .onInfo = info,
+    };
+
+    fn of(v: ?*anyopaque) *Source {
+        return @ptrCast(@alignCast(v.?));
+    }
+    fn open(v: ?*c.ma_vfs, _: [*c]const u8, _: c.ma_uint32, f: [*c]c.ma_vfs_file) callconv(.c) c.ma_result {
+        f.* = @ptrCast(v.?); // the one input; never null, which means "no file" to miniaudio
+        return c.MA_SUCCESS;
+    }
+    fn close(_: ?*c.ma_vfs, _: c.ma_vfs_file) callconv(.c) c.ma_result {
+        return c.MA_SUCCESS; // the caller opened it and closes it
+    }
+    fn read(v: ?*c.ma_vfs, _: c.ma_vfs_file, dst: ?*anyopaque, n: usize, got: [*c]usize) callconv(.c) c.ma_result {
+        const s = of(v);
+        const out = @as([*]u8, @ptrCast(dst.?))[0..n];
+        var done: usize = 0;
+        while (done < n and s.pos < s.size) {
+            if (s.pos < s.base or s.pos >= s.base + s.bytes.len) {
+                const f = s.file orelse break;
+                const k = f.preadAll(&s.buf, s.pos) catch 0;
+                if (k == 0) break;
+                s.base = s.pos;
+                s.bytes = s.buf[0..k];
+            }
+            const from = s.bytes[@intCast(s.pos - s.base)..];
+            const k = @min(from.len, n - done);
+            @memcpy(out[done..][0..k], from[0..k]);
+            done += k;
+            s.pos += k;
+        }
+        if (got != null) got.* = done;
+        return if (done == 0 and n > 0) c.MA_AT_END else c.MA_SUCCESS;
+    }
+    fn seek(v: ?*c.ma_vfs, _: c.ma_vfs_file, offset: c.ma_int64, origin: c.ma_seek_origin) callconv(.c) c.ma_result {
+        const s = of(v);
+        const from: i128 = switch (origin) {
+            c.ma_seek_origin_current => s.pos,
+            c.ma_seek_origin_end => s.size,
+            else => 0,
+        };
+        const to = from + offset;
+        if (to < 0 or to > s.size) return c.MA_BAD_SEEK;
+        s.pos = @intCast(to);
+        return c.MA_SUCCESS;
+    }
+    fn tell(v: ?*c.ma_vfs, _: c.ma_vfs_file, at: [*c]c.ma_int64) callconv(.c) c.ma_result {
+        at.* = @intCast(of(v).pos);
+        return c.MA_SUCCESS;
+    }
+    fn info(v: ?*c.ma_vfs, _: c.ma_vfs_file, i: [*c]c.ma_file_info) callconv(.c) c.ma_result {
+        i.*.sizeInBytes = of(v).size;
+        return c.MA_SUCCESS;
+    }
+};
+
+/// `name` only tells the decoder which format to try first, by its extension.
+fn decodeSource(src: *Source, name: [*:0]const u8, comptime refusal: []const u8) i64 {
     var cfg = c.ma_decoder_config_init(c.ma_format_f32, 0, 0); // 0 = keep native
     var dec: c.ma_decoder = undefined;
-
-    const res = blk: {
-        if (builtin.os.tag == .windows) {
-            const w = std.unicode.utf8ToUtf16LeAllocZ(alloc, path) catch {
-                setErr("path is not valid UTF-8");
-                break :blk c.MA_INVALID_ARGS;
-            };
-            defer alloc.free(w);
-            break :blk c.ma_decoder_init_file_w(@ptrCast(w.ptr), &cfg, &dec);
-        } else {
-            const z = alloc.dupeZ(u8, path) catch break :blk c.MA_OUT_OF_MEMORY;
-            defer alloc.free(z);
-            break :blk c.ma_decoder_init_file(z.ptr, &cfg, &dec);
-        }
-    };
-    if (res != c.MA_SUCCESS) {
+    if (c.ma_decoder_init_vfs(@ptrCast(src), name, &cfg, &dec) != c.MA_SUCCESS) {
         bump(CTR_DECODE_ERRORS, 1);
-        setErr("could not open or decode the file (unknown format, or missing)");
+        setErr(refusal);
         return 0;
     }
     defer _ = c.ma_decoder_uninit(&dec);
     return finishDecode(&dec);
 }
 
-/// Decode from memory. The bytes are NOT retained -- the decode completes here.
-pub fn loadMemory(bytes: []const u8) i64 {
-    var cfg = c.ma_decoder_config_init(c.ma_format_f32, 0, 0);
-    var dec: c.ma_decoder = undefined;
-    if (c.ma_decoder_init_memory(bytes.ptr, bytes.len, &cfg, &dec) != c.MA_SUCCESS) {
+/// Decode a whole file into f32 at its native channel count and rate. Returns a
+/// buffer id, or 0 with lastError() set.
+pub fn loadFile(path: []const u8) i64 {
+    const refusal = "could not open or decode the file (unknown format, or missing)";
+    if (!std.unicode.utf8ValidateSlice(path)) {
         bump(CTR_DECODE_ERRORS, 1);
-        setErr("could not decode the memory block (unknown format)");
+        setErr(refusal);
         return 0;
     }
-    defer _ = c.ma_decoder_uninit(&dec);
-    bump(CTR_DECODE_BYTES, @floatFromInt(bytes.len));
-    return finishDecode(&dec);
+    const f = std.fs.cwd().openFile(path, .{}) catch {
+        bump(CTR_DECODE_ERRORS, 1);
+        setErr(refusal);
+        return 0;
+    };
+    defer f.close();
+    const src = alloc.create(Source) catch {
+        setErr("out of memory opening the file");
+        return 0;
+    };
+    defer alloc.destroy(src);
+    src.* = .{ .cb = Source.table, .file = f, .size = f.getEndPos() catch 0 };
+    const z = alloc.dupeZ(u8, path) catch {
+        setErr("out of memory opening the file");
+        return 0;
+    };
+    defer alloc.free(z);
+    return decodeSource(src, z.ptr, refusal);
+}
+
+/// Decode from memory. The bytes are NOT retained -- the decode completes here.
+pub fn loadMemory(bytes: []const u8) i64 {
+    const src = alloc.create(Source) catch {
+        setErr("out of memory opening the block");
+        return 0;
+    };
+    defer alloc.destroy(src);
+    src.* = .{ .cb = Source.table, .bytes = bytes, .size = bytes.len };
+    const id = decodeSource(src, "memory", "could not decode the memory block (unknown format)");
+    if (id != 0) bump(CTR_DECODE_BYTES, @floatFromInt(bytes.len));
+    return id;
 }
 
 /// An all-silence buffer -- the starting point for synthesis, and the shape a

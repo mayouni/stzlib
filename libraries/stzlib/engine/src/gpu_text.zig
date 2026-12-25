@@ -21,8 +21,15 @@
 //!
 //! Scale contract: HarfBuzz positions are computed at scale size_px*64
 //! against the face's units-per-em and divided out to px (1/64 px
-//! precision). Glyph rasters use stbtt_ScaleForMappingEmToPixels -- the
-//! SAME em->px mapping -- so metrics and bitmaps agree.
+//! precision). Glyph rasters use px = size / upem -- the SAME em->px
+//! mapping -- so metrics and bitmaps agree.
+//!
+//! WHO READS THE FONT FILE: HarfBuzz, and nobody else (since 2026-12-25,
+//! RADAR-USB2SHELL-01 (a)). stb_truetype says of itself "do not use this on
+//! untrusted font files": it follows the file's offsets unchecked, and an
+//! altered font ended the program or read outside its memory. HarfBuzz checks
+//! every table before it reads it, so the outlines come from HarfBuzz, and
+//! stb_truetype only fills shapes this module hands it.
 //!
 //! Single-line contract (GR2a): layout covers the FIRST paragraph of the
 //! text (up to a paragraph separator); line breaking is a later, workload-
@@ -35,6 +42,7 @@ const std = @import("std");
 
 const c = @cImport({
     @cInclude("hb.h");
+    @cInclude("hb-ot.h");
     @cInclude("SheenBidi/SheenBidi.h");
     @cInclude("stb_truetype.h");
 });
@@ -50,11 +58,12 @@ pub const BAD_ARG: i32 = 3;
 // no VRAM budget, explicit Free only (fonts are few and long-lived).
 
 const FontSlot = struct {
-    data: []u8 = &.{}, // owned copy of the font file bytes (stbtt reads it)
+    data: []u8 = &.{}, // owned copy of the font file bytes
     blob: ?*c.hb_blob_t = null,
     face: ?*c.hb_face_t = null,
     font: ?*c.hb_font_t = null,
-    stbtt: c.stbtt_fontinfo = undefined,
+    outline: ?*c.hb_font_t = null, // the face at one unit per font unit: glyph outlines and boxes
+    cff: bool = false, // cubic outlines (CFF); else quadratic (glyf)
     upem: u32 = 0,
     gen: u32 = 1,
     live: bool = false,
@@ -121,8 +130,14 @@ pub fn fontClearFallbacks(font_id: i64) i32 {
     return OK;
 }
 
-/// Load a font from memory (TTF/OTF bytes). Both stages must accept it:
-/// HarfBuzz (a face with glyphs) AND stb_truetype (an offset-0 font).
+fn hasTable(face: ?*c.hb_face_t, comptime tag: *const [4]u8) bool {
+    const b = c.hb_face_reference_table(face, std.mem.readInt(u32, tag, .big));
+    defer c.hb_blob_destroy(b);
+    return c.hb_blob_get_length(b) > 0;
+}
+
+/// Load a font from memory (TTF/OTF bytes): one font, not a collection, with a
+/// character map, its metrics and outlines of one of the two kinds.
 /// Returns a gen-keyed id, 0 on refusal.
 pub fn fontLoad(bytes: []const u8) i64 {
     if (bytes.len < 12) return 0;
@@ -130,8 +145,11 @@ pub fn fontLoad(bytes: []const u8) i64 {
 
     const blob = c.hb_blob_create(copy.ptr, @intCast(copy.len), c.HB_MEMORY_MODE_READONLY, null, null);
     const face = c.hb_face_create(blob, 0);
-    const nglyphs = c.hb_face_get_glyph_count(face);
-    if (nglyphs == 0) {
+    const quad = hasTable(face, "glyf") and hasTable(face, "loca");
+    const cff = !quad and hasTable(face, "CFF ");
+    const whole = !std.mem.eql(u8, copy[0..4], "ttcf") and (quad or cff) and
+        hasTable(face, "cmap") and hasTable(face, "head") and hasTable(face, "hhea") and hasTable(face, "hmtx");
+    if (!whole or c.hb_face_get_glyph_count(face) == 0) {
         c.hb_face_destroy(face);
         c.hb_blob_destroy(blob);
         alloc.free(copy);
@@ -156,18 +174,13 @@ pub fn fontLoad(bytes: []const u8) i64 {
         };
     }
     const s = &fonts.items[slot];
-    if (c.stbtt_InitFont(&s.stbtt, copy.ptr, 0) == 0) {
-        c.hb_font_destroy(font);
-        c.hb_face_destroy(face);
-        c.hb_blob_destroy(blob);
-        alloc.free(copy);
-        return 0;
-    }
     s.data = copy;
     s.blob = blob;
     s.face = face;
     s.font = font;
     s.upem = c.hb_face_get_upem(face);
+    s.outline = c.hb_font_create(face); // its scale is the upem: one unit is one font unit
+    s.cff = cff;
     s.live = true;
     return makeId(slot, s.gen);
 }
@@ -176,11 +189,13 @@ pub fn fontFree(id: i64) i32 {
     const slot = slotOf(id) orelse return STALE;
     const s = &fonts.items[slot];
     if (s.font) |f| c.hb_font_destroy(f);
+    if (s.outline) |f| c.hb_font_destroy(f);
     if (s.face) |f| c.hb_face_destroy(f);
     if (s.blob) |b| c.hb_blob_destroy(b);
     alloc.free(s.data);
     s.data = &.{};
     s.font = null;
+    s.outline = null;
     s.face = null;
     s.blob = null;
     s.live = false;
@@ -193,15 +208,133 @@ pub fn fontGlyphCount(id: i64) f64 {
     return @floatFromInt(c.hb_face_get_glyph_count(fonts.items[slot].face));
 }
 
-/// The stbtt face behind a font id, for a consumer that needs a metric
-/// this module does not expose (gui_font.zig reads the 'x' glyph box for
-/// RmlUi's x-height). Answered as anyopaque because the consumer's own
-/// @cImport of stb_truetype.h is a distinct nominal type; it is the same
-/// struct and the consumer casts. Read-only by convention; null when the
-/// id is stale.
-pub fn stbttInfoOf(id: i64) ?*const anyopaque {
+/// The top of a character's box above the baseline, in pixels at a size: gui_font.zig reads the 'x' for RmlUi's
+/// x-height. Null when the id is stale or the font has no such character.
+pub fn charTop(id: i64, cp: u32, size_px: f64) ?f64 {
     const slot = slotOf(id) orelse return null;
-    return &fonts.items[slot].stbtt;
+    const s = &fonts.items[slot];
+    var gid: c.hb_codepoint_t = 0;
+    if (c.hb_font_get_nominal_glyph(s.outline, cp, &gid) == 0 or gid == 0) return null;
+    var e: c.hb_glyph_extents_t = undefined;
+    if (c.hb_font_get_glyph_extents(s.outline, gid, &e) == 0) return null;
+    return @as(f64, @floatFromInt(e.y_bearing)) * emScale(s, size_px);
+}
+
+fn emScale(s: *const FontSlot, size_px: f64) f32 {
+    return @as(f32, @floatCast(size_px)) / @as(f32, @floatFromInt(s.upem));
+}
+
+// ---------------------------------------------------------------- outlines, read by HarfBuzz
+//
+// Each glyph's outline as stb_truetype's own vertices, in whole font units, rounded down as stb rounded the middle of
+// two control points. Against stb reading the same files (`fuzz_media font-compare`, 347 fonts of Windows, 137,026
+// glyphs at 24 px, 2026-12-25): 99.6% the same to the pixel. The few apart are mostly glyphs whose left edge is not
+// their declared left bearing: HarfBuzz puts them at the bearing, as TrueType asks, and stb did not.
+
+const Pen = struct { v: std.ArrayList(c.stbtt_vertex) = .{}, failed: bool = false };
+
+fn unit(x: f32) i16 {
+    if (!(x > -32768.0)) return -32768; // and a NaN
+    if (x >= 32767.0) return 32767;
+    return @intFromFloat(@floor(x));
+}
+fn put(p: ?*anyopaque, kind: u8, x: f32, y: f32, cx: f32, cy: f32, cx1: f32, cy1: f32) void {
+    const pen: *Pen = @ptrCast(@alignCast(p.?));
+    if (pen.v.items.len >= 1 << 20) pen.failed = true; // no glyph is a million strokes
+    if (pen.failed) return;
+    pen.v.append(alloc, .{ .x = unit(x), .y = unit(y), .cx = unit(cx), .cy = unit(cy), .cx1 = unit(cx1), .cy1 = unit(cy1), .type = kind, .padding = 0 }) catch {
+        pen.failed = true;
+    };
+}
+const DF = ?*c.hb_draw_funcs_t;
+const DS = [*c]c.hb_draw_state_t;
+fn penMove(_: DF, p: ?*anyopaque, _: DS, x: f32, y: f32, _: ?*anyopaque) callconv(.c) void {
+    put(p, 1, x, y, 0, 0, 0, 0);
+}
+fn penLine(_: DF, p: ?*anyopaque, _: DS, x: f32, y: f32, _: ?*anyopaque) callconv(.c) void {
+    put(p, 2, x, y, 0, 0, 0, 0);
+}
+fn penQuad(_: DF, p: ?*anyopaque, _: DS, cx: f32, cy: f32, x: f32, y: f32, _: ?*anyopaque) callconv(.c) void {
+    put(p, 3, x, y, cx, cy, 0, 0);
+}
+fn penCubic(_: DF, p: ?*anyopaque, _: DS, cx: f32, cy: f32, cx1: f32, cy1: f32, x: f32, y: f32, _: ?*anyopaque) callconv(.c) void {
+    put(p, 4, x, y, cx, cy, cx1, cy1);
+}
+var pen_funcs: DF = null;
+
+/// A glyph's outline; the caller frees it with alloc. Empty for a glyph with no ink or an unknown one.
+pub fn glyphVertices(font_id: i64, gid: u32) ![]c.stbtt_vertex {
+    const slot = slotOf(font_id) orelse return error.StaleFont;
+    if (pen_funcs == null) {
+        const f = c.hb_draw_funcs_create();
+        c.hb_draw_funcs_set_move_to_func(f, penMove, null, null);
+        c.hb_draw_funcs_set_line_to_func(f, penLine, null, null);
+        c.hb_draw_funcs_set_quadratic_to_func(f, penQuad, null, null);
+        c.hb_draw_funcs_set_cubic_to_func(f, penCubic, null, null);
+        c.hb_draw_funcs_make_immutable(f);
+        pen_funcs = f;
+    }
+    var pen = Pen{};
+    errdefer pen.v.deinit(alloc);
+    c.hb_font_draw_glyph(fonts.items[slot].outline, gid, pen_funcs, &pen);
+    if (pen.failed) return error.TooLarge;
+    return pen.v.toOwnedSlice(alloc);
+}
+
+/// Widen a box to hold a quadratic outline: its points, and where a curve turns between them.
+fn holdQuads(b: *[4]i32, verts: []const c.stbtt_vertex) void {
+    var px: f32 = 0;
+    var py: f32 = 0;
+    for (verts) |v| {
+        const x: f32 = @floatFromInt(v.x);
+        const y: f32 = @floatFromInt(v.y);
+        var xs = [2]f32{ x, x };
+        var ys = [2]f32{ y, y };
+        if (v.type == 3) {
+            xs[1] = turn(px, @floatFromInt(v.cx), x);
+            ys[1] = turn(py, @floatFromInt(v.cy), y);
+        }
+        for (xs) |q| {
+            b[0] = @min(b[0], @as(i32, @intFromFloat(@floor(q))));
+            b[2] = @max(b[2], @as(i32, @intFromFloat(@ceil(q))));
+        }
+        for (ys) |q| {
+            b[1] = @min(b[1], @as(i32, @intFromFloat(@floor(q))));
+            b[3] = @max(b[3], @as(i32, @intFromFloat(@ceil(q))));
+        }
+        px = x;
+        py = y;
+    }
+}
+/// where a quadratic a, k, z turns on one axis; z when it does not turn between its ends
+fn turn(a: f32, k: f32, z: f32) f32 {
+    const d = a - 2 * k + z;
+    if (d == 0) return z;
+    const t = (a - k) / d;
+    if (!(t > 0 and t < 1)) return z;
+    return (1 - t) * (1 - t) * a + 2 * (1 - t) * t * k + t * t * z;
+}
+
+/// The box of a glyph in font units, x0 y0 x1 y1: the one the font declares, widened to what is really drawn (a font
+/// whose box is smaller than its glyph stopped stb's filler on an assertion); or for a CFF glyph, which declares none,
+/// the box of its points.
+fn glyphBox(s: *const FontSlot, gid: u32, verts: []const c.stbtt_vertex) [4]i32 {
+    if (!s.cff) {
+        var e: c.hb_glyph_extents_t = undefined;
+        if (c.hb_font_get_glyph_extents(s.outline, gid, &e) == 0) return @splat(0);
+        var d = [4]i32{ e.x_bearing, e.y_bearing +| e.height, e.x_bearing +| e.width, e.y_bearing };
+        holdQuads(&d, verts);
+        return d;
+    }
+    if (verts.len == 0) return @splat(0);
+    var b = [4]i32{ verts[0].x, verts[0].y, verts[0].x, verts[0].y };
+    for (verts) |v| {
+        const pts = [_][2]i32{ .{ v.x, v.y }, .{ v.cx, v.cy }, .{ v.cx1, v.cy1 } };
+        for (pts[0..if (v.type == 4) 3 else 1]) |q| {
+            b = .{ @min(b[0], q[0]), @min(b[1], q[1]), @max(b[2], q[0]), @max(b[3], q[1]) };
+        }
+    }
+    return b;
 }
 
 // ---------------------------------------------------------------- layout
@@ -1126,19 +1259,29 @@ pub fn glyphBitmap(font_id: i64, gid: u32, size_px: f64) !GlyphBitmap {
     const slot = slotOf(font_id) orelse return error.StaleFont;
     if (size_px <= 0) return error.BadArg;
     const s = &fonts.items[slot];
-    const scale = c.stbtt_ScaleForMappingEmToPixels(&s.stbtt, @floatCast(size_px));
+    const scale = emScale(s, size_px);
+    const verts = try glyphVertices(font_id, gid);
+    defer alloc.free(verts);
+    if (verts.len == 0) return .{ .w = 0, .h = 0, .xoff = 0, .yoff = 0, .gray = &.{} };
 
-    var x0: c_int = 0;
-    var y0: c_int = 0;
-    var x1: c_int = 0;
-    var y1: c_int = 0;
-    c.stbtt_GetGlyphBitmapBox(&s.stbtt, @intCast(gid), scale, scale, &x0, &y0, &x1, &y1);
+    const box = glyphBox(s, gid, verts);
+    // the box is the FILE's word: a glyph no picture can hold is refused, not allocated
+    var edge: [4]f32 = undefined;
+    for (box, 0..) |v, i| edge[i] = @as(f32, @floatFromInt(v)) * scale;
+    for (edge) |v| if (!(@abs(v) < 32768)) return error.TooLarge;
+    const x0: i32 = @intFromFloat(@floor(edge[0]));
+    const y0: i32 = @intFromFloat(@floor(-edge[3]));
+    const x1: i32 = @intFromFloat(@ceil(edge[2]));
+    const y1: i32 = @intFromFloat(@ceil(-edge[1]));
     const w: u32 = @intCast(@max(0, x1 - x0));
     const h: u32 = @intCast(@max(0, y1 - y0));
     if (w == 0 or h == 0) return .{ .w = 0, .h = 0, .xoff = 0, .yoff = 0, .gray = &.{} };
+    if (@as(u64, w) * h > 64 << 20) return error.TooLarge;
 
     const gray = try alloc.alloc(u8, @as(usize, w) * h);
-    c.stbtt_MakeGlyphBitmap(&s.stbtt, gray.ptr, @intCast(w), @intCast(h), @intCast(w), scale, scale, @intCast(gid));
+    @memset(gray, 0);
+    var bm = c.stbtt__bitmap{ .w = @intCast(w), .h = @intCast(h), .stride = @intCast(w), .pixels = gray.ptr };
+    c.stbtt_Rasterize(&bm, 0.35, verts.ptr, @intCast(verts.len), scale, scale, 0, 0, x0, y0, 1, null);
     return .{ .w = w, .h = h, .xoff = x0, .yoff = y0, .gray = gray };
 }
 
@@ -1170,16 +1313,14 @@ pub fn glyphOutlineSvg(font_id: i64, gid: u32, size_px: f64, ox: f64, oy: f64, o
     const slot = slotOf(font_id) orelse return error.StaleFont;
     if (size_px <= 0) return error.BadArg;
     const s = &fonts.items[slot];
-    const scale: f64 = @floatCast(c.stbtt_ScaleForMappingEmToPixels(&s.stbtt, @floatCast(size_px)));
+    const scale: f64 = @floatCast(emScale(s, size_px));
 
-    var verts: [*c]c.stbtt_vertex = undefined;
-    const n = c.stbtt_GetGlyphShape(&s.stbtt, @intCast(gid), &verts);
-    if (n <= 0) return false;
-    defer c.stbtt_FreeShape(&s.stbtt, verts);
+    const verts = try glyphVertices(font_id, gid);
+    defer alloc.free(verts);
+    if (verts.len == 0) return false;
 
     var open = false;
-    for (0..@intCast(n)) |i| {
-        const v = verts[i];
+    for (verts) |v| {
         const px = ox + @as(f64, @floatFromInt(v.x)) * scale;
         const py = oy - @as(f64, @floatFromInt(v.y)) * scale;
         switch (v.type) {

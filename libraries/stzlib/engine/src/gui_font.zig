@@ -14,10 +14,6 @@
 const std = @import("std");
 const gtext = @import("gpu_text.zig");
 
-const c = @cImport({
-    @cInclude("stb_truetype.h");
-});
-
 /// Load a font from memory. Returns gpu_text's gen-keyed id, 0 on refusal.
 pub export fn stz_guifont_load(bytes: [*]const u8, len: i32) callconv(.c) i64 {
     if (len <= 0) return 0;
@@ -46,18 +42,8 @@ pub export fn stz_guifont_metrics(id: i64, size_px: f64, out6: [*]f64) callconv(
     out6[4] = 0;
     out6[5] = 0;
 
-    // x-height from stbtt's box of 'x', on the same em->px mapping
-    if (gtext.stbttInfoOf(id)) |p| {
-        const info: *const c.stbtt_fontinfo = @ptrCast(@alignCast(p));
-        const scale = c.stbtt_ScaleForMappingEmToPixels(info, @floatCast(size_px));
-        var x0: c_int = 0;
-        var y0: c_int = 0;
-        var x1: c_int = 0;
-        var y1: c_int = 0;
-        if (c.stbtt_GetCodepointBox(info, 'x', &x0, &y0, &x1, &y1) != 0) {
-            out6[3] = @as(f64, @floatCast(scale)) * @as(f64, @floatFromInt(y1));
-        }
-    }
+    // x-height from the box of 'x', on the same em->px mapping
+    if (gtext.charTop(id, 'x', size_px)) |top| out6[3] = top;
     return gtext.OK;
 }
 
