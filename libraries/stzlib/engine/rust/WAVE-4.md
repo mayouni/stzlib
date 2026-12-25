@@ -197,6 +197,11 @@ Evidence: `guard/results/crypto-es384.txt`.
 51 of 51, and of 62 library programs none is worse than on the shared engine; four that stop there pass whole. It may be
 shared, on the Principal's word. It replaces a Zig stz_crypto, so it is the first group of part 4a to switch.
 
+**RUST-D02, the Principal's ruling on HARO-ENGINEREFRESH-ES384-01, 2026-12-25 23:33.** Asked by this desk "Share the
+checked crypto library, moving crypto to Rust?", the answer in chat was: **"Yes, share it"**. It covers this one file,
+2fc68d6d339bf89b, and its move from Zig to Rust; no other group of wave 4. The Haro desk copies it and keeps the Zig
+file, 8a2701ee530445c7, beside it.
+
 ### The corner fit in stz_image (c857ca2e3, 2026-12-25)
 
 Part 4a takes stz_image as of the commit that adds this section, not of c857ca2e3 itself. c857ca2e3 brought the corner
