@@ -11,6 +11,7 @@ const ops = @import("image_ops.zig");
 const colour = @import("image_color.zig");
 const geom = @import("image_geom.zig");
 const optics = @import("lens.zig");
+const thinner = @import("thin.zig");
 const codes = @import("codes.zig");
 const quality = @import("image_quality.zig");
 const R = @import("ring_api.zig");
@@ -723,6 +724,31 @@ fn ring_LensWarp(p: *anyopaque) callconv(.c) void {
     retF(p, optics.warp(id(p, 1), &m, &l, u(p, 4), u(p, 5), @intCast(@min(u(p, 6), 255))));
 }
 
+// (image) -> image: the shape as lines one pixel wide
+fn ring_Thin(p: *anyopaque) callconv(.c) void {
+    retF(p, thinner.thin(id(p, 1)));
+}
+
+// (image) -> [ [ closed, [ x, y, width, x, y, width, ... ] ], ... ] ; [ [ -1, [] ] ] when there is no answer
+fn ring_Curves(p: *anyopaque) callconv(.c) void {
+    const list = R.ring_vm_api_newlist(p) orelse return rn(p, 0);
+    if (thinner.curves(id(p, 1))) |found| {
+        defer thinner.freeCurves(found);
+        for (found) |c| {
+            const row = R.ring_list_newlist(list) orelse break;
+            R.ring_list_adddouble(row, if (c.closed) 1 else 0);
+            const flat = R.ring_list_newlist(row) orelse break;
+            for (c.places) |q| {
+                for (q) |v| R.ring_list_adddouble(flat, v);
+            }
+        }
+    } else if (R.ring_list_newlist(list)) |row| {
+        R.ring_list_adddouble(row, -1);
+        _ = R.ring_list_newlist(row);
+    }
+    R.ring_vm_api_retlist(p, list);
+}
+
 // (cSrcPoints, cDstPoints) -> [ m0..m8 ] (4 pairs) ; [] when degenerate
 fn ring_PerspectiveFrom(p: *anyopaque) callconv(.c) void {
     var a = pointsOf(getStr(p, 1));
@@ -889,6 +915,8 @@ pub const regs = [_]R.Reg{
     .{ .name = "stzengineimagelenswarp", .func = &ring_LensWarp },
     .{ .name = "stzengineimagelenscodes", .func = &ring_LensCodes },
     .{ .name = "stzengineimagelensrefit", .func = &ring_LensRefit },
+    .{ .name = "stzengineimagethin", .func = &ring_Thin },
+    .{ .name = "stzengineimagecurves", .func = &ring_Curves },
     .{ .name = "stzengineimageperspectivefrom", .func = &ring_PerspectiveFrom },
     .{ .name = "stzengineimageaffinefrom", .func = &ring_AffineFrom },
     .{ .name = "stzengineimagerotationmatrix", .func = &ring_RotationMatrix },

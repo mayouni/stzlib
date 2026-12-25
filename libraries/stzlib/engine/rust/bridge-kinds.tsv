@@ -1016,6 +1016,8 @@ stzengineimagelenspoints	ring_bridge_image.zig	list	via getStr,via getStr,num	nu
 stzengineimagelenswarp	ring_bridge_image.zig	scalar	via id,via getStr,via getStr,via u,via u,via u	num
 stzengineimagelenscodes	ring_bridge_image.zig	list	via id,via getStr	num
 stzengineimagelensrefit	ring_bridge_image.zig	list	via id,via getStr,via getStr	num
+stzengineimagethin	ring_bridge_image.zig	scalar	via id	num
+stzengineimagecurves	ring_bridge_image.zig	list	via id	num
 stzengineimageperspectivefrom	ring_bridge_image.zig	list	via getStr,via getStr	num
 stzengineimageaffinefrom	ring_bridge_image.zig	list	via getStr,via getStr	num
 stzengineimagerotationmatrix	ring_bridge_image.zig	list	num,num,num,num	num

@@ -477,6 +477,31 @@ silent about the rest: `Codes()` read 8 of the sheet's 40. When quirc is full (`
 painted over with the light around their squares and the rest is read again, then in overlapping halves. And two labels of
 one text side by side were taken for one label read twice; they are now two.
 
-**The rest of IM10, in order:** thinning;
-Code 39, then Data Matrix. Code 39 and Data Matrix leave the deferred table of section 5: the vision harness is the
+**Line thinning, and the line as a curve (REQ-05 item 5; 2026-12-25).** `base/image/stzImageCurve.haro`: `StzImageThinned`
+is the shape as lines one pixel wide, `StzImageCurves` the same lines as `stzImageCurve` objects. The work is the engine's
+(`thin.zig` and its Rust twin `thin.rs`, the same to the last digit).
+
+- *Thinning* is Guo and Hall's, in two half steps. It is scikit-image's `morphology.thin` pixel for pixel, on 13 random shapes.
+- *A thinned line is a staircase*, up to a pixel off the wire's middle. So each place of a curve is moved to the middle of
+  the shape, measured across the line between pixels, and the places are averaged over a few neighbours, which
+  draws a tight bend inwards (0.2 pixels at a radius of 22). It gives the width there too.
+- *Where lines cross*, the thinned lines are pulled together and say nothing of the wires. That stretch is left out, up to
+  where the lines are clear of each other, and each line goes on into the one that makes it turn the least; a smooth curve
+  fills the gap. Two wires that cross at a small angle share one line for a while, and are parted by the same rule,
+  down to about 12 degrees for wires 11 pixels wide.
+- *An end* is half a width inside the shape's own end, the centre of a round tip. A mask of 0 and 255 has no half tones, so
+  an end is right to about a pixel there.
+
+On drawn wires of known middle, 3 to 20 pixels wide: a wire alone or a ring is at most 0.3 pixels off its middle, its length
+right to 1 in 1,000. Where three cross, up to 0.7 pixels for wires of 11 and 1.7 for wires of 20; a small ring that a wire crosses twice at a slant, 0.9. A picture of 640 by 480
+takes 2 to 8 ms; pure noise of 1500 by 1000, 0.2 s.
+
+**A curve against a planned path (item 6)** needed nothing new. `OnBoard` gives the curve in millimetres through a
+`stzImageTie`, and that is an observation of `stzHarnessDeviation`. The guard goes the whole way: two pictures of a board
+seen aslant, `StzImageChangeMask` between them, the curve, the tie, the plan. The wire is 0.1 mm off on average and 1.0 at
+worst, and its detour is reported as on paper. These pictures are drawn, not taken.
+
+Guard: `base/test/image/image_curves_narrated.haro` (54 assertions; pictures by `_rig/make_curve_pictures.py`).
+
+**The rest of IM10, in order:** Code 39, then Data Matrix. Code 39 and Data Matrix leave the deferred table of section 5: the vision harness is the
 consumer its trigger names.

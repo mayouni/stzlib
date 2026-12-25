@@ -1,0 +1,211 @@
+# stzImageCurve -- the lines of a picture followed as curves (IM10, the vision harness's REQ-05 item 5)
+#
+#     oMask = StzImageChangeMask(oBoard, oBoardWithWire, 40)      # the wire is what changed
+#     vCurves = StzImageCurves(oMask)
+#     ? vCurves[1].Length()                                       # in pixels, along the middle of the wire
+#     ? @@( vCurves[1].OnBoard(oTie) )                            # the same wire in board millimetres
+#
+# The SHAPE of a picture is what is brighter than 127, a color picture taken by its gray. A dark wire on a light board is
+# a shape once the picture is Inverted.
+#
+#   StzImageThinned   the shape as lines one pixel wide, a picture: Guo and Hall's thinning, pixel for pixel scikit-image's
+#   StzImageCurves    the same lines as curves: the middle of the shape between pixels, its width at each place, and
+#                     each line carried straight on through the places where lines cross
+#
+# WHERE A CURVE ENDS: half a width inside the shape's own end, the centre of a round tip. A line that runs into another
+# and stops there ends at that other's edge. A spot as long as it is wide is no line and gives no curve.
+#
+# The work is the engine's (engine/src/thin.zig, and its Rust twin); this file names it and holds the answer.
+
+# Returns the shape of a picture thinned to lines one pixel wide.
+#
+#   oImage     a stzImage; its shape is what is brighter than 127
+#   returns    a new one-channel stzImage of the same size: 255 on the lines, 0 elsewhere
+#   note       each connected part of the shape stays one part, and each hole a hole
+#   warning    a released image raises an error that says so
+#   example    oLines = StzImageThinned(oMask)
+#   see        StzImageCurves
+func StzImageThinned(oImage)
+	nId = StzEngineImageThin(oImage.Handle())
+	if nId = 0
+		StzRaise("StzImageThinned: " + StzEngineImageLastError())
+	end
+	return new stzImage(nId)
+end
+
+# Returns the lines of a picture's shape as curves.
+#
+#   oImage     a stzImage; its shape is what is brighter than 127
+#   returns    a list of stzImageCurve, empty when the shape has no line
+#   note       where lines cross, each goes on into the one that turns the least; where more than eight ends meet,
+#              each line ends there
+#   warning    a released image raises an error that says so
+#   example    vCurves = StzImageCurves(oMask)
+#   see        stzImageCurve, StzImageThinned
+func StzImageCurves(oImage)
+	vLines = StzEngineImageCurves(oImage.Handle())
+	vOut = []
+	nLines = Len(vLines)
+	for nK = 1 to nLines
+		if vLines[nK][1] < 0
+			StzRaise("StzImageCurves: " + StzEngineImageLastError())
+		end
+		Add(vOut, new stzImageCurve(vLines[nK][2], vLines[nK][1] > 0))
+	end
+	return vOut
+end
+
+# Holds one line of a picture: its places in order, and the width of the shape at each.
+#
+# StzImageCurves makes these. The places are image points, about one pixel apart; Length measures
+# along them, OnBoard moves them to a board, and Path gives them as a stzPlanePath, which answers
+# distances, nearest points and crossings.
+#
+#   receiver   o1 = new stzImageCurve([ 0, 0, 5, 3, 0, 5, 3, 4, 7 ], false)
+#   example    ? @@( o1.Points() )
+#              #--> [ [ 1, 1 ], [ 4, 1 ], [ 4, 5 ] ]
+#              ? o1.Length()
+#              #--> 7
+#              ? o1.Width()
+#              #--> 5
+#   see        StzImageCurves, stzPlanePath, stzImageTie
+class stzImageCurve
+
+	@vPoints = []
+	@vWidths = []
+	@bClosed = false
+
+	# Builds a curve from the engine's places.
+	#
+	#   pvPlaces   x, y and width of each place in one flat list, x and y counted from 0 at the first pixel's centre
+	#   pbClosed   TRUE when the last place is followed by the first
+	#   returns    nothing; the object is built
+	#   warning    fewer than two places, or a list that is not made of threes, is refused
+	def init(pvPlaces, pbClosed)
+		nAll = Len(pvPlaces)
+		if nAll < 6 or nAll % 3 != 0
+			StzRaise("stzImageCurve: a curve is made of two places or more, each an x, a y and a width.")
+		end
+		for nK = 1 to nAll step 3
+			Add(@vPoints, [ Float(pvPlaces[nK]) + 1.0f, Float(pvPlaces[nK + 1]) + 1.0f ])
+			Add(@vWidths, Float(pvPlaces[nK + 2]))
+		end
+		@bClosed = pbClosed
+	end
+
+	# Returns the places of the curve in order, from one end to the other.
+	#
+	#   returns    a list of image points [ x, y ], floats counted from 1
+	#   note       of a closed curve the first place is not repeated at the end
+	#   see        Widths, OnBoard
+	def Points
+		return @vPoints
+	end
+
+	# Returns how many places the curve has.
+	#
+	#   returns    an integer, 2 or more
+	def NumberOfPoints
+		return Len(@vPoints)
+	end
+
+	# TRUE if the curve goes round and has no end.
+	#
+	#   returns    a boolean
+	def IsClosed
+		return @bClosed
+	end
+
+	# Returns the width of the shape at each place, across the line there.
+	#
+	#   returns    a list of floats in pixels, one for each of Points
+	#   note       inside a crossing the shape's width is the other line's too, so the usual width is given there
+	#   see        Width
+	def Widths
+		return @vWidths
+	end
+
+	# Returns the usual width of the line: the middle one of its Widths.
+	#
+	#   returns    a float in pixels
+	def Width
+		vSorted = Sort(@vWidths)
+		return vSorted[Floor(Len(vSorted) / 2) + 1]
+	end
+
+	# Returns the curve as a path of the plane, in image points.
+	#
+	#   returns    a stzPlanePath; that of a closed curve comes back to its first place
+	#   see        OnBoard
+	def Path
+		return new stzPlanePath(this._Round(@vPoints))
+	end
+
+	# Returns how long the curve is.
+	#
+	#   returns    a float in pixels, the whole way round for a closed curve
+	#   see        Path
+	def Length
+		return this.Path().Length()
+	end
+
+	# Returns the places of the curve on the board a picture is tied to.
+	#
+	#   poTie      a stzImageTie that has tied the picture the curve comes from
+	#   returns    a list of [ x, y ] in the board's unit; that of a closed curve comes back to its first place
+	#   note       this is the "points" of an observation that stzHarnessDeviation sets against its plan
+	#   warning    a tie with no picture is refused, by the tie
+	#   see        StartingNear, stzImageTie, stzHarnessDeviation
+	def OnBoard(poTie)
+		vOut = []
+		nN = Len(@vPoints)
+		for nK = 1 to nN
+			Add(vOut, poTie.ToBoard(@vPoints[nK]))
+		end
+		return this._Round(vOut)
+	end
+
+	# Returns the curve starting from the end that is nearer a point: a picture does not say which end is the first.
+	#
+	#   pvPoint    an image point [ x, y ]
+	#   returns    a stzImageCurve, turned round when its last place was the nearer
+	#   warning    a closed curve has no end and is refused
+	#   see        OnBoard
+	def StartingNear(pvPoint)
+		if @bClosed
+			StzRaise("stzImageCurve.StartingNear: a closed curve has no end to start from.")
+		end
+		nN = Len(@vPoints)
+		oNew = this
+		if this._Gap(pvPoint, @vPoints[nN]) < this._Gap(pvPoint, @vPoints[1])
+			oNew._Turn()
+		end
+		return oNew
+	end
+
+	def _Turn
+		vP = []
+		vW = []
+		for nK = Len(@vPoints) to 1 step -1
+			Add(vP, @vPoints[nK])
+			Add(vW, @vWidths[nK])
+		end
+		@vPoints = vP
+		@vWidths = vW
+	end
+
+	def _Gap(pvA, pvB)
+		fX = Float(pvA[1]) - Float(pvB[1])
+		fY = Float(pvA[2]) - Float(pvB[2])
+		return fX * fX + fY * fY
+	end
+
+	def _Round(pvPoints)
+		vOut = pvPoints
+		if @bClosed
+			Add(vOut, pvPoints[1])
+		end
+		return vOut
+	end
+
+end

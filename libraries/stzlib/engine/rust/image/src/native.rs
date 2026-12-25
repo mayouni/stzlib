@@ -1,4 +1,4 @@
-//! The eighteen natives of the group written by hand: each answers a LIST (of numbers, of points, of codes), which
+//! The nineteen natives of the group written by hand: each answers a LIST (of numbers, of points, of codes), which
 //! stz_seam does not answer yet. Their arguments are read through `stz_seam::call` like a generated native's -- the
 //! count is checked, a refusal names the native -- and the list is made through the host's own callbacks (haro
 //! vm/src/native.zig, HostApi), as db/src/native.rs makes its rows. A number crosses as list_push_num, which Haro keeps
@@ -6,7 +6,7 @@
 //!
 //! When the seam gains list answers, these natives become declarations in seam.decl and this file goes.
 
-use crate::{codes, geom, image, lens, ops, pixcolor};
+use crate::{codes, geom, image, lens, ops, pixcolor, thin};
 use std::ffi::c_int;
 use stz_seam::{Answer, Args, RppVal, TAG_LIST, call, host};
 
@@ -180,6 +180,26 @@ pub unsafe extern "C" fn lens_codes(args: *const RppVal, argc: u32, out: *mut Rp
                         Lv::Text(known),
                     ])
                 })
+                .collect())
+        })
+    }
+}
+
+/// curves(image) -> [ [closed, [x, y, width, ...]], ... ]; [ [-1, []] ] when there is no answer
+///
+/// # Safety
+/// As every native.
+pub unsafe extern "C" fn curves(args: *const RppVal, argc: u32, out: *mut RppVal) -> c_int {
+    // SAFETY: as this function's contract says.
+    unsafe {
+        listing("stzengineimagecurves", args, argc, out, |a| {
+            a.expect(1)?;
+            let Some(found) = thin::curves(a.i64(1)?) else {
+                return Ok(vec![Lv::List(vec![Lv::Num(-1.0), Lv::List(Vec::new())])]);
+            };
+            Ok(found
+                .into_iter()
+                .map(|c| Lv::List(vec![Lv::Num(f64::from(u8::from(c.closed))), Lv::List(nums(c.places.as_flattened()))]))
                 .collect())
         })
     }
