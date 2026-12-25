@@ -15,6 +15,7 @@
 #   - a grant the node's own grant does not list
 #   - every call when the door has no governance (it fails closed)
 #   - a request that holds a decoy secret, and every one after it from that node (stzDecoy.haro)
+#   - a request that carries a key in a provider's format (stzFoundCredential.haro)
 #   - a call the governance refuses: the act it judges is "broker:<grant>", the actor the node
 # A refusal answers status -3 with the reason and is written to the ledger as broker.door.refused;
 # a call made is written as broker.door.call.
@@ -159,6 +160,9 @@ func _StzDoorServeOne(tFolder, tName, tNode, vGrants, oGov)
             # the grant's name is not repeated: it is the node's own text and may hold the decoy
             tGrant = ""
             tWhy = "the request holds a decoy secret"
+        elseif Len(StzCredentialsByFormat(tRaw)) > 0
+            tGrant = ""
+            tWhy = "the request holds a key in a provider's format; a node names a grant, it never carries a credential"
         elseif vQ[:ok] = 0
             tWhy = "not a door request: the first line must be " + StzBrokerDoorVersionLine() + " and the headers' length must match"
         elseif _StzDoorListed(vGrants, tGrant) = 0

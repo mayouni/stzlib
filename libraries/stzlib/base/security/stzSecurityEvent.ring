@@ -143,6 +143,7 @@ func StzSecurityEventKinds()
 		[ "path.escape",                  "warning", "T1083",     "a path was refused because the file the system would open lies outside its allowed folder, reached through a symbolic link or a junction (StzRealPathUnder; RADAR-GATESW49-01 (b))" ],
 		[ "camera.opened",                "info",    "T1125",     "a camera of this machine was turned on (stzCamera; IM10)" ],
 		[ "decoy.read",                   "error",   "T1552",     "a decoy secret was read: something went where no task goes; the agent is held until a person releases it (stzDecoy; RADAR-DECOY-01)" ],
+		[ "credential.found.refused",     "error",   "T1552",     "an acting agent tried to send a credential it came across in a table, a file or its memory; nothing was sent (stzFoundCredential; RADAR-DBDAMAGE-01 (c))" ],
 		[ "skill.refused",                "warning", "T1195",     "an agent skill folder was refused before loading: its text or scripts broke a rule, or it changed after its review (StzSkillMayLoad; RADAR-AGENTACCESS-01 (2))" ],
 		[ "fact.stale",                   "warning", "",          "an act was refused because a fact it rests on was absent, older than its declared age, or stamped later than now (StzMayProceedOnFacts; IRIS-NEED-STZLIB-01 (c))" ],
 		[ "fact.unchecked",               "warning", "",          "an act was refused because a fact it rests on was taken over from another agent and not yet checked (StzMayProceedOnFacts; RADAR-TEAMMATE-01 (b))" ],

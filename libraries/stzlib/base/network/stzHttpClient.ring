@@ -537,6 +537,10 @@ class stzHttpClient from stzNetwork
 		StzDoorCheck("fetch", StzUrlHost(cUrl), "stzHttpClient", 0)
 		_cHeaders_ = This._ComposeHeaderBlob()
 		_cOpts_ = This._ComposeOptionsBlob()
+		# an acting agent carries no credential it came across (stzFoundCredential)
+		if $tStzCaller != ""
+			StzRequireNoFoundCredential("stzHttpClient", "" + cUrl + char(10) + _cHeaders_ + char(10) + _cOpts_ + char(10) + cBody)
+		ok
 		# Unified path: RequestEx carries timeouts (0 = engine default) AND
 		# the options blob (proxy/auth/mTLS/cookies/verify/redirect/encoding).
 		@last_response = StzEngineHttpRequestEx(nMethodCode, cUrl, _cHeaders_,

@@ -660,6 +660,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "security/stzPiaCheck.haro"           # what a .pia agent file says, judged at load (PIACHECK-01)
     load "security/stzRealPath.haro"           # a path confined to a folder by identity: links and junctions followed (GATESW49-01 b)
     load "security/stzDecoy.haro"              # secrets that open nothing and end the run that reads one (RADAR-DECOY-01)
+    load "security/stzFoundCredential.haro"    # a credential an agent comes across leaves with nothing it sends (RADAR-DBDAMAGE-01 (c))
     load "security/stzSkillCheck.haro"         # an agent skill folder read before an agent loads it (AGENTACCESS-01 (2))
     # security/stzNodeBoundary.haro (a node's OS boundary installed and removed, OSBOUNDARY B2) is NOT loaded here: the
     # program that installs loads it, and it loads Haro's doors.haro, which a node inside its boundary cannot read
@@ -1036,6 +1037,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "agentic/stzAgentMind.haro"            # a Softanzuter thinking over an agent's memory (SOFTANZUTER S2b-2)
     load "agentic/stzAgentGuard.haro"           # the guard of an agent's acts (SOFTANZUTER SG)
     load "security/stzTargetAdmission.haro"     # may an acting agent's effect go to this target (SPILLWAY part C)
+    load "agentic/stzTriggerAdmission.haro"    # untrusted text sets off no governed act (RADAR-DECIDEDREUSE-02)
     load "agentic/stzTargetClause.haro"         # the target named before the gate, pia 3 (SPILLWAY part B)
     load "agentic/stzAgentFolderRules.haro"     # what holds for every agent of a folder (RADAR-FOLDERRULES-01)
     load "agentic/stzAgentFolder.ring"

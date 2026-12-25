@@ -366,7 +366,14 @@ class stzPIAgent from stzObject
 						ok
 						# SG, THE GUARD OF ACTS (stzAgentGuard.haro): an irreversible act names its target, and an act that would
 						# complete a pattern this agent is guarded against is refused -- after governance and the target gate, before any decision
-						_cGuardWhy_ = StzAgentGuardRefusal(@oGov, @tName, _cAction_, 1, @aGuards, @aActs)
+						# and before it, what set the act off: untrusted text does not (stzTriggerAdmission.haro)
+						_cGuardWhy_ = ""
+						if isMethod(_oSk_, "whenclause")
+							_cGuardWhy_ = StzTriggerRefusal(_cAction_, _oSk_.WhenClause(), @oMem)
+						ok
+						if _cGuardWhy_ = ""
+							_cGuardWhy_ = StzAgentGuardRefusal(@oGov, @tName, _cAction_, 1, @aGuards, @aActs)
+						ok
 						if _cGuardWhy_ != ""
 							@aTrace + [ :skill = _oSk_.Name_(), :decision = "refused",
 								:verified = 0, :why = _cGuardWhy_ ]
@@ -386,7 +393,14 @@ class stzPIAgent from stzObject
 						ok
 						# SG, THE GUARD OF ACTS (stzAgentGuard.haro): an irreversible act names its target, and an act that would
 						# complete a pattern this agent is guarded against is refused -- after governance, before any decision
-						_cGuardWhy_ = StzAgentGuardRefusal(@oGov, @tName, _cAction_, 0, @aGuards, @aActs)
+						# and before it, what set the act off: untrusted text does not (stzTriggerAdmission.haro)
+						_cGuardWhy_ = ""
+						if isMethod(_oSk_, "whenclause")
+							_cGuardWhy_ = StzTriggerRefusal(_cAction_, _oSk_.WhenClause(), @oMem)
+						ok
+						if _cGuardWhy_ = ""
+							_cGuardWhy_ = StzAgentGuardRefusal(@oGov, @tName, _cAction_, 0, @aGuards, @aActs)
+						ok
 						if _cGuardWhy_ != ""
 							@aTrace + [ :skill = _oSk_.Name_(), :decision = "refused",
 								:verified = 0, :why = _cGuardWhy_ ]
@@ -407,6 +421,9 @@ class stzPIAgent from stzObject
 				catch
 					# the prefix before the marker is ASCII, so its position is a byte position too
 					_nTg_ = StzFindFirst("target-admission:", cCatchError)
+					if _nTg_ = 0
+						_nTg_ = StzFindFirst(StzFoundCredentialMark(), cCatchError)
+					ok
 					if _nTg_ = 0
 						$xStzCallerMemory = _xPrevMem_
 						raise(cCatchError)

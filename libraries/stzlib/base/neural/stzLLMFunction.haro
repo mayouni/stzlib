@@ -397,6 +397,10 @@ class stzLLMFunction from stzObject
 			tWho = @tName
 		end
 		StzDecoyGate(tWho, "a model's prompt", tPrompt)
+		# nor does a credential an acting agent came across (stzFoundCredential)
+		if $tStzCaller != ""
+			StzRequireNoFoundCredential("a model's prompt", tPrompt)
+		end
 
 		# memo hit: deterministic, free
 		if StzIsTrue(HasKey(@vCache, tKey))
