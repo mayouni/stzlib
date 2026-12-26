@@ -29,25 +29,26 @@ engine/src/fuzz_tls.zig | * | fuzzes the TLS reader | none | keep: a test
 engine/src/mtls_smoke.zig | * | tries TLS with both certificates | none | keep: a test
 engine/src/prop_crypto.zig | * | property tests of crypto.zig | none | keep: a test
 engine/rust/crypto/src/vectors.rs | * | published test vectors | none | keep: a test
-base/service/stzOidcSandbox.ring | P-256 | the identity server of the sandbox | none | keep: a sandbox; follows stzOidcProvider
+base/service/stzOidcSandbox.ring | P-256 | the identity server of the sandbox | none | keep: a sandbox that stands for a common identity server
 
 # --- signatures this library makes and checks ---
-base/security/stzSignature.haro | P-256 | signs packs, run records, approvals and node statements; the key decides the kind | setting: StzSignNewKeyOf | move: es384 as the default of a new key, when the shared engine has it
+base/security/stzSignature.haro | P-256 | signs packs, run records, approvals and node statements; the key decides the kind | setting: StzSignNewKeyOf | move: es384 as the default of a new key, when stzfoundry, whose packs name ES256, asks for its kind by name
 base/security/stzSignature.haro | P-384 | the same, with an es384 key | setting: StzSignNewKeyOf | keep: until ML-DSA
 engine/src/crypto.zig | P-256 | makes ES256 keys, signs, checks | code | keep: what es256 signed stays checkable; ES384 stands beside it
 engine/src/crypto.zig | P-384 | makes ES384 keys, signs, checks | code | keep: until ML-DSA
 engine/src/ring_bridge_crypto.zig | P-256 | the doors of the ES256 calls | code | keep: with crypto.zig
 engine/src/ring_bridge_crypto.zig | P-384 | the doors of the ES384 calls | code | keep: with crypto.zig
-engine/rust/crypto/src/* | P-256 | the Rust side of the ES256 calls | code | move: ES384 beside these (crypto, webauthn, x509, xmldsig), by stzlib-rust
+engine/rust/crypto/src/* | P-256 | the Rust side of the ES256 calls | code | keep: what es256 signed stays checkable; ES384 stands beside it
+engine/rust/crypto/src/* | P-384 | the Rust side of the ES384 calls | code | keep: until ML-DSA
 
 # --- identity: formats two parties share ---
 base/security/stzOidc.ring | P-384 | checks an identity server's token; the server's key says ES256, ES384 or RS256 | standard: OpenID Connect | keep: the server's choice; the check itself is in stzSignature.haro
 base/security/stzOidc.ring | RSA | checks an identity server's token signed RS256 | standard: OpenID Connect | keep: until the servers in use offer better
-base/security/stzOidcProvider.ring | P-256 | signs identity tokens, ES256 by default | setting: UseEs384, UseRsaKey, UseNewRsaKey | move: es384 as the default, when the shared engine has it
-base/security/stzOidcProvider.ring | P-384 | signs identity tokens, ES384 when chosen | setting: UseEs384 | keep: until ML-DSA
+base/security/stzOidcProvider.ring | P-256 | signs identity tokens, ES256 when chosen | setting: UseEs256 | keep: for clients that accept nothing newer
+base/security/stzOidcProvider.ring | P-384 | signs identity tokens, ES384 by default | setting: UseEs256, UseRsaKey, UseNewRsaKey | keep: until ML-DSA
 base/security/stzOidcProvider.ring | RSA | signs identity tokens, RS256 when chosen | setting: UseRsaKey, UseNewRsaKey | keep: 3072 bits or more for a new key
-base/security/stzSamlProvider.ring | P-256 | signs SAML assertions, ECDSA by default | setting: UseEs384, UseRsaKey, UseNewRsaKey | move: es384 as the default, when the shared engine has it
-base/security/stzSamlProvider.ring | P-384 | signs SAML assertions, ES384 when chosen | setting: UseEs384 | keep: until ML-DSA
+base/security/stzSamlProvider.ring | P-256 | signs SAML assertions, ES256 when chosen | setting: UseEs256, UseSeed | keep: for services that accept nothing newer
+base/security/stzSamlProvider.ring | P-384 | signs SAML assertions, ES384 by default | setting: UseEs256, UseRsaKey, UseNewRsaKey | keep: until ML-DSA
 base/security/stzSamlProvider.ring | RSA | signs SAML assertions, RSA when chosen | setting: UseRsaKey, UseNewRsaKey | keep: 3072 bits or more for a new key
 base/security/stzCryptoFuncs.ring | RSA | signs and checks RS256; makes RSA keys | code | keep: serves the identity formats
 engine/src/webauthn.zig | P-256 | checks a passkey; the passkey's device chooses the key | standard: WebAuthn | keep: the device's choice; ES384 is accepted
