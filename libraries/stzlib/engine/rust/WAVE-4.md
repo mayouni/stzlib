@@ -220,3 +220,8 @@ Rust in the commit that adds this section. Part 4a takes stz_gpu and stz_image, 
 or a later one: an earlier one would bring the faults back. stz_image also holds the lens of aa6357013 there. The record
 is `guard/results/readerflags.txt`; the check to add after the build is
 `base/test/security/untrusted_media_narrated.haro` (17 assertions), run on the whole folder.
+
+**The Zig side, staged and checked, 2026-12-26.** The Haro desk built the seven Zig libraries from b1df173d2. They are no
+worse than the shared ones in any guard or in 124 library programs, and `untrusted_media` passes on them (17 of 17) where
+the shared engine ends it. They may be shared together, on the Principal's word. The record is
+`guard/results/staged-readers-zig.txt`.
