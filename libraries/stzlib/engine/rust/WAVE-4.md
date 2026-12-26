@@ -225,3 +225,8 @@ is `guard/results/readerflags.txt`; the check to add after the build is
 worse than the shared ones in any guard or in 124 library programs, and `untrusted_media` passes on them (17 of 17) where
 the shared engine ends it. They may be shared together, on the Principal's word. The record is
 `guard/results/staged-readers-zig.txt`.
+
+**RUST-D03, the Principal's ruling on HARO-ENGINE-READERS-01, 2026-12-27 00:01.** Asked by this desk "Share the seven
+checked Zig libraries?", the answer in chat was: **"Yes, share them"**. It covers the seven files named by hash in
+`guard/results/staged-readers-zig.txt`, Zig for Zig; it moves no group to Rust. The Haro desk copies them together and
+keeps the old ones beside them.
