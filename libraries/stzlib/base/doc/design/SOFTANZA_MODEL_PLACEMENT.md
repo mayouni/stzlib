@@ -100,7 +100,7 @@ All of them read the registry's own data; none decides anything the registry doe
 
 - **The court is the default gate** (`SOFTANZA_WEIGHT_SPACE_GOVERNANCE.md` section 8): `StzRunGoldens` records the evidence of every pair it
   measures; a guard that scores by hand records it with `StzRecordCourtFromVerdicts`; every shipped faculty was convened by its own guard and the
-  shipped files (`base/image/vision.court.txt`, 64 counts, 12 incumbents; `base/ocr/ocr.court.txt`, 8 counts) were merged by
+  shipped files (`base/image/vision.zcrt`, 64 counts, 12 incumbents; `base/ocr/ocr.zcrt`, 8 counts) were merged by
   `_rig/court_merge.py`, which proves each count belongs to the shipped scores. Today's choices are the incumbents.
 - **MP0 done**: `:platforms` and `:available` on every implementation spec (`SetAvailability`); the OCR floor's probe reads the machine's packs
   once per process; the faces floor is declared Windows-only. Measurement leaves out what could not run; the court compares only items both could

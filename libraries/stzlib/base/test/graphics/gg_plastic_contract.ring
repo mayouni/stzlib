@@ -8,7 +8,7 @@ load "../../stzBase.ring"
 # every question is the adversarial gate. The accessor now says it, naming
 # the rule. Standalone: seconds, no picture rendered.
 
-nOk = 0  nBad = 0
+$nOk = 0  $nBad = 0
 
 # a well-formed rule: both answer lists
 oGood = StzPlasticRule("well_formed")
@@ -59,13 +59,13 @@ chk("THE SCOPE SIDE HOLDS THE SAME CONTRACT -- a bare string is refused and name
 	StzFindFirst("scope_is_a_word", cMsg2) > 0 and StzFindFirst("scope", cMsg2) > 0)
 
 ? ""
-? " " + nOk + " ok, " + nBad + " failed"
+? " " + $nOk + " ok, " + $nBad + " failed"
 
 func chk cWhat, bCond
 	if bCond
-		nOk++
+		$nOk++
 		? "  ok   " + cWhat
 	else
-		nBad++
+		$nBad++
 		? "  FAIL " + cWhat
 	ok

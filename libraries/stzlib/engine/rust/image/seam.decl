@@ -92,6 +92,8 @@ stzengineimagelenspoints             native::lens_points!
 stzengineimagelenswarp               lens::warp(i64, bytes, bytes, u32, u32, u32)                           -> i64
 stzengineimagelenscodes              native::lens_codes!
 stzengineimagelensrefit              native::lens_refit!
+stzengineimagethin                   thin::thin(i64)                                                     -> i64
+stzengineimagecurves                 native::curves!
 stzengineimageperspectivefrom        native::perspective_from!
 stzengineimageaffinefrom             native::affine_from!
 stzengineimagerotationmatrix         native::rotation_matrix!

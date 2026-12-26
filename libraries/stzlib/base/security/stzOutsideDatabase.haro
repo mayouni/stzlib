@@ -1,0 +1,126 @@
+# stzOutsideDatabase -- a database file someone else made is opened as data, never as a program.
+#
+# A SQLite file carries SQL of its own: its views, its triggers, its computed columns. They run when the file is used,
+# so a valid file decides what an ordinary query does. With the sender's file open, SELECT * FROM orders never returns
+# when "orders" is a view that counts without end, fills the memory when one of its columns is computed to be gigabytes
+# long, and an INSERT empties the table when a trigger says so.
+#
+#   oDb = StzOpenOutsideDatabase("C:/incoming/orders.db")      # raises "outside-database: ..." with the reason
+#   ? oDb.RowsWith("SELECT item FROM orders WHERE id = ?", [1])
+#   oDb.Close()
+#
+#   ? StzOutsideDatabaseProblem("C:/incoming/orders.db")       # the same reason as a text, "" when it may be opened
+#
+# WHAT IS REFUSED, before any of the file's rows is read: a file that is not SQLite's; one with a journal beside it,
+# which opening would play into it; a view, a trigger, a virtual table, a computed column, an index over an expression
+# or over a part of its table; and a file whose pages do not hold together (PRAGMA quick_check).
+#
+# WHAT IS OPENED cannot be written through its handle (PRAGMA query_only), and every page's layout is checked as it is
+# read. To change such data, copy the rows into a table of yours.
+#
+# WHAT THIS DOES NOT DO: the rows are still outside text, to be bound and escaped as any other; a large file takes its
+# time to check; and your own SQL can turn query_only off. A file in write-ahead mode gets SQLite's -shm and -wal files
+# beside it while it is open.
+
+func StzOpenOutsideDatabase(tPath)
+    tP = "" + tPath
+    tWhy = OutsideDbBefore(tP)
+    if tWhy = ""
+        oDb = new stzDatabase(tP)
+        try
+            tWhy = OutsideDbSchema(oDb)
+        catch
+            tWhy = "the file is damaged: " + Trim(SubStr(cCatchError, Char(10), " "))
+        end
+        if tWhy = ""
+            return oDb
+        end
+        oDb.Close()
+    end
+    StzNoteRefusal("database.outside.refused", "" + $tStzCaller, "file:" + tP, tWhy)
+    StzRaise(StzOutsideDatabaseMark() + " " + tP + ": " + tWhy)
+end
+
+func StzOutsideDatabaseProblem(tPath)
+    try
+        oDb = StzOpenOutsideDatabase(tPath)
+        oDb.Close()
+    catch
+        return Trim(SubStr(cCatchError, Char(10), " "))
+    end
+    return ""
+end
+
+func StzOutsideDatabaseMark
+    return "outside-database:"
+end
+
+# what is seen without opening it
+func OutsideDbBefore(tP)
+    if not FExists(tP)
+        return "there is no such file"
+    end
+    hF = FOpen(tP, "rb")
+    xHead = FRead(hF, 16)      # an empty file answers the number 0
+    FClose(hF)
+    if not IsString(xHead) or xHead != "SQLite format 3" + Char(0)
+        return "it is not a SQLite database"
+    end
+    for tEnd in ["-journal", "-wal"]
+        if FExists(tP + tEnd)
+            return "a journal stands beside it (" + tEnd + "), and opening the file would play it"
+        end
+    end
+    return ""
+end
+
+# what the file would run, then whether its pages hold together; the order matters, since the check computes columns
+func OutsideDbSchema(oDb)
+    for tSql in ["PRAGMA trusted_schema = OFF", "PRAGMA cell_size_check = ON", "PRAGMA query_only = ON", "PRAGMA mmap_size = 0", "PRAGMA ignore_check_constraints = ON"]
+        oDb.RowsWith(tSql, [])
+    end
+    vR = oDb.RowsWith("SELECT type, name FROM sqlite_master WHERE type NOT IN ('table', 'index') LIMIT 1", [])
+    if Len(vR) > 0
+        return "it holds a " + OutsideDbWord(vR[1][1]) + ", '" + OutsideDbWord(vR[1][2]) + "', which would run when the file is used"
+    end
+    vR = oDb.RowsWith("SELECT name FROM sqlite_master WHERE type = 'table' AND (rootpage IS NULL OR rootpage = 0) LIMIT 1", [])
+    if Len(vR) > 0
+        return "'" + OutsideDbWord(vR[1][1]) + "' is a virtual table, which code answers for"
+    end
+    vR = oDb.RowsWith("SELECT m.name, x.name FROM sqlite_master m, pragma_table_xinfo(m.name) x WHERE m.type = 'table' AND x.hidden > 0 LIMIT 1", [])
+    if Len(vR) > 0
+        return "the column '" + OutsideDbWord(vR[1][2]) + "' of '" + OutsideDbWord(vR[1][1]) + "' is computed by the file"
+    end
+    vR = oDb.RowsWith("SELECT m.name, l.name FROM sqlite_master m, pragma_index_list(m.name) l WHERE m.type = 'table' AND (l.partial = 1 OR EXISTS (SELECT 1 FROM pragma_index_xinfo(l.name) WHERE cid = -2)) LIMIT 1", [])
+    if Len(vR) > 0
+        return "the index '" + OutsideDbWord(vR[1][2]) + "' of '" + OutsideDbWord(vR[1][1]) + "' is computed by the file"
+    end
+    vR = oDb.RowsWith("PRAGMA quick_check(1)", [])
+    tSaid = "nothing"
+    if Len(vR) > 0
+        tSaid = vR[1][1]
+    end
+    if tSaid != "ok"
+        return "the file is damaged: " + OutsideDbWord(tSaid)
+    end
+    return ""
+end
+
+# a name out of the file, cut short and without control characters: it goes into a message and a ledger
+func OutsideDbWord(tWord)
+    tOut = ""
+    tW = "" + tWord
+    nN = Len(tW)
+    if nN > 60
+        nN = 60
+    end
+    for i = 1 to nN
+        nC = Ascii(tW[i])
+        if nC < 32 or nC = 127
+            tOut = tOut + "?"
+        else
+            tOut = tOut + tW[i]
+        end
+    end
+    return tOut
+end

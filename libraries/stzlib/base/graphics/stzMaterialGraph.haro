@@ -47,37 +47,37 @@
 # what it should refuse; a second transpiler would be a second set of rules
 # to keep in agreement with the first.
 
-func StzMaterialGraphQ()
+func StzMaterialGraphQ
 	return new stzMaterialGraph()
-
+end
 # The op table: name -> [ arity, template ]. `$1..$3` are the inputs.
 # Deliberately small and deliberately SURFACE verbs -- this is not a
 # general expression language, it is the set of things a material does.
-func StzMaterialGraphOps()
+func StzMaterialGraphOps
 	return [
-		[ :Sample,     2, "sample($1, $2)" ],
-		[ :Multiply,   2, "($1 * $2)" ],
-		[ :Add,        2, "($1 + $2)" ],
-		[ :Subtract,   2, "($1 - $2)" ],
-		[ :Mix,        3, "mix($1, $2, $3)" ],
-		[ :Smoothstep, 3, "smoothstep($1, $2, $3)" ],
-		[ :Step,       2, "step($1, $2)" ],
-		[ :Clamp,      3, "clamp($1, $2, $3)" ],
-		[ :Pow,        2, "pow($1, $2)" ],
-		[ :Fract,      1, "fract($1)" ],
-		[ :Abs,        1, "abs($1)" ],
-		[ :Sqrt,       1, "sqrt($1)" ],
-		[ :Sin,        1, "sin($1)" ],
-		[ :Cos,        1, "cos($1)" ],
-		[ :Dot,        2, "dot($1, $2)" ],
-		[ :OneMinus,   1, "(1.0 - $1)" ],
+		[ :sample,     2, "sample($1, $2)" ],
+		[ :multiply,   2, "($1 * $2)" ],
+		[ :add,        2, "($1 + $2)" ],
+		[ :subtract,   2, "($1 - $2)" ],
+		[ :mix,        3, "mix($1, $2, $3)" ],
+		[ :smoothstep, 3, "smoothstep($1, $2, $3)" ],
+		[ :step,       2, "step($1, $2)" ],
+		[ :clamp,      3, "clamp($1, $2, $3)" ],
+		[ :pow,        2, "pow($1, $2)" ],
+		[ :fract,      1, "fract($1)" ],
+		[ :abs,        1, "abs($1)" ],
+		[ :sqrt,       1, "sqrt($1)" ],
+		[ :sin,        1, "sin($1)" ],
+		[ :cos,        1, "cos($1)" ],
+		[ :dot,        2, "dot($1, $2)" ],
+		[ :oneminus,   1, "(1.0 - $1)" ],
 		# Two compound verbs, because they are what materials actually say
 		# and spelling them out every time is how a node graph turns into
 		# the string concatenation it was meant to replace.
-		[ :Fresnel,    1, "pow(1.0 - abs(@normal.z), $1)" ],
-		[ :Lit,        1, "(@lambert * (1.0 - $1) + $1)" ]
+		[ :fresnel,    1, "pow(1.0 - abs(@normal.z), $1)" ],
+		[ :lit,        1, "(@lambert * (1.0 - $1) + $1)" ]
 	]
-
+end
 # Holds a surface material as a graph of operations, derives the order and the reuse, proves it, and emits the shader body.
 #
 # Declare what the material takes, colours, scalars and textures, then nodes, each an operation on
@@ -107,15 +107,15 @@ func StzMaterialGraphOps()
 #   see        stzMaterialMaker, stzFrameGraph, stzRuleReport
 class stzMaterialGraph from stzObject
 
-	@aColors = []
-	@aScalars = []
-	@aTextures = []
-	@aNodes = []          # [ name, opName, aInputs ]
-	@cOut = ""
-	@aOrder = []
-	@aFindings = []
-	@aUses = []           # [ nodeName, nConsumers ] -- the reuse witness
-	@bCompiled = 0
+	@vColors = []
+	@vScalars = []
+	@vTextures = []
+	@vNodes = []          # [ name, opName, aInputs ]
+	@tOut = ""
+	@vOrder = []
+	@vFindings = []
+	@vUses = []           # [ nodeName, nConsumers ] -- the reuse witness
+	@bCompiled = false
 	@oGraph = ""
 
 	# Builds an empty material graph with no declared values, no nodes and no output.
@@ -124,57 +124,57 @@ class stzMaterialGraph from stzObject
 	#   note       StzMaterialGraphQ builds the same object; the ops are listed by
 	#              StzMaterialGraphOps
 	#   see        TakesColor, AddNode, Emits
-	def init()
-
+	def init
+	end
 	# Declares a colour the material takes from outside, usable as a node input by name.
 	#
-	#   pcName     the name of the colour, in any letter case
+	#   ptName     the name of the colour, in any letter case
 	#   returns    nothing; the name is added in lower case. TakesColorQ returns the graph for
 	#              chaining
 	#   note       the graph must be compiled again afterwards
 	#   see        TakesScalar, TakesTexture, AddNode
 	#@ aka  -- what the material takes from outside --------------------------------
-	def TakesColor(pcName)
-		@aColors + StzLower("" + pcName)
-		@bCompiled = 0
-
-	def TakesColorQ(pcName)
-		This.TakesColor(pcName)
-		return This
-
+	def TakesColor(ptName)
+		@vColors + StzLower(String(ptName))
+		@bCompiled = false
+	end
+	def TakesColorQ(ptName)
+		this.TakesColor(ptName)
+		return this
+	end
 	# Declares a number the material takes from outside, usable as a node input by name.
 	#
-	#   pcName     the name of the scalar, in any letter case
+	#   ptName     the name of the scalar, in any letter case
 	#   returns    nothing; the name is added in lower case. TakesScalarQ returns the graph for
 	#              chaining
 	#   see        TakesColor, TakesTexture, AddNode
-	def TakesScalar(pcName)
-		@aScalars + StzLower("" + pcName)
-		@bCompiled = 0
-
-	def TakesScalarQ(pcName)
-		This.TakesScalar(pcName)
-		return This
-
+	def TakesScalar(ptName)
+		@vScalars + StzLower(String(ptName))
+		@bCompiled = false
+	end
+	def TakesScalarQ(ptName)
+		this.TakesScalar(ptName)
+		return this
+	end
 	# Declares a picture the material reads, usable as the first input of a Sample node.
 	#
-	#   pcName     the name of the texture, in any letter case
+	#   ptName     the name of the texture, in any letter case
 	#   returns    nothing; the name is added in lower case. TakesTextureQ returns the graph for
 	#              chaining
 	#   see        TakesColor, AddNode
-	def TakesTexture(pcName)
-		@aTextures + StzLower("" + pcName)
-		@bCompiled = 0
-
-	def TakesTextureQ(pcName)
-		This.TakesTexture(pcName)
-		return This
-
+	def TakesTexture(ptName)
+		@vTextures + StzLower(String(ptName))
+		@bCompiled = false
+	end
+	def TakesTextureQ(ptName)
+		this.TakesTexture(ptName)
+		return this
+	end
 	# Declares a node, an operation on named inputs, in any order relative to the nodes it reads.
 	#
-	#   pcName     the name of the node, unique and not the name of a declared colour, scalar or
+	#   pxName     the name of the node, unique and not the name of a declared colour, scalar or
 	#              texture
-	#   paSpec     a hash list [ :Op = the operation, :In = a list of inputs ], each input a node
+	#   pxSpec     a hash list [ :Op = the operation, :In = a list of inputs ], each input a node
 	#              name, a declared value, a builtin such as @uv or @normal.y, or a number
 	#   returns    nothing; the node is added in lower case and the graph must be compiled again.
 	#              AddNodeQ returns the graph for chaining
@@ -188,80 +188,81 @@ class stzMaterialGraph from stzObject
 	#              N input(s)
 	#   see        Emits, Compile, TakesColor
 	#@ aka  -- declaring the graph -------------------------------------------------
-	def AddNode(pcName, paSpec)
-		_cN_ = StzLower("" + pcName)
-		if _cN_ = ""
+	def AddNode(pxName, pxSpec)
+		tN = StzLower(String(pxName))
+		if tN = ""
 			StzRaise("stzMaterialGraph.AddNode: a node needs a name.")
-		ok
-		if This._NodeIndex(_cN_) > 0
-			StzRaise("stzMaterialGraph: node '" + _cN_ + "' is declared " +
+		end
+		if this._NodeIndex(tN) > 0
+			StzRaise("stzMaterialGraph: node '" + tN + "' is declared " +
 				"twice. A graph cannot contain the same node twice.")
-		ok
-		if This._IsDeclaredValue(_cN_)
-			StzRaise("stzMaterialGraph: '" + _cN_ + "' is already a declared " +
+		end
+		if StzIsTrue(this._IsDeclaredValue(tN))
+			StzRaise("stzMaterialGraph: '" + tN + "' is already a declared " +
 				"colour, scalar or texture -- a node cannot shadow one, " +
 				"because every input would then be ambiguous.")
-		ok
+		end
 
-		_cOp_ = StzLower("" + This._Spec(paSpec, :Op))
-		_aOp_ = This._Op(_cOp_)
-		if len(_aOp_) = 0
-			StzRaise("stzMaterialGraph: '" + _cOp_ + "' is not an op. " +
-				"The ops are: " + This._OpList() + ".")
-		ok
+		tOp = StzLower(String(this._Spec(pxSpec, :op)))
+		xOp = this._Op(tOp)
+		if Len(xOp) = 0
+			StzRaise("stzMaterialGraph: '" + tOp + "' is not an op. " +
+				"The ops are: " + this._OpList() + ".")
+		end
 
-		_aIn_ = This._Spec(paSpec, :In)
-		if NOT isList(_aIn_)  _aIn_ = [ _aIn_ ]  ok
-		if len(_aIn_) != _aOp_[2]
-			StzRaise("stzMaterialGraph: '" + _cOp_ + "' takes " + _aOp_[2] +
-				" input(s), node '" + _cN_ + "' gave " + len(_aIn_) + ".")
-		ok
+		xIn = this._Spec(pxSpec, :in)
+		if not IsList(xIn)  xIn = [ xIn ]  end
+		if Len(xIn) != xOp[2]
+			StzRaise("stzMaterialGraph: '" + tOp + "' takes " + String(xOp[2]) +
+				" input(s), node '" + tN + "' gave " + String(Len(xIn)) + ".")
+		end
 
-		_aI_ = []
-		_aX6_ = _aIn_
-		_nX6_ = len(_aX6_)
-		for _iX6_ = 1 to _nX6_
-			_x_ = _aX6_[_iX6_]
-			if isNumber(_x_)
-				_aI_ + _x_
+		xI = []
+		xX6 = xIn
+		nX6 = Len(xX6)
+		for iX6 = 1 to nX6
+			xX = xX6[iX6]
+			if IsNumber(xX)
+				xI + xX
 			else
-				_aI_ + StzLower("" + _x_)
-			ok
-		next
-		@aNodes + [ _cN_, _cOp_, _aI_ ]
-		@bCompiled = 0
-
-	def AddNodeQ(pcName, paSpec)
-		This.AddNode(pcName, paSpec)
-		return This
-
+				xI + StzLower(String(xX))
+			end
+		end
+		@vNodes + [ tN, tOp, xI ]
+		@bCompiled = false
+	end
+	def AddNodeQ(pxName, pxSpec)
+		this.AddNode(pxName, pxSpec)
+		return this
+	end
 	# Sets which node supplies the final colour of the material.
 	#
-	#   pcName     the name of the output node
+	#   ptName     the name of the output node
 	#   returns    nothing; the name is stored in lower case. EmitsQ returns the graph for chaining
 	#   see        AddNode, OutputNode, Compile
 	#@ aka  The node whose value becomes @out.
-	def Emits(pcName)
-		@cOut = StzLower("" + pcName)
-		@bCompiled = 0
-
-	def EmitsQ(pcName)
-		This.Emits(pcName)
-		return This
-
+	def Emits(ptName)
+		@tOut = StzLower(String(ptName))
+		@bCompiled = false
+	end
+	def EmitsQ(ptName)
+		this.Emits(ptName)
+		return this
+	end
 	# Returns how many nodes have been declared.
 	#
 	#   returns    a number
 	#   see        OutputNode, AddNode
-	def NodeCount()
-		return len(@aNodes)
+	def NodeCount
+		return Len(@vNodes)
+	end
 	# Returns the name of the node declared as the output.
 	#
 	#   returns    the name as text in lower case; an empty text before Emits
 	#   see        Emits, NodeCount
-	def OutputNode()
-		return @cOut
-
+	def OutputNode
+		return @tOut
+	end
 	# Derives the emission order and the reuse of the graph and proves its properties.
 	#
 	#   returns    the graph itself, so calls chain
@@ -277,110 +278,110 @@ class stzMaterialGraph from stzObject
 	#              each input
 	#   see        Order, Findings, ToW
 	#@ aka  -- compiling -----------------------------------------------------------
-	def Compile()
-		@aFindings = []
-		@aOrder = []
-		@aUses = []
-		@bCompiled = 0
+	def Compile
+		@vFindings = []
+		@vOrder = []
+		@vUses = []
+		@bCompiled = false
 
-		if len(@aNodes) = 0
+		if Len(@vNodes) = 0
 			StzRaise("stzMaterialGraph.Compile: no nodes declared.")
-		ok
-		if @cOut = ""
+		end
+		if @tOut = ""
 			StzRaise("stzMaterialGraph.Compile: no output -- say Emits(:node). " +
 				"A material graph with no output computes nothing.")
-		ok
-		if This._NodeIndex(@cOut) = 0
-			StzRaise("stzMaterialGraph.Compile: the output node '" + @cOut +
+		end
+		if not StzIsTrue(this._NodeIndex(@tOut))
+			StzRaise("stzMaterialGraph.Compile: the output node '" + @tOut +
 				"' does not exist.")
-		ok
+		end
 
 		# 1. EVERY INPUT MUST RESOLVE. Checked first, because an unresolved
 		#    input is not an edge, and a graph missing edges would sort into
 		#    a plausible-looking wrong order rather than refusing.
-		_nn_ = len(@aNodes)
-		for _cmi_ = 1 to _nn_
-			_aCmx6_ = @aNodes[_cmi_][3]
-			_nCmx6_ = len(_aCmx6_)
-			for _iCmx6_ = 1 to _nCmx6_
-				_cmx_ = _aCmx6_[_iCmx6_]
-				if isNumber(_cmx_)  loop  ok
-				if This._NodeIndex(_cmx_) > 0  loop  ok
-				if This._IsDeclaredValue(_cmx_)  loop  ok
-				if This._IsBuiltinRef(_cmx_)  loop  ok
-				This._Finding(:unresolved_input, :error,
-					"node '" + @aNodes[_cmi_][1] + "' reads '" + _cmx_ +
+		nNn = Len(@vNodes)
+		for xCmi = 1 to nNn
+			xCmx6 = @vNodes[xCmi][3]
+			nCmx6 = Len(xCmx6)
+			for iCmx6 = 1 to nCmx6
+				xCmx = xCmx6[iCmx6]
+				if IsNumber(xCmx)  loop  end
+				if this._NodeIndex(xCmx) > 0  loop  end
+				if StzIsTrue(this._IsDeclaredValue(xCmx))  loop  end
+				if StzIsTrue(this._IsBuiltinRef(xCmx))  loop  end
+				this._Finding(:unresolved_input, :error,
+					"node '" + @vNodes[xCmi][1] + "' reads '" + String(xCmx) +
 					"' which is not a node, not a declared value and not a " +
 					"fragment builtin")
-			next
-		next
+			end
+		end
 
 		# 2. THE DAG. producer -> consumer, one edge per consumed node. This
 		#    is an ordinary stzGraph, which is the point: the material is
 		#    then answerable by every algorithm the graph plane has.
 		@oGraph = new stzGraph("material")
-		for _cmi_ = 1 to _nn_
-			@oGraph.AddNode(@aNodes[_cmi_][1])
-		next
-		for _cmi_ = 1 to _nn_
-			_aCmx5_ = @aNodes[_cmi_][3]
-			_nCmx5_ = len(_aCmx5_)
-			for _iCmx5_ = 1 to _nCmx5_
-				_cmx_ = _aCmx5_[_iCmx5_]
-				if isString(_cmx_) and This._NodeIndex(_cmx_) > 0
-					@oGraph.AddEdge(_cmx_, @aNodes[_cmi_][1])
-				ok
-			next
-		next
+		for xCmi = 1 to nNn
+			@oGraph.AddNode(@vNodes[xCmi][1])
+		end
+		for xCmi = 1 to nNn
+			xCmx5 = @vNodes[xCmi][3]
+			nCmx5 = Len(xCmx5)
+			for iCmx5 = 1 to nCmx5
+				xCmx = xCmx5[iCmx5]
+				if IsString(xCmx) and this._NodeIndex(xCmx) > 0
+					@oGraph.AddEdge(xCmx, @vNodes[xCmi][1])
+				end
+			end
+		end
 
-		if @oGraph.HasCyclicDependencies()
-			This._Finding(:acyclic, :error,
+		if StzIsTrue(@oGraph.HasCyclicDependencies())
+			this._Finding(:acyclic, :error,
 				"the nodes form a CYCLE -- a value cannot be its own input, " +
 				"and no emission order exists")
-			@bCompiled = 1
-			return This
-		ok
+			@bCompiled = true
+			return this
+		end
 
 		# stzGraph folds node ids to lowercase; the names already are.
-		_raw_ = @oGraph.TopologicalSort()
-		@aOrder = []
-		_aCmx5_ = _raw_
-		_nCmx5_ = len(_aCmx5_)
-		for _iCmx5_ = 1 to _nCmx5_
-			_cmx_ = _aCmx5_[_iCmx5_]
-			@aOrder + ("" + _cmx_)
-		next
+		xRaw = @oGraph.TopologicalSort()
+		@vOrder = []
+		xCmx5 = xRaw
+		nCmx5 = Len(xCmx5)
+		for iCmx5 = 1 to nCmx5
+			xCmx = xCmx5[iCmx5]
+			@vOrder + (String(xCmx))
+		end
 
 		# 3. REUSE, counted. A node consumed twice is emitted ONCE -- the
 		#    dividend of a DAG over a tree, kept as a NUMBER so the claim is
 		#    checkable rather than asserted.
-		for _cmi_ = 1 to _nn_
-			@aUses + [ @aNodes[_cmi_][1], This._ConsumerCount(@aNodes[_cmi_][1]) ]
-		next
+		for xCmi = 1 to nNn
+			@vUses + [ @vNodes[xCmi][1], this._ConsumerCount(@vNodes[xCmi][1]) ]
+		end
 
 		# 4. DEAD WORK: computed for nobody. A warning, not an error -- it
 		#    shades correctly, it just costs.
-		for _cmi_ = 1 to _nn_
-			_cmc_ = @aNodes[_cmi_][1]
-			if _cmc_ != @cOut and This._ConsumerCount(_cmc_) = 0
-				This._Finding(:dead_node, :warning,
-					"'" + _cmc_ + "' is computed but nothing reads it")
-			ok
-		next
+		for xCmi = 1 to nNn
+			xCmc = @vNodes[xCmi][1]
+			if xCmc != @tOut and this._ConsumerCount(xCmc) = 0
+				this._Finding(:dead_node, :warning,
+					"'" + String(xCmc) + "' is computed but nothing reads it")
+			end
+		end
 
-		@bCompiled = 1
-		return This
-
+		@bCompiled = true
+		return this
+	end
 	# Returns the nodes in the order they are emitted, derived so that a node comes after every node it reads.
 	#
 	#   returns    a list of node names in lower case; [ ] after a cycle
 	#   note       declare the nodes in any order at all
 	#   warning    calling it before Compile raises error stzMaterialGraph: call Compile() first
 	#   see        Uses, Compile
-	def Order()
-		This._RequireCompiled()
-		return @aOrder
-
+	def Order
+		this._RequireCompiled()
+		return @vOrder
+	end
 	# Returns how many nodes read each node.
 	#
 	#   returns    a list of [ node, consumers ] pairs in declaration order; the output has 0
@@ -388,10 +389,10 @@ class stzMaterialGraph from stzObject
 	#   warning    calling it before Compile raises error stzMaterialGraph: call Compile() first
 	#   see        ReuseSaved, Order
 	#@ aka  [ nodeName, nConsumers ] -- how many nodes read each one.
-	def Uses()
-		This._RequireCompiled()
-		return @aUses
-
+	def Uses
+		this._RequireCompiled()
+		return @vUses
+	end
 	# Returns how many expressions the single emission of shared nodes saves over writing the graph out as a tree.
 	#
 	#   returns    a number, each node's consumers beyond the first added up
@@ -399,51 +400,51 @@ class stzMaterialGraph from stzObject
 	#   warning    calling it before Compile raises error stzMaterialGraph: call Compile() first
 	#   see        Uses, ToW
 	#@ aka  How many `let` bindings the emission SAVED over expanding the graph as a tree: every extra consumer of a node is a subtree not re-emitted.
-	def ReuseSaved()
-		This._RequireCompiled()
-		_n_ = 0
-		_aU4_ = @aUses
-		_nU4_ = len(_aU4_)
-		for _iU4_ = 1 to _nU4_
-			_u_ = _aU4_[_iU4_]
-			if _u_[2] > 1  _n_ += (_u_[2] - 1)  ok
-		next
-		return _n_
-
+	def ReuseSaved
+		this._RequireCompiled()
+		nN = 0
+		xU4 = @vUses
+		nU4 = Len(xU4)
+		for iU4 = 1 to nU4
+			xU = xU4[iU4]
+			if xU[2] > 1  nN += (xU[2] - 1)  end
+		end
+		return nN
+	end
 	# Returns every node downstream of a node, that is every node that depends on it, directly or not.
 	#
-	#   pcNode     the node to ask about, in any letter case
+	#   ptNode     the node to ask about, in any letter case
 	#   returns    a list of node names, the node itself not included; [ ] for an output node or an
 	#              unknown name
 	#   note       it is a reachability query on the stzGraph the compile builds
 	#   warning    calling it before Compile raises error stzMaterialGraph: call Compile() first
 	#   see        ImpactOf, Order
 	#@ aka  The question ShaderGraph cannot answer: what does this node AFFECT?
-	def Affects(pcNode)
-		This._RequireCompiled()
-		if NOT isObject(@oGraph)  return []  ok
-		_cN_ = StzLower("" + pcNode)
-		_a_ = []
-		_aX1_ = @oGraph.ReachableFrom(_cN_)
-		_nX1_ = len(_aX1_)
-		for _iX1_ = 1 to _nX1_
-			_x_ = _aX1_[_iX1_]
-			if StzLower("" + _x_) != _cN_  _a_ + ("" + _x_)  ok
-		next
-		return _a_
-
+	def Affects(ptNode)
+		this._RequireCompiled()
+		if not IsObject(@oGraph)  return []  end
+		tN = StzLower(String(ptNode))
+		xA = []
+		vX1 = @oGraph.ReachableFrom(tN)
+		nX1 = Len(vX1)
+		for iX1 = 1 to nX1
+			xX = vX1[iX1]
+			if StzLower(String(xX)) != tN  xA + (String(xX))  end
+		end
+		return xA
+	end
 	# Returns how many nodes depend on a node, directly or not.
 	#
-	#   pcNode     the node to ask about, in any letter case
+	#   pxNode     the node to ask about, in any letter case
 	#   returns    a number; 0 for an output node or an unknown name
 	#   note       the length of the list Affects gives
 	#   warning    calling it before Compile raises error stzMaterialGraph: call Compile() first
 	#   see        Affects
-	def ImpactOf(pcNode)
-		This._RequireCompiled()
-		if NOT isObject(@oGraph)  return 0  ok
-		return @oGraph.ImpactOf(StzLower("" + pcNode))
-
+	def ImpactOf(pxNode)
+		this._RequireCompiled()
+		if not IsObject(@oGraph)  return 0  end
+		return @oGraph.ImpactOf(StzLower(String(pxNode)))
+	end
 	# Returns the proofs that failed or warned, in the house finding shape.
 	#
 	#   returns    a list of hash lists with rule, subject materialgraph, where material, severity
@@ -451,10 +452,10 @@ class stzMaterialGraph from stzObject
 	#   warning    calling it before Compile raises error stzMaterialGraph: call Compile() first
 	#   see        IsSound, Report
 	#@ aka  -- the proofs ----------------------------------------------------------
-	def Findings()
-		This._RequireCompiled()
-		return @aFindings
-
+	def Findings
+		this._RequireCompiled()
+		return @vFindings
+	end
 	# TRUE if the compiled graph has no finding of severity error.
 	#
 	#   returns    TRUE or FALSE, as 1 or 0
@@ -462,21 +463,21 @@ class stzMaterialGraph from stzObject
 	#   warning    calling it before Compile raises error stzMaterialGraph: call Compile() first
 	#   see        Findings, ToW
 	#@ aka  SOUND IS NO ERROR -- the house's one answer, as in stzFrameGraph, and for the same reason: the findings are NAMED now, so the report that ingests them can read a severity at all.
-	def IsSound()
-		This._RequireCompiled()
-		return StzFindingsAreSound(@aFindings)
-
+	def IsSound
+		this._RequireCompiled()
+		return StzFindingsAreSound(@vFindings)
+	end
 	# Returns the findings as a stzRuleReport, so the graph is judged by the same gate as code and security rules.
 	#
 	#   returns    a stzRuleReport named materialgraph
 	#   warning    calling it before Compile raises error stzMaterialGraph: call Compile() first
 	#   see        Findings, IsSound
-	def Report()
-		This._RequireCompiled()
-		_o_ = new stzRuleReport("materialgraph")
-		_o_.Ingest(@aFindings)
-		return _o_
-
+	def Report
+		this._RequireCompiled()
+		oO = new stzRuleReport("materialgraph")
+		oO.Ingest(@vFindings)
+		return oO
+	end
 	# Returns the material-language body the graph emits, one let for each node in order and then the output.
 	#
 	#   returns    the text, such as { let n_a = abs(1.0); @out = (n_a + 2.0) }
@@ -486,24 +487,24 @@ class stzMaterialGraph from stzObject
 	#              ERRORS
 	#   see        ToMaterial, Order
 	#@ aka  -- emitting ------------------------------------------------------------
-	def ToW()
-		This._RequireCompiled()
-		if NOT This.IsSound()
+	def ToW
+		this._RequireCompiled()
+		if not StzIsTrue(this.IsSound())
 			StzRaise("stzMaterialGraph.ToW: the graph has ERRORS. Read " +
 				"Report() -- emitting from an unsound graph produces a " +
 				"shader whose refusal names the wrong thing.")
-		ok
-		_c_ = "{ "
-		_aCN2_ = @aOrder
-		_nCN2_ = len(_aCN2_)
-		for _iCN2_ = 1 to _nCN2_
-			_cN_ = _aCN2_[_iCN2_]
-			if _cN_ = @cOut  loop  ok
-			_c_ += "let n_" + _cN_ + " = " + This._Expr(_cN_) + "; "
-		next
-		_c_ += "@out = " + This._Expr(@cOut) + " }"
-		return _c_
-
+		end
+		tC = "{ "
+		xCN2 = @vOrder
+		nCN2 = Len(xCN2)
+		for iCN2 = 1 to nCN2
+			tN = xCN2[iCN2]
+			if tN = @tOut  loop  end
+			tC += "let n_" + tN + " = " + this._Expr(tN) + "; "
+		end
+		tC += "@out = " + this._Expr(@tOut) + " }"
+		return tC
+	end
 	# Builds a stzMaterialMaker with the declared colours, scalars and textures and this body, ready to give to a scene.
 	#
 	#   returns    a stzMaterialMaker
@@ -511,171 +512,173 @@ class stzMaterialGraph from stzObject
 	#   warning    the graph must have been compiled and be sound, as for ToW
 	#   see        ToW, ToWGSL
 	#@ aka  The material itself, ready for stzScene.SetMaterial.
-	def ToMaterial()
-		_o_ = new stzMaterialMaker()
-		_aC7_ = @aColors
-		_nC7_ = len(_aC7_)
-		for _iC7_ = 1 to _nC7_
-			_c_ = _aC7_[_iC7_]
-			_o_.TakesColor(_c_)
-		next
-		_aS6_ = @aScalars
-		_nS6_ = len(_aS6_)
-		for _iS6_ = 1 to _nS6_
-			_s_ = _aS6_[_iS6_]
-			_o_.TakesScalar(_s_)
-		next
-		_aT5_ = @aTextures
-		_nT5_ = len(_aT5_)
-		for _iT5_ = 1 to _nT5_
-			_t_ = _aT5_[_iT5_]
-			_o_.TakesTexture(_t_)
-		next
-		_o_.ForEachFragment(This.ToW())
-		return _o_
-
+	def ToMaterial
+		oO = new stzMaterialMaker()
+		xC7 = @vColors
+		nC7 = Len(xC7)
+		for iC7 = 1 to nC7
+			xC = xC7[iC7]
+			oO.TakesColor(xC)
+		end
+		xS6 = @vScalars
+		nS6 = Len(xS6)
+		for iS6 = 1 to nS6
+			xS = xS6[iS6]
+			oO.TakesScalar(xS)
+		end
+		xT5 = @vTextures
+		nT5 = Len(xT5)
+		for iT5 = 1 to nT5
+			xT = xT5[iT5]
+			oO.TakesTexture(xT)
+		end
+		oO.ForEachFragment(this.ToW())
+		return oO
+	end
 	# Returns the WGSL shader of the material, by way of the material maker the graph builds.
 	#
 	#   returns    the shader source as text
 	#   note       no device is needed to produce it
 	#   warning    the graph must have been compiled and be sound, as for ToW
 	#   see        ToMaterial, ToW
-	def ToWGSL()
-		return This.ToMaterial().ToWGSL()
-
+	def ToWGSL
+		return this.ToMaterial().ToWGSL()
+	end
 	#-- internals -----------------------------------------------------------
 
-	def _RequireCompiled()
-		if NOT @bCompiled
+	def _RequireCompiled
+		if not @bCompiled
 			StzRaise("stzMaterialGraph: call Compile() first -- the order, " +
 				"the reuse and the proofs are all DERIVED, so nothing can " +
 				"be asked before they are.")
-		ok
-
+		end
+	end
 	# One node's expression, with its inputs already named. A consumed node
 	# is referenced by its `let`, never re-expanded -- which is exactly what
 	# makes the DAG worth having.
-	def _Expr(pcNode)
-		_exi_ = This._NodeIndex(pcNode)
-		_exOp_ = This._Op(@aNodes[_exi_][2])
-		_exc_ = _exOp_[3]
-		_exk_ = 0
-		_aExx4_ = @aNodes[_exi_][3]
-		_nExx4_ = len(_aExx4_)
-		for _iExx4_ = 1 to _nExx4_
-			_exx_ = _aExx4_[_iExx4_]
-			_exk_++
-			_exc_ = StzReplace(_exc_, "$" + _exk_, This._Ref(_exx_))
-		next
-		return _exc_
-
-	def _Ref(x)
-		if isNumber(x)
+	def _Expr(ptNode)
+		xExi = this._NodeIndex(ptNode)
+		xExOp = this._Op(@vNodes[xExi][2])
+		xExc = xExOp[3]
+		nExk = 0
+		xExx4 = @vNodes[xExi][3]
+		nExx4 = Len(xExx4)
+		for iExx4 = 1 to nExx4
+			xExx = xExx4[iExx4]
+			nExk++
+			xExc = StzReplace(xExc, "$" + String(nExk), this._Ref(xExx))
+		end
+		return xExc
+	end
+	def _Ref(xX)
+		if IsNumber(xX)
 			# WGSL will not promote an integer literal into a float
 			# expression, so a material graph that emitted "2" where the
 			# language expects a float would refuse at transpile time with
 			# a message about types the author never wrote.
-			if x = floor(x)  return "" + x + ".0"  ok
-			return "" + x
-		ok
-		if This._NodeIndex(x) > 0  return "n_" + x  ok
-		return x
-
-	def _NodeIndex(cName)
-		_nin_ = len(@aNodes)
-		for _nix_ = 1 to _nin_
-			if @aNodes[_nix_][1] = cName  return _nix_  ok
-		next
+			if StzNumbersAreEqual(xX, Floor(xX))  return StzValueText(xX) + ".0"  end
+			return StzValueText(xX)
+		end
+		if this._NodeIndex(xX) > 0  return "n_" + String(xX)  end
+		return xX
+	end
+	def _NodeIndex(tName)
+		nNin = Len(@vNodes)
+		for xNix = 1 to nNin
+			if @vNodes[xNix][1] = tName  return xNix  end
+		end
 		return 0
-
-	def _ConsumerCount(cName)
-		_ccn_ = len(@aNodes)  _cck_ = 0
-		for _cci_ = 1 to _ccn_
-			_aCcx3_ = @aNodes[_cci_][3]
-			_nCcx3_ = len(_aCcx3_)
-			for _iCcx3_ = 1 to _nCcx3_
-				_ccx_ = _aCcx3_[_iCcx3_]
-				if isString(_ccx_) and _ccx_ = cName  _cck_++  ok
-			next
-		next
-		return _cck_
-
-	def _IsDeclaredValue(cName)
-		_aC4_ = @aColors
-		_nC4_ = len(_aC4_)
-		for _iC4_ = 1 to _nC4_
-			_c_ = _aC4_[_iC4_]
-			if _c_ = cName  return 1  ok
-		next
-		_aS3_ = @aScalars
-		_nS3_ = len(_aS3_)
-		for _iS3_ = 1 to _nS3_
-			_s_ = _aS3_[_iS3_]
-			if _s_ = cName  return 1  ok
-		next
-		_aT2_ = @aTextures
-		_nT2_ = len(_aT2_)
-		for _iT2_ = 1 to _nT2_
-			_t_ = _aT2_[_iT2_]
-			if _t_ = cName  return 1  ok
-		next
+	end
+	def _ConsumerCount(tName)
+		nCcn = Len(@vNodes)  xCck = 0
+		for xCci = 1 to nCcn
+			xCcx3 = @vNodes[xCci][3]
+			nCcx3 = Len(xCcx3)
+			for iCcx3 = 1 to nCcx3
+				xCcx = xCcx3[iCcx3]
+				if IsString(xCcx) and xCcx = tName  xCck++  end
+			end
+		end
+		return xCck
+	end
+	def _IsDeclaredValue(tName)
+		xC4 = @vColors
+		nC4 = Len(xC4)
+		for iC4 = 1 to nC4
+			xC = xC4[iC4]
+			if xC = tName  return 1  end
+		end
+		xS3 = @vScalars
+		nS3 = Len(xS3)
+		for iS3 = 1 to nS3
+			xS = xS3[iS3]
+			if xS = tName  return 1  end
+		end
+		xT2 = @vTextures
+		nT2 = Len(xT2)
+		for iT2 = 1 to nT2
+			xT = xT2[iT2]
+			if xT = tName  return 1  end
+		end
 		return 0
-
+	end
 	# "@normal", "@position.y" ... validated HERE so a typo is caught with
 	# the node's name in the message, rather than by the transpiler which
 	# only knows it saw a bad builtin.
-	def _IsBuiltinRef(cName)
-		if len(cName) < 2 or StzSubStr(cName, 1, 1) != "@"  return 0  ok
-		_r_ = StzSubStr(cName, 2, len(cName) - 1)
+	def _IsBuiltinRef(tName)
+		if Len(tName) < 2 or StzSubStr(tName, 1, 1) != "@"  return 0  end
+		xR = StzSubStr(tName, 2, Len(tName) - 1)
 		# StzFindFirst, not StzFind -- StzFind answers a LIST of positions,
 		# and subtracting 1 from a list is an R21 far from the mistake.
-		_nDot_ = StzFindFirst(".", _r_)
-		if _nDot_ > 0
-			_r_ = StzSubStr(_r_, 1, _nDot_ - 1)
-		ok
-		_aB1_ = [ "normal", "position", "uv", "lambert", "color" ]
-		_nB1_ = len(_aB1_)
-		for _iB1_ = 1 to _nB1_
-			_b_ = _aB1_[_iB1_]
-			if _r_ = _b_  return 1  ok
-		next
+		nDot = StzFindFirst(".", xR)
+		if nDot > 0
+			xR = StzSubStr(xR, 1, nDot - 1)
+		end
+		xB1 = [ "normal", "position", "uv", "lambert", "color" ]
+		nB1 = Len(xB1)
+		for iB1 = 1 to nB1
+			xB = xB1[iB1]
+			if xR = xB  return 1  end
+		end
 		return 0
-
-	def _Op(cOp)
-		_aA2_ = StzMaterialGraphOps()
-		_nA2_ = len(_aA2_)
-		for _iA2_ = 1 to _nA2_
-			_a_ = _aA2_[_iA2_]
-			if StzLower("" + _a_[1]) = cOp  return _a_  ok
-		next
+	end
+	def _Op(tOp)
+		xA2 = StzMaterialGraphOps()
+		nA2 = Len(xA2)
+		for iA2 = 1 to nA2
+			xA = xA2[iA2]
+			if StzLower(String(xA[1])) = tOp  return xA  end
+		end
 		return []
-
-	def _OpList()
-		_c_ = ""
-		_aA1_ = StzMaterialGraphOps()
-		_nA1_ = len(_aA1_)
-		for _iA1_ = 1 to _nA1_
-			_a_ = _aA1_[_iA1_]
-			if _c_ != ""  _c_ += ", "  ok
-			_c_ += "" + _a_[1]
-		next
-		return _c_
-
-	def _Spec(paSpec, cKey)
-		if NOT isList(paSpec)  return ""  ok
-		_aP1_ = paSpec
-		_nP1_ = len(_aP1_)
-		for _iP1_ = 1 to _nP1_
-			_p_ = _aP1_[_iP1_]
-			if isList(_p_) and len(_p_) = 2
-				if StzLower("" + _p_[1]) = StzLower("" + cKey)
-					return _p_[2]
-				ok
-			ok
-		next
+	end
+	def _OpList
+		tC = ""
+		xA1 = StzMaterialGraphOps()
+		nA1 = Len(xA1)
+		for iA1 = 1 to nA1
+			xA = xA1[iA1]
+			if tC != ""  tC += ", "  end
+			tC += String(xA[1])
+		end
+		return tC
+	end
+	def _Spec(pxSpec, tKey)
+		if not IsList(pxSpec)  return ""  end
+		xP1 = pxSpec
+		nP1 = Len(xP1)
+		for iP1 = 1 to nP1
+			xP = xP1[iP1]
+			if IsList(xP) and Len(xP) = 2
+				if StzLower(String(xP[1])) = StzLower(String(tKey))
+					return xP[2]
+				end
+			end
+		end
 		return ""
-
-	def _Finding(cRule, cSev, cMsg)
-		@aFindings + [ :rule = cRule, :subject = :materialgraph,
-		               :where = "material", :severity = "" + cSev,
-		               :message = cMsg ]
+	end
+	def _Finding(tRule, tSev, tMsg)
+		@vFindings + [ [:rule, tRule], [:subject, :materialgraph],
+		               [:where, "material"], [:severity, String(tSev)],
+		               [:message, tMsg] ]
+	end
+end

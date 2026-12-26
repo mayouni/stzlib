@@ -38,8 +38,8 @@ func StzSamlIdentityProviderQ(pcEntityId)
 
 # Issues signed SAML assertions for registered services, so a service provider can be developed and tested without an external identity provider.
 #
-# Assertions are signed by the engine with ECDSA-SHA256 over a P-256 key (random, or derived from a
-# seed for repeatable tests), with ECDSA-SHA384 over a P-384 key after UseEs384, or with RSA-SHA256
+# Assertions are signed by the engine with ECDSA-SHA384 over a P-384 key (random, or derived from a
+# seed for repeatable tests), with ECDSA-SHA256 over a P-256 key after UseEs256, or with RSA-SHA256
 # over a key you supply or generate. Only a registered
 # service can be the audience: an identity provider that vouches for any service that asks is an
 # open redirect for identity. Subject and audience are escaped for & < and > before they enter the
@@ -51,7 +51,7 @@ func StzSamlIdentityProviderQ(pcEntityId)
 #   receiver   o1 = new stzSamlIdentityProvider("https://idp.invented.test")
 #   example    o1.RegisterServiceProvider("https://sp.invented.test", "https://sp.invented.test/acs")
 #              ? o1.SigningAlgorithm()
-#              #--> ES256
+#              #--> ES384
 #              ? o1.ServiceProviderIds()[1]
 #              #--> https://sp.invented.test
 #              cXml = o1.UnsignedAssertion("a<b", "https://sp.invented.test", 1790000000, 300)
@@ -61,7 +61,7 @@ func StzSamlIdentityProviderQ(pcEntityId)
 class stzSamlIdentityProvider from stzObject
 
 	@cEntityId = ""
-	@cAlg = "ES256"       # ES256 or ES384 (an engine key), or RS256 (a PEM you supply)
+	@cAlg = "ES384"       # ES384 or ES256 (an engine key), or RS256 (a PEM you supply)
 	@cPem = ""            # the RSA private key, when signing RSA-SHA256
 	@cN = ""              # its public parts, for a service provider to verify with
 	@cE = ""
@@ -71,11 +71,11 @@ class stzSamlIdentityProvider from stzObject
 	@aSps = []            # [ [ entityId, acsUrl ], ... ] the services we vouch to
 	@nLifetimeSecs = 300  # how long an assertion stays valid (SAML windows are short)
 
-	# Builds an identity provider with a fresh random P-256 signing key.
+	# Builds an identity provider with a fresh random P-384 signing key.
 	#
 	#   pcEntityId   this provider's entity id, written as the issuer of every assertion
 	#   returns      nothing; the object is built
-	#   note         the issuer is written into the assertion as given, without XML escaping
+	#   note         a service that accepts ECDSA-SHA256 only needs UseEs256; the issuer is written into the assertion as given, without XML escaping
 	#   warning      raises an error when pcEntityId is empty or only spaces
 	#   see          RegisterServiceProvider, TrustMeOn
 	def init(pcEntityId)
@@ -94,21 +94,27 @@ class stzSamlIdentityProvider from stzObject
 	def EntityId()
 		return @cEntityId
 
-	# Replaces the signing key with an ES256 key derived from a seed, so assertions can be reproduced in a test.
+	# Replaces the signing key with one derived from a seed, whose length chooses the curve, so assertions can be reproduced in a test.
 	#
-	#   pcSeedHex   the 32-byte seed as 64 hex characters, or an empty text for a random key
+	#   pcSeedHex   96 hex characters for an ES384 key, 64 for an ES256 key, or an empty text for a
+	#               random ES384 key
 	#   returns     nothing; use UseSeedQ to chain
 	#   note        the same seed always gives the same public key
-	#   warning     raises an error when the seed is not valid hex
+	#   warning     raises an error when the seed is not valid hex of one of those lengths
 	#   see         UseRsaKey, PublicKey
-	#@ aka  a deterministic key from a 32-byte hex seed ("" = random), so a test suite can pin an IdP and reproduce its assertions.
+	#@ aka  a deterministic key from a hex seed ("" = random), so a test suite can pin an IdP and reproduce its assertions.
 	def UseSeed(pcSeedHex)
 		This.UseSeedQ(pcSeedHex)
 
 	def UseSeedQ(pcSeedHex)
-		return This._TakeKeyQ("ES256", StzEngineCryptoEs256KeyPair("" + pcSeedHex))
+		# a 64-character seed can only be a P-256 key's
+		if len("" + pcSeedHex) = 64
+			return This._TakeKeyQ("ES256", StzEngineCryptoEs256KeyPair("" + pcSeedHex))
+		ok
+		StzNeedEs384()
+		return This._TakeKeyQ("ES384", StzEngineCryptoEs384KeyPair("" + pcSeedHex))
 
-	# Switches signing to ES384 with a fresh P-384 key, for service providers that accept it.
+	# Switches signing to ES384 with a fresh P-384 key: the default, so this is the way back from ES256 or RSA.
 	#
 	#   returns    nothing; use UseEs384Q to chain
 	#   note       the service providers need the new public key: call TrustMeOn again for each
@@ -121,6 +127,17 @@ class stzSamlIdentityProvider from stzObject
 	def UseEs384Q()
 		StzNeedEs384()
 		return This._TakeKeyQ("ES384", StzEngineCryptoEs384KeyPair(""))
+
+	# Switches signing to ES256 with a fresh P-256 key, for service providers that do not accept ES384.
+	#
+	#   returns    nothing; use UseEs256Q to chain
+	#   note       the service providers need the new public key: call TrustMeOn again for each
+	#   see        UseEs384, UseSeed, SigningAlgorithm
+	def UseEs256()
+		This.UseEs256Q()
+
+	def UseEs256Q()
+		return This._TakeKeyQ("ES256", StzEngineCryptoEs256KeyPair(""))
 
 	def _TakeKeyQ(pcAlg, pcMaterial)
 		_t_ = pcMaterial
@@ -142,7 +159,7 @@ class stzSamlIdentityProvider from stzObject
 
 	# Returns the signature algorithm in use.
 	#
-	#   returns    the text ES256, ES384 after UseEs384, or RS256 after an RSA key was set
+	#   returns    the text ES384, ES256 after UseEs256 or a 64-character seed, or RS256 after an RSA key was set
 	#   see        UseSeed, UseEs384, UseRsaKey
 	def SigningAlgorithm()
 		return @cAlg

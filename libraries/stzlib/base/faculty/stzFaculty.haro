@@ -309,12 +309,50 @@ end
 func StzClearParcelMemo
 	$vStzParcelMemo = []
 end
+# TRUE if two answers are the same value, to the last digit, and item by item when they are lists.
+#
+#   pxA        a value
+#   pxB        the value it is compared with
+#   returns    TRUE or FALSE
+#   note       a number equals the same number of another kind: 0.5 and 0.5f, 3 and 3.0
+#   warning    never compare two answers through @@(): it writes two decimals, so [0.121] would equal [0.122]
+#   see        StzGoldenAgrees
+func StzSameAnswer(pxA, pxB)
+	if IsString(pxA) or IsString(pxB)
+		return IsString(pxA) and IsString(pxB) and pxA = pxB
+	end
+	if IsList(pxA) or IsList(pxB)
+		if not (IsList(pxA) and IsList(pxB)) return false end
+		nItems = Len(pxA)
+		if nItems != Len(pxB) return false end
+		for i = 1 to nItems
+			if not StzSameAnswer(pxA[i], pxB[i]) return false end
+		end
+		return true
+	end
+	tA = _StzAnswerNumber(pxA)
+	tB = _StzAnswerNumber(pxB)
+	if tA = "" or tB = "" return false end
+	if tA = tB return true end
+	# whole numbers of one text only: a float would round the long ones together
+	if Len(StzFind(".", tA + tB)) = 0 and Len(StzFind("e", Lower(tA + tB))) = 0 return false end
+	fA = Float(pxA)
+	fB = Float(pxB)
+	return fA <= fB and fA >= fB
+end
+func _StzAnswerNumber(pxValue)
+	if Type(pxValue) = "BOOLEAN"
+		if pxValue return "1" end
+		return "0"
+	end
+	if IsNumber(pxValue) return String(pxValue) end
+	return ""
+end
 # how a golden answer is compared (deterministic checkers only; there is no model judge)
 func StzGoldenAgrees(ptChecker, pxGot, pxExpected)
 	if ptChecker = "exact"
 		if IsString(pxGot) and IsString(pxExpected) return Trim(pxGot) = Trim(pxExpected) end
-		if IsNumber(pxGot) and IsNumber(pxExpected) return pxGot = pxExpected end
-		return @@(pxGot) = @@(pxExpected)
+		return StzSameAnswer(pxGot, pxExpected)
 	elseif ptChecker = "lower"
 		return Lower(Trim(StzTextOf(pxGot))) = Lower(Trim(StzTextOf(pxExpected)))
 	elseif ptChecker = "contains"

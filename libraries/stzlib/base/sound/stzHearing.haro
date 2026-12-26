@@ -13,7 +13,7 @@
 #--------------------------------------------------------------#
 
 # The registry chooses between a floor and a model by the measurements shipped beside this file
-# (base/sound/hearing.zmdl.txt) and the court's evidence (base/sound/hearing.court.txt), written by
+# (base/sound/hearing.zmdl.txt) and the court's evidence (base/sound/hearing.zcrt), written by
 # base/test/clusterbench/measure.haro on its golden sets:
 #
 #   :transcribe        audio -> text    floor "nothing" (no words); judged by heard-groups: every group of
@@ -82,7 +82,7 @@ func StzHearingCourtFile
 	if tBase = ""
 		return ""
 	end
-	return tBase + "/sound/hearing.court.txt"
+	return tBase + "/sound/hearing.zcrt"
 end
 
 # Declares the two hearing faculties (create-or-open) and loads their shipped measurements.

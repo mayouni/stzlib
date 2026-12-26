@@ -36,7 +36,7 @@ WHAT MAKES THIS SAFE (each rule exists because of a real attack):
 Every refusal returns a REASON, and an OAuth error CODE (invalid_client,
 invalid_grant, ...) for the wire.
 
-The signing key is ES256, or ES384 after UseEs384 (engine-generated and engine-signed). Keys carry a kid
+The signing key is ES384, or ES256 after UseEs256 (engine-generated and engine-signed). Keys carry a kid
 and can be ROTATED: the new key signs, while the previous one stays published in
 the JWKS so tokens already in flight keep verifying.
 */
@@ -50,7 +50,7 @@ func StzOidcProviderQ(pcIssuer)
 # The authorization-code flow runs in two calls: Authorize hands a short-lived code to an exactly
 # registered redirect URI, and ExchangeCode, a back-channel call that authenticates the client by
 # its hashed secret, turns the code into a signed ID token and access token. A code is single-use
-# and bound to its client, redirect URI, nonce and PKCE challenge. Tokens are signed ES256 or ES384 with an
+# and bound to its client, redirect URI, nonce and PKCE challenge. Tokens are signed ES384, or ES256 after UseEs256, with an
 # engine key, or RS256 when you supply one, and RotateKey keeps the outgoing public key in the JWKS
 # so tokens in flight keep verifying. Every refusal gives a reason and an OAuth error code. It runs
 # inside the process: serving the endpoints over HTTP is the caller's job.
@@ -69,7 +69,7 @@ class stzOidcProvider from stzObject
 
 	@cIssuer = ""
 	@cKid = ""
-	@cAlg = "ES256"       # ES256 or ES384 (an engine key), or RS256 (a PEM you supply)
+	@cAlg = "ES384"       # ES384 or ES256 (an engine key), or RS256 (a PEM you supply)
 	@cPem = ""            # the RSA private key, when signing RS256
 	@cN = ""              # its public modulus / exponent, for the JWKS
 	@cE = ""
@@ -95,13 +95,14 @@ class stzOidcProvider from stzObject
 	@nSpentMax = 64
 	@cLastClientId = ""
 
-	# Builds an identity provider for an issuer URL and generates a first ES256 signing key.
+	# Builds an identity provider for an issuer URL and generates a first ES384 signing key.
 	#
 	#   pcIssuer   the issuer URL that tokens carry and the endpoints hang from, such as
 	#              http://localhost:8099
 	#   returns    nothing; the object is built
+	#   note       a client that accepts ES256 only needs UseEs256 on the provider
 	#   warning    raises an error when the issuer is empty after trimming
-	#   see        Issuer, RegisterClient
+	#   see        Issuer, RegisterClient, UseEs256
 	def init(pcIssuer)
 		@cIssuer = ring_trim("" + pcIssuer)
 		if @cIssuer = ""
@@ -127,10 +128,10 @@ class stzOidcProvider from stzObject
 	def SigningKeyId()
 		return @cKid
 
-	# Returns the algorithm of the signing key, ES256, ES384 or RS256.
+	# Returns the algorithm of the signing key, ES384, ES256 or RS256.
 	#
 	#   returns    a text
-	#   see        UseEs384, UseRsaKey, RotateKey
+	#   see        UseEs256, UseEs384, UseRsaKey, RotateKey
 	def SigningAlgorithm()
 		return @cAlg
 
@@ -175,26 +176,27 @@ class stzOidcProvider from stzObject
 	def UseNewRsaKeyQ(nBits)
 		return This.UseRsaKeyQ( StzRsaKeyPair(nBits)[:privateKey] )
 
-	# Starts signing with a new key of the same curve, ES256 after RSA, keeping the outgoing key published when it has signed anything.
+	# Starts signing with a new key of the same curve, ES384 after RSA, keeping the outgoing key published when it has signed anything.
 	#
-	#   pcSeedHex   a 64-hex-character seed (96 for ES384) that makes the key reproducible, or an
+	#   pcSeedHex   a 96-hex-character seed (64 after UseEs256) that makes the key reproducible, or an
 	#               empty text for a random one
 	#   returns     nothing; use RotateKeyQ to chain
 	#   note        a key that never signed is dropped rather than published, so rotating twice in a
 	#               row adds no key
-	#   see         UseEs384, UseRsaKey, NumberOfPublishedKeys, JwksJson
-	#@ aka  Start signing with a NEW key. The previous public key stays in the JWKS, so tokens already issued keep verifying until they expire -- rotation without an outage. A 32-byte hex seed makes it deterministic ("" = random).
+	#   warning     raises an error when the seed is not the length the curve needs
+	#   see         UseEs256, UseEs384, UseRsaKey, NumberOfPublishedKeys, JwksJson
+	#@ aka  Start signing with a NEW key. The previous public key stays in the JWKS, so tokens already issued keep verifying until they expire -- rotation without an outage. A hex seed makes it deterministic ("" = random).
 	def RotateKey(pcSeedHex)
 		This.RotateKeyQ(pcSeedHex)
 
 	def RotateKeyQ(pcSeedHex)
-		# an issuer moved to ES384 stays there: a rotation is never a step down
-		if @cAlg = "ES384"
-			return This._NewEcKeyQ("ES384", pcSeedHex)
+		# a rotation is never a step down: ES256 only where UseEs256 asked for it
+		if @cAlg = "ES256"
+			return This._NewEcKeyQ("ES256", pcSeedHex)
 		ok
-		return This._NewEcKeyQ("ES256", pcSeedHex)
+		return This._NewEcKeyQ("ES384", pcSeedHex)
 
-	# Switches signing to ES384, with a new P-384 key, for clients that accept it.
+	# Switches signing to ES384, with a new P-384 key: the default, so this is the way back from ES256 or RS256.
 	#
 	#   returns    nothing; use UseEs384Q to chain
 	#   note       the key in use before stays published when it has signed something, and later
@@ -208,6 +210,19 @@ class stzOidcProvider from stzObject
 	def UseEs384Q()
 		return This._NewEcKeyQ("ES384", "")
 
+	# Switches signing to ES256, with a new P-256 key, for clients that do not accept ES384.
+	#
+	#   returns    nothing; use UseEs256Q to chain
+	#   note       the key in use before stays published when it has signed something, and later
+	#              rotations stay ES256
+	#   see        UseEs384, RotateKey, SigningAlgorithm
+	#@ aka  many clients in the field know RS256 and ES256 and nothing newer.
+	def UseEs256()
+		This.UseEs256Q()
+
+	def UseEs256Q()
+		return This._NewEcKeyQ("ES256", "")
+
 	def _NewEcKeyQ(pcAlg, pcSeedHex)
 		# the new key first: a refusal leaves the key in use as it was
 		if pcAlg = "ES384"
@@ -217,7 +232,7 @@ class stzOidcProvider from stzObject
 			_t_ = StzEngineCryptoEs256KeyPair("" + pcSeedHex)
 		ok
 		if _t_ = ""
-			StzRaise("stzOidcProvider: could not generate a signing key.")
+			StzRaise("stzOidcProvider: could not generate a signing key (a seed is 96 hex characters for ES384, 64 for ES256).")
 		ok
 		_a_ = StzSplit(_t_, "|")
 		if len(_a_) != 3

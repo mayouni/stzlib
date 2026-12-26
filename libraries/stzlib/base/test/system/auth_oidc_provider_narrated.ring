@@ -32,7 +32,7 @@ Scenario("the provider publishes what a relying party needs to find it")
 	Then("discovery is valid JSON", StzJsonIsValid(oOp.DiscoveryJson()), TRUE)
 	Then("...naming the issuer", StzFindFirst('"issuer":"https://id.acme.com"', oOp.DiscoveryJson()) > 0, TRUE)
 	Then("...the token endpoint", StzFindFirst("token_endpoint", oOp.DiscoveryJson()) > 0, TRUE)
-	Then("...and that it signs with ES256", StzFindFirst("ES256", oOp.DiscoveryJson()) > 0, TRUE)
+	Then("...and that it signs with ES384", StzFindFirst("ES384", oOp.DiscoveryJson()) > 0, TRUE)
 
 	Then("the JWKS is valid JSON", StzJsonIsValid(oOp.JwksJson()), TRUE)
 	Then("...publishing exactly one signing key", oOp.NumberOfPublishedKeys(), 1)
@@ -237,14 +237,14 @@ Scenario("signing RS256, for the clients that accept nothing else")
 	Then("our own relying party verifies the RS256 token", aV[:ok], TRUE)
 	Then("...for the right subject", aV[:subject], "dana")
 
-	When("the issuer later rotates to an ES256 key")
+	When("the issuer later rotates to an ES384 key")
 	oOp.RotateKey("")
 	Then("the used RSA key stays published alongside it", oOp.NumberOfPublishedKeys(), 2)
 	oRp2 = new stzOidcClient("https://id.acme.com", "shop")
 	oRp2.SetJwks( oOp.JwksJson() )
 	Then("the OLD RS256 token still verifies (no outage across algorithms)",
 	     oRp2.VerifyIdTokenAt(aT[:idToken], "n1", $NOW + 5)[:ok], TRUE)
-	Then("...and a new ES256 token verifies too",
+	Then("...and a new ES384 token verifies too",
 	     oRp2.VerifyIdTokenAt(oOp.IssueIdTokenAt("dana", "shop", "n2", $NOW), "n2", $NOW + 5)[:ok], TRUE)
 
 	When("an unreadable private key is offered")

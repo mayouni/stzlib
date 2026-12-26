@@ -102,10 +102,10 @@ func StzOcrMeasurementsFile()
 	if _b_ = "" return "" ok
 	return _b_ + "/ocr/ocr.zmdl.txt"
 
-# The court's evidence for :ocr shipped with the library (base/ocr/ocr.court.txt): the gains and losses of each implementation against the
+# The court's evidence for :ocr shipped with the library (base/ocr/ocr.zcrt): the gains and losses of each implementation against the
 # other, on the whole set and per language, copied from the model guard's filed result with the measurements.
 func StzOcrCourtFile()
-	return StzReplace(StzOcrMeasurementsFile(), "ocr.zmdl.txt", "ocr.court.txt")
+	return StzReplace(StzOcrMeasurementsFile(), "ocr.zmdl.txt", "ocr.zcrt")
 
 # Reads an image through the :ocr faculty and returns its text (the lines joined by spaces, pages in order).
 #

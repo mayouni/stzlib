@@ -376,9 +376,9 @@ func StzVisionDeclare(paGoldens)
 		next
 	ok
 
-# The court's records shipped with the library: base/image/vision.court.txt (counts only; the verdicts are recomputed on load).
+# The court's records shipped with the library: base/image/vision.zcrt (counts only; the verdicts are recomputed on load).
 func StzVisionCourtFile()
-	return StzReplace(StzVisionMeasurementsFile(), "vision.zmdl.txt", "vision.court.txt")
+	return StzReplace(StzVisionMeasurementsFile(), "vision.zmdl.txt", "vision.zcrt")
 
 # The measurements shipped with the library: base/image/vision.zmdl.txt.
 #   Found through the library's own folder (_StzBaseDir), not the engine's, as StzOcrMeasurementsFile (2026-11-11).

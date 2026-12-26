@@ -168,7 +168,7 @@ class stzPredicateSet from stzObject
 	#              it names a rule or invariant that does not exist, so a file cannot add a rule the
 	#              library lacks
 	#   see        Save, Verify
-	#@ aka  LOAD a sealed .stzrules back INTO this set -- the mirror of Save(), and the object's OWN act (LoadFrom: 'Load' is a Ring keyword).
+	#@ aka  LOAD a sealed .rulz back INTO this set -- the mirror of Save(), and the object's OWN act (LoadFrom: 'Load' is a Ring keyword).
 	def LoadFrom(ptFile)
 		tContent = StzReplace(Read(ptFile), Char(13), "")
 		vtLines = StzSplit(tContent, Char(10))

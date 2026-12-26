@@ -5661,7 +5661,14 @@ func StzPlainNumber(pxN)
 	if Near(fPn % 1.0f, 0.0f, 0.0f)
 		return Integer(pxN)
 	end
-	return Decimal(pxN, 15)
+	# a decimal holds 18 digits, so a larger number keeps fewer of them after the point
+	nPlaces = 15
+	fTop = 1000.0f
+	while Abs(fPn) >= fTop
+		nPlaces = nPlaces - 1
+		fTop = fTop * 10.0f
+	end
+	return Decimal(pxN, nPlaces)
 end
 
 func AreBothEqualCS(xP1, xP2, pxCaseSensitive)

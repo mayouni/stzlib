@@ -416,6 +416,9 @@ fn addMediaFuzz(mod: *std.Build.Module, lib: *std.Build.Step.Compile, b: *std.Bu
     lib.addCSourceFiles(.{ .files = &.{"vendor/harfbuzz/harfbuzz.cc"}, .flags = ubsanFlags(b, &(fence ++ [_][]const u8{ "-fno-exceptions", "-fno-rtti" })) });
     mod.addIncludePath(b.path("vendor/sheenbidi/Headers"));
     lib.addCSourceFiles(.{ .files = &.{"vendor/sheenbidi/Source/SheenBidi.c"}, .flags = ubsanFlags(b, &(fence ++ [_][]const u8{ "-DSB_CONFIG_UNITY", "-Ivendor/sheenbidi/Source" })) });
+    mod.addIncludePath(b.path("vendor/sqlite"));
+    // production's three switches; the page cache takes its blocks one by one, so the fence stands after each page
+    lib.addCSourceFiles(.{ .files = &.{"vendor/sqlite/sqlite3.c"}, .flags = ubsanFlags(b, &(fence ++ [_][]const u8{ "-DSQLITE_THREADSAFE=1", "-DSQLITE_OMIT_LOAD_EXTENSION", "-DSQLITE_DQS=0", "-DSQLITE_DEFAULT_PCACHE_INITSZ=0" })) });
     lib.linkLibCpp();
     addCDir(lib, b, &.{ "vendor/libwebp/src/dec", "vendor/libwebp/src/dsp", "vendor/libwebp/src/utils" }, &bounds);
     addCDir(lib, b, &.{"vendor/zlib"}, ubsanFlags(b, &(fence ++ [_][]const u8{"-DHAVE_UNISTD_H=0"})));
@@ -1370,11 +1373,12 @@ pub fn build(b: *std.Build) void {
             });
             const fd = b.addExecutable(.{ .name = "fuzz_media", .root_module = fd_mod });
             addMediaFuzz(fd_mod, fd, b);
-            const fd_step = b.step("fuzz-media", "Fuzz the readers of pictures, codes, sound, fonts, zip and HTTP/2 (memory safety)");
+            const fd_step = b.step("fuzz-media", "Fuzz the readers of pictures, codes, sound, fonts, zip, databases and HTTP/2 (memory safety)");
             fd_step.dependOn(&b.addInstallArtifact(fd, .{}).step);
-            for ([_][]const u8{ "picture", "webp", "tiff", "sound", "font", "zip", "http2", "qr" }) |t| {
+            for ([_][]const u8{ "picture", "webp", "tiff", "sound", "font", "zip", "http2", "qr", "database" }) |t| {
                 const r = b.addRunArtifact(fd);
-                r.addArgs(&.{ t, "20000" });
+                // a database round reads, checks and rewrites a whole file: 3,000 take about a minute
+                r.addArgs(&.{ t, if (std.mem.eql(u8, t, "database")) "3000" else "20000" });
                 fd_step.dependOn(&r.step);
                 fuzz_all.dependOn(&r.step);
             }

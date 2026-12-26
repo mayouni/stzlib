@@ -20,6 +20,7 @@ pub mod ops;
 pub mod pixcolor;
 pub mod png;
 pub mod quality;
+pub mod thin;
 pub mod tiff;
 pub mod zmath;
 
