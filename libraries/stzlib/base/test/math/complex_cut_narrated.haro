@@ -11,6 +11,9 @@
 #
 #   cd libraries/stzlib/base/test/math
 #   haro complex_cut_narrated.haro          (STZ_ENGINE_DIR names the engine root)
+#
+# REVISION 2026-12-27, stated: the list of points of scene 2 was named vfZs, a list of floats, while it holds
+# pairs; Haro refused it when the run first reached it. It is vvZs; no expectation changed.
 load "../../stzBase.ring"
 
 $nPass = 0
@@ -25,16 +28,16 @@ chk("log(i) = i pi / 2", _Is(_Log(0.0f, 1.0f), 0.0f, $fPi / 2.0f, 0.000000000000
 chk("the argument stays in (-pi, pi]: log(-2 + 1e-12 i) has an imaginary part just below pi, cmath's 3.141592653589293", _Is(_Log(-2.0f, 0.000000000001f), 0.6931471805599453f, 3.141592653589293f, 0.000000000000001f))
 
 ? "-- 2. exp(log z) = z ON BOTH SIDES OF THE CUT"
-vfZs = [ [ -2.0f, 0.000000000001f ], [ -2.0f, -0.000000000001f ], [ -2.0f, 0.0f ], [ -2.0f, -0.0f ], [ 3.0f, 4.0f ], [ -0.5f, 7.0f ] ]
+vvZs = [ [ -2.0f, 0.000000000001f ], [ -2.0f, -0.000000000001f ], [ -2.0f, 0.0f ], [ -2.0f, -0.0f ], [ 3.0f, 4.0f ], [ -0.5f, 7.0f ] ]
 bAll = true
 bSides = true
-nZ = Len(vfZs)
+nZ = Len(vvZs)
 for i = 1 to nZ
-	vfR = new stzComplex(vfZs[i][1], vfZs[i][2]).LogarithmQ().Exponential()
-	if _Dist(vfR, vfZs[i]) > 0.000000000000001f * _Mod(vfZs[i])
+	vfR = new stzComplex(vvZs[i][1], vvZs[i][2]).LogarithmQ().Exponential()
+	if _Dist(vfR, vvZs[i]) > 0.000000000000001f * _Mod(vvZs[i])
 		bAll = false
 	end
-	if (vfZs[i][2] > 0.0f and not (Float(vfR[2]) > 0.0f)) or (vfZs[i][2] < 0.0f and not (Float(vfR[2]) < 0.0f))
+	if (vvZs[i][2] > 0.0f and not (Float(vfR[2]) > 0.0f)) or (vvZs[i][2] < 0.0f and not (Float(vfR[2]) < 0.0f))
 		bSides = false
 	end
 end
