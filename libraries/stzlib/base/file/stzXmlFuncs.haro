@@ -1,0 +1,193 @@
+#--------------------------------------------------------------#
+#          SOFTANZA LIBRARY (V0.9) - STZXMLFUNCS               #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#
+# The flat XML helpers -- the same shape stzJsonFuncs has for JSON: reach into a
+# document without holding an object. Everything is engine-backed (see
+# engine/rust/crypto/src/xmldoc.rs), so the parsing is one implementation shared with the XML
+# signature code.
+#
+#   StzXmlIsValid(cXml)                -> TRUE/FALSE
+#   StzXmlWhyRefused(cXml)             -> why it is not, in words; "" when it is
+#   StzXmlRoot(cXml)                   -> the root element's local name
+#   StzXmlGet(cXml, cPath)             -> the text at that path
+#   StzXmlAttr(cXml, cPath, cName)     -> an attribute value
+#   StzXmlNamespace(cXml, cPath)       -> the element's namespace URI
+#   StzXmlCount(cXml, cPath)           -> how many elements match
+#   StzXmlHas(cXml, cPath)             -> TRUE/FALSE
+#   StzXmlChildren(cXml, cPath)        -> the child element names, as a list
+#   StzXmlPretty(cXml)                 -> the document, indented
+#
+# THE PATH LANGUAGE is deliberately small -- and it is NOT XPath, because a
+# half-XPath invites people to expect the other half:
+#
+#   "Root/Child/Leaf"   walk down by LOCAL element name
+#   "//Leaf"            the first element with that local name, anywhere
+#   "Root/Item[2]"      the 2nd matching sibling (1-based)
+#   "Root/*"            any name
+#
+# Elements match by LOCAL NAME on purpose. Real documents disagree about which
+# prefix stands for the same namespace, and a path written against one vendor's
+# prefix silently breaking on another's is a worse trap than the ambiguity. When
+# the namespace matters, ask for it: StzXmlNamespace.
+#
+# WHAT THIS PARSER REFUSES, and why that is the point: any document carrying a
+# DOCTYPE or an ENTITY declaration is rejected outright. That closes XXE and
+# entity expansion BY CONSTRUCTION -- the most common way an XML reader turns into
+# a file-disclosure primitive. Refused too is a text two readers could take in two
+# ways: a closing tag of another name, a second root, text outside the root, an
+# attribute given twice. A signature must not depend on who reads it. It also means no DTD/XSD validation, no XPath, no
+# XSLT, and UTF-8 only. Those are the price of the guarantee.
+#
+# HOW IT READS. The engine reads a document ONCE and holds it; every question after that is asked of what it
+# holds (HARNESS-XMLSIZE-01). The last eight documents are held here, the oldest let go when a ninth comes,
+# so nothing has to be closed. An object remembers its document's number and its text: when the document has
+# been let go, the next question reads the text again.
+#
+# A document refused for its SIZE raises an error when it is read: an empty answer would look like a missing
+# element. Text that is not XML answers the empty text and 0, as it always did; ask StzXmlIsValid.
+
+$vStzXmlHeld = []		# [ number, engine handle, text ], the oldest first
+$nStzXmlReads = 0		# how many documents were read, which numbers them
+
+# The number of a text's document, reading it when it is not held.
+func StzXmlHold(ptText)
+	nMany = Len($vStzXmlHeld)
+	for i = 1 to nMany
+		if Len($vStzXmlHeld[i][3]) = Len(ptText)
+			if $vStzXmlHeld[i][3] = ptText
+				return $vStzXmlHeld[i][1]
+			end
+		end
+	end
+	if nMany >= 8
+		StzEngineXmlDocFree($vStzXmlHeld[1][2])
+		Del($vStzXmlHeld, 1)
+	end
+	try
+		nHandle = StzEngineXmlDocRead(ptText)
+	catch oErr
+		StzRaise("This engine cannot hold an XML document: its stz_crypto library has no such call, being older than this library. Update the engine.")
+	end
+	$nStzXmlReads += 1
+	$vStzXmlHeld + [ $nStzXmlReads, nHandle, ptText ]
+	return $nStzXmlReads
+end
+# The engine's handle of a document held under a number; 0 when it has been let go.
+func StzXmlHandle(pnHeld)
+	nMany = Len($vStzXmlHeld)
+	for i = nMany to 1 step -1
+		if $vStzXmlHeld[i][1] = pnHeld
+			return $vStzXmlHeld[i][2]
+		end
+	end
+	return 0
+end
+# The handle of a text's document, for reading: a document refused for its size raises.
+func StzXmlReadable(ptText)
+	return StzXmlSizeChecked( StzXmlHandle( StzXmlHold(ptText) ) )
+end
+func StzXmlSizeChecked(pnHandle)
+	tWhy = StzEngineXmlDocWhy(pnHandle)
+	if Left(tWhy, 4) = "too-"
+		StzRaise("Can't read this XML document. " + StzXmlReason(tWhy))
+	end
+	return pnHandle
+end
+# The engine's reason, in words.
+func StzXmlReason(ptWhy)
+	switch ptWhy
+	case "malformed"
+		return "It is not well-formed XML: a tag is left open or closes another, an attribute is given twice, or something stands outside the root."
+	case "doctype"
+		return "It carries a DOCTYPE or an ENTITY declaration, which is refused on purpose: that is how an XML reader is made to disclose files."
+	case "too-deep"
+		return "Its elements nest more than 128 levels deep."
+	case "too-many-elements"
+		return "It holds more than 1,000,000 elements."
+	case "too-many-attributes"
+		return "It holds more than 2,000,000 attributes, or more than 256 on one element."
+	case "too-large"
+		return "Its text is larger than 64 MB."
+	case "too-many-names"
+		return "It has more than 512 namespace names in scope at once."
+	else
+		return ptWhy
+	end
+end
+func StzXmlIsValid(pxXml)
+	return StzXmlWhyRefused(pxXml) = ""
+end
+func StzXmlWhyRefused(pxXml)
+	return StzXmlReason( StzEngineXmlDocWhy( StzXmlHandle( StzXmlHold(String(pxXml)) ) ) )
+end
+func StzXmlRoot(pxXml)
+	return StzEngineXmlDocName(StzXmlReadable(String(pxXml)), 1)
+end
+func StzXmlGet(pxXml, ptPath)
+	nDoc = StzXmlReadable(String(pxXml))
+	return StzEngineXmlDocText(nDoc, StzEngineXmlDocFind(nDoc, 0, ptPath))
+end
+func StzXmlAttr(pxXml, ptPath, ptName)
+	nDoc = StzXmlReadable(String(pxXml))
+	return StzEngineXmlDocAttr(nDoc, StzEngineXmlDocFind(nDoc, 0, ptPath), ptName)
+end
+func StzXmlNamespace(pxXml, ptPath)
+	nDoc = StzXmlReadable(String(pxXml))
+	return StzEngineXmlDocNamespace(nDoc, StzEngineXmlDocFind(nDoc, 0, ptPath))
+end
+func StzXmlCount(pxXml, ptPath)
+	return Len(StzEngineXmlDocAll(StzXmlReadable(String(pxXml)), 0, ptPath))
+end
+func StzXmlHas(pxXml, ptPath)
+	return StzXmlCount(pxXml, ptPath) > 0
+end
+func StzXmlChildren(pxXml, ptPath)
+	nDoc = StzXmlReadable(String(pxXml))
+	return StzXmlChildNames(nDoc, StzEngineXmlDocFind(nDoc, 0, ptPath))
+end
+# The names of an element's children, in document order.
+func StzXmlChildNames(pnDoc, pnAt)
+	vtNames = []
+	if pnAt = 0
+		return vtNames
+	end
+	viKids = StzEngineXmlDocAll(pnDoc, pnAt, "*")
+	nMany = Len(viKids)
+	for i = 1 to nMany
+		vtNames + StzEngineXmlDocName(pnDoc, viKids[i])
+	end
+	return vtNames
+end
+func StzXmlPretty(pxXml)
+	return StzEngineXmlDocPretty(StzXmlReadable(String(pxXml)))
+end
+# an integer-valued element ("" -> 0; a text that is no number raises)
+func StzXmlGetInt(pxXml, ptPath)
+	return StzXmlNumber(StzXmlGet(pxXml, ptPath))
+end
+func StzXmlNumber(ptText)
+	tValue = ring_trim(ptText)
+	if tValue = ""
+		return 0
+	end
+	return Number(tValue)
+end
+
+# A path with an index on its last step, unless it carries one already.
+func StzXmlIndexed(ptPath, pnIndex)
+	if StzFindFirst("[", ptPath) > 0
+		return ptPath
+	end
+	return ptPath + "[" + String(pnIndex) + "]"
+end
+
+# XML-escape a value bound for element content or an attribute
+func StzXmlEscape(pxValue)
+	xS = StzReplace(String(pxValue), "&", "&amp;")
+	xS = StzReplace(xS, "<", "&lt;")
+	xS = StzReplace(xS, ">", "&gt;")
+	xS = StzReplace(xS, '"', "&quot;")
+	return StzReplace(xS, "'", "&apos;")
+end
