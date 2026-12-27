@@ -1,0 +1,381 @@
+# A helper given a stzString edits a text of its own (STZLIB-REFUSEDARGS-01 (a)).
+#
+# stzStringLines, stzStringTrimmer and nineteen more take a text or a stzString. Given a stzString, the helper held a copy
+# of the object that shared its engine string, and the helper's first edit freed that string: the caller's object then read
+# as an empty text on the Zig engine, and stopped the program on the Rust one. Now the first edit leaves it alone.
+#
+# For each of the 21 helpers that edit: the edit is made, the caller's text is as it was, the caller can still be edited,
+# and the helper keeps its own result. stzStringReplacer.Replace is the exception, documented there: it edits the
+# caller's text in place.
+#
+#   haro string_helpers_borrow_narrated.haro          from this folder
+
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+$tText = "pear [1] <fig> 22" + Char(10) + Char(10) + "fig plum  "
+$tFile = SysGet("TEMP") + "/stz_borrow.txt"
+Write($tFile, "from a file")
+
+Scenario("stzStringAligner.AlignRight")
+	try
+		oS = new stzString($tText)
+		oH = new stzStringAligner(oS)
+		oH.AlignRight(30, ".")
+		tMade = oH.Content()
+		Then("the helper's text changed", tMade != $tText, true)
+		Then("the caller's text did not", oS.Content(), $tText)
+		oS.Update("mine")
+		Then("the caller can still edit its own", oS.Content(), "mine")
+		Then("and the helper keeps its result", oH.Content(), tMade)
+	catch e
+		Then("nothing is raised", e, "")
+	end
+EndScenario()
+
+Scenario("stzStringBounder.ReplaceBetween")
+	try
+		oS = new stzString($tText)
+		oH = new stzStringBounder(oS)
+		oH.ReplaceBetween("[", "]", "x")
+		tMade = oH.Content()
+		Then("the helper's text changed", tMade != $tText, true)
+		Then("the caller's text did not", oS.Content(), $tText)
+		oS.Update("mine")
+		Then("the caller can still edit its own", oS.Content(), "mine")
+		Then("and the helper keeps its result", oH.Content(), tMade)
+	catch e
+		Then("nothing is raised", e, "")
+	end
+EndScenario()
+
+Scenario("stzStringCaseChanger.Uppercase")
+	try
+		oS = new stzString($tText)
+		oH = new stzStringCaseChanger(oS)
+		oH.Uppercase()
+		tMade = oH.Content()
+		Then("the helper's text changed", tMade != $tText, true)
+		Then("the caller's text did not", oS.Content(), $tText)
+		oS.Update("mine")
+		Then("the caller can still edit its own", oS.Content(), "mine")
+		Then("and the helper keeps its result", oH.Content(), tMade)
+	catch e
+		Then("nothing is raised", e, "")
+	end
+EndScenario()
+
+Scenario("stzStringConcat.Concat")
+	try
+		oS = new stzString($tText)
+		oH = new stzStringConcat(oS)
+		oH.Concat("!")
+		tMade = oH.Content()
+		Then("the helper's text changed", tMade != $tText, true)
+		Then("the caller's text did not", oS.Content(), $tText)
+		oS.Update("mine")
+		Then("the caller can still edit its own", oS.Content(), "mine")
+		Then("and the helper keeps its result", oH.Content(), tMade)
+	catch e
+		Then("nothing is raised", e, "")
+	end
+EndScenario()
+
+Scenario("stzStringCrypto.ROT13")
+	try
+		oS = new stzString($tText)
+		oH = new stzStringCrypto(oS)
+		oH.ROT13()
+		tMade = oH.Content()
+		Then("the helper's text changed", tMade != $tText, true)
+		Then("the caller's text did not", oS.Content(), $tText)
+		oS.Update("mine")
+		Then("the caller can still edit its own", oS.Content(), "mine")
+		Then("and the helper keeps its result", oH.Content(), tMade)
+	catch e
+		Then("nothing is raised", e, "")
+	end
+EndScenario()
+
+Scenario("stzStringDuplicates.RemoveAllDuplicateChars")
+	try
+		oS = new stzString($tText)
+		oH = new stzStringDuplicates(oS)
+		oH.RemoveAllDuplicateChars()
+		tMade = oH.Content()
+		Then("the helper's text changed", tMade != $tText, true)
+		Then("the caller's text did not", oS.Content(), $tText)
+		oS.Update("mine")
+		Then("the caller can still edit its own", oS.Content(), "mine")
+		Then("and the helper keeps its result", oH.Content(), tMade)
+	catch e
+		Then("nothing is raised", e, "")
+	end
+EndScenario()
+
+Scenario("stzStringEncoder.HtmlEncode")
+	try
+		oS = new stzString($tText)
+		oH = new stzStringEncoder(oS)
+		oH.HtmlEncode()
+		tMade = oH.Content()
+		Then("the helper's text changed", tMade != $tText, true)
+		Then("the caller's text did not", oS.Content(), $tText)
+		oS.Update("mine")
+		Then("the caller can still edit its own", oS.Content(), "mine")
+		Then("and the helper keeps its result", oH.Content(), tMade)
+	catch e
+		Then("nothing is raised", e, "")
+	end
+EndScenario()
+
+Scenario("stzStringExtractor.ExtractSection")
+	try
+		oS = new stzString($tText)
+		oH = new stzStringExtractor(oS)
+		oH.ExtractSection(1, 2)
+		tMade = oH.Content()
+		Then("the helper's text changed", tMade != $tText, true)
+		Then("the caller's text did not", oS.Content(), $tText)
+		oS.Update("mine")
+		Then("the caller can still edit its own", oS.Content(), "mine")
+		Then("and the helper keeps its result", oH.Content(), tMade)
+	catch e
+		Then("nothing is raised", e, "")
+	end
+EndScenario()
+
+Scenario("stzStringFormatter.ApplyUppercase")
+	try
+		oS = new stzString($tText)
+		oH = new stzStringFormatter(oS)
+		oH.ApplyUppercase()
+		tMade = oH.Content()
+		Then("the helper's text changed", tMade != $tText, true)
+		Then("the caller's text did not", oS.Content(), $tText)
+		oS.Update("mine")
+		Then("the caller can still edit its own", oS.Content(), "mine")
+		Then("and the helper keeps its result", oH.Content(), tMade)
+	catch e
+		Then("nothing is raised", e, "")
+	end
+EndScenario()
+
+Scenario("stzStringIO.FromFile")
+	try
+		oS = new stzString($tText)
+		oH = new stzStringIO(oS)
+		oH.FromFile($tFile)
+		tMade = oH.Content()
+		Then("the helper's text changed", tMade != $tText, true)
+		Then("the caller's text did not", oS.Content(), $tText)
+		oS.Update("mine")
+		Then("the caller can still edit its own", oS.Content(), "mine")
+		Then("and the helper keeps its result", oH.Content(), tMade)
+	catch e
+		Then("nothing is raised", e, "")
+	end
+EndScenario()
+
+Scenario("stzStringInserter.InsertBefore")
+	try
+		oS = new stzString($tText)
+		oH = new stzStringInserter(oS)
+		oH.InsertBefore(1, "+")
+		tMade = oH.Content()
+		Then("the helper's text changed", tMade != $tText, true)
+		Then("the caller's text did not", oS.Content(), $tText)
+		oS.Update("mine")
+		Then("the caller can still edit its own", oS.Content(), "mine")
+		Then("and the helper keeps its result", oH.Content(), tMade)
+	catch e
+		Then("nothing is raised", e, "")
+	end
+EndScenario()
+
+Scenario("stzStringLeadTrail.RemoveFromStart")
+	try
+		oS = new stzString($tText)
+		oH = new stzStringLeadTrail(oS)
+		oH.RemoveFromStart("pe")
+		tMade = oH.Content()
+		Then("the helper's text changed", tMade != $tText, true)
+		Then("the caller's text did not", oS.Content(), $tText)
+		oS.Update("mine")
+		Then("the caller can still edit its own", oS.Content(), "mine")
+		Then("and the helper keeps its result", oH.Content(), tMade)
+	catch e
+		Then("nothing is raised", e, "")
+	end
+EndScenario()
+
+Scenario("stzStringLines.RemoveEmptyLines")
+	try
+		oS = new stzString($tText)
+		oH = new stzStringLines(oS)
+		oH.RemoveEmptyLines()
+		tMade = oH.Content()
+		Then("the helper's text changed", tMade != $tText, true)
+		Then("the caller's text did not", oS.Content(), $tText)
+		oS.Update("mine")
+		Then("the caller can still edit its own", oS.Content(), "mine")
+		Then("and the helper keeps its result", oH.Content(), tMade)
+	catch e
+		Then("nothing is raised", e, "")
+	end
+EndScenario()
+
+Scenario("stzStringNumbers.RemoveNumbers")
+	try
+		oS = new stzString($tText)
+		oH = new stzStringNumbers(oS)
+		oH.RemoveNumbers()
+		tMade = oH.Content()
+		Then("the helper's text changed", tMade != $tText, true)
+		Then("the caller's text did not", oS.Content(), $tText)
+		oS.Update("mine")
+		Then("the caller can still edit its own", oS.Content(), "mine")
+		Then("and the helper keeps its result", oH.Content(), tMade)
+	catch e
+		Then("nothing is raised", e, "")
+	end
+EndScenario()
+
+Scenario("stzStringRandomizer.RandomRemove")
+	try
+		oS = new stzString($tText)
+		oH = new stzStringRandomizer(oS)
+		oH.RandomRemove(2)
+		tMade = oH.Content()
+		Then("the helper's text changed", tMade != $tText, true)
+		Then("the caller's text did not", oS.Content(), $tText)
+		oS.Update("mine")
+		Then("the caller can still edit its own", oS.Content(), "mine")
+		Then("and the helper keeps its result", oH.Content(), tMade)
+	catch e
+		Then("nothing is raised", e, "")
+	end
+EndScenario()
+
+Scenario("stzStringRemover.RemoveFirst")
+	try
+		oS = new stzString($tText)
+		oH = new stzStringRemover(oS)
+		oH.RemoveFirst("fig")
+		tMade = oH.Content()
+		Then("the helper's text changed", tMade != $tText, true)
+		Then("the caller's text did not", oS.Content(), $tText)
+		oS.Update("mine")
+		Then("the caller can still edit its own", oS.Content(), "mine")
+		Then("and the helper keeps its result", oH.Content(), tMade)
+	catch e
+		Then("nothing is raised", e, "")
+	end
+EndScenario()
+
+Scenario("stzStringReplacer.ReplaceFirst")
+	try
+		oS = new stzString($tText)
+		oH = new stzStringReplacer(oS)
+		oH.ReplaceFirst("fig", "nut")
+		tMade = oH.Content()
+		Then("the helper's text changed", tMade != $tText, true)
+		Then("the caller's text did not", oS.Content(), $tText)
+		oS.Update("mine")
+		Then("the caller can still edit its own", oS.Content(), "mine")
+		Then("and the helper keeps its result", oH.Content(), tMade)
+	catch e
+		Then("nothing is raised", e, "")
+	end
+EndScenario()
+
+Scenario("stzStringSections.RemoveSection")
+	try
+		oS = new stzString($tText)
+		oH = new stzStringSections(oS)
+		oH.RemoveSection(1, 3)
+		tMade = oH.Content()
+		Then("the helper's text changed", tMade != $tText, true)
+		Then("the caller's text did not", oS.Content(), $tText)
+		oS.Update("mine")
+		Then("the caller can still edit its own", oS.Content(), "mine")
+		Then("and the helper keeps its result", oH.Content(), tMade)
+	catch e
+		Then("nothing is raised", e, "")
+	end
+EndScenario()
+
+Scenario("stzStringText.Update")
+	try
+		oS = new stzString($tText)
+		oH = new stzStringText(oS)
+		oH.Update("other")
+		tMade = oH.Content()
+		Then("the helper's text changed", tMade != $tText, true)
+		Then("the caller's text did not", oS.Content(), $tText)
+		oS.Update("mine")
+		Then("the caller can still edit its own", oS.Content(), "mine")
+		Then("and the helper keeps its result", oH.Content(), tMade)
+	catch e
+		Then("nothing is raised", e, "")
+	end
+EndScenario()
+
+Scenario("stzStringTrimmer.Trim")
+	try
+		oS = new stzString($tText)
+		oH = new stzStringTrimmer(oS)
+		oH.Trim()
+		tMade = oH.Content()
+		Then("the helper's text changed", tMade != $tText, true)
+		Then("the caller's text did not", oS.Content(), $tText)
+		oS.Update("mine")
+		Then("the caller can still edit its own", oS.Content(), "mine")
+		Then("and the helper keeps its result", oH.Content(), tMade)
+	catch e
+		Then("nothing is raised", e, "")
+	end
+EndScenario()
+
+Scenario("stzStringWords.RemoveWord")
+	try
+		oS = new stzString($tText)
+		oH = new stzStringWords(oS)
+		oH.RemoveWord("fig")
+		tMade = oH.Content()
+		Then("the helper's text changed", tMade != $tText, true)
+		Then("the caller's text did not", oS.Content(), $tText)
+		oS.Update("mine")
+		Then("the caller can still edit its own", oS.Content(), "mine")
+		Then("and the helper keeps its result", oH.Content(), tMade)
+	catch e
+		Then("nothing is raised", e, "")
+	end
+EndScenario()
+
+Scenario("two edits, and the verbs of stzString that use a helper over themselves")
+	try
+		oS = new stzString($tText)
+		oH = new stzStringLines(oS)
+		oH.RemoveEmptyLines()
+		oH.IndentLines(2)
+		Then("a second edit builds on the first", oH.Content(), "  pear [1] <fig> 22" + Char(10) + "  fig plum  ")
+		Then("the caller's text is as it was after both", oS.Content(), $tText)
+		oS.RemoveBlankLines()
+		Then("stzString.RemoveBlankLines", oS.Content(), "pear [1] <fig> 22" + Char(10) + "fig plum  ")
+		oS.Undo()
+		Then("and its Undo", oS.Content(), $tText)
+	catch e
+		Then("nothing is raised", e, "")
+	end
+EndScenario()
+
+Scenario("NEGATIVE: Replace of a replacer still edits the caller's text, as documented")
+	oS = new stzString("a-b")
+	oH = new stzStringReplacer(oS)
+	oH.Replace("-", "+")
+	Then("the caller's text", oS.Content(), "a+b")
+EndScenario()
+
+Remove($tFile)
+Summary()

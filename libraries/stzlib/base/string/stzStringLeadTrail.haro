@@ -26,8 +26,8 @@
 # EnsureSuffixCS honour a case flag, while RepeatedLeadingCharsCS, RepeatedTrailingCharsCS (and so
 # the Has and Number forms built on them) ignore it, and RemoveFromStartCS and RemoveFromEndCS do
 # nothing for a flag of 0 when the case differs. Positions count characters, not bytes, so Hebrew,
-# Arabic and emoji runs are measured as you expect. Pass a plain text, not a stzString object: an
-# in-place edit through the helper empties the stzString that was passed in.
+# Arabic and emoji runs are measured as you expect. Given a stzString, it edits a text of its own,
+# and the stzString passed in keeps its text.
 #
 #   receiver   o1 = new stzStringLeadTrail("aaabccc")
 #   example    ? o1.RepeatedLeadingChars()
@@ -56,18 +56,19 @@ class stzStringLeadTrail from stzObject
 	#   pxStrOrStzStrObj  the text to examine or edit, or a stzString whose content is used, any
 	#                     other value raises an error
 	#   returns           nothing; the object is built
-	#   note              pass a plain text and read the result with Content; stzString does it
+	#   note              read the result with Content; stzString does it
 	#                     safely by writing the helper result back with Update
-	#   warning           with a stzString argument, the first in-place edit
-	#                     (RemoveRepeatedLeadingChars, RemoveFromStart, EnsurePrefix...) leaves the
-	#                     stzString you passed reading as an empty text, while the reads and the
-	#                     past-tense forms leave it alone; the helper itself keeps the right text
+	#   note              with a stzString argument, edits change a text of its own: the stzString
+	#                     you passed keeps its text
 	#   see               Content, StartsWith
 	def init(pxStrOrStzStrObj)
 		if IsString(pxStrOrStzStrObj)
 			@oString = new stzString(pxStrOrStzStrObj)
 		elseif IsObject(pxStrOrStzStrObj)
 			@oString = pxStrOrStzStrObj
+			if IsAttribute(@oString, "@bEngineIsBorrowed")
+				@oString._BorrowEngine()
+			end
 		else
 			StzRaise("Can't create stzStringLeadTrail! Parameter must be a string or stzString object.")
 		end

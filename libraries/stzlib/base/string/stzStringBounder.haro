@@ -22,10 +22,9 @@
 # held text alone; the ReplaceBetween and RemoveBetween verbs change the held text in place and keep
 # the bounds, and the variants ending in IB (ReplaceBetweenIB, RemoveBetweenIB) take the bounds with
 # them. Read the result with Content. Positions count characters from 1, not bytes, so Hebrew,
-# Arabic and emoji text is cut where you expect. The rank of the Nth forms starts at 1. Pass a plain
-# text, not a stzString object: an in-place edit through a bounder empties the stzString that was
-# passed in. At the edges of a text, trust SectionBounds and FindSectionBoundsZZ over their IB
-# forms.
+# Arabic and emoji text is cut where you expect. The rank of the Nth forms starts at 1. Given a
+# stzString, it edits a text of its own, and the stzString passed in keeps its text. At the edges of
+# a text, trust SectionBounds and FindSectionBoundsZZ over their IB forms.
 #
 #   receiver   o1 = new stzStringBounder("one [two] three [four] five")
 #   example    ? o1.Section(5, 9)
@@ -57,18 +56,19 @@ class stzStringBounder from stzObject
 	#   pxStrOrStzStrObj  the text to cut, or a stzString whose content is used, any other value
 	#                     raises an error
 	#   returns           nothing; the object is built
-	#   note              pass a plain text and read the result with Content; stzString does it
+	#   note              read the result with Content; stzString does it
 	#                     safely by writing the bounder result back with Update
-	#   warning           with a stzString argument, the first in-place edit (ReplaceBetween,
-	#                     RemoveBetween and their kin) leaves the stzString you passed reading as an
-	#                     empty text, while the reads (Section, Between, IsBoundedBy...) leave it
-	#                     alone; the bounder itself keeps the right text
+	#   note              with a stzString argument, edits change a text of its own: the stzString
+	#                     you passed keeps its text
 	#   see               Content, Section
 	def init(pxStrOrStzStrObj)
 		if IsString(pxStrOrStzStrObj)
 			@oString = new stzString(pxStrOrStzStrObj)
 		elseif IsObject(pxStrOrStzStrObj)
 			@oString = pxStrOrStzStrObj
+			if IsAttribute(@oString, "@bEngineIsBorrowed")
+				@oString._BorrowEngine()
+			end
 		else
 			StzRaise("Can't create stzStringBounder! Parameter must be a string or stzString object.")
 		end

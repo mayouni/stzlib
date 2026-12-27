@@ -23,9 +23,9 @@
 # returns nothing (the Q form returns the formatter, so calls chain), and the past-tense form
 # (Uppercased, RightAligned, Trimmed...) returns the new text and leaves the formatter alone. Read
 # the result with Content. Widths and reversals count characters, not bytes, so Hebrew, Arabic and
-# emoji text is handled whole. Pass a plain text, not a stzString object: an edit through a
-# formatter empties the stzString that was passed in. PaddedLeft and PaddedRight ignore their
-# padding character; use PadLeft and PadRight.
+# emoji text is handled whole. Given a stzString, it edits a text of its own, and the stzString
+# passed in keeps its text. PaddedLeft and PaddedRight ignore their padding character; use PadLeft
+# and PadRight.
 #
 #   receiver   o1 = new stzStringFormatter("hello WORLD")
 #   example    ? o1.Titlecased()
@@ -57,17 +57,19 @@ class stzStringFormatter from stzObject
 	#   pxStrOrStzStrObj  the text to format, or a stzString whose content is formatted, any other
 	#                     value raises an error
 	#   returns           nothing; the object is built
-	#   note              pass a plain text and read the result with Content; stzString does it
+	#   note              read the result with Content; stzString does it
 	#                     safely by writing the formatter result back with Update
-	#   warning           with a stzString argument, the first edit (Apply..., an Align, Trim,
-	#                     Simplify, RepeatNTimes) leaves the stzString you passed reading as an
-	#                     empty text; the formatter itself keeps the right text
+	#   note              with a stzString argument, edits change a text of its own: the stzString
+	#                     you passed keeps its text
 	#   see               Content, Titlecased
 	def init(pxStrOrStzStrObj)
 		if IsString(pxStrOrStzStrObj)
 			@oString = new stzString(pxStrOrStzStrObj)
 		elseif IsObject(pxStrOrStzStrObj)
 			@oString = pxStrOrStzStrObj
+			if IsAttribute(@oString, "@bEngineIsBorrowed")
+				@oString._BorrowEngine()
+			end
 		else
 			StzRaise("Can't create stzStringFormatter! Parameter must be a string or stzString object.")
 		end
