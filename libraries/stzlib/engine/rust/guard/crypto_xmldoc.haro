@@ -13,11 +13,11 @@
 # RUN, from this folder:   STZ_CRYPTO_DLL=<library under test> haro crypto_xmldoc.haro
 # The exit code is the number of assertions that failed or did not run.
 #
-# ASSERTION COUNT: 93
+# ASSERTION COUNT: 99
 
 $nPass = 0
 $nFail = 0
-$nExpected = 93
+$nExpected = 99
 $tDll = SysGet("STZ_CRYPTO_DLL")
 if $tDll = "" or not FExists($tDll)
 	? "GUARD CANNOT RUN: STZ_CRYPTO_DLL does not name a library"
@@ -71,6 +71,26 @@ func Numbered(nMany)
 		tOut += " k" + String(i) + "='1'"
 	end
 	return tOut
+end
+
+# nMany attributes in the namespace of prefix p
+func Prefixed(nMany)
+	tOut = ""
+	for i = 1 to nMany
+		tOut += " p:k" + String(i) + "='1'"
+	end
+	return tOut
+end
+# how long a text takes to read, whatever the answer; "quick" under one second
+func Quick(tText)
+	nT = Clock()
+	nDoc = StzEngineXmlDocRead(tText)
+	nSpent = (Clock() - nT) / ClocksPerSecond()
+	StzEngineXmlDocFree(nDoc)
+	if nSpent < 1
+		return "quick"
+	end
+	return String(nSpent) + " s"
 end
 
 $tLib = '<?xml version="1.0"?><!-- a note --><lib xmlns="urn:L" xmlns:x="urn:X" name="main">' +
@@ -198,6 +218,31 @@ $nSpent = (Clock() - $nT) / ClocksPerSecond()
 Chk("and 200,000 elements looked up among them take under 5 seconds", $nSpent < 5, "true")
 $tSiblings = "<r>" + Copy("<a xmlns:p='u'/>", 600) + "</r>"
 Chk("names declared side by side are not in scope together", StzEngineXmlDocWhy(StzEngineXmlDocRead($tSiblings)), "")
+
+# texts built so that comparing names costs far more than reading them; the first two are stzlib-rust's
+$tLong = Copy("u", 1000000)
+Chk("4 elements of 250 attributes under an address of 1,000,000 bytes",
+	Quick("<r xmlns:p='" + $tLong + "'>" + Copy("<a" + Prefixed(250) + "/>", 4) + "</r>"), "quick")
+$tDecl = ""
+$tUse = ""
+$tStem = Copy("u", 20000)
+for i = 101 to 300
+	$tDecl += " xmlns:q" + String(i) + "='" + $tStem + String(i) + "'"
+	$tUse += " q" + String(i) + ":k='1'"
+end
+Chk("one local name under 200 addresses of 20,000 bytes that differ at the end",
+	Quick("<r" + $tDecl + ">" + Copy("<a" + $tUse + "/>", 2000) + "</r>"), "quick")
+$tDecl = ""
+$tStem = Copy("p", 10000)
+for i = 101 to 300
+	$tDecl += " xmlns:" + $tStem + String(i) + "='u'"
+end
+Chk("elements whose prefix of 10,000 bytes differs from 200 others at the end",
+	Quick("<r" + $tDecl + ">" + Copy("<" + $tStem + "999:a/>", 5000) + "</r>"), "quick")
+Chk("and the first of them is still told apart: the same attribute by two such prefixes",
+	StzEngineXmlDocWhy(StzEngineXmlDocRead("<r xmlns:a='" + $tLong + "' xmlns:b='" + $tLong + "'><x a:k='1' b:k='2'/></r>")), "malformed")
+Chk("an undeclared prefix twice", StzEngineXmlDocWhy(StzEngineXmlDocRead("<x z:k='1' z:k='2'/>")), "malformed")
+Chk("a namespace declared twice on one element", StzEngineXmlDocWhy(StzEngineXmlDocRead("<x xmlns:a='1' xmlns:a='2'/>")), "malformed")
 
 ? "scene 6: an indented document has a size it stops at"
 $nIndentDoc = StzEngineXmlDocRead(Copy("<a>", 127) + Copy("<b/>", 600000) + Copy("</a>", 127))

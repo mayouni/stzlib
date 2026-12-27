@@ -11,6 +11,8 @@
 //! on one element, are kept, where Zig's fixed tables stopped the host; a numeric character reference too large for
 //! 32 bits is not a reference, where Zig's arithmetic overflowed and stopped the host.
 
+use std::collections::{HashMap, HashSet};
+
 pub const MAX_NODES: usize = 4096;
 pub const MAX_ATTRS: usize = 8192;
 pub const MAX_DEPTH: usize = 64;
@@ -134,23 +136,33 @@ pub fn contains(hay: &[u8], needle: &[u8]) -> bool {
     find_from(hay, 0, needle).is_some()
 }
 
-fn resolve_prefix<'a>(bindings: &[(&'a [u8], &'a [u8])], prefix: &[u8]) -> &'a [u8] {
-    if prefix == b"xml" {
-        return XML_NS;
+/// Each distinct name or address, numbered the first time it is met. Two are the same when their numbers are, so a long
+/// one is read once and never compared again: comparing them as texts let a file of 1 MB choose a cost of 15 s.
+#[derive(Default)]
+struct Names<'a>(HashMap<&'a [u8], usize>);
+
+impl<'a> Names<'a> {
+    fn number(&mut self, name: &'a [u8]) -> usize {
+        let next = self.0.len() + 1;
+        *self.0.entry(name).or_insert(next)
     }
-    for (p, u) in bindings.iter().rev() {
-        if *p == prefix {
-            return u;
-        }
-    }
-    &XML_NS[..0]
 }
 
-/// Whether two attributes of one element have one name: as written, or by two prefixes of one namespace.
-fn has_twin(attrs: &[Attr]) -> bool {
-    attrs.iter().enumerate().any(|(i, a)| {
-        attrs[..i].iter().any(|b| a.qname == b.qname || (!a.uri.is_empty() && a.uri == b.uri && a.local == b.local))
-    })
+/// A namespace in scope: the number of its prefix, its address, and the address's number.
+#[derive(Clone, Copy)]
+struct Binding<'a> {
+    prefix: usize,
+    uri: &'a [u8],
+    number: usize,
+}
+
+/// The address a prefix stands for, and its number; an empty address and 0 when it is declared nowhere.
+fn resolve_prefix<'a>(bindings: &[Binding<'a>], prefix: &'a [u8], names: &mut Names<'a>) -> (&'a [u8], usize) {
+    if prefix == b"xml" {
+        return (XML_NS, names.number(XML_NS));
+    }
+    let wanted = names.number(prefix);
+    bindings.iter().rev().find(|b| b.prefix == wanted).map_or((&XML_NS[..0], 0), |b| (b.uri, b.number))
 }
 
 /// Whether what stands outside the root is only blanks, or the byte order mark that may open a file.
@@ -175,7 +187,10 @@ impl<'a> Doc<'a> {
         if contains(src, b"<!DOCTYPE") || contains(src, b"<!ENTITY") {
             return Err(XmlError::Unsupported);
         }
-        let mut ns: Vec<(&'a [u8], &'a [u8])> = Vec::new();
+        let mut names = Names::default();
+        let mut ns: Vec<Binding<'a>> = Vec::new();
+        // the names of one element's attributes, to refuse one given twice
+        let mut given: HashSet<(usize, &'a [u8])> = HashSet::new();
         let mut ns_marks = vec![0usize; max.depth];
         let mut open = vec![0usize; max.depth];
         // the last child of each open element so far, so that adding one does not walk its siblings
@@ -340,24 +355,28 @@ impl<'a> Doc<'a> {
                 doc.attrs.push(Attr { qname: aq, prefix: ap, local: al, value: val, uri: &XML_NS[..0] });
                 // namespace declarations enter scope for this element and its children
                 if aq == b"xmlns" {
-                    ns.push((&XML_NS[..0], val));
+                    ns.push(Binding { prefix: names.number(&XML_NS[..0]), uri: val, number: names.number(val) });
                 } else if ap == b"xmlns" {
-                    ns.push((al, val));
+                    ns.push(Binding { prefix: names.number(al), uri: val, number: names.number(val) });
                 }
             }
             if ns.len() > max.names {
                 return Err(XmlError::TooManyNames);
             }
             node.attr_len = doc.attrs.len() - node.attr_start;
-            node.uri = resolve_prefix(&ns, node.prefix);
+            node.uri = resolve_prefix(&ns, node.prefix, &mut names).0;
+            given.clear();
             for k in 0..node.attr_len {
                 let a = &mut doc.attrs[node.attr_start + k];
+                let mut number = 0;
                 if !a.prefix.is_empty() && a.prefix != b"xmlns" {
-                    a.uri = resolve_prefix(&ns, a.prefix);
+                    (a.uri, number) = resolve_prefix(&ns, a.prefix, &mut names);
                 }
-            }
-            if max.strict && has_twin(&doc.attrs[node.attr_start..]) {
-                return Err(XmlError::Malformed);
+                // one name: as written, or by two prefixes of one namespace
+                let name = if number > 0 { a.local } else { a.qname };
+                if max.strict && node.attr_len > 1 && !given.insert((number, name)) {
+                    return Err(XmlError::Malformed);
+                }
             }
 
             if depth > 0 {
