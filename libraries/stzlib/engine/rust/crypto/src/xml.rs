@@ -45,7 +45,8 @@ pub struct Limits {
 }
 
 /// The sizes of every call here and of the signature code. They bound what a text from outside can cost: do not raise
-/// them for a large file, which a held document reads (xmldoc.rs).
+/// them for a large file, which a held document reads (xmldoc.rs). Strict since 2026-12-27: a text
+/// that two readers can take in two ways is refused before its signature is looked at.
 pub const FIXED: Limits = Limits {
     nodes: MAX_NODES,
     attrs: MAX_ATTRS,
@@ -53,7 +54,7 @@ pub const FIXED: Limits = Limits {
     bytes: usize::MAX,
     depth: MAX_DEPTH,
     names: usize::MAX,
-    strict: false,
+    strict: true,
 };
 
 #[derive(Clone, Copy)]
