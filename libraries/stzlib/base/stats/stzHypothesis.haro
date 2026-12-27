@@ -53,73 +53,73 @@ it.
 $nStzDefaultAlpha = 0.05
 
 
-func StzHypothesisResult(paRaw, cTestName, cAlternative)
+func StzHypothesisResult(pxRaw, tTestName, tAlternative)
 	# The engine hands back [ statistic, df, pvalue, effect, n, ok ].
-	if NOT isList(paRaw) or len(paRaw) < 6
+	if not IsList(pxRaw) or Len(pxRaw) < 6
 		StzRaise("StzHypothesisResult: the engine returned an unusable result.")
-	ok
+	end
 
-	if paRaw[6] = 0
+	if pxRaw[6] = 0
 		# NO TEST WAS RUN. Every field is zero, and the zero p-value must not be read
 		# as overwhelming significance -- which is exactly what a caller would do if
 		# this looked like an ordinary result.
 		return [
-			:test = cTestName,
-			:ran = 0,
-			:why = "the test could not be run on this data -- too few observations, " +
-			       "no variation to test, or mismatched inputs",
-			:statistic = 0, :df = 0, :pvalue = 1, :effect = 0, :n = 0,
-			:significant = 0, :alpha = $nStzDefaultAlpha,
-			:alternative = cAlternative,
-			:conclusion = "no test was performed"
+			[:test, tTestName],
+			[:ran, 0],
+			[:why, "the test could not be run on this data -- too few observations, " +
+			       "no variation to test, or mismatched inputs"],
+			[:statistic, 0], [:df, 0], [:pvalue, 1], [:effect, 0], [:n, 0],
+			[:significant, 0], [:alpha, $nStzDefaultAlpha],
+			[:alternative, tAlternative],
+			[:conclusion, "no test was performed"]
 		]
-	ok
+	end
 
-	_nP_ = paRaw[3]
-	_bSig_ = (_nP_ < $nStzDefaultAlpha)
+	nP = pxRaw[3]
+	bSig = (StzIsLess(nP, $nStzDefaultAlpha))
 
-	_cConc_ = ""
-	if _bSig_
-		_cConc_ = "the data would be unusual if there were no effect (p = " +
-		          StzRoundTo(_nP_, 4) + " < " + $nStzDefaultAlpha + "); " +
+	tConc = ""
+	if bSig
+		tConc = "the data would be unusual if there were no effect (p = " +
+		          StzRoundText(StzRoundTo(nP, 4)) + " < " + StzRoundText($nStzDefaultAlpha) + "); " +
 		          "this does NOT say how large the effect is -- see :effect"
 	else
-		_cConc_ = "the data is consistent with there being no effect (p = " +
-		          StzRoundTo(_nP_, 4) + "); this does NOT establish that there " +
+		tConc = "the data is consistent with there being no effect (p = " +
+		          StzRoundText(StzRoundTo(nP, 4)) + "); this does NOT establish that there " +
 		          "is none -- absence of evidence is not evidence of absence"
-	ok
+	end
 
 	return [
-		:test = cTestName,
-		:ran = 1,
-		:statistic = paRaw[1],
-		:df = paRaw[2],
-		:pvalue = _nP_,
-		:effect = paRaw[4],
-		:n = paRaw[5],
-		:significant = _bSig_,
-		:alpha = $nStzDefaultAlpha,
-		:alternative = cAlternative,
-		:conclusion = _cConc_
+		[:test, tTestName],
+		[:ran, 1],
+		[:statistic, pxRaw[1]],
+		[:df, pxRaw[2]],
+		[:pvalue, nP],
+		[:effect, pxRaw[4]],
+		[:n, pxRaw[5]],
+		[:significant, bSig],
+		[:alpha, $nStzDefaultAlpha],
+		[:alternative, tAlternative],
+		[:conclusion, tConc]
 	]
-
-func StzRoundTo(n, nPlaces)
-	_nF_ = pow(10, nPlaces)
-	return ceil(n * _nF_ - 0.5) / _nF_
-
+end
+func StzRoundTo(xN, nPlaces)
+	nF = Pow(10, nPlaces)
+	return StzDivide(Ceil(StzMinus(StzTimes(xN, nF), 0.5)), nF)
+end
 
 #---------------------------------------------------------------#
 #  THE TESTS                                                    #
 #---------------------------------------------------------------#
 
 # Is the mean of this sample different from a hypothesised value?
-func StzTTestOneSample(paData, nMu0)
-	_CheckNumericList(paData, "StzTTestOneSample")
+func StzTTestOneSample(pxData, nMu0)
+	_CheckNumericList(pxData, "StzTTestOneSample")
 	return StzHypothesisResult(
-		StzEngineTOneSample(paData, nMu0),
+		StzEngineTOneSample(pxData, nMu0),
 		"one-sample t",
-		"the true mean differs from " + nMu0)
-
+		"the true mean differs from " + StzRoundText(nMu0))
+end
 # Do two INDEPENDENT samples have different means?
 #
 # WELCH BY DEFAULT, and that is a deliberate choice rather than an accident. Student's
@@ -127,125 +127,126 @@ func StzTTestOneSample(paData, nMu0)
 # is usually untestable and usually wrong, and when it fails Student's test reports
 # significance that is not there. Welch drops it, costs almost nothing when the
 # variances ARE equal, and is what R's t.test does by default.
-func StzTTestTwoSamples(paA, paB)
-	_CheckNumericList(paA, "StzTTestTwoSamples")
-	_CheckNumericList(paB, "StzTTestTwoSamples")
+func StzTTestTwoSamples(pxA, pxB)
+	_CheckNumericList(pxA, "StzTTestTwoSamples")
+	_CheckNumericList(pxB, "StzTTestTwoSamples")
 	return StzHypothesisResult(
-		StzEngineTWelch(paA, paB),
+		StzEngineTWelch(pxA, pxB),
 		"Welch two-sample t",
 		"the two means differ")
-
-	func StzTTestWelch(paA, paB)
-		return StzTTestTwoSamples(paA, paB)
-
+end
+	func StzTTestWelch(pxA, pxB)
+		return StzTTestTwoSamples(pxA, pxB)
+	end
 # Student's pooled-variance version. Use it only when equal variance is KNOWN rather
 # than hoped; otherwise prefer StzTTestTwoSamples above.
-func StzTTestTwoSamplesPooled(paA, paB)
-	_CheckNumericList(paA, "StzTTestTwoSamplesPooled")
-	_CheckNumericList(paB, "StzTTestTwoSamplesPooled")
+func StzTTestTwoSamplesPooled(pxA, pxB)
+	_CheckNumericList(pxA, "StzTTestTwoSamplesPooled")
+	_CheckNumericList(pxB, "StzTTestTwoSamplesPooled")
 	return StzHypothesisResult(
-		StzEngineTStudent(paA, paB),
+		StzEngineTStudent(pxA, pxB),
 		"Student two-sample t (pooled variance)",
 		"the two means differ")
-
+end
 # The SAME subjects measured twice -- before and after. Mathematically a one-sample
 # test on the differences, and implemented as exactly that, so the two cannot drift
 # apart.
-func StzTTestPaired(paBefore, paAfter)
-	_CheckNumericList(paBefore, "StzTTestPaired")
-	_CheckNumericList(paAfter, "StzTTestPaired")
-	if len(paBefore) != len(paAfter)
+func StzTTestPaired(pxBefore, pxAfter)
+	_CheckNumericList(pxBefore, "StzTTestPaired")
+	_CheckNumericList(pxAfter, "StzTTestPaired")
+	if Len(pxBefore) != Len(pxAfter)
 		StzRaise("StzTTestPaired: a paired test needs the same number of " +
-		         "observations in both lists (got " + len(paBefore) + " and " +
-		         len(paAfter) + "). For independent samples use StzTTestTwoSamples.")
-	ok
+		         "observations in both lists (got " + String(Len(pxBefore)) + " and " +
+		         String(Len(pxAfter)) + "). For independent samples use StzTTestTwoSamples.")
+	end
 	return StzHypothesisResult(
-		StzEngineTPaired(paBefore, paAfter),
+		StzEngineTPaired(pxBefore, pxAfter),
 		"paired t",
 		"the mean difference is not zero")
-
+end
 # Do observed counts match expected ones?
-func StzChiSquareGoodnessOfFit(paObserved, paExpected)
-	_CheckNumericList(paObserved, "StzChiSquareGoodnessOfFit")
-	_CheckNumericList(paExpected, "StzChiSquareGoodnessOfFit")
-	if len(paObserved) != len(paExpected)
+func StzChiSquareGoodnessOfFit(pxObserved, pxExpected)
+	_CheckNumericList(pxObserved, "StzChiSquareGoodnessOfFit")
+	_CheckNumericList(pxExpected, "StzChiSquareGoodnessOfFit")
+	if Len(pxObserved) != Len(pxExpected)
 		StzRaise("StzChiSquareGoodnessOfFit: one expected count per observed " +
-		         "count (got " + len(paObserved) + " and " + len(paExpected) + ").")
-	ok
+		         "count (got " + String(Len(pxObserved)) + " and " + String(Len(pxExpected)) + ").")
+	end
 	return StzHypothesisResult(
-		StzEngineChi2Gof(paObserved, paExpected),
+		StzEngineChi2Gof(pxObserved, pxExpected),
 		"chi-square goodness of fit",
 		"the observed counts differ from the expected ones")
-
+end
 # Are the two factors of a contingency table related? Give it a list of rows.
-func StzChiSquareIndependence(paTable)
-	if NOT isList(paTable) or len(paTable) < 2 or NOT isList(paTable[1])
+func StzChiSquareIndependence(pxTable)
+	if not IsList(pxTable) or Len(pxTable) < 2 or not IsList(pxTable[1])
 		StzRaise("StzChiSquareIndependence: give me a contingency table as a " +
 		         "list of rows, at least 2 by 2.")
-	ok
-	_nRows_ = len(paTable)
-	_nCols_ = len(paTable[1])
-	for _iCi_ = 1 to _nRows_
-		if len(paTable[_iCi_]) != _nCols_
+	end
+	nRows = Len(pxTable)
+	nCols = Len(pxTable[1])
+	for iCi = 1 to nRows
+		if Len(pxTable[iCi]) != nCols
 			StzRaise("StzChiSquareIndependence: every row must have the same " +
 			         "number of columns.")
-		ok
-	next
+		end
+	end
 	# THE FLATTENING TAX (2026-09-10): the table goes as rows; the bridge walks
 	# them (ANOVA's groups are ragged and stay flat)
 	return StzHypothesisResult(
-		StzEngineChi2Independence(paTable, _nRows_, _nCols_),
+		StzEngineChi2Independence(pxTable, nRows, nCols),
 		"chi-square test of independence",
 		"the two factors are related")
-
+end
 # Do k groups have different means? Give it a list of groups.
-func StzAnovaOneWay(paGroups)
-	if NOT isList(paGroups) or len(paGroups) < 2
+func StzAnovaOneWay(pxGroups)
+	if not IsList(pxGroups) or Len(pxGroups) < 2
 		StzRaise("StzAnovaOneWay: give me at least two groups. For two groups " +
 		         "StzTTestTwoSamples answers the same question.")
-	ok
-	_aFlat_ = []
-	_aSizes_ = []
-	_nG_ = len(paGroups)
-	for _iAv_ = 1 to _nG_
-		if NOT isList(paGroups[_iAv_]) or len(paGroups[_iAv_]) = 0
+	end
+	xFlat = []
+	vSizes = []
+	nG = Len(pxGroups)
+	for iAv = 1 to nG
+		if not IsList(pxGroups[iAv]) or Len(pxGroups[iAv]) = 0
 			StzRaise("StzAnovaOneWay: every group must be a non-empty list of numbers.")
-		ok
-		_aSizes_ + len(paGroups[_iAv_])
-		_nLenG_ = len(paGroups[_iAv_])
-		for _jAv_ = 1 to _nLenG_
-			_aFlat_ + paGroups[_iAv_][_jAv_]
-		next
-	next
+		end
+		vSizes + Len(pxGroups[iAv])
+		nLenG = Len(pxGroups[iAv])
+		for iJAv = 1 to nLenG
+			xFlat + pxGroups[iAv][iJAv]
+		end
+	end
 	return StzHypothesisResult(
-		StzEngineAnova(_aFlat_, _aSizes_),
+		StzEngineAnova(xFlat, vSizes),
 		"one-way ANOVA",
 		"at least one group mean differs from the others")
-
+end
 # Is the correlation between two variables different from zero?
-func StzCorrelationTest(paA, paB)
-	_CheckNumericList(paA, "StzCorrelationTest")
-	_CheckNumericList(paB, "StzCorrelationTest")
-	if len(paA) != len(paB)
+func StzCorrelationTest(pxA, pxB)
+	_CheckNumericList(pxA, "StzCorrelationTest")
+	_CheckNumericList(pxB, "StzCorrelationTest")
+	if Len(pxA) != Len(pxB)
 		StzRaise("StzCorrelationTest: both lists must be the same length (got " +
-		         len(paA) + " and " + len(paB) + ").")
-	ok
+		         String(Len(pxA)) + " and " + String(Len(pxB)) + ").")
+	end
 	return StzHypothesisResult(
-		StzEngineCorrelationTest(paA, paB),
+		StzEngineCorrelationTest(pxA, pxB),
 		"Pearson correlation",
 		"the true correlation is not zero")
-
+end
 
 #---------------------------------------------------------------#
 
-func _CheckNumericList(paList, cWho)
-	if NOT isList(paList)
-		StzRaise(cWho + ": give me a list of numbers.")
-	ok
-	_nLen_ = len(paList)
-	for _iCk_ = 1 to _nLen_
-		if NOT isNumber(paList[_iCk_])
-			StzRaise(cWho + ": every item must be a number (item " + _iCk_ +
+func _CheckNumericList(pxList, tWho)
+	if not IsList(pxList)
+		StzRaise(tWho + ": give me a list of numbers.")
+	end
+	nLen = Len(pxList)
+	for iCk = 1 to nLen
+		if not IsNumber(pxList[iCk])
+			StzRaise(tWho + ": every item must be a number (item " + String(iCk) +
 			         " is not).")
-		ok
-	next
+		end
+	end
+end

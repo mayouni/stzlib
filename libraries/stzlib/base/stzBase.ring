@@ -1113,18 +1113,18 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
 
 # Loading files related to STATS module
 
-    load "stats/stzDataSet.ring"
-    load "stats/stzBarPlot.ring"
-    load "stats/stzHBarPlot.ring"
-    load "stats/stzMBarPlot.ring"
-    load "stats/stzSurfacePlot.ring"
-    load "stats/stzScatterPlot.ring"
-    load "stats/stzHistogram.ring"
-    load "stats/stzHypothesis.ring"
-    load "stats/stzDataWrangler.ring"
-    load "stats/stzCoeffExtractor.ring"
-    load "stats/stzLinearSolver.ring"
-    load "stats/stzStochasticSolver.ring"
+    load "stats/stzDataSet.haro"
+    load "stats/stzBarPlot.haro"
+    load "stats/stzHBarPlot.haro"
+    load "stats/stzMBarPlot.haro"
+    load "stats/stzSurfacePlot.haro"
+    load "stats/stzScatterPlot.haro"
+    load "stats/stzHistogram.haro"
+    load "stats/stzHypothesis.haro"
+    load "stats/stzDataWrangler.haro"
+    load "stats/stzCoeffExtractor.haro"
+    load "stats/stzLinearSolver.haro"
+    load "stats/stzStochasticSolver.haro"
 
     # SPC -- the Shewhart, EWMA and CUSUM control charts, their unbiasing
     # constants, and the capability indices. Guarded against the published

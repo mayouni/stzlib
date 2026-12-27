@@ -16,12 +16,12 @@ Scenario("stzDataSet.Percentile refuses a percent outside 0..100 instead of pani
 	cErr = "" try oDS.Percentile("50") catch cErr = cCatchError done
 	Then("a text percent raises a normal error", StzFindFirst("number", cErr) > 0, TRUE)
 	When("the engine function is called directly, past the Ring check")
-	if isPointer(oDS.@pEngineStats) or isNumber(oDS.@pEngineStats)
-		cErr = "" try StzEngineStatsPercentile(oDS.@pEngineStats, -1) catch cErr = cCatchError done
+	if isPointer(oDS.@xEngineStats) or isNumber(oDS.@xEngineStats)
+		cErr = "" try StzEngineStatsPercentile(oDS.@xEngineStats, -1) catch cErr = cCatchError done
 		Then("the engine bridge raises for -1 too", StzFindFirst("percentile", cErr) > 0, TRUE)
-		cErr = "" try StzEngineStatsPercentile(oDS.@pEngineStats, 150) catch cErr = cCatchError done
+		cErr = "" try StzEngineStatsPercentile(oDS.@xEngineStats, 150) catch cErr = cCatchError done
 		Then("and for 150", StzFindFirst("percentile", cErr) > 0, TRUE)
-		Then("and still answers 50", StzEngineStatsPercentile(oDS.@pEngineStats, 50), 2)
+		Then("and still answers 50", StzEngineStatsPercentile(oDS.@xEngineStats, 50), 2)
 	ok
 EndScenario()
 

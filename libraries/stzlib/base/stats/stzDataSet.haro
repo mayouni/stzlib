@@ -1,0 +1,4699 @@
+
+#==========================================================================#
+#  stzDataSet Cass - Statistics Layer of the Softanza Analytics Framework  #
+#     Four Pillars: Comparison | Composition | Distribution | Relation     #
+#==========================================================================#
+
+# Global configuration for missing values
+$vSTAT_MISSING_VALUES = [ "", 'NA', 'NULL', 'n/a', '#N/A' ]
+
+# The confidence levels people commonly ask for -- LEVELS ONLY, no values.
+#
+# This was a table of z values, in three stages. Originally ConfidenceInterval()
+# recognised 90/95/99 and silently answered 95 for anything else: a wrong answer
+# wearing a right answer's face. The 2026-07-25 repair replaced that with these
+# eight published levels and made everything else RAISE, which was honest but still
+# a restriction -- the engine had no inverse incomplete beta, so a t value could not
+# be computed at all.
+#
+# Phase 4 of the numeric foundation added it (engine/src/special.zig), so the values
+# are now COMPUTED for any level and any degrees of freedom, and the list keeps only
+# the levels. Holding the numbers here as well would make this a second source for a
+# quantity the engine already defines -- it said 1.959964 where the true value is
+# 1.959963984540054 -- and a second source for one quantity is precisely the defect
+# phases 0, 3 and 4 each had to repair.
+$vStzCommonConfidenceLevels = [ 80, 85, 90, 95, 98, 99, 99.5, 99.9 ]
+
+# Thresholds and Constants
+$nSmallSampleSizeThreshold = 30
+$nSkewnessThreshold = 0.5
+$nKurtosisThreshold = 3
+$nDiversityThreshold = 0.3
+$nEntropyThreshold = 1.5
+$nMeanDifferenceThreshold = 0.05
+$nVarThreshold = 30
+$nCorrelationThreshold = 0.7
+$nOutlierThreshold = 0.1
+$nNormalityThreshold = 0.05
+$nMovingAverageWindow = 5
+
+# Insight Templates
+$vEmptyInsightTemplates = [
+    [ [:condition, "Count() = 0"], [:template, "Dataset is empty - No analysis possible without data."] ]
+]
+
+$vMixedInsightTemplates = [ 
+    [
+        [:condition, "DataType() = 'mixed'"],
+        [:template, "Mixed dataset containing both numeric and categorical data. Consider separating data types for specialized analysis."]
+    ]
+]
+
+$vNumericInsightTemplates = [
+    # Central Tendency Analysis
+    [
+        [:condition, "abs(Mean() - Median()) / max(abs(Mean()), abs(Median()), 1) < $nMeanDifferenceThreshold"],
+        [:template, "Data shows symmetric distribution (mean {Mean()} ≈ median {Median()}), suggesting normal-like behavior."]
+    ],
+    [
+        [:condition, "Mean() > Median() and abs(Skewness()) > $nSkewnessThreshold"],
+        [:template, "Right-skewed distribution detected (mean {Mean()} > median {Median()}, skewness {Skewness()}). Consider median-based analysis."]
+    ],
+    [
+        [:condition, "Mean() < Median() and abs(Skewness()) > $nSkewnessThreshold"],
+        [:template, "Left-skewed distribution detected (mean {Mean()} < median {Median()}, skewness {Skewness()}). Outliers may be affecting the mean."]
+    ],
+    
+    # Variability Analysis
+    [
+        [:condition, "CoefficientOfVariation() < 15"],
+        [:template, "Low variability (CV = {CoefficientOfVariation()}%) indicates consistent, homogeneous data."]
+    ],
+    [
+        [:condition, "CoefficientOfVariation() > $nVarThreshold"],
+        [:template, "High variability (CV = {CoefficientOfVariation()}%) suggests heterogeneous data with significant spread."]
+    ],
+    [
+        [:condition, "IQR() > 0 and (Q3() - Q1()) / Range() > 0.5"],
+        [:template, "Data concentrated in middle 50% (IQR = {IQR()}, Range = {Range()}). Potential outliers at extremes."]
+    ],
+    
+    # Distribution Shape Analysis
+    [
+        [:condition, "abs(Kurtosis()) > $nKurtosisThreshold"],
+        [:template, "Extreme kurtosis detected ({Kurtosis()}). Distribution has heavy tails and potential extreme values."]
+    ],
+    [
+        [:condition, "ContainsOutliers() and len(Outliers()) / Count() > $nOutlierThreshold"],
+        [:template, "Significant outliers detected ({len(Outliers())} outliers, {len(Outliers()) / Count() * 100}% of data). Consider robust statistics."]
+    ],
+    
+    # Sample Size Considerations
+    [
+        [:condition, "Count() >= $nSmallSampleSizeThreshold and StandardDeviation() / sqrt(Count()) < Mean() * 0.1"],
+        [:template, "Large sample with stable mean estimate (n={Count()}, SEM={StandardDeviation() / sqrt(Count())}). High confidence in central tendency."]
+    ],
+    
+    # Normality Assessment
+    [
+        [:condition, "abs(Skewness()) < 0.5 and abs(Kurtosis()) < 1"],
+        [:template, "Near-normal distribution characteristics (skewness {Skewness()}, kurtosis {Kurtosis()}). Parametric methods appropriate."]
+    ]
+]
+
+$vCategoricalInsightTemplates = [
+    [
+        [:condition, "DataType() = 'categorical' and Diversity() < $nDiversityThreshold"],
+        [:template, "Low diversity ({Diversity() * 100}%) indicates dominant categories - {UniqueCount()} unique values from {Count()} observations."]
+    ],
+    [
+        [:condition, "DataType() = 'categorical' and Diversity() > 0.8"],
+        [:template, "High diversity ({Diversity() * 100}%) suggests evenly distributed categories or many unique values."]
+    ],
+    [
+        [:condition, "DataType() = 'categorical' and EntropyIndex() > $nEntropyThreshold"],
+        [:template, "High information content (entropy = {EntropyIndex()}) indicates balanced categorical distribution."]
+    ],
+    [
+        [:condition, "DataType() = 'categorical' and ModeCount() / Count() > 0.5"],
+        [:template, "Single category dominates ({ModeCount() / Count() * 100}% are '{Mode()[1]}') - consider binary classification."]
+    ]
+]
+
+# Simplified Recommendation Templates
+$vRecommendations = [
+    # Sample Size Recommendations
+    [
+        [:condition, "Count() < $nSmallSampleSizeThreshold"],
+        [:recommendation, "Small sample size (n={Count()}) prone to outlier influence. Use non-parametric methods, bootstrap confidence intervals, TrimmedMean(), and interpret results cautiously."]
+    ],
+    
+    # Skewness Handling
+    [
+        [:condition, "abs(Skewness()) > $nSkewnessThreshold and DataType() = 'numeric'"],
+        [:recommendation, "Skewed data (skewness = {Skewness()}) makes mean unreliable. Use Median(), IQR(), and Quartiles() for robust central tendency analysis."]
+    ],
+    
+    # Outlier Management
+    [
+        [:condition, "ContainsOutliers() and len(Outliers()) / Count() > 0.05"],
+        [:recommendation, "Outliers detected ({len(Outliers())} values) can distort statistics. Apply TrimmedMean(10) and RobustScale(), or investigate data quality."]
+    ],
+    
+    # Normality Violations
+    [
+        [:condition, "DataType() = 'numeric' and (abs(Skewness()) > 1 or abs(Kurtosis()) > 3)"],
+        [:recommendation, "Non-normal distribution violates test assumptions. Use non-parametric tests, percentile-based confidence intervals, or apply Normalize()/Standardize()."]
+    ],
+    
+    # High Variability
+    [
+        [:condition, "CoefficientOfVariation() > 50 and DataType() = 'numeric'"],
+        [:recommendation, "Extremely high variability (CV = {CoefficientOfVariation()}%) may indicate multiple populations. Consider subgroup analysis or use MovingAverage({$nMovingAverageWindow}) to identify patterns."]
+    ],
+    
+    # Categorical Data Insights
+    [
+        [:condition, "DataType() = 'categorical' and UniqueCount() / Count() > 0.9"],
+        [:recommendation, "Too many unique categories ({UniqueCount()}/{Count()}) creates sparse data problems. Group categories with frequency < 5% into 'Other' category."]
+    ],
+    
+    # Trend Analysis
+    [
+        [:condition, "DataType() = 'numeric' and Count() >= 5"],
+        [:recommendation, "Sequential data contains temporal patterns. Apply TrendAnalysis() and MovingAverage({$nMovingAverageWindow}) to smooth fluctuations and identify trends."]
+    ]
+]
+
+# Domain-Specific Rules
+$vDomainInsightRules = [
+
+    [:finance, [
+        [
+            [:condition, "CoefficientOfVariation() > 25"],
+            [:template, "High financial volatility (CV = {CoefficientOfVariation()}%). Risk assessment required."]
+        ],
+        [
+            [:condition, "abs(Skewness()) > 1"],
+            [:template, "Asymmetric returns distribution (skewness = {Skewness()}). Consider VaR and tail risk measures."]
+        ],
+        [
+            [:condition, "ContainsOutliers()"],
+            [:template, "Extreme market events detected ({len(Outliers())} outliers). Stress testing recommended."]
+        ]
+    ]],
+
+    [:healthcare, [
+        [
+            [:condition, "CoefficientOfVariation() > 30"],
+            [:template, "High variability in health metrics (CV = {CoefficientOfVariation()}%). Patient stratification needed."]
+        ],
+        [
+            [:condition, "ContainsOutliers()"],
+            [:template, "Outlier patients identified ({len(Outliers())} cases). Clinical review recommended."]
+        ],
+        [
+            [:condition, "abs(Skewness()) > 1"],
+            [:template, "Non-normal health distribution (skewness = {Skewness()}). Use percentile-based reference ranges."]
+        ]
+    ]],
+
+    [:education, [
+        [
+            [:condition, "Median() < 60"],
+            [:template, "Below-average performance (median = {Median()}). Curriculum review needed."]
+        ],
+        [
+            [:condition, "CoefficientOfVariation() > 40"],
+            [:template, "High performance variability (CV = {CoefficientOfVariation()}%). Differentiated instruction required."]
+        ],
+        [
+            [:condition, "abs(Skewness()) > 0.5"],
+            [:template, "Skewed score distribution (skewness = {Skewness()}). Assessment difficulty may be inappropriate."]
+        ]
+    ]],
+
+    [:quality, [
+        [
+            [:condition, "CoefficientOfVariation() < 5"],
+            [:template, "Excellent process control (CV = {CoefficientOfVariation()}%). Maintain current standards."]
+        ],
+        [
+            [:condition, "ContainsOutliers()"],
+            [:template, "Quality deviations detected ({len(Outliers())} outliers). Process investigation required."]
+        ],
+        [
+            [:condition, "Range() / Mean() > 0.2"],
+            [:template, "Wide quality range (Range/Mean = {Range() / Mean()}). Process capability study needed."]
+        ]
+    ]]
+]
+
+# Summary Templates
+$vSummaryTemplate = [
+    [:format, "text"],
+    [:sections, [
+        [
+            [:title, "Dataset Content"],
+            [:content, "{Content()}"]
+        ],
+        [
+            [:title, "Dataset Summary"],
+            [:content, [
+                "Type: {DataType()}",
+                "Count: {Count()}"
+            ]]
+        ],
+        [
+            [:condition, "DataType() = 'numeric'"],
+            [:content, [
+                "Mean: {Mean()}",
+                "Median: {Median()}",
+                "Standard Deviation: {StandardDeviation()}",
+                "Range: {Range()} ({Min()} to {Max()})",
+                "Quartiles: Q1={Quartiles()[1]}, Q2={Quartiles()[2]}, Q3={Quartiles()[3]}",
+                "Outliers: {len(Outliers())} detected"
+            ]]
+        ],
+        [
+            [:condition, "DataType() = 'categorical'"],
+            [:content, [
+                "Unique Values: {UniqueCount()}",
+                "Diversity: {Diversity() * 100}%",
+                "Most Common: {Mode()}"
+            ]]
+        ],
+        [
+            [:title, "Dataset Insights"],
+            [:content, "{Insights()}"]
+        ]
+    ]]
+]
+
+$vSummaryXTTemplate = [
+    [:format, "text"],
+    [:sections, [
+        [:inherit, "$vSummaryTemplate"],
+        [
+            [:title, "Recommendations"],
+            [:content, "{Recommendations()}"]
+        ]
+    ]]
+]
+
+# Class Capabilities Catalog
+$vStatFunctions = [
+    # === DESCRIPTIVE STATISTICS (PILLAR 1: COMPARISON) ===
+    [
+        [:function, "Mean"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric'"],
+        [:output, "number"],
+        [:description, "Calculates the arithmetic mean of the dataset."]
+    ],
+    [
+        [:function, "Median"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric'"],
+        [:output, "number"],
+        [:description, "Calculates the median of the dataset."]
+    ],
+    [
+        [:function, "Mode"],
+        [:params, []],
+        [:condition, "TRUE"],
+        [:output, "list"],
+        [:description, "Finds the most frequent value(s) in the dataset."]
+    ],
+    [
+        [:function, "StandardDeviation"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric'"],
+        [:output, "number"],
+        [:description, "Computes the standard deviation for numeric data."]
+    ],
+    [
+        [:function, "Variance"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric'"],
+        [:output, "number"],
+        [:description, "Computes the variance for numeric data."]
+    ],
+    [
+        [:function, "Range"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric'"],
+        [:output, "number"],
+        [:description, "Returns the difference between maximum and minimum values."]
+    ],
+    [
+        [:function, "Min"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric'"],
+        [:output, "number"],
+        [:description, "Returns the minimum value in the dataset."]
+    ],
+    [
+        [:function, "Max"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric'"],
+        [:output, "number"],
+        [:description, "Returns the maximum value in the dataset."]
+    ],
+    [
+        [:function, "Sum"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric'"],
+        [:output, "number"],
+        [:description, "Sums all numeric values in the dataset."]
+    ],
+    [
+        [:function, "Count"],
+        [:params, []],
+        [:condition, "TRUE"],
+        [:output, "number"],
+        [:description, "Returns the number of data points in the dataset."]
+    ],
+    [
+        [:function, "GeometricMean"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric' and AllPositive()"],
+        [:output, "number"],
+        [:description, "Calculates the geometric mean for positive numeric data."]
+    ],
+    [
+        [:function, "HarmonicMean"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric' and NoZeros()"],
+        [:output, "number"],
+        [:description, "Calculates the harmonic mean for non-zero numeric data."]
+    ],
+    [
+        [:function, "CoefficientOfVariation"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric' and Mean() != 0"],
+        [:output, "number"],
+        [:description, "Computes the coefficient of variation as a percentage."]
+    ],
+    [
+        [:function, "CompareWith"],
+        [:params, ["oOtherStats"]],
+        [:condition, "DataType() = 'numeric' and oOtherStats.DataType() = 'numeric'"],
+        [:output, "list"],
+        [:description, "Compares datasets including mean, variability, and correlation."]
+    ],
+    [
+        [:function, "SimilarityScore"],
+        [:params, ["oOtherStats"]],
+        [:condition, "DataType() = oOtherStats.DataType()"],
+        [:output, "number"],
+        [:description, "Computes similarity score (0-1) between datasets."]
+    ],
+    [
+        [:function, "ConfidenceInterval"],
+        [:params, ["nConfidence"]],
+        [:condition, "DataType() = 'numeric' and nConfidence is one of StzNormalConfidenceLevels()"],
+        [:output, "list"],
+        [:description, "Confidence interval for the mean by the NORMAL (z) approximation. " +
+                       "Sound for n >= 30; understates the interval for small n. " +
+                       "ConfidenceIntervalXT() reports the method and warns."]
+    ],
+    [
+        [:function, "WeightedMean"],
+        [:params, ["aWeights"]],
+        [:condition, "DataType() = 'numeric' and len(aWeights) = Count()"],
+        [:output, "number"],
+        [:description, "Computes weighted mean with given weights."]
+    ],
+    [
+        [:function, "TrimmedMean"],
+        [:params, ["nTrimPercent"]],
+        [:condition, "DataType() = 'numeric' and nTrimPercent >= 0 and nTrimPercent < 50"],
+        [:output, "number"],
+        [:description, "Calculates mean after trimming extreme values."]
+    ],
+    [
+        [:function, "PercentileRank"],
+        [:params, ["nValue"]],
+        [:condition, "DataType() = 'numeric'"],
+        [:output, "number"],
+        [:description, "Computes the percentile rank of a specific value."]
+    ],
+
+    # === FREQUENCY & CATEGORICAL ANALYSIS (PILLAR 2: COMPOSITION) ===
+    [
+        [:function, "FrequencyTable"],
+        [:params, []],
+        [:condition, "TRUE"],
+        [:output, "list"],
+        [:description, "Generates frequency table for the dataset."]
+    ],
+    [
+        [:function, "RelativeFrequency"],
+        [:params, []],
+        [:condition, "TRUE"],
+        [:output, "list"],
+        [:description, "Computes relative frequencies for all values."]
+    ],
+    [
+        [:function, "PercentageFrequency"],
+        [:params, []],
+        [:condition, "TRUE"],
+        [:output, "list"],
+        [:description, "Computes percentage frequencies for all values."]
+    ],
+    [
+        [:function, "UniqueCount"],
+        [:params, []],
+        [:condition, "TRUE"],
+        [:output, "number"],
+        [:description, "Counts the number of unique values in the dataset."]
+    ],
+    [
+        [:function, "UniqueValues"],
+        [:params, []],
+        [:condition, "TRUE"],
+        [:output, "list"],
+        [:description, "Returns a list of unique values in the dataset."]
+    ],
+    [
+        [:function, "Diversity"],
+        [:params, []],
+        [:condition, "TRUE"],
+        [:output, "number"],
+        [:description, "Calculates diversity index (unique values / total values)."]
+    ],
+    [
+        [:function, "EntropyIndex"],
+        [:params, []],
+        [:condition, "DataType() = 'categorical'"],
+        [:output, "number"],
+        [:description, "Computes Shannon entropy for categorical data."]
+    ],
+    [
+        [:function, "ContingencyTable"],
+        [:params, ["oOtherDataSet"]],
+        [:condition, "TRUE"],
+        [:output, "list"],
+        [:description, "Creates contingency table with another dataset."]
+    ],
+    [
+        [:function, "ModeCount"],
+        [:params, []],
+        [:condition, "TRUE"],
+        [:output, "number"],
+        [:description, "Returns the frequency of the mode value(s)."]
+    ],
+
+    # === SHAPE & SPREAD ANALYSIS (PILLAR 3: DISTRIBUTION) ===
+    [
+        [:function, "Percentile"],
+        [:params, ["nPercent"]],
+        [:condition, "DataType() = 'numeric' and nPercent >= 0 and nPercent <= 100"],
+        [:output, "number"],
+        [:description, "Computes percentile using interpolation method."]
+    ],
+    [
+        [:function, "PercentileXT"],
+        [:params, ["nPercent", "cMethod"]],
+        [:condition, "DataType() = 'numeric' and nPercent >= 0 and nPercent <= 100"],
+        [:output, "number"],
+        [:description, "Computes percentile with specified method (interpolation/nearest)."]
+    ],
+    [
+        [:function, "Q1"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric'"],
+        [:output, "number"],
+        [:description, "Returns the first quartile (25th percentile)."]
+    ],
+    [
+        [:function, "Q2"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric'"],
+        [:output, "number"],
+        [:description, "Returns the second quartile (50th percentile, median)."]
+    ],
+    [
+        [:function, "Q3"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric'"],
+        [:output, "number"],
+        [:description, "Returns the third quartile (75th percentile)."]
+    ],
+    [
+        [:function, "IQR"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric'"],
+        [:output, "number"],
+        [:description, "Computes the interquartile range (Q3 - Q1)."]
+    ],
+    [
+        [:function, "Quartiles"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric'"],
+        [:output, "list"],
+        [:description, "Returns a list of all quartiles."]
+    ],
+    [
+        [:function, "Skewness"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric'"],
+        [:output, "number"],
+        [:description, "Computes the skewness of numeric data."]
+    ],
+    [
+        [:function, "Kurtosis"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric'"],
+        [:output, "number"],
+        [:description, "Computes the excess kurtosis of numeric data."]
+    ],
+    [
+        [:function, "ContainsOutliers"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric'"],
+        [:output, "bool"],
+        [:description, "Checks for the presence of outliers in the dataset."]
+    ],
+    [
+        [:function, "Outliers"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric'"],
+        [:output, "list"],
+        [:description, "Returns a list of outlier values."]
+    ],
+    [
+        [:function, "IsOutlier"],
+        [:params, ["nValue"]],
+        [:condition, "DataType() = 'numeric'"],
+        [:output, "bool"],
+        [:description, "Checks if a specific value is an outlier."]
+    ],
+    [
+        [:function, "ZScores"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric'"],
+        [:output, "list"],
+        [:description, "Computes z-scores for all numeric data points."]
+    ],
+    [
+        [:function, "MovingAverage"],
+        [:params, ["nWindow"]],
+        [:condition, "DataType() = 'numeric' and nWindow > 0 and nWindow <= Count()"],
+        [:output, "list"],
+        [:description, "Calculates moving average over specified window size."]
+    ],
+    [
+        [:function, "TrendAnalysis"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric' and Count() >= 3"],
+        [:output, "string"],
+        [:description, "Detects trends (up, down, stable) in numeric data."]
+    ],
+    [
+        [:function, "Deciles"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric'"],
+        [:output, "list"],
+        [:description, "Returns deciles of numeric data (10th, 20th, ..., 90th percentiles)."]
+    ],
+    [
+        [:function, "BoxPlotStats"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric'"],
+        [:output, "list"],
+        [:description, "Prepares statistical values for box plot visualization."]
+    ],
+    [
+        [:function, "NormalityTest"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric' and Count() >= 8"],
+        [:output, "list"],
+        [:description, "Performs heuristic normality test using skewness and kurtosis."]
+    ],
+
+    # === CORRELATION & ASSOCIATION ANALYSIS (PILLAR 4: RELATION) ===
+    [
+        [:function, "CorrelationWith"],
+        [:params, ["oOtherStats"]],
+        [:condition, "DataType() = 'numeric' and oOtherStats.DataType() = 'numeric' and Count() = oOtherStats.Count()"],
+        [:output, "number"],
+        [:description, "Computes Pearson correlation coefficient with another dataset."]
+    ],
+    [
+        [:function, "CovarianceWith"],
+        [:params, ["oOtherStats"]],
+        [:condition, "DataType() = 'numeric' and oOtherStats.DataType() = 'numeric' and Count() = oOtherStats.Count()"],
+        [:output, "number"],
+        [:description, "Computes covariance between datasets."]
+    ],
+    [
+        [:function, "RankCorrelationWith"],
+        [:params, ["oOtherStats"]],
+        [:condition, "DataType() = 'numeric' and oOtherStats.DataType() = 'numeric' and Count() = oOtherStats.Count()"],
+        [:output, "number"],
+        [:description, "Computes Spearman's rank correlation coefficient."]
+    ],
+    [
+        [:function, "ChiSquareWith"],
+        [:params, ["oOtherStats"]],
+        [:condition, "DataType() = 'categorical' and oOtherStats.DataType() = 'categorical'"],
+        [:output, "list"],
+        [:description, "Performs chi-square test for categorical data association."]
+    ],
+    [
+        [:function, "RegressionCoefficients"],
+        [:params, ["oOtherDataSet"]],
+        [:condition, "DataType() = 'numeric' and oOtherDataSet.DataType() = 'numeric' and Count() = oOtherDataSet.Count()"],
+        [:output, "list"],
+        [:description, "Computes linear regression coefficients (slope, intercept)."]
+    ],
+    [
+        [:function, "PartialCorrelation"],
+        [:params, ["oDataSetY", "oDataSetZ"]],
+        [:condition, "DataType() = 'numeric' and oDataSetY.DataType() = 'numeric' and oDataSetZ.DataType() = 'numeric' and Count() = oDataSetY.Count() and Count() = oDataSetZ.Count()"],
+        [:output, "number"],
+        [:description, "Computes partial correlation controlling for a third dataset."]
+    ],
+    [
+        [:function, "MutualInformation"],
+        [:params, ["oOtherDataSet"]],
+        [:condition, "DataType() = 'categorical' and oOtherDataSet.DataType() = 'categorical'"],
+        [:output, "number"],
+        [:description, "Computes mutual information for categorical data."]
+    ],
+
+    # === DATA PROCESSING ===
+    [
+        [:function, "Normalize"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric'"],
+        [:output, "list"],
+        [:description, "Applies min-max normalization to scale data to 0-1 range."]
+    ],
+    [
+        [:function, "Standardize"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric'"],
+        [:output, "list"],
+        [:description, "Applies z-score standardization (mean=0, std=1)."]
+    ],
+    [
+        [:function, "RobustScale"],
+        [:params, []],
+        [:condition, "DataType() = 'numeric'"],
+        [:output, "list"],
+        [:description, "Scales data using median and IQR for outlier resistance."]
+    ],
+
+    # === DATA QUALITY ===
+    [
+        [:function, "ValidateData"],
+        [:params, []],
+        [:condition, "TRUE"],
+        [:output, "list"],
+        [:description, "Checks data integrity (empty, nulls, outliers, variance)."]
+    ],
+
+    # === DYNAMIC INSIGHT GENERATION ===
+    [
+        [:function, "GenerateInsight"],
+        [:params, []],
+        [:condition, "TRUE"],
+        [:output, "string"],
+        [:description, "Generates insights based on data type and templates."]
+    ],
+    [
+        [:function, "InsightsXT"],
+        [:params, []],
+        [:condition, "TRUE"],
+        [:output, "list"],
+        [:description, "Generates insights including domain-specific rules."]
+    ],
+    [
+        [:function, "InsightsOfDomain"],
+        [:params, ["cDomain"]],
+        [:condition, "TRUE"],
+        [:output, "list"],
+        [:description, "Generates insights for a specific domain."]
+    ],
+    [
+        [:function, "AddInsightRule"],
+        [:params, ["cDomain", "cCondition", "cInsight"]],
+        [:condition, "TRUE"],
+        [:output, "void"],
+        [:description, "Adds a domain-specific insight rule."]
+    ],
+    [
+        [:function, "AddWeightedRule"],
+        [:params, ["cDomain", "cCondition", "cInsight", "nWeight"]],
+        [:condition, "nWeight > 0"],
+        [:output, "void"],
+        [:description, "Adds a weighted domain-specific insight rule."]
+    ],
+    [
+        [:function, "PrioritizedInsights"],
+        [:params, ["cDomain"]],
+        [:condition, "TRUE"],
+        [:output, "list"],
+        [:description, "Returns domain insights sorted by weight."]
+    ],
+
+    # === DYNAMIC RECOMMENDATION SYSTEM ===
+    [
+        [:function, "RecommendAnalysis"],
+        [:params, []],
+        [:condition, "TRUE"],
+        [:output, "list"],
+        [:description, "Generates analysis recommendations based on data conditions."]
+    ],
+
+    # === DYNAMIC REPORTING SYSTEM ===
+    [
+        [:function, "Summary"],
+        [:params, []],
+        [:condition, "TRUE"],
+        [:output, "string"],
+        [:description, "Generates standard summary report of the dataset."]
+    ],
+    [
+        [:function, "SummaryXT"],
+        [:params, []],
+        [:condition, "TRUE"],
+        [:output, "string"],
+        [:description, "Generates extended summary with recommendations."]
+    ],
+    [
+        [:function, "Export"],
+        [:params, []],
+        [:condition, "TRUE"],
+        [:output, "list"],
+        [:description, "Exports statistical results as structured data."]
+    ]
+]
+
+# Plan Templates - Define common analysis patterns
+$vPlanTemplates = [
+    
+    # EXPLORATORY DATA ANALYSIS
+    [:eda, [
+		[:name, "eda"],
+        [:title, "Exploratory Data Analysis"],
+        [:description, "Comprehensive data exploration and understanding"],
+        [:steps, [
+            [ [:function, "ValidateData"], [:required, 1], [:description, "Check data quality"] ],
+            [ [:function, "DataType"], [:required, 1], [:description, "Identify data type"] ],
+            [ [:function, "Count"], [:required, 1], [:description, "Get sample size"] ],
+            [ [:condition, "DataType() = 'numeric'"], [:function, "Mean"], [:description, "Central tendency"] ],
+            [ [:condition, "DataType() = 'numeric'"], [:function, "Median"], [:description, "Robust center"] ],
+            [ [:condition, "DataType() = 'numeric'"], [:function, "StandardDeviation"], [:description, "Variability"] ],
+            [ [:condition, "DataType() = 'numeric'"], [:function, "Quartiles"], [:description, "Distribution shape"] ],
+            [ [:condition, "DataType() = 'numeric'"], [:function, "Skewness"], [:description, "Asymmetry check"] ],
+            [ [:condition, "DataType() = 'numeric'"], [:function, "ContainsOutliers"], [:description, "Outlier detection"] ],
+            [ [:condition, "DataType() = 'categorical'"], [:function, "FrequencyTable"], [:description, "Category distribution"] ],
+            [ [:condition, "DataType() = 'categorical'"], [:function, "Diversity"], [:description, "Category balance"] ]
+        ]]
+    ]],
+    
+    # NORMALITY ASSESSMENT
+    [:normality, [
+		[:name, "normality"],
+        [:title, "Normality Assessment Plan"],
+        [:description, "Determine if data follows normal distribution"],
+        [:steps, [
+            [ [:function, "Count"], [:required, 1], [:description, "Check sample size adequacy"] ],
+            [ [:condition, "Count() >= 8"], [:function, "NormalityTest"], [:description, "Formal normality test"] ],
+            [ [:function, "Skewness"], [:required, 1], [:description, "Check asymmetry"] ],
+            [ [:function, "Kurtosis"], [:required, 1], [:description, "Check tail behavior"] ],
+            [ [:function, "BoxPlotStats"], [:required, 1], [:description, "Visual normality indicators"] ],
+            [ [:condition, "ContainsOutliers()"], [:function, "Outliers"], [:description, "Outlier impact on normality"] ]
+        ]]
+    ]],
+    
+    # CORRELATION ANALYSIS
+    [:correlation, [
+		[:name, "correlation"],
+        [:title, "Correlation Analysis Plan"],
+        [:description, "Analyze relationships between variables"],
+        [:steps, [
+            [ [:function, "DataType"], [:required, 1], [:description, "Verify numeric data"] ],
+            [ [:function, "Count"], [:required, 1], [:description, "Check sample size"] ],
+            [ [:function, "NormalityTest"], [:description, "Test normality assumption"] ],
+            [ [:condition, "abs(Skewness()) < 0.5 and abs(Kurtosis()) < 1"], [:function, "CorrelationWith"], [:description, "Pearson correlation (normal data)"] ],
+            [ [:condition, "abs(Skewness()) >= 0.5 or abs(Kurtosis()) >= 1"], [:function, "RankCorrelationWith"], [:description, "Spearman correlation (non-normal data)"] ],
+            [ [:function, "CovarianceWith"], [:description, "Covariance analysis"] ],
+            [ [:condition, "abs(CorrelationWith(oOther)) > 0.3"], [:function, "RegressionCoefficients"], [:description, "Linear relationship modeling"] ]
+        ]]
+    ]],
+    
+    # OUTLIER ANALYSIS
+    [:outliers, [
+		[:name, "outliers"],
+        [:title, "Outlier Detection and Analysis"],
+        [:description, "Comprehensive outlier identification and impact assessment"],
+        [:steps, [
+            [ [:function, "ContainsOutliers"], [:required, 1], [:description, "Initial outlier detection"] ],
+            [ [:condition, "ContainsOutliers()"], [:function, "Outliers"], [:description, "List outlier values"] ],
+            [ [:condition, "ContainsOutliers()"], [:function, "ZScores"], [:description, "Standardized scores"] ],
+            [ [:function, "Mean"], [:required, 1], [:description, "Mean with outliers"] ],
+            [ [:condition, "ContainsOutliers()"], [:function, "TrimmedMean"], [:args, [10]], [:description, "Robust mean (10% trimmed)"] ],
+            [ [:function, "Median"], [:required, 1], [:description, "Outlier-resistant center"] ],
+            [ [:condition, "ContainsOutliers()"], [:function, "RobustScale"], [:description, "Outlier-resistant scaling"] ]
+        ]]
+    ]],
+    
+    # TREND ANALYSIS  
+    [:trends, [
+		[:name, "trends"],
+        [:title, "Time Series Trend Analysis"],
+        [:description, "Analyze temporal patterns and trends"],
+        [:steps, [
+            [ [:function, "Count"], [:required, 1], [:description, "Check sufficient data points"] ],
+            [ [:condition, "Count() >= 3"], [:function, "TrendAnalysis"], [:description, "Overall trend direction"] ],
+            [ [:condition, "Count() >= 5"], [:function, "MovingAverage"], [:args, [5]], [:description, "Smooth short-term fluctuations"] ],
+            [ [:condition, "Count() >= 10"], [:function, "MovingAverage"], [:args, [10]], [:description, "Long-term trend smoothing"] ],
+            [ [:function, "StandardDeviation"], [:description, "Trend stability assessment"] ],
+            [ [:function, "Range"], [:description, "Trend magnitude"] ]
+        ]]
+    ]],
+    
+    # QUALITY CONTROL
+    [:quality, [
+		[:name, "quality"],
+        [:title, "Quality Control Analysis"],
+        [:description, "Statistical process control and quality assessment"],
+        [:steps, [
+            [ [:function, "ValidateData"], [:required, 1], [:description, "Data integrity check"] ],
+            [ [:function, "Mean"], [:required, 1], [:description, "Process center"] ],
+            [ [:function, "StandardDeviation"], [:required, 1], [:description, "Process variation"] ],
+            [ [:function, "CoefficientOfVariation"], [:required, 1], [:description, "Process consistency"] ],
+            [ [:function, "ContainsOutliers"], [:required, 1], [:description, "Process anomalies"] ],
+            [ [:condition, "ContainsOutliers()"], [:function, "Outliers"], [:description, "Out-of-control points"] ],
+            [ [:function, "Range"], [:description, "Process spread"] ],
+            [ [:condition, "Count() >= 5"], [:function, "TrendAnalysis"], [:description, "Process drift detection"] ]
+        ]]
+    ]]
+
+]
+
+# Goal-based Plan mapping
+$vPlanGoals = [
+    [:understand, :eda],
+    [:explore, :eda],
+    [:summarize, :eda],
+    
+    [:normality, :normality],
+    [:normal_distribution, :normality],
+    [:test_assumptions, :normality],
+    
+    [:relationship, :correlation],
+    [:correlation, :correlation],
+    [:relation, :correlation],
+    [:association, :correlation],
+    
+    [:outliers, :outliers],
+    [:anomalies, :outliers],
+    [:unusual_values, :outliers],
+    
+    [:trend, :trends],
+	[:trends, :trends],
+    [:time_series, :trends],
+    [:temporal_analysis, :trends],
+    
+    [:quality_control, :quality],
+    [:process_control, :quality],
+    [:quality_analysis, :quality],
+    [:quality_assessment, :quality]
+]
+
+#TODO Move the data setting to a stzDataSetData.ring file and host it in /data subfolder
+
+# Helper Functions
+
+# The confidence levels people commonly ask for. NO LONGER A RESTRICTION -- since
+# phase 4 of the numeric foundation any level at all can be computed, and this list
+# is kept only because the insight templates quote it and because a UI wants
+# somewhere to start.
+func StzNormalConfidenceLevels
+	xOut = []
+	nN = Len($vStzCommonConfidenceLevels)
+	for i = 1 to nN
+		xOut + $vStzCommonConfidenceLevels[i]
+	end
+	return xOut
+end
+# The two-sided z critical value for ANY confidence level, from the engine's
+# inverse normal CDF.
+#
+# This used to be a lookup in an eight-row table that RAISED on anything else --
+# which was the honest thing to do while the engine had no inverse incomplete beta,
+# and is now simply worse than computing it. The table is gone rather than kept
+# alongside: it was a second source for one quantity (it held 1.959964 where the
+# real value is 1.959963984540054), and a second source for one quantity is the
+# defect phases 0, 3 and 4 each had to repair.
+func StzNormalCriticalValue(pxLevel)
+	if not IsNumber(pxLevel) or StzIsAtMost(pxLevel, 0) or StzIsAtMost(100, pxLevel)
+		StzRaise("StzNormalCriticalValue: a confidence level is a percentage " +
+		         "strictly between 0 and 100, not " + @@(pxLevel) + ".")
+	end
+	return StzEngineCriticalValue(pxLevel, 0)
+end
+# The two-sided STUDENT t critical value, which is what a confidence interval
+# from a sample actually needs. df = n - 1.
+#
+# This is the function the library was missing. `ConfidenceInterval` was labelled
+# "t-distribution" while using z, so for n = 5 it was 41% too narrow -- worse as
+# the sample shrank, which is exactly when the distinction matters.
+func StzTCriticalValue(pxLevel, pxDF)
+	if not IsNumber(pxLevel) or StzIsAtMost(pxLevel, 0) or StzIsAtMost(100, pxLevel)
+		StzRaise("StzTCriticalValue: a confidence level is a percentage " +
+		         "strictly between 0 and 100, not " + @@(pxLevel) + ".")
+	end
+	if not IsNumber(pxDF) or StzIsLess(pxDF, 1)
+		StzRaise("StzTCriticalValue: degrees of freedom must be at least 1.")
+	end
+	return StzEngineCriticalValue(pxLevel, pxDF)
+end
+func StzMissingValues
+    return $vSTAT_MISSING_VALUES
+end
+	func MissingValues
+		return StzMissingValues()
+	end
+	func @MissingValues
+		return StzMissingValues()
+	end
+func StzDataSetTemplates
+    xResult = $vEmptyInsightTemplates
+
+    nLen = Len($vNumericInsightTemplates)
+    for i = 1 to nLen
+        xResult + $vNumericInsightTemplates[i]
+    end
+
+    nLen = Len($vCategoricalInsightTemplates)
+    for i = 1 to nLen
+        xResult + $vCategoricalInsightTemplates[i]
+    end
+
+    nLen = Len($vMixedInsightTemplates)
+    for i = 1 to nLen
+        xResult + $vMixedInsightTemplates[i]
+    end
+
+    return xResult
+end
+	func DataSetTemplates
+		return StzDataSetTemplates()
+	end
+func StzDataSetTemplatesXT(tType)
+    if StzIsTrue(CheckParams()) and not IsString(tType)
+        SteRaise("Incorrect param type! cType must be a string.")
+    end
+
+    switch tType
+    case "empty"
+        return $vEmptyInsightTemplates
+    case "numeric"
+        return $vNumericInsightTemplates
+    case "categorical"
+        return $vCategoricalInsightTemplates
+    case "mixed"
+        return $vMixedInsightTemplates
+    else
+        return []
+    end
+end
+	func DataSetTemplatesXT(tType)
+		return StzDataSetTemplatesXT(tType)
+	end
+func StzTrend(pxDataSet)
+	return StzDataSetQ(pxDataSet).Trend()
+end
+	func Trend(pxDataSet)
+		return StzTrend(pxDataSet)
+	end
+	func TrendAnalysis(pxDataSet)
+		return StzTrend(pxDataSet)
+	end
+func StzGeneratePlanFor(pxData, xGoal)
+    oStats = new stzDataSet(pxData)
+    return oStats.GeneratePlan(xGoal)
+end
+	func GeneratePlanFor(pxData, xGoal)
+		return StzGeneratePlanFor(pxData, xGoal)
+	end
+func StzExecutePlanFor(pxData, xGoal)
+    oStats = new stzDataSet(pxData)
+    return oStats.ExecutePlan(xGoal, 1)
+end
+	func ExecutePlanFor(pxData, xGoal)
+		return StzExecutePlanFor(pxData, xGoal)
+	end
+func StzPlanSummaryFor(pxData, xGoal)
+    oStats = new stzDataSet(pxData)
+    return oStats.PlanSummary(xGoal)
+end
+	func PlanSummaryFor(pxData, xGoal)
+		return StzPlanSummaryFor(pxData, xGoal)
+	end
+func StzDataSetQ(pxData)
+	return new stzDataSet(pxData)
+end
+func StzCompareDatasets(pxData1, pxData2)
+	oStats1 = new stzDataSet(pxData1)
+	oStats2 = new stzDataSet(pxData2)
+	return oStats1.CompareWith(oStats2)
+end
+	func CompareDatasets(pxData1, pxData2)
+		return StzCompareDatasets(pxData1, pxData2)
+	end
+#-------------#
+#  THE CLASS  #
+#-------------#
+
+# Holds a list of numbers or categories and answers descriptive, distribution, relation and quality questions about it, with rules that turn the figures into written insights.
+#
+# The data type is detected when the set is built (numeric, categorical, mixed or empty) and missing
+# markers such as NA are dropped. Numeric statistics answer 0 for data that is not numeric, and the
+# count-based ones need two to four values. The methods fall in groups: the descriptive ones (Mean,
+# Median, Mode, spread, quartiles, Percentile), frequency and diversity for categories, shape and
+# outliers (Skew, Kurtosis, Outliers, ZScores, TrendAnalysis), relation to a second data set given
+# as an argument (CorrelationWith, RegressionCoefficients, ChiSquareWith, MutualInformation),
+# scaling (Normalize, Standardize, RobustScale), and the insight layer: domain rules
+# (AddInsightRule, InsightsOfDomain), plans (MakePlan, ExecutePlan) and Summary. The tables of rules
+# and plan templates are global, shared by every data set of the process, and ExecutePlan and
+# AdaptiveAnalysis print as they work. Known gaps today, each carried as a warning on its method:
+# Percentile makes the engine panic for a percent below 0 or far above 100, and WMean overflows the
+# stack.
+#
+#   receiver   o1 = new stzDataSet([ 2, 4, 4, 4, 5, 5, 7, 9 ])
+#   example    ? o1.Mean()
+#              #--> 5
+#   see        stzList, stzListOfNumbers, stzTable
+class stzDataSet from stzObject
+
+    @xData = []
+    @tDataType = "numeric"  # numeric, categorical, mixed, empty
+    @bSorted = false
+    @xSortedData = []
+    @xCache = []  # Standard Ring hash list as [ [:key, value], ... ]
+
+	@bChain = false
+	@bFirstChain = false
+
+    @nMinSampleSize = 3  # Minimum for advanced statistics
+    @xEngineStats = ""
+
+    # Returns the name of the class, in lowercase.
+    #
+    #   returns    text, "stzdataset"
+    #   see        Data, DataType
+    def ClassName
+        return "stzdataset"
+    end
+        def StzClassName
+            return this.ClassName()
+        end
+    # Builds a data set from a list, dropping missing markers such as NA or an empty text and detecting the data type; a non-list raises an error.
+    #
+    #   pxData     the list of values, numbers or text or both
+    #   returns    nothing; the object is built
+    #   note       the type is numeric, categorical, mixed or empty, and most statistics answer 0
+    #              unless it is numeric
+    #   see        Data, DataType, Count
+    def init(pxData)
+        if StzIsTrue(CheckParams())
+            if not IsList(pxData)
+                StzRaise("stzDataSet requires a list of data")
+            end
+        end
+
+        @xData = this._CleanData(pxData)
+        this._DetectDataType()
+        this._InitializeCache()
+        this._InitEngine()
+    end
+    def _CleanData(pxData)
+        # Remove missing values and prepare data
+        xCleanData = []
+        nLen = Len(pxData)
+
+        for i = 1 to nLen
+            if not StzIsTrue(this._IsMissing(pxData[i]))
+                xCleanData + pxData[i]
+            end
+        end
+        
+        return xCleanData
+    end
+    def _IsMissing(xItem)
+        if StzIsTrue(IsEmpty(xItem))
+            return 1
+        end
+
+        # A nested list/object is data, never a missing-value marker --
+        # and "" + aList raises R21 (operator on incorrect type).
+        if IsList(xItem) or IsObject(xItem)
+            return 0
+        end
+
+        tStr = StzRoundText(xItem)
+        return StzFindFirst(tStr, $vSTAT_MISSING_VALUES) > 0
+    end
+    def _DetectDataType
+        if Len(@xData) = 0
+            @tDataType = "empty"
+            return
+        end
+
+        nNumeric = 0
+        nCategorical = 0
+        nLen = Len(@xData)
+
+        for i = 1 to nLen
+            if IsNumber(@xData[i])
+                nNumeric++
+            else
+                nCategorical++
+            end
+        end
+
+        if nNumeric = nLen
+            @tDataType = "numeric"
+        elseif nCategorical = nLen
+            @tDataType = "categorical"
+        else
+            @tDataType = "mixed"
+        end
+    end
+
+    def _SortIfNeeded
+        if @tDataType = "numeric" and not @bSorted
+            @xSortedData = Sort(@xData)
+            @bSorted = true
+        end
+    end
+    #=================================================#
+    #  PILLAR 1: COMPARISON - Descriptive Statistics  #
+    #=================================================#
+
+    # Returns the arithmetic mean of the values, or 0 when the data is not entirely numeric.
+    #
+    #   returns    a number; 0 for non-numeric or empty data
+    #   see        Median, Mode, TrimmedMean, WeightedMean
+    def Mean
+        if @tDataType != "numeric" or Len(@xData) = 0
+            return 0
+        end
+        if this._EngineAvailable()
+            return StzEngineStatsMean(@xEngineStats)
+        end
+        nSum = 0
+        nLen = Len(@xData)
+        for i = 1 to nLen
+            nSum = StzPlus(nSum, @xData[i])
+        end
+        return StzDivide(nSum, nLen)
+    end
+		def Average
+			return this.Mean()
+		end
+		def Avrg
+			return this.Mean()
+		end
+
+    # Returns the middle value of the sorted data, or the average of the two middle ones when the count is even.
+    #
+    #   returns    a number; 0 for non-numeric or empty data
+    #   see        Mean, Q2, Mode
+    def Median
+        if @tDataType != "numeric" or Len(@xData) = 0
+            return 0
+        end
+        if this._EngineAvailable()
+            return StzEngineStatsMedian(@xEngineStats)
+        end
+        this._SortIfNeeded()
+        nLen = Len(@xSortedData)
+        if nLen % 2 = 1
+            return @xSortedData[Ceil(StzDivide(nLen, 2))]
+        else
+            return StzDivide(StzPlus(@xSortedData[Floor(StzDivide(nLen, 2))], @xSortedData[Floor(StzPlus(StzDivide(nLen, 2), 1))]), 2)
+        end
+    end
+
+	# Returns the most frequent value, as text; the first value to reach the top count wins a tie.
+	#
+	#   returns    text, a number kept as text such as "4"; "" for empty data
+	#   note       it also works on categorical data
+	#   see        ModeCount, FrequencyTable
+	def Mode
+	    if Len(@xData) = 0
+	        return ""
+	    end
+	
+	    tKey = "mode"
+	    xCached = this._GetCached(tKey)
+	
+	    if not StzIsTrue(IsEmpty(xCached))
+	        return xCached
+	    end
+	
+	    nLen = Len(@xData)
+	    xFreqHash = []
+	
+	    for i = 1 to nLen
+	        tItemKey = StzRoundText(@xData[i])
+	        bFound = false
+	        
+	        # Search for existing key in frequency list
+		nLenFreq = Len(xFreqHash)
+	        for j = 1 to nLenFreq
+	            if xFreqHash[j][1] = tItemKey
+	                xFreqHash[j][2]++
+	                bFound = true
+	                exit
+	            end
+	        end
+	        
+	        # Add new key if not found
+	        if not bFound
+	            xFreqHash + [tItemKey, 1]
+	        end
+	    end
+	
+	    nMaxFreq = 0
+	    tModeKey = ""
+	    nLenFreq = Len(xFreqHash)
+	
+	    for i = 1 to nLenFreq
+	        if xFreqHash[i][2] > nMaxFreq
+	            nMaxFreq = xFreqHash[i][2]
+	            tModeKey = xFreqHash[i][1]
+	        end
+	    end
+	
+	    this._SetCache(tKey, tModeKey)
+	    return tModeKey
+	end
+	    def MostFrequentValue
+		return this.Mode()
+	    end
+    # Returns the sample standard deviation, dividing by n minus 1.
+    #
+    #   returns    a number; 0 for non-numeric data or fewer than two values
+    #   note       StdDev is another name
+    #   see        StandardDeviationPopulation, Variance, ZScores
+    def StandardDeviation
+        if @tDataType != "numeric" or Len(@xData) <= 1
+            return 0
+        end
+        if this._EngineAvailable()
+            return StzEngineStatsStdDev(@xEngineStats)
+        end
+        nMean = this.Mean()
+        nSumSquares = 0
+        nLen = Len(@xData)
+        for i = 1 to nLen
+            nDiff = StzMinus(@xData[i], nMean)
+            nSumSquares = StzPlus(nSumSquares, StzTimes(nDiff, nDiff))
+        end
+        return Sqrt(StzDivide(nSumSquares, nLen - 1))
+    end
+		def StdDev
+			return this.StandardDeviation()
+		end
+		# Returns the sample standard deviation, dividing by n minus 1, the library default named outright.
+		#
+		#   returns    a number; 0 for non-numeric data or fewer than two values
+		#   see        StandardDeviation, StandardDeviationPopulation
+		def StandardDeviationSample
+			if @tDataType != "numeric" or Len(@xData) <= 1
+				return 0
+			end
+			if this._EngineAvailable()
+				return StzEngineStatsStdDevSample(@xEngineStats)
+			end
+			return this.StandardDeviation()
+		end
+		# Returns the population standard deviation, dividing by n, as the square root of the population variance.
+		#
+		#   returns    a number; 0 for non-numeric or empty data
+		#   see        StandardDeviationSample, VariancePopulation
+		def StandardDeviationPopulation
+			return Sqrt( this.VariancePopulation() )
+		end
+			def StdDevSample
+				return this.StandardDeviationSample()
+			end
+			def StdDevPopulation
+				return this.StandardDeviationPopulation()
+			end
+
+	# Returns the sample variance, dividing by n minus 1.
+	#
+	#   returns    a number; 0 for non-numeric data or fewer than two values
+	#   see        VarianceSample, VariancePopulation, StandardDeviation
+	def Variance
+	    if @tDataType != "numeric" or Len(@xData) <= 1
+	        return 0
+	    end
+	    if this._EngineAvailable()
+	        return StzEngineStatsVariance(@xEngineStats)
+	    end
+	    nMean = this.Mean()
+	    nSumSquares = 0
+	    nLen = Len(@xData)
+	    for i = 1 to nLen
+	        nDiff = StzMinus(@xData[i], nMean)
+	        nSumSquares = StzPlus(nSumSquares, StzTimes(nDiff, nDiff))
+	    end
+	    return StzDivide(nSumSquares, nLen - 1)
+	end
+		def Var
+			return this.Variance()
+		end
+		def V
+			return this.Variance()
+		end
+		# Returns the sample variance, dividing by n minus 1, the library default named outright.
+		#
+		#   returns    a number; 0 for non-numeric data or fewer than two values
+		#   see        Variance, VariancePopulation
+		#@ aka  The convention, NAMED. Variance() is the SAMPLE variance (N-1) -- the library default, matching stzList, R's var() and pandas' .var(). Ask by name and a reader never has to know the default.
+		def VarianceSample
+			if @tDataType != "numeric" or Len(@xData) <= 1
+				return 0
+			end
+			if this._EngineAvailable()
+				return StzEngineStatsVarianceSample(@xEngineStats)
+			end
+			return this.Variance()
+		end
+		# Returns the population variance, dividing by n.
+		#
+		#   returns    a number; 0 for non-numeric or empty data
+		#   see        VarianceSample, StandardDeviationPopulation
+		def VariancePopulation
+			if @tDataType != "numeric" or Len(@xData) = 0
+				return 0
+			end
+			if this._EngineAvailable()
+				return StzEngineStatsVariancePopulation(@xEngineStats)
+			end
+			nMnP = this.Mean()
+			nSsP = 0
+			nLnP = Len(@xData)
+			for iP = 1 to nLnP
+				nDfP = StzMinus(@xData[iP], nMnP)
+				nSsP = StzPlus(nSsP, StzTimes(nDfP, nDfP))
+			end
+			return StzDivide(nSsP, nLnP)
+		end
+
+    # Returns the largest value minus the smallest.
+    #
+    #   returns    a number; 0 for non-numeric or empty data
+    #   see        Min, Max, IQR
+    def Range
+        if @tDataType != "numeric" or Len(@xData) = 0
+            return 0
+        end
+        if this._EngineAvailable()
+            return StzEngineStatsRange(@xEngineStats)
+        end
+        return StzMinus(this.Max(), this.Min())
+    end
+    # Returns the smallest value.
+    #
+    #   returns    a number; "" for non-numeric or empty data
+    #   see        Max, Range
+    def Min
+        if @tDataType != "numeric" or Len(@xData) = 0
+            return ""
+        end
+        if this._EngineAvailable()
+            return StzEngineStatsMin(@xEngineStats)
+        end
+        return @Min(@xData)
+    end
+    # Returns the largest value.
+    #
+    #   returns    a number; "" for non-numeric or empty data
+    #   see        Min, Range
+    def Max
+        if @tDataType != "numeric" or Len(@xData) = 0
+            return ""
+        end
+        if this._EngineAvailable()
+            return StzEngineStatsMax(@xEngineStats)
+        end
+        return @Max(@xData)
+    end
+    # Returns the total of the values.
+    #
+    #   returns    a number; 0 for non-numeric data
+    #   see        Mean, Count
+    def Sum
+        if @tDataType != "numeric"
+            return 0
+        end
+        if this._EngineAvailable()
+            return StzEngineStatsSum(@xEngineStats)
+        end
+        nLen = Len(@xData)
+        nSum = 0
+        for i = 1 to nLen
+            nSum = StzPlus(nSum, @xData[i])
+        end
+        return nSum
+    end
+
+    # Returns how many values the data set holds, after the missing ones were dropped.
+    #
+    #   returns    a number
+    #   see        Sum, UniqueCount
+    def Count
+        return Len(@xData)
+    end
+
+    # Returns the geometric mean, the nth root of the product of the values.
+    #
+    #   returns    a number; 0 for non-numeric or empty data, or when any value is 0 or negative
+    #   see        HarmonicMean, Mean
+    def GeometricMean
+        if @tDataType != "numeric" or Len(@xData) = 0
+            return 0
+        end
+        if this._EngineAvailable()
+            return StzEngineStatsGeometricMean(@xEngineStats)
+        end
+        nLen = Len(@xData)
+        for i = 1 to nLen
+            if StzIsAtMost(@xData[i], 0)
+                return 0
+            end
+        end
+        nProduct = 1
+        for i = 1 to nLen
+            nProduct = StzTimes(nProduct, @xData[i])
+        end
+        return Pow(nProduct, StzDivide(1, nLen))
+    end
+		#< @FunctionAlternativeForms
+
+		def GeoMean
+			return this.GeometricMean()
+		end
+		def GMean
+			return this.GeometricMean()
+		end
+		def GeometricAverage
+			return this.GeometricMean()
+		end
+		def GeoAverage
+			return this.GeometricMean()
+		end
+		def GAverage
+			return this.GeometricMean()
+		end
+		def GeoAvrg
+			return this.GeometricMean()
+		end
+		def GAvrg
+			return this.GeometricMean()
+		end
+    # Returns the harmonic mean, the count divided by the sum of the inverses.
+    #
+    #   returns    a number; 0 for non-numeric or empty data, or when any value is 0
+    #   see        GeometricMean, Mean
+		#>
+    def HarmonicMean
+        if @tDataType != "numeric" or Len(@xData) = 0
+            return 0
+        end
+        if this._EngineAvailable()
+            return StzEngineStatsHarmonicMean(@xEngineStats)
+        end
+        nSum = 0
+        nLen = Len(@xData)
+        for i = 1 to nLen
+            if StzNumbersAreEqual(@xData[i], 0)
+                return 0
+            end
+            nSum = StzPlus(nSum, StzDivide(1, @xData[i]))
+        end
+        return StzDivide(nLen, nSum)
+    end
+		#< @FunctionAlternativeForms
+
+		def HarMean
+			return this.HarmonicMean()
+		end
+		def HMean
+			return this.HarmonicMean()
+		end
+		def HarmonicAverage
+			return this.HarmonicMean()
+		end
+		def HarAverage
+			return this.HarmonicMean()
+		end
+		def HAverage
+			return this.HarmonicMean()
+		end
+		def HarAvrg
+			return this.HarmonicMean()
+		end
+		def HAvrg
+			return this.HarmonicMean()
+		end
+    # Returns the sample standard deviation as a percentage of the absolute mean.
+    #
+    #   returns    a number in percent; 0 for non-numeric data or a mean of 0
+    #   see        StandardDeviation, Mean
+		#>
+    def CoefficientOfVariation
+        if @tDataType != "numeric" or not StzIsTrue(this.Mean())
+            return 0
+        end
+        if this._EngineAvailable()
+            return StzEngineStatsCoeffOfVariation(@xEngineStats)
+        end
+        return StzTimes(StzDivide(this.StandardDeviation(), Abs(this.Mean())), 100)
+    end
+		def CoVar
+			return this.CoefficientOfVariation()
+		end
+		def CoVariance
+			return this.CoefficientOfVariation()
+		end
+		def CV
+			return this.CoefficientOfVariation()
+		end
+
+    # Compares this data set with another and returns sentences on mean, variability and correlation, or on diversity for categories.
+    #
+    #   oOtherStats   the stzDataSet to compare with
+    #   returns         a list of text; the text "Cannot compare with empty dataset" when either is
+    #                   empty
+    #   note            the correlation sentence appears only for equal lengths and a correlation
+    #                   above 0.7 in size
+    #   see             Compare, SimilarityScore, CorrelationWith
+	#---
+    def CompareWith(oOtherStats)
+        # Comprehensive comparison with another dataset
+        if not StzIsTrue(oOtherStats.Count()) or not StzIsTrue(this.Count())
+            return "Cannot compare with empty dataset"
+        end
+        
+        xComparison = []
+        
+        if @tDataType = "numeric" and oOtherStats.DataType() = "numeric"
+            # Numeric comparison
+            nMean1 = this.Mean()
+            nMean2 = oOtherStats.Mean()
+            nMeanDiff = StzTimes(StzDivide(StzMinus(nMean1, nMean2), nMean2), 100)
+            
+            xComparison + ("Mean difference: " + StzRoundText(nMeanDiff) + "%")
+            
+            nStd1 = this.StandardDeviation()
+            nStd2 = oOtherStats.StandardDeviation()
+            
+            if StzIsLess(StzTimes(nStd2, 1.5), nStd1)
+                xComparison + "Dataset 1 shows higher variability"
+            elseif StzIsLess(StzTimes(nStd1, 1.5), nStd2)
+                xComparison + "Dataset 2 shows higher variability"
+            else
+                xComparison + "Similar variability patterns"
+            end
+            
+            # Correlation if same size
+            if this.Count() = oOtherStats.Count()
+                nCorr = this.CorrelationWith(oOtherStats)
+                if StzIsLess(0.7, Abs(nCorr))
+                    tDirection = iff(StzIsLess(0, nCorr), "positive", "negative")
+                    xComparison + ( "Strong " + tDirection + " correlation (" + StzRoundText(nCorr) + ")" )
+                end
+            end
+        else
+            # Categorical or mixed comparison
+            nDiv1 = this.Diversity()
+            nDiv2 = oOtherStats.Diversity()
+            
+            if StzIsLess(0.2, Abs(StzMinus(nDiv1, nDiv2)))
+                tHigher = iff(StzIsLess(nDiv2, nDiv1), "Dataset 1", "Dataset 2")
+                xComparison + ( tHigher + " shows higher diversity" )
+            else
+                xComparison + "Similar diversity levels"
+            end
+        end
+        
+        return xComparison
+    end
+		def CompareTo(oOtherStats)
+			return this.CompareWith(oOtherStats)
+		end
+		# Compares this data set with another, given alone or as [ "with", other ]; the same answer as the comparing call.
+		#
+		#   oOtherStats   the stzDataSet to compare with, or [ "with", dataset ]
+		#   returns         a list of text
+		#   see             CompareWith
+		def Compare(oOtherStats)
+			if IsList(oOtherStats) and IsWithOrToNamedParamList(oOtherStats)
+				oOtherStats = oOtherStats[2]
+			end
+
+			return this.CompareWith(oOtherStats)
+		end
+
+    # Returns how alike two data sets are from 0 to 1: by mean and spread for numbers, by shared values for categories.
+    #
+    #   oOtherStats   the stzDataSet to compare with
+    #   returns         a number from 0 to 1; 0 when the types differ or one is empty
+    #   note            a non-object raises error R13
+    #   see             CompareWith, SimScoreWith
+    def SimilarityScore(oOtherStats)
+        # Calculate similarity score between datasets (0-1 scale)
+        if not StzIsTrue(oOtherStats.Count()) or not StzIsTrue(this.Count())
+            return 0
+        end
+        
+        if @tDataType != oOtherStats.DataType()
+            return 0  # Different data types
+        end
+        
+        if @tDataType = "numeric"
+            # Numeric similarity based on statistical properties
+            nMeanSim = StzMinus(1, StzDivide(Abs(StzMinus(this.Mean(), oOtherStats.Mean())), StzPlus(StzPlus(Abs(this.Mean()), Abs(oOtherStats.Mean())), 1)))
+            nStdSim = StzMinus(1, StzDivide(Abs(StzMinus(this.StandardDeviation(), oOtherStats.StandardDeviation())), StzPlus(StzPlus(this.StandardDeviation(), oOtherStats.StandardDeviation()), 1)))
+            
+            return StzDivide(StzPlus(nMeanSim, nStdSim), 2)
+
+        else
+            # Categorical similarity based on overlap
+            xUnique1 = this.UniqueValues()
+            xUnique2 = oOtherStats.UniqueValues()
+            
+            nIntersection = 0
+			nLen = Len(xUnique1)
+
+            for i = 1 to nLen
+                if StzFindFirst(xUnique2, xUnique1[i]) > 0
+                    nIntersection++
+                end
+            end
+            
+            nUnion = Len(xUnique1) + Len(xUnique2) - nIntersection
+            return StzDivide(nIntersection, nUnion)
+        end
+    end
+		def SimilarityScoreWith(oOtherStats)
+			return this.SimilarityScore(oOtherStats)
+		end
+		def SimScore(oOtherStats)
+			return this.SimilarityScore(oOtherStats)
+		end
+		# Returns how alike two data sets are from 0 to 1; another spelling of the similarity score.
+		#
+		#   oOtherStats   the stzDataSet to compare with
+		#   returns         a number from 0 to 1
+		#   see             SimilarityScore
+		def SimScoreWith(oOtherStats)
+			return SimilarityScore(oOtherStats)
+		end
+    # Returns the Student t confidence interval for the mean, as [ low, high ].
+    #
+    #   nConfidence   the level in percent, above 0 and below 100
+    #   returns         a list of two numbers; [ 0, 0 ] with fewer than two numbers
+    #   note            a level of 100 raises an error; the XT form adds the critical value and the
+    #                   degrees of freedom
+    #   see             ConfidenceIntervalXT, Mean, StandardDeviation
+	#---
+    #@ aka  A confidence interval for the MEAN, by the NORMAL (z) approximation.
+    def ConfidenceInterval(nConfidence)
+    	# HONEST NAMING, 2026-07-25. This was labelled "t-distribution approximation"
+    	# and used hardcoded z values, which are two different things. For n=5 at 95%
+    	# it produced a margin of 1.39 where the correct t-based margin is 1.96 -- the
+    	# interval was 41% too narrow, and the error grows as the sample SHRINKS, i.e.
+    	# exactly when you reach for a confidence interval. It also silently returned
+    	# the 95% interval for any level it did not recognise.
+        xXT = this.ConfidenceIntervalXT(nConfidence)
+        return [ xXT[:low], xXT[:high] ]
+    end
+		# Returns the 95 percent Student t confidence interval for the mean, as [ low, high ].
+		#
+		#   returns    a list of two numbers; [ 0, 0 ] with fewer than two numbers
+		#   see        ConfidenceInterval
+		def ConfInt
+			return this.ConfidenceInterval(95)
+		end
+		def ConfidenceIntervalXT(nConfidence)
+			if StzNumbersAreEqual(nConfidence, 0)
+				nConfidence = 95
+			end
+
+			if @tDataType != "numeric" or Len(@xData) < 2
+				return [ [:low, 0], [:high, 0], [:level, nConfidence],
+				         [:method, "none"], [:critical, 0], [:n, Len(@xData)],
+				         [:note, "a confidence interval needs at least two numeric observations"] ]
+			end
+
+			# STUDENT t, with n - 1 degrees of freedom. This is what the method was
+			# always labelled as and, until phase 4 of the numeric foundation, never
+			# was: the engine had no inverse incomplete beta, so a t critical value
+			# could not be computed and z was used instead. For n = 5 that made the
+			# interval 41% too narrow, and worse as n shrank.
+			#
+			# t is right whether the sample is small or large -- it converges on z as
+			# df grows, so there is no threshold to choose and no approximation to
+			# warn about. The note that used to say "a t-based interval would be
+			# wider" is gone because this IS the t-based interval.
+			nLen = Len(@xData)
+			nDF = nLen - 1
+			nCrit = StzTCriticalValue(nConfidence, nDF)
+			nMean = this.Mean()
+			nStdDev = this.StandardDeviation()
+			nMarginError = StzTimes(nCrit, StzDivide(nStdDev, Sqrt(nLen)))
+
+			return [ [:low, StzMinus(nMean, nMarginError)], [:high, StzPlus(nMean, nMarginError)],
+			         [:level, nConfidence], [:method, :t], [:critical, nCrit],
+			         [:n, nLen], [:df, nDF], [:note, ""] ]
+		end
+
+	# Returns the mean of the values, each counted as often as its weight says.
+	#
+	#   vWeights   a list of weights, one per value
+	#   returns    a number; 0 for non-numeric data or when the weights add up to 0
+	#   warning    raises an error when the number of weights differs from the number of values
+	#   see        Mean, WMean
+	#---
+	def WeightedMean(vWeights)
+	    if @tDataType != "numeric" or Len(@xData) = 0
+	        return 0
+	    end
+	    
+	    if not IsList(vWeights) or Len(vWeights) != Len(@xData)
+	        StzRaise("Weights must be a list with same length as data")
+	    end
+	    
+	    tKey = "weightedmean_" + this._HashList(vWeights)
+	    nCached = this._GetCached(tKey)
+	    
+	    if not StzIsTrue(IsEmpty(nCached))
+	        return nCached
+	    end
+	    
+	    nWeightedSum = 0
+	    nWeightSum = 0
+	    nLen = Len(@xData)
+	    
+	    for i = 1 to nLen
+	        nWeightedSum = StzPlus(nWeightedSum, StzTimes(@xData[i], vWeights[i]))
+	        nWeightSum = StzPlus(nWeightSum, vWeights[i])
+	    end
+	    
+	    if StzNumbersAreEqual(nWeightSum, 0)
+	        return 0
+	    end
+	    
+	    nResult = StzDivide(nWeightedSum, nWeightSum)
+	    this._SetCache(tKey, nResult)
+	    return nResult
+	end
+		# Returns the mean of the values, each counted as many times as its weight says.
+		#
+		#   vWeights   a list of weights, one per value
+		#   returns    a number; 0 for non-numeric data or when the weights add up to 0
+		#   note       the short spelling of WeightedMean
+		#   see        WeightedMean
+		def WMean(vWeights)
+			return this.WeightedMean(vWeights)
+		end
+
+	# Returns the mean after dropping a share of the smallest and of the largest values.
+	#
+	#   nTrimPercent   the percentage cut from each end, from 0 up to but below 50
+	#   returns        a number; 0 for non-numeric or empty data
+	#   warning        a value outside that range raises an error
+	#   see            Mean, Median
+	def TrimmedMean(nTrimPercent)
+	    if @tDataType != "numeric" or Len(@xData) = 0
+	        return 0
+	    end
+
+	    if StzIsLess(nTrimPercent, 0) or StzIsAtMost(50, nTrimPercent)
+	        StzRaise("Trim percentage must be between 0 and 50")
+	    end
+
+	    if this._EngineAvailable()
+	        return StzEngineStatsTrimmedMean(@xEngineStats, nTrimPercent)
+	    end
+
+	    tKey = "trimmedmean_" + StzRoundText(nTrimPercent)
+	    nCached = this._GetCached(tKey)
+	    
+	    if not StzIsTrue(IsEmpty(nCached))
+	        return nCached
+	    end
+	    
+	    this._SortIfNeeded()
+	    nLen = Len(@xSortedData)
+	    nTrimCount = Floor(StzDivide(StzTimes(nLen, nTrimPercent), 100))
+	    
+	    if nTrimCount * 2 >= nLen
+	        return this.Median()
+	    end
+	    
+	    nSum = 0
+	    nStart = nTrimCount + 1
+	    nEnd = nLen - nTrimCount
+	    
+	    for i = nStart to nEnd
+	        nSum = StzPlus(nSum, @xSortedData[i])
+	    end
+	    
+	    nResult = StzDivide(nSum, nEnd - nStart + 1)
+	    this._SetCache(tKey, nResult)
+	    return nResult
+	end
+		def TMean(nTrimPercent)
+			return this.TrimmedMean(nTrimPercent)
+		end
+
+	# Returns the percentage of values below a value, counting half of those equal to it.
+	#
+	#   nValue     the value to place in the data
+	#   returns    a number from 0 to 100; 0 for non-numeric or empty data
+	#   see        Percentile
+	def PercentileRank(nValue)
+	    if @tDataType != "numeric" or Len(@xData) = 0
+	        return 0
+	    end
+	    
+	    this._SortIfNeeded()
+	    nLen = Len(@xSortedData)
+	    nBelow = 0
+	    nEqual = 0
+	    
+	    for i = 1 to nLen
+	        if StzIsLess(@xSortedData[i], nValue)
+	            nBelow++
+	        elseif StzNumbersAreEqual(@xSortedData[i], nValue)
+	            nEqual++
+	        end
+	    end
+	    
+	    return StzTimes(StzDivide(StzPlus(nBelow, StzDivide(nEqual, 2)), nLen), 100)
+	end
+		def PRank(nValue)
+			return this.PercentileRank(nValue)
+		end
+
+    #============================================================#
+    #  PILLAR 2: COMPOSITION - Frequency & Categorical Analysis  #
+    #============================================================#
+
+	# Returns how often each value occurs, as [ value, count ] pairs where the value is kept as text.
+	#
+	#   returns    a list of pairs
+	#   see        RelativeFrequency, PercentageFrequency, UniqueValues
+	def FrequencyTable
+	    tKey = "freq_table"
+	    xCached = this._GetCached(tKey)
+
+	    if not StzIsTrue(IsEmpty(xCached))
+	        return xCached
+	    end
+	
+	    xFreqHash = []
+	    nLen = Len(@xData)
+	
+	    for i = 1 to nLen
+	        tItemKey = StzRoundText(@xData[i])
+	
+	        if IsNumber(xFreqHash[tItemKey])
+	            xFreqHash[tItemKey]++
+	        else
+	            xFreqHash[tItemKey] = 1
+	        end
+	    end
+	
+	    # Convert hash to array of pairs.
+	    #
+	    # _cDataKey_, NOT _cKey_. This loop used _cKey_ as its variable, which
+	    # is the CACHE key set above -- so by the time _SetCache ran, "freq_table"
+	    # had been overwritten with the last data value and the table was filed
+	    # under "50". The next call looked for "freq_table", missed, and computed
+	    # it all over again, filing a second copy. A cache that never hits, and
+	    # grows a key per distinct dataset.
+	    xFreqTable = []
+	    xKeysaFreqHash1 = Keys(xFreqHash)
+	    nKeysaFreqHash1Len = Len(xKeysaFreqHash1)
+	    for iLoopKeysaFreqHash1 = 1 to nKeysaFreqHash1Len
+	    	tDataKey = xKeysaFreqHash1[iLoopKeysaFreqHash1]
+	        xFreqTable + [tDataKey, xFreqHash[tDataKey]]
+	    end
+
+	    this._SetCache(tKey, xFreqTable)
+	    return xFreqTable
+	end
+		def FreqTable
+			return this.FrequencyTable()
+		end
+
+	# Returns the share of each value, from 0 to 1, as [ value, share ] pairs.
+	#
+	#   returns    a list of pairs
+	#   see        FrequencyTable, PercentageFrequency
+	def RelativeFrequency
+	    xFreqTable = this.FrequencyTable()
+	
+	    nTotal = this.Count()
+	    xRelFreq = []
+	
+	    nLen = Len(xFreqTable)
+	
+	    for i = 1 to nLen
+	        nRelativeFreq = StzDivide(xFreqTable[i][2], nTotal)
+	        xRelFreq + [xFreqTable[i][1], nRelativeFreq]
+	    end
+	    
+	    return xRelFreq
+	end
+		def RelFreq
+		    return this.RelativeFrequency()
+		end
+
+    # Returns the share of each value, in percent, as [ value, percent ] pairs.
+    #
+    #   returns    a list of pairs
+    #   see        RelativeFrequency, FrequencyTable
+    def PercentageFrequency
+
+        xRelFreq = this.RelativeFrequency()
+        xPercFreq = []
+
+        nLen = Len(xRelFreq)
+
+        for i = 1 to nLen
+            nPercentage = StzTimes(xRelFreq[i][2], 100)
+            xPercFreq + [xRelFreq[i][1], nPercentage]
+        end
+        
+        return xPercFreq
+    end
+		def PercentFreq
+			return this.PercentageFrequency()
+		end
+
+    # Returns how many distinct values the data holds.
+    #
+    #   returns    a number
+    #   see        UniqueValues, Diversity
+    def UniqueCount
+        return Len(this.UniqueValues())
+    end
+		# Returns how many distinct values the data holds; another spelling of the count.
+		#
+		#   returns    a number
+		#   see        UniqueCount
+		def UCount
+			return Len(this.UniqueValues())
+		end
+
+    # Returns the distinct values, in the order they first appear.
+    #
+    #   returns    a list
+    #   see        UniqueCount, FrequencyTable
+    def UniqueValues
+        tKey = "unique_values"
+        xCached = this._GetCached(tKey)
+
+        if not StzIsTrue(IsEmpty(xCached))
+            return xCached
+        end
+
+		nLen = Len(@xData)
+        xUnique = []
+
+        for i = 1 to nLen
+            if not StzIsTrue(StzFindFirst(xUnique, @xData[i]))
+                xUnique + @xData[i]
+            end
+        end
+        
+        this._SetCache(tKey, xUnique)
+        return xUnique
+    end
+
+		def UVals
+			return this.UniqueValues()
+		end
+		def UValues
+			return this.UniqueValues()
+		end
+
+    # Returns the distinct values divided by all values, from 0 up to 1.
+    #
+    #   returns    a number; 0 for empty data
+    #   see        UniqueCount, EntropyIndex
+    def Diversity
+        # Unique values / Total values
+        nTotal = this.Count()
+        if nTotal = 0
+            return 0
+        end
+        return StzDivide(this.UniqueCount(), nTotal)
+    end
+		def DiversityIndex
+			return this.Diversity()
+		end
+
+    # Returns the Shannon entropy of the value frequencies, in bits.
+    #
+    #   returns    a number; 0 for empty data
+    #   see        Diversity, FrequencyTable
+    def EntropyIndex
+        # Shannon entropy for diversity measurement
+        if Len(@xData) = 0
+            return 0
+        end
+        
+        xFreqTable = this.FrequencyTable()
+        nTotal = this.Count()
+        nEntropy = 0
+        
+		nLen = Len(xFreqTable)
+
+        for i = 1 to nLen
+            nProbability = StzDivide(xFreqTable[i][2], nTotal)
+            if StzIsLess(0, nProbability)
+                nEntropy = StzMinus(nEntropy, StzDivide(StzTimes(nProbability, Log(nProbability)), Log(2)))
+            end
+        end
+        
+        return nEntropy
+    end
+		def Entropy
+			return this.EntropyIndex()
+		end
+
+	# Counts how often each value of this set meets each value of another set of the same length.
+	#
+	#   oOtherDataSet   the stzDataSet to cross with
+	#   returns         a list [ the distinct values of the other set, a list of [ value, counts ]
+	#                   rows ]
+	#   warning         a non-object or a set of another length raises an error
+	#   see             ChiSquareWith, MutualInformation
+	#---
+	def ContingencyTable(oOtherDataSet)
+	    if not IsObject(oOtherDataSet)
+	        StzRaise("ContingencyTable requires another stzDataSet object")
+	    end
+	    
+	    xData1 = @xData
+	    xData2 = oOtherDataSet.Data()
+	    
+	    if Len(xData1) != Len(xData2)
+	        StzRaise("Both datasets must have same length")
+	    end
+	    
+	    xUniqueX = this.UniqueValues()
+	    xUniqueY = oOtherDataSet.UniqueValues()
+	    xTable = []
+	    
+	    # Initialize table
+		nLenX = Len(xUniqueX)
+		nLenY = Len(xUniqueY)
+
+	    for i = 1 to nLenX
+	        xRow = []
+	        for j = 1 to nLenY
+	            xRow + 0
+	        end
+	        xTable + [xUniqueX[i], xRow]
+	    end
+	    
+	    # Count occurrences
+	    nLen = Len(xData1)
+	    for k = 1 to nLen
+	        nXIndex = StzFindFirst(xUniqueX, xData1[k])
+	        nYIndex = StzFindFirst(xUniqueY, xData2[k])
+	        if nXIndex > 0 and nYIndex > 0
+	            xTable[nXIndex][2][nYIndex]++
+	        end
+	    end
+	    
+	    return [xUniqueY, xTable]
+	end
+		def ContingTable(oOtherDataSet)
+			return this.ContingencyTable(oOtherDataSet)
+		end
+
+	# Returns how many times the most frequent value occurs.
+	#
+	#   returns    a number; 0 for empty data
+	#   see        Mode, FrequencyTable
+	def ModeCount
+	    if Len(@xData) = 0
+	        return 0
+	    end
+	    
+	    tKey = "modecount"
+	    nCached = this._GetCached(tKey)
+	    
+	    if not StzIsTrue(IsEmpty(nCached))
+	        return nCached
+	    end
+	    
+	    xFreqTable = this.FrequencyTable()
+	    if Len(xFreqTable) = 0
+	        return 0
+	    end
+	    
+	    nMaxFreq = 0
+	    nLen = Len(xFreqTable)
+	    
+	    for i = 1 to nLen
+	        if xFreqTable[i][2] > nMaxFreq
+	            nMaxFreq = xFreqTable[i][2]
+	        end
+	    end
+	    
+	    this._SetCache(tKey, nMaxFreq)
+	    return nMaxFreq
+	end
+
+    #====================================================#
+    #  PILLAR 3: DISTRIBUTION - Shape & Spread Analysis  #
+    #====================================================#
+
+	# Returns the value at a percentile of the sorted data, interpolating linearly between neighbours.
+	#
+	#   nPercent   the percentile, from 0 to 100
+	#   returns    a number; 0 for non-numeric or empty data
+	#   note       PercentileXT takes the same percent and clamps it
+	#   warning    a percent that is not a number from 0 to 100 raises an error
+	#   see        PercentileXT, Q1, Q3, PercentileRank
+	#@ aka  NOTE
+	def Percentile(nPercent)
+		if not IsNumber(nPercent)
+			StzRaise("Incorrect param type! nPercent must be a number from 0 to 100.")
+		end
+		if StzIsLess(nPercent, 0) or StzIsLess(100, nPercent)
+			StzRaise("Incorrect param value! nPercent must be a number from 0 to 100.")
+		end
+		if this._EngineAvailable()
+			return StzEngineStatsPercentile(@xEngineStats, nPercent)
+		end
+		return this.PercentileXT(nPercent, "interpolation")
+	end
+
+	def PercentileXT(nPercent, tMethod) # interpolation or nearest
+	    if @tDataType != "numeric" or Len(@xData) = 0
+	        return 0
+	    end
+	    
+	    # Default to interpolation method
+	    if tMethod = ""
+	        tMethod = "interpolation"
+	    end
+	    
+	    this._SortIfNeeded()
+	    nLen = Len(@xSortedData)
+	    
+	    if tMethod = "nearest" or tMethod = "nearestrank"
+	        nRank = Ceil(StzDivide(StzTimes(nLen, nPercent), 100))
+	        
+	        if nRank < 1
+	            nRank = 1
+	        elseif nRank > nLen
+	            nRank = nLen
+	        end
+	        
+	        return @xSortedData[nRank]
+
+	    else
+	        # Linear interpolation method (default)
+	        nPosition = StzPlus(StzDivide(StzTimes(nLen - 1, nPercent), 100), 1)
+	        
+	        if StzIsAtMost(nPosition, 1)
+	            return @xSortedData[1]
+	        elseif StzIsAtMost(nLen, nPosition)
+	            return @xSortedData[nLen]
+	        end
+	        
+	        # Linear interpolation
+	        nLower = Floor(nPosition)
+	        nUpper = nLower + 1
+	        nFraction = StzMinus(nPosition, nLower)
+	        
+	        if nUpper > nLen
+	            return @xSortedData[nLower]
+	        end
+	        
+	        nLowerVal = @xSortedData[nLower]
+	        nUpperVal = @xSortedData[nUpper]
+	        return StzPlus(nLowerVal, StzTimes(nFraction, StzMinus(nUpperVal, nLowerVal)))
+	    end
+	end
+
+	# Returns the first quartile, the 25th percentile.
+	#
+	#   returns    a number; 0 for non-numeric or empty data
+	#   see        Q2, Q3, IQR, Quartiles
+	def Q1
+		if this._EngineAvailable()
+			return StzEngineStatsQ1(@xEngineStats)
+		end
+		return this.Percentile(25)
+	end
+		def Q1XT(tMethod)
+		    return this.PercentileXT(25, tMethod)
+		end
+	# Returns the second quartile, which is the median.
+	#
+	#   returns    a number; 0 for non-numeric or empty data
+	#   see        Median, Q1, Q3
+	def Q2
+		if this._EngineAvailable()
+			return StzEngineStatsQ2(@xEngineStats)
+		end
+		return this.Median()
+	end
+		def Q2XT(tMethod)
+		    # Median is typically the same regardless of method
+		    return this.Median()
+		end
+	# Returns the third quartile, the 75th percentile.
+	#
+	#   returns    a number; 0 for non-numeric or empty data
+	#   see        Q1, Q2, IQR
+	def Q3
+		if this._EngineAvailable()
+			return StzEngineStatsQ3(@xEngineStats)
+		end
+		return this.Percentile(75)
+	end
+		def Q3XT(tMethod)
+		    return this.PercentileXT(75, tMethod)
+		end
+	# Returns the interquartile range, the third quartile minus the first.
+	#
+	#   returns    a number; 0 for non-numeric or empty data
+	#   see        Q1, Q3, Outliers
+	def IQR
+		if this._EngineAvailable()
+			return StzEngineStatsIQR(@xEngineStats)
+		end
+		return this.Q3() - this.Q1()
+	end
+		def IQRXT(tMethod)
+		    return StzMinus(this.Q3XT(tMethod), this.Q1XT(tMethod))
+		end
+
+	# Returns the three quartiles as [ Q1, Q2, Q3 ].
+	#
+	#   returns    a list of three numbers
+	#   see        Q1, Q2, Q3
+	def Quartiles
+		return [this.Q1(), this.Q2(), this.Q3()]
+	end
+	def QuartilesXT(tMethod)
+	    return [this.Q1XT(tMethod), this.Q2XT(tMethod), this.Q3XT(tMethod)]
+	end
+
+    # Returns the sample-adjusted skewness: positive when the long tail is on the right.
+    #
+    #   returns    a number; 0 for non-numeric data, fewer than three values or no spread
+    #   see        Kurtosis, NormalityTest
+	#---
+    def Skew
+        if @tDataType != "numeric" or Len(@xData) < @nMinSampleSize
+            return 0
+        end
+
+        if this._EngineAvailable()
+            return StzEngineStatsSkewness(@xEngineStats)
+        end
+
+        tKey = "skewness"
+        nCached = this._GetCached(tKey)
+
+        if not StzIsTrue(IsEmpty(nCached))
+            return nCached
+        end
+        
+        nMean = this.Mean()
+        nStdDev = this.StandardDeviation()
+        
+        if StzNumbersAreEqual(nStdDev, 0)
+            return 0
+        end
+        
+        nLen = Len(@xData)
+        nSum = 0
+        
+        for i = 1 to nLen
+            nStandardized = StzDivide(StzMinus(@xData[i], nMean), nStdDev)
+            nSum += (StzTimes(StzTimes(nStandardized, nStandardized), nStandardized))
+        end
+        
+        nSkew = StzDivide(nSum, (nLen - 1) * (nLen - 2))
+        this._SetCache(tKey, nSkew)
+        return nSkew
+    end
+		# Returns the sample-adjusted skewness; another spelling of the skewness call.
+		#
+		#   returns    a number; 0 for non-numeric data, fewer than three values or no spread
+		#   see        Skew
+		def Skewness
+			return Skew()
+		end
+
+    # Returns the excess kurtosis, which is 0 for a normal distribution.
+    #
+    #   returns    a number; 0 for non-numeric data, fewer than four values or no spread
+    #   see        Skew, NormalityTest
+    def Kurtosis
+        if @tDataType != "numeric" or Len(@xData) < 4
+            return 0
+        end
+
+        if this._EngineAvailable()
+            return StzEngineStatsKurtosis(@xEngineStats)
+        end
+
+        tKey = "kurtosis"
+        nCached = this._GetCached(tKey)
+
+        if not StzIsTrue(IsEmpty(nCached))
+            return nCached
+        end
+        
+        nMean = this.Mean()
+        nStdDev = this.StandardDeviation()
+        
+        if StzNumbersAreEqual(nStdDev, 0)
+            return 0
+        end
+        
+        nLen = Len(@xData)
+        nSum = 0
+        
+        for i = 1 to nLen
+            nStandardized = StzDivide(StzMinus(@xData[i], nMean), nStdDev)
+            nSum = StzPlus(nSum, StzTimes(StzTimes(StzTimes(nStandardized, nStandardized), nStandardized), nStandardized))
+        end
+        
+        nKurt = StzDivide(StzTimes(StzDivide(nSum, nLen), nLen * (nLen + 1)), (nLen - 1) * (nLen - 2) * (nLen - 3))
+        nAdjustment = StzDivide(3 * (nLen - 1) * (nLen - 1), (nLen - 2) * (nLen - 3))
+        
+        nResult = StzMinus(nKurt, nAdjustment)
+        this._SetCache(tKey, nResult)
+        return nResult
+    end
+		# Returns the excess kurtosis; another spelling of the kurtosis call.
+		#
+		#   returns    a number; 0 for non-numeric data, fewer than four values or no spread
+		#   see        Kurtosis
+		def Kurtos
+			return Kurtosis()
+		end
+
+	# TRUE if some value lies beyond 1.5 interquartile ranges from the quartiles.
+	#
+	#   returns    TRUE or FALSE (1 or 0)
+	#   see        Outliers, IsOutlier
+	def ContainsOutliers
+		if this._EngineAvailable()
+			return StzEngineStatsContainsOutliers(@xEngineStats)
+		end
+		return Len(this.Outliers()) > 0
+	end
+    # Returns the values that lie beyond 1.5 interquartile ranges below the first or above the third quartile.
+    #
+    #   returns    a list; [ ] for non-numeric data or when there is none
+    #   see        ContainsOutliers, IsOutlier, IQR
+    def Outliers
+        if @tDataType != "numeric"
+            return []
+        end
+        
+        tKey = "outliers"
+        xCached = this._GetCached(tKey)
+
+        if not StzIsTrue(IsEmpty(xCached))
+            return xCached
+        end
+        
+        nQ1 = this.Q1()
+        nQ3 = this.Q3()
+        nIQR = this.IQR()
+        
+        nLowerBound = StzMinus(nQ1, StzTimes(1.5, nIQR))
+        nUpperBound = StzPlus(nQ3, StzTimes(1.5, nIQR))
+        
+        xOutliers = []
+        nLen = Len(@xData)
+        for i = 1 to nLen
+            if StzIsLess(@xData[i], nLowerBound) or StzIsLess(nUpperBound, @xData[i])
+                xOutliers + @xData[i]
+            end
+        end
+        
+        this._SetCache(tKey, xOutliers)
+        return xOutliers
+    end
+    # TRUE if the value is one of the outliers of the data.
+    #
+    #   xValue     the value to look for among the outliers
+    #   returns    TRUE or FALSE (1 or 0)
+    #   note       a value that is not in the data is never an outlier
+    #   see        Outliers, ContainsOutliers
+    def IsOutlier(xValue)
+        xOutliers = this.Outliers()
+        return StzFindFirst(xValue, xOutliers) > 0
+    end
+
+    # Returns the number of sample standard deviations each value lies from the mean, in the order of the data.
+    #
+    #   returns    a list of numbers; the data itself when there is no spread; [ ] for non-numeric
+    #              data
+    #   see        Standardize, Outliers
+    def ZScores
+        if @tDataType != "numeric"
+            return []
+        end
+        
+        nMean = this.Mean()
+        nStdDev = this.StandardDeviation()
+        
+        if StzNumbersAreEqual(nStdDev, 0)
+            return @xData  # No variation
+        end
+        
+        xZScores = []
+		nLen = Len(@xData)
+        for i = 1 to nLen
+            nZScore = StzDivide(StzMinus(@xData[i], nMean), nStdDev)
+            xZScores + nZScore
+        end
+        
+        return xZScores
+    end
+
+    # Returns the means of each run of consecutive values of a given length, sliding one place at a time.
+    #
+    #   nWindow   the number of values in each run
+    #   returns     a list of numbers; the data itself when it is shorter than the window or not
+    #               numeric
+    #   see         TrendAnalysis, Mean
+    def MovingAverage(nWindow)
+        if StzNumbersAreEqual(nWindow, 0)
+            nWindow = 3
+        end
+        # Calculate moving average with specified window
+        if @tDataType != "numeric" or StzIsAtMost(nWindow, 0)
+            return @xData
+        end
+        
+        if StzIsLess(Len(@xData), nWindow)
+            return @xData
+        end
+        
+        xMovingAvg = []
+        nLen = Len(@xData)
+        
+        for i = 1 to (StzPlus(StzMinus(nLen, nWindow), 1))
+            nSum = 0
+            for j = i to (StzMinus(StzPlus(i, nWindow), 1))
+                nSum = StzPlus(nSum, @xData[j])
+            end
+            xMovingAvg + (StzDivide(nSum, nWindow))
+        end
+        
+        return xMovingAvg
+    end
+		def MovAvrg(nWindow)
+			return this.MovingAverage(nWindow)
+		end
+		def MovingMean(nWindow)
+			return this.MovingAverage(nWindow)
+		end
+		def MovMean(nWindow)
+			return this.MovingAverage(nWindow)
+		end
+
+	# Returns the trend segments of the data as [ direction, length ] pairs, the direction being up, down or stable.
+	#
+	#   returns    a list of pairs; [ [ insufficient_data, count ] ] for fewer than two values or
+	#              non-numeric data
+	#   note       the lengths add up to the number of values; a change smaller than the tolerance
+	#              counts as stable
+	#   see        MovingAverage, SuggestPlan
+	#--- TREND ANALYSIS SECTION (PART OF PILLAR 3 - DITRIBUTION)
+	def TrendAnalysis
+	    # Granular trend analysis detecting segments and inflection points
+	    if @tDataType != "numeric" or Len(@xData) < 2
+	        return [ ["insufficient_data", Len(@xData)] ]
+	    end
+	    
+	    nLenData = Len(@xData)
+	    
+	    # For simple cases (2-3 points), use basic trend
+	    if nLenData <= 3
+	        return this._SimpleSeriesTrend()
+	    end
+	    
+	    # Calculate consecutive differences
+	    xDifferences = []
+	    for i = 2 to nLenData
+	        xDifferences + (StzMinus(@xData[i], @xData[i-1]))
+	    end
+	    
+	    # Classify each difference
+	    xTrends = []
+	    nTolerance = this._CalculateTolerance()
+		nLenDiff = Len(xDifferences)
+	    for i = 1 to nLenDiff
+	        xTrends + this._ClassifyDifference(xDifferences[i], nTolerance)
+	    end
+	    
+	    # Build segments - walker visits data positions without overlap
+	    xTrendSegments = []
+	    tCurrentTrend = xTrends[1]
+	    nSegmentStart = 1  # Start at first data position
+	    nLenTrends = Len(xTrends)
+
+	    for i = 2 to nLenTrends
+	        if xTrends[i] != tCurrentTrend
+	            # Trend change detected at difference i
+	            # Previous segment covers from nSegmentStart to position i
+	            nSegmentLength = i - nSegmentStart + 1
+	            xTrendSegments + [tCurrentTrend, nSegmentLength]
+	            tCurrentTrend = xTrends[i]
+	            nSegmentStart = i + 1  # Next segment starts AFTER transition point
+	        end
+	    end
+	    
+	    # Add final segment
+	    nFinalLength = nLenData - nSegmentStart + 1
+	    xTrendSegments + [tCurrentTrend, nFinalLength]
+	    
+	    return xTrendSegments
+	end
+	    def Trend
+		return this.TrendAnalysis()
+	    end
+
+	def _SimpleSeriesTrend
+	    nLen = Len(@xData)
+	    if nLen = 2
+	        nDiff = StzMinus(@xData[2], @xData[1])
+	        nTolerance = this._CalculateTolerance()
+	        tTrend = this._ClassifyDifference(nDiff, nTolerance)
+	        return [[tTrend, 2]]
+	    end
+	    
+	    # For 3 points, check if consistent trend
+	    nDiff1 = StzMinus(@xData[2], @xData[1])
+	    nDiff2 = StzMinus(@xData[3], @xData[2])
+	    nTolerance = this._CalculateTolerance()
+	    
+	    tTrend1 = this._ClassifyDifference(nDiff1, nTolerance)
+	    tTrend2 = this._ClassifyDifference(nDiff2, nTolerance)
+	    
+	    if tTrend1 = tTrend2
+	        return [[tTrend1, 3]]
+	    else
+	        return [[tTrend1, 2], [tTrend2, 2]]
+	    end
+	end
+	def _CalculateTolerance
+	    # Calculate tolerance based on data scale and variability
+	    nRange = this.Range()
+	    nStdDev = this.StandardDeviation()
+	    
+	    # Use smaller of 1% of range or 10% of standard deviation
+	    nRangeTolerance = StzTimes(nRange, 0.01)
+	    nStdTolerance = StzTimes(nStdDev, 0.1)
+	    
+	    nTolerance = iff(StzIsLess(nRangeTolerance, nStdTolerance) and StzIsLess(0, nRangeTolerance), 
+	                    nRangeTolerance, nStdTolerance)
+	    
+	    # Ensure minimum tolerance to avoid over-sensitivity
+	    if StzIsLess(nTolerance, 0.001)
+	        nTolerance = 0.001
+	    end
+	    
+	    return nTolerance
+	end
+	def _ClassifyDifference(nDiff, nTolerance)
+	    if StzIsAtMost(Abs(nDiff), nTolerance)
+	        return "stable"
+	    elseif StzIsLess(0, nDiff)
+	        return "up"
+	    else
+	        return "down"
+	    end
+	end
+
+	# Returns the nine deciles, the 10th to the 90th percentile in steps of 10.
+	#
+	#   returns    a list of nine numbers; [ ] for non-numeric or empty data
+	#   see        Percentile, Quartiles
+	#---
+	def Deciles
+	    if @tDataType != "numeric" or Len(@xData) = 0
+	        return []
+	    end
+	    
+	    tKey = "deciles"
+	    xCached = this._GetCached(tKey)
+	    
+	    if not StzIsTrue(IsEmpty(xCached))
+	        return xCached
+	    end
+	    
+	    xDeciles = []
+	    for i = 10 to 90 step 10
+	        xDeciles + this.Percentile(i)
+	    end
+	    
+	    this._SetCache(tKey, xDeciles)
+	    return xDeciles
+	end
+
+	# Returns the figures of a box plot: min, q1, median, q3, max, the two whiskers and the iqr.
+	#
+	#   returns    a list of [ name, value ] pairs; [ ] for non-numeric or empty data
+	#   note       a whisker is the most extreme value inside the 1.5 IQR fences
+	#   see        Quartiles, Outliers
+	def BoxPlotStats # Prepare data series for stzBoxPlot
+
+	    if @tDataType != "numeric" or Len(@xData) = 0
+	        return []
+	    end
+	    
+	    tKey = "boxplotstats"
+	    xCached = this._GetCached(tKey)
+	    
+	    if not StzIsTrue(IsEmpty(xCached))
+	        return xCached
+	    end
+	    
+	    nQ1 = this.Q1()
+	    nQ2 = this.Q2()
+	    nQ3 = this.Q3()
+	    nIQR = this.IQR()
+	    
+	    nLowerFence = StzMinus(nQ1, StzTimes(1.5, nIQR))
+	    nUpperFence = StzPlus(nQ3, StzTimes(1.5, nIQR))
+	    
+	    this._SortIfNeeded()
+	    nWhiskerLow = @xSortedData[1]
+	    nWhiskerHigh = @xSortedData[Len(@xSortedData)]
+	    
+	    # Find actual whisker values within fences
+	    nLen = Len(@xSortedData)
+	    for i = 1 to nLen
+	        if StzIsAtMost(nLowerFence, @xSortedData[i])
+	            nWhiskerLow = @xSortedData[i]
+	            exit
+	        end
+	    end
+	    
+	    for i = nLen to 1 step -1
+	        if StzIsAtMost(@xSortedData[i], nUpperFence)
+	            nWhiskerHigh = @xSortedData[i]
+	            exit
+	        end
+	    end
+	    
+	    xResult = [
+	        [:min, this.Min()],
+	        [:q1, nQ1],
+	        [:median, nQ2],
+	        [:q3, nQ3],
+	        [:max, this.Max()],
+	        [:whisker_low, nWhiskerLow],
+	        [:whisker_high, nWhiskerHigh],
+	        [:iqr, nIQR]
+	    ]
+	    
+	    this._SetCache(tKey, xResult)
+	    return xResult
+	end
+		def BoxPlotData
+			return this.BoxPlotStats()
+		end
+
+	# Returns a heuristic normality check built from skewness and kurtosis: both below 1 in size means normal.
+	#
+	#   returns    a list of [ name, value ] pairs: test, skewness, kurtosis, p_value, is_normal
+	#   note       this is not a formal test: the p value is an exponential of the combined
+	#              deviation; fewer than four values give test insufficient_data
+	#   see        Skew, Kurtosis
+	def NormalityTest
+	    # Simplified normality test based on skewness and kurtosis
+	    if @tDataType != "numeric" or Len(@xData) < 4
+	        return [["test", "insufficient_data"], ["p_value", 0], ["is_normal", 0]]
+	    end
+	    
+	    tKey = "normalitytest"
+	    xCached = this._GetCached(tKey)
+	    
+	    if not StzIsTrue(IsEmpty(xCached))
+	        return xCached
+	    end
+	    
+	    nSkew = this.Skewness()
+	    nKurt = this.Kurtosis()  # Already excess kurtosis (normal = 0)
+	    
+	    # Normal distribution: skewness ≈ 0, excess kurtosis ≈ 0
+	    # Use stricter thresholds since your data shows high deviations
+	    bIsNormal = (StzIsLess(Abs(nSkew), 1)) and (StzIsLess(Abs(nKurt), 1))
+	    
+	    # Calculate p-value based on combined deviation
+	    nSkewDev = Abs(nSkew)
+	    nKurtDev = Abs(nKurt) 
+	    nCombinedDev = Sqrt(StzPlus(StzTimes(nSkewDev, nSkewDev), StzTimes(nKurtDev, nKurtDev)))
+	    
+	    # Exponential decay for p-value
+	    nPValue = Exp(-nCombinedDev)
+	    
+	    if StzIsLess(1, nPValue)
+	        nPValue = 1
+	    end
+	    
+	    nIsNormalFlag = 0
+	    if bIsNormal
+	        nIsNormalFlag = 1
+	    end
+	    
+	    xResult = [
+	        ["test", "heuristic"],
+	        ["skewness", nSkew],
+	        ["kurtosis", nKurt],
+	        ["p_value", nPValue],
+	        ["is_normal", nIsNormalFlag]
+	    ]
+	    
+	    this._SetCache(tKey, xResult)
+	    return xResult
+	end
+		def Normality
+			return this.NormalityTest()
+		end
+
+    #===========================================================#
+    #  PILLAR 4: RELATION - Correlation & Association Analysis  #
+    #===========================================================#
+
+    # Returns the Pearson correlation with another data set of the same length, from -1 to 1.
+    #
+    #   oOtherStats   the stzDataSet to correlate with
+    #   returns         a number; 0 for non-numeric data, different lengths, fewer than two values
+    #                   or no spread
+    #   see             CovarianceWith, RankCorrelationWith, RegressionCoefficients
+    def CorrelationWith(oOtherStats)
+        if @tDataType != "numeric" or oOtherStats.DataType() != "numeric"
+            return 0
+        end
+
+        xOtherData = oOtherStats.Data()
+        if Len(@xData) != Len(xOtherData) or Len(@xData) < 2
+            return 0
+        end
+
+        if this._EngineAvailable() and oOtherStats._EngineAvailable()
+            return StzEngineStatsCorrelation(@xEngineStats, oOtherStats._EngineHandle())
+        end
+
+        nMean1 = this.Mean()
+        nMean2 = oOtherStats.Mean()
+        nLen = Len(@xData)
+        nSumProduct = 0
+        nSumSq1 = 0
+        nSumSq2 = 0
+        
+        for i = 1 to nLen
+            nDiff1 = StzMinus(@xData[i], nMean1)
+            nDiff2 = StzMinus(xOtherData[i], nMean2)
+            nSumProduct = StzPlus(nSumProduct, StzTimes(nDiff1, nDiff2))
+            nSumSq1 = StzPlus(nSumSq1, StzTimes(nDiff1, nDiff1))
+            nSumSq2 = StzPlus(nSumSq2, StzTimes(nDiff2, nDiff2))
+        end
+        
+        if StzNumbersAreEqual(nSumSq1, 0) or StzNumbersAreEqual(nSumSq2, 0)
+            return 0
+        end
+        
+        return StzDivide(nSumProduct, Sqrt(StzTimes(nSumSq1, nSumSq2)))
+    end
+		def CorelWith(oOtherStats)
+			return this.CorrelationWith(oOtherStats)
+		end
+		def Corel(oOtherStats)
+			return this.CorrelationWith(oOtherStats)
+		end
+		def Cor(oOtherStats)
+			return this.CorrelationWith(oOtherStats)
+		end
+
+    # Returns the sample covariance with another data set of the same length.
+    #
+    #   oOtherStats   the stzDataSet to relate to
+    #   returns         a number; 0 for non-numeric data, different lengths or fewer than two values
+    #   see             CorrelationWith
+    def CovarianceWith(oOtherStats)
+        if @tDataType != "numeric" or oOtherStats.DataType() != "numeric"
+            return 0
+        end
+
+        xOtherData = oOtherStats.Data()
+        if Len(@xData) != Len(xOtherData) or Len(@xData) < 2
+            return 0
+        end
+
+        if this._EngineAvailable() and oOtherStats._EngineAvailable()
+            return StzEngineStatsCovariance(@xEngineStats, oOtherStats._EngineHandle())
+        end
+
+        nMean1 = this.Mean()
+        nMean2 = oOtherStats.Mean()
+        nLen = Len(@xData)
+        nSum = 0
+        
+        for i = 1 to nLen
+            nSum = StzPlus(nSum, StzTimes(StzMinus(@xData[i], nMean1), StzMinus(xOtherData[i], nMean2)))
+        end
+        
+        return StzDivide(nSum, nLen - 1)
+    end
+		def CovarWith(oOtherStats)
+			return this.CovarianceWith(oOtherStats)
+		end
+		def CVWith(oOtherStats)
+			return this.CovarianceWith(oOtherStats)
+		end
+    # Returns the Spearman rank correlation with another data set of the same length, from -1 to 1.
+    #
+    #   oOtherStats   the stzDataSet to correlate with
+    #   returns         a number: the Pearson correlation of the two series after each value is
+    #                   replaced by its rank, tied values sharing the average of their ranks; 0 for
+    #                   non-numeric data, different lengths, fewer than two values or a series
+    #                   whose values are all tied
+    #   note            the engine's rank correlation uses the shortcut formula with the squared
+    #                   rank differences, which is exact only without ties, so the ranks are taken
+    #                   here and the engine correlates them
+    #   see             NonParametricCorrelation, CorrelationWith
+    def RankCorrelationWith(oOtherStats)
+        if @tDataType != "numeric" or oOtherStats.DataType() != "numeric"
+            return 0
+        end
+
+        xOtherData = oOtherStats.Data()
+        if Len(@xData) != Len(xOtherData) or Len(@xData) < 2
+            return 0
+        end
+
+        # Create rankings (ties share the average rank)
+        xRanks1 = this._GetRanks(@xData)
+        xRanks2 = this._GetRanks(xOtherData)
+        
+        # Calculate correlation of ranks. The engine takes the rank lists directly; a data set
+        # per rank list would clean 3,000 values for 1.2 seconds to get the same two handles.
+        if this._EngineAvailable()
+            return StzEngineStatsCorrelation(StzEngineStatsCreate(xRanks1), StzEngineStatsCreate(xRanks2))
+        end
+
+        oRank1 = new stzDataSet(xRanks1)
+        oRank2 = new stzDataSet(xRanks2)
+        
+        return oRank1.CorrelationWith(oRank2)
+    end
+		def RankCorelWith(oOtherStats)
+			return this.RankCorrelationWith(oOtherStats)
+		end
+		# Returns the distribution-free correlation with another data set of the same length, from -1 to 1.
+		#
+		#   oOtherStats   the stzDataSet to correlate with
+		#   returns         a number, the same as the Spearman rank correlation; 0 for non-numeric
+		#                   data, different lengths, fewer than two values or all-tied values
+		#   see             RankCorrelationWith, CorrelationWith
+		def NonParametricCorrelation(oOtherStats)
+			nRho = this.RankCorrelationWith(oOtherStats)
+			return nRho
+		end
+
+    # Returns the rank of each value, from 1; tied values share the average of their positions.
+    #
+    #   xData      a list of numbers
+    #   returns    a list of numbers of the same length: [ 10, 20, 20, 30 ] gives [ 1, 2.5, 2.5, 4 ]
+    def _GetRanks(xData)
+        xIndexed = []
+        nLen = Len(xData)
+        
+        # Create value-index pairs
+        for i = 1 to nLen
+            xIndexed + [xData[i], i]
+        end
+        
+        # Sort by value
+
+        xIndexed = @SortOn(1, xIndexed)
+        
+        # Assign ranks
+        xRanks = []
+        for i = 1 to nLen
+            xRanks + 0  # Initialize
+        end
+        
+        # Walk the sorted values group by group: a run of equal values takes the middle
+        # of the positions it covers
+        nFrom = 1
+        while nFrom <= nLen
+            nTo = nFrom
+            bSame = true
+            while bSame
+                bSame = false
+                if nTo < nLen
+                    if StzNumbersAreEqual(xIndexed[nTo + 1][1], xIndexed[nFrom][1])
+                        nTo++
+                        bSame = true
+                    end
+                end
+            end
+
+            nAverage = StzDivide(nFrom + nTo, 2)
+            for i = nFrom to nTo
+                nOriginalIndex = xIndexed[i][2]
+                xRanks[nOriginalIndex] = nAverage
+            end
+
+            nFrom = nTo + 1
+        end
+        
+        return xRanks
+    end
+
+	# Returns the chi-square statistic of independence between two categorical data sets of the same length.
+	#
+	#   oOtherStats   the categorical stzDataSet to test against
+	#   returns         a number, the statistic without a p value; 0 for numeric data or different
+	#                   lengths
+	#   note            identical categories give a positive value and independent ones give 0
+	#   see             ContingencyTable, MutualInformation
+	def ChiSquareWith(oOtherStats)
+	    # Chi-square test for independence (categorical data)
+	    if @tDataType != "categorical" or oOtherStats.DataType() != "categorical"
+	        return 0
+	    end
+	    
+	    xOtherData = oOtherStats.Data()
+	    if Len(@xData) != Len(xOtherData) or Len(@xData) < 2
+	        return 0
+	    end
+	    
+	    # Create cache key using stringified list
+	    tKey = "chi_square_" + @@(oOtherStats.Data())
+	    nCached = this._GetCached(tKey)
+
+	    if not StzIsTrue(IsEmpty(nCached))
+	        return nCached
+	    end
+	    
+	    # Get unique categories for both datasets
+	    xUnique1 = this.UniqueValues()
+	    xUnique2 = oOtherStats.UniqueValues()
+	    
+	    if Len(xUnique1) = 0 or Len(xUnique2) = 0
+	        return 0
+	    end
+	    
+	    # Initialize contingency table
+	    nRows = Len(xUnique1)
+	    nCols = Len(xUnique2)
+	    xContingency = []
+	    for i = 1 to nRows
+	        xRow = []
+	        for j = 1 to nCols
+	            xRow + 0
+	        end
+	        xContingency + xRow
+	    end
+	    
+	    # Populate contingency table with observed frequencies
+	    nLen = Len(@xData)
+	    for i = 1 to nLen
+	        nRow = StzFindFirst(xUnique1, @xData[i])
+	        nCol = StzFindFirst(xUnique2, xOtherData[i])
+	        if nRow > 0 and nCol > 0
+	            xContingency[nRow][nCol]++
+	        end
+	    end
+	    
+	    # Calculate row and column totals
+	    xRowTotals = []
+	    xColTotals = []
+	    nGrandTotal = 0
+	    
+	    for i = 1 to nRows
+	        nRowTotal = 0
+	        for j = 1 to nCols
+	            nRowTotal += xContingency[i][j]
+	        end
+	        xRowTotals + nRowTotal
+	        nGrandTotal += nRowTotal
+	    end
+	    
+	    for j = 1 to nCols
+	        nColTotal = 0
+	        for i = 1 to nRows
+	            nColTotal += xContingency[i][j]
+	        end
+	        xColTotals + nColTotal
+	    end
+	    
+	    # Check for zero totals
+	    if nGrandTotal = 0
+	        return 0
+	    end
+	    
+	    # Calculate chi-square statistic
+	    nChiSquare = 0
+	    for i = 1 to nRows
+	        for j = 1 to nCols
+	            nObserved = xContingency[i][j]
+	            nExpected = StzDivide(xRowTotals[i] * xColTotals[j], nGrandTotal)
+	            if StzIsLess(0, nExpected)
+	                nChiSquare = StzPlus(nChiSquare, StzDivide(StzTimes(StzMinus(nObserved, nExpected), StzMinus(nObserved, nExpected)), nExpected))
+	            end
+	        end
+	    end
+	    
+	    nResult = nChiSquare
+	    this._SetCache(tKey, nResult)
+	    return nResult
+	end
+		def CategoricalAssociationWith(oOtherStats)
+			return this.ChiSquareWith(oOtherStats)
+		end
+	# Fits a least-squares line with this data as x and another data set as y, and returns its slope, intercept and r squared.
+	#
+	#   oOtherDataSet   the stzDataSet of the y values
+	#   returns         a list of [ name, value ] pairs: slope, intercept, r_squared; zeros for non-
+	#                   numeric data or different lengths
+	#   see             CorrelationWith
+	#---
+	def RegressionCoefficients(oOtherDataSet)
+	    if @tDataType != "numeric" or oOtherDataSet.DataType() != "numeric"
+	        return [[:slope, 0], [:intercept, 0], [:r_squared, 0]]
+	    end
+	    
+	    xOtherData = oOtherDataSet.Data()
+	    if Len(@xData) != Len(xOtherData) or Len(@xData) < 2
+	        return [[:slope, 0], [:intercept, 0], [:r_squared, 0]]
+	    end
+	    
+	    nMeanX = this.Mean()
+	    nMeanY = oOtherDataSet.Mean()
+	    nLen = Len(@xData)
+	    nSumXY = 0
+	    nSumXX = 0
+	    
+	    for i = 1 to nLen
+	        nDiffX = StzMinus(@xData[i], nMeanX)
+	        nDiffY = StzMinus(xOtherData[i], nMeanY)
+	        nSumXY = StzPlus(nSumXY, StzTimes(nDiffX, nDiffY))
+	        nSumXX = StzPlus(nSumXX, StzTimes(nDiffX, nDiffX))
+	    end
+	    
+	    if StzNumbersAreEqual(nSumXX, 0)
+	        return [[:slope, 0], [:intercept, nMeanY], [:r_squared, 0]]
+	    end
+	    
+	    nSlope = StzDivide(nSumXY, nSumXX)
+	    nIntercept = StzMinus(nMeanY, StzTimes(nSlope, nMeanX))
+	    nCorr = this.CorrelationWith(oOtherDataSet)
+	    nRSquared = StzTimes(nCorr, nCorr)
+	    
+	    return [[:slope, nSlope], [:intercept, nIntercept], [:r_squared, nRSquared]]
+	end
+		def RCoefficients(oOtherDataSet)
+			return this.RegressionCoefficients(oOtherDataSet)
+		end
+
+	# Returns the correlation of this data with a second one after the effect of a third is removed.
+	#
+	#   oDataSetY   the stzDataSet to correlate with
+	#   oDataSetZ   the stzDataSet whose effect is held fixed
+	#   returns     a number; 0 for non-numeric data or a degenerate case
+	#   note        all three sets should have the same length
+	#   see         CorrelationWith
+	def PartialCorrelation(oDataSetY, oDataSetZ)
+	    # Partial correlation between X and Y controlling for Z
+	    if @tDataType != "numeric" or oDataSetY.DataType() != "numeric" or oDataSetZ.DataType() != "numeric"
+	        return 0
+	    end
+	    
+	    nRxy = this.CorrelationWith(oDataSetY)
+	    nRxz = this.CorrelationWith(oDataSetZ)
+	    nRyz = oDataSetY.CorrelationWith(oDataSetZ)
+	    
+	    nDenom = Sqrt(StzTimes(StzMinus(1, StzTimes(nRxz, nRxz)), StzMinus(1, StzTimes(nRyz, nRyz))))
+	    
+	    if StzNumbersAreEqual(nDenom, 0)
+	        return 0
+	    end
+	    
+	    return StzDivide(StzMinus(nRxy, StzTimes(nRxz, nRyz)), nDenom)
+	end
+		def PCorrelation(oDataSetY, oDataSetZ)
+			return this.PartialCorrelation(oDataSetY, oDataSetZ)
+		end
+		def PartCorrelation(oDataSetY, oDataSetZ)
+			return this.PartialCorrelation(oDataSetY, oDataSetZ)
+		end
+		def PartCorel(oDataSetY, oDataSetZ)
+			return this.PartialCorrelation(oDataSetY, oDataSetZ)
+		end
+
+	# Returns the mutual information, in bits, between this data and another data set of the same length.
+	#
+	#   oOtherDataSet   the stzDataSet to relate to
+	#   returns         a number from 0 up: 0 for independent series, a constant series, different
+	#                   lengths or empty data; the entropy of either series when each value of one
+	#                   determines the value of the other
+	#   note            two values are the same value when they are written the same way, as in
+	#                   FrequencyTable and Entropy, whatever characters they hold; each value of a
+	#                   series is numbered once and a pair is counted by its two numbers, so no
+	#                   joined text is ever split; a rounding residue below 0 is returned as 0
+	#   see             Entropy, ContingencyTable, ChiSquareWith
+	def MutualInformation(oOtherDataSet)
+	    xData1 = @xData
+	    xData2 = oOtherDataSet.Data()
+	    
+	    nTotal = Len(xData1)
+	    if nTotal != Len(xData2) or nTotal = 0
+	        return 0
+	    end
+	    
+	    # Number the distinct values of each series; the counts are the marginal frequencies
+	    xCats1 = this._CategoryIds(xData1)
+	    xCats2 = this._CategoryIds(xData2)
+	    xIds1 = xCats1[1]
+	    xCount1 = xCats1[2]
+	    xIds2 = xCats2[1]
+	    xCount2 = xCats2[2]
+	    
+	    # Count each pair of numbers; the pair's key is a number no other pair shares
+	    nWidth = Len(xCount2) + 1
+	    xJointAt = []
+	    xJointX = []
+	    xJointY = []
+	    xJointN = []
+	    
+	    for i = 1 to nTotal
+	        tPair = "" + String((xIds1[i] * nWidth + xIds2[i]))
+	        nAt = xJointAt[tPair]
+	        if IsNumber(nAt)
+	            xJointN[nAt]++
+	        else
+	            xJointX + xIds1[i]
+	            xJointY + xIds2[i]
+	            xJointN + 1
+	            xJointAt[tPair] = Len(xJointN)
+	        end
+	    end
+	    
+	    # Calculate mutual information: sum of p(x,y) * log2( p(x,y) / (p(x) * p(y)) )
+	    nMI = 0
+	    nJointLen = Len(xJointN)
+	    
+	    for i = 1 to nJointLen
+	        nJoint = xJointN[i]
+	        nRatio = StzDivide(nJoint * nTotal, xCount1[xJointX[i]] * xCount2[xJointY[i]])
+	        nMI = StzPlus(nMI, StzDivide(StzTimes(StzDivide(nJoint, nTotal), Log(nRatio)), Log(2)))
+	    end
+	    
+	    if StzIsLess(nMI, 0)
+	        return 0
+	    end
+	    
+	    return nMI
+	end
+	    #< @FunctionAlternativeForms
+
+	    def MutualInformationWith(oOtherDataSet)
+		return this.MutualInformation(oOtherDataSet)
+	    end
+	    def MutualInfo(oOtherDataSet)
+		return this.MutualInformation(oOtherDataSet)
+	    end
+	    def MutualInfoWith(oOtherDataSet)
+		return this.MutualInformation(oOtherDataSet)
+	    end
+	    #>
+
+	# Helper methods for new functionality
+	
+	def _HashList(xList)
+	    tHash = ""
+	    nLen = Len(xList)
+	    for i = 1 to nLen
+	        tHash += StzRoundText(xList[i]) + "_"
+	    end
+	    return tHash
+	end
+	# Numbers the distinct values of a list from 1, in the order they first appear.
+	#
+	#   xData      a list of numbers or texts
+	#   returns    a list [ the number of each item, the count of each number ]; two items share a
+	#              number when they are written the same way, which is how FrequencyTable and
+	#              Entropy tell values apart
+	def _CategoryIds(xData)
+	    xSeen = []
+	    xIds = []
+	    xCounts = []
+	    nLen = Len(xData)
+	    
+	    for i = 1 to nLen
+	        tItemKey = StzRoundText(xData[i])
+	        nId = xSeen[tItemKey]
+	        if IsNumber(nId)
+	            xCounts[nId]++
+	        else
+	            xCounts + 1
+	            nId = Len(xCounts)
+	            xSeen[tItemKey] = nId
+	        end
+	        xIds + nId
+	    end
+	    
+	    return [xIds, xCounts]
+	end
+	def _FindInFreqList(xFreqList, xValue)
+	    nLen = Len(xFreqList)
+	    for i = 1 to nLen
+	        if StzIsTrue(AreBothEqual(xFreqList[i][1], xValue))
+	            return i
+	        end
+	    end
+	    return 0
+	end
+	def _GetFreqValue(xFreqTable, xValue)
+	    nLen = Len(xFreqTable)
+	    for i = 1 to nLen
+	        if StzIsTrue(AreBothEqual(xFreqTable[i][1], xValue))
+	            return xFreqTable[i][2]
+	        end
+	    end
+	    return 0
+	end
+
+    #=====================#
+    #  DATA PROCESSING    #
+    #=====================#
+
+    # Returns the values rescaled to the range 0 to 1 by the minimum and maximum.
+    #
+    #   returns    a list of numbers; the data itself when it is not numeric or all values are equal
+    #   see        Standardize, RobustScale
+    def Normalize
+        # Min-Max normalization (0-1 scale)
+        if @tDataType != "numeric"
+            return @xData
+        end
+        
+        nMin = this.Min()
+        nMax = this.Max()
+        nRange = nMax - nMin
+        
+        if nRange = 0
+            return @xData  # All values are the same
+        end
+        
+        xNormalized = []
+		nLen = Len(@xData)
+
+        for i = 1 to nLen
+            nNormalized = StzDivide(StzMinus(@xData[i], nMin), nRange)
+            xNormalized + nNormalized
+        end
+        
+        return xNormalized
+    end
+
+    # Returns the values as z-scores: the mean removed and divided by the sample standard deviation.
+    #
+    #   returns    a list of numbers; the data itself when it is not numeric or has no spread
+    #   see        Normalize, ZScores
+    def Standardize
+        # Z-score standardization
+        if @tDataType != "numeric"
+            return @xData
+        end
+        
+        nMean = this.Mean()
+        nStdDev = this.StandardDeviation()
+        
+        if StzNumbersAreEqual(nStdDev, 0)
+            return @xData  # No variation
+        end
+        
+        xStandardized = []
+		nLen = Len(@xData)
+
+        for i = 1 to nLen
+            nStandardized = StzDivide(StzMinus(@xData[i], nMean), nStdDev)
+            xStandardized + nStandardized
+        end
+        
+        return xStandardized
+    end
+		def Standardise
+			return this.Standardize()
+		end
+
+    # Returns the values with the median removed and divided by the interquartile range, which outliers hardly move.
+    #
+    #   returns    a list of numbers; the data itself when it is not numeric or the iqr is 0
+    #   see        Normalize, Standardize
+    def RobustScale
+        # Scale using median and IQR (robust to outliers)
+        if @tDataType != "numeric"
+            return @xData
+        end
+        
+        nMedian = this.Median()
+        nIQR = this.IQR()
+        
+        if StzNumbersAreEqual(nIQR, 0)
+            return @xData
+        end
+        
+        xScaled = []
+		nLen = Len(@xData)
+
+        for i = 1 to nLen
+            nScaled = StzDivide(StzMinus(@xData[i], nMedian), nIQR)
+            xScaled + nScaled
+        end
+        
+        return xScaled
+    end
+
+		def RScale
+			return this.RobustScale()
+		end
+    #=============================#
+    #  DATA QUALITY AND GUIDANCE  #
+    #=============================#
+
+    # Returns a list of messages about the data quality: empty, many outliers, no variance, or that it looks good.
+    #
+    #   returns    a list of text
+    #   see        Outliers, Summary
+    def ValidateData
+        # Validate data integrity and quality
+        xIssues2 = []
+
+        if Len(@xData) = 0
+            xIssues2 + "Dataset is empty"
+            return xIssues2
+        end
+        
+        if @tDataType = "numeric"
+            # Check for infinite or NaN values
+			nLen = Len(@xData)
+            for i = 1 to nLen
+                if StzIsTrue(IsEmpty(@xData[i]))
+                    xIssues + "Contains null values"
+                    exit
+                end
+            end
+
+            # Check for extreme outliers
+            xOutliers = this.Outliers()
+            if StzIsLess(StzTimes(this.Count(), 0.2), Len(xOutliers))
+                xIssues2 + "High proportion of outliers detected"
+            end
+            
+            # Check for variance
+            if not StzIsTrue(this.StandardDeviation())
+                xIssues2 + "No variance in data (all values identical)"
+            end
+        end
+        
+        if Len(xIssues2) = 0
+            xIssues2 + "Data quality appears good"
+        end
+        
+        return xIssues2
+    end
+		def Validate
+			return this.ValidateData()
+		end
+		def Issues
+			return this.ValidateData()
+		end
+
+    #=============================#
+    #  INSIGHT GENERATION SYSTEM  #
+    #=============================#
+
+    def _GenerateInsights
+        xTemplates = DataSetTemplates()
+        nLen = Len(xTemplates)
+        xInsights = []
+        
+        for i = 1 to nLen
+            if StzIsTrue(this._EvaluateCondition(xTemplates[i][:condition]))
+                xInsights + this._InterpolateTemplate(xTemplates[i][:template])
+            end
+        end
+        
+        return xInsights
+    end
+    def _GenerateInsightXT(tType)
+        xTemplates = DataSetTemplatesXT(tType)
+        nLen = Len(xTemplates)
+        xInsights = []
+        
+        for i = 1 to nLen
+            if StzIsTrue(this._EvaluateCondition(xTemplates[i][:condition]))
+                xInsights + this._InterpolateTemplate(xTemplates[i][:template])
+            end
+        end
+        
+        return xInsights
+    end
+    def Insights
+        return this._GenerateInsights()
+    end
+        def StatInsights
+            return this._GenerateInsights()
+        end
+        def StatsInsights
+            return this._GenerateInsights()
+        end
+        def NativeInsights
+            return this._GenerateInsights()
+        end
+    def InsightsXT
+        xResults = this.Insights()
+        
+        nLen = Len($vDomainInsightRules)
+        
+        for i = 1 to nLen
+            tDomain = $vDomainInsightRules[i][1]
+            xDomain = $vDomainInsightRules[i][2]
+            nLenDomain = Len(xDomain)
+            
+            for j = 1 to nLenDomain
+                if StzIsTrue(this._EvaluateCondition(xDomain[j][:condition]))
+                    xResults + this._InterpolateTemplate(xDomain[j][:template])
+                end
+            end
+        end
+        
+        return xResults
+    end
+    # Returns the insights of one domain, such as Finance, whose rule conditions hold for this data, with the values filled in.
+    #
+    #   xDomain   the domain name, as text
+    #   returns     a list of text; [ ] for an unknown domain
+    #   see         AddInsightRule, PrioritizedInsights, Rules
+    def InsightsOfDomain(xDomain)
+        xResults = []
+        
+        if StzIsTrue(HasKey($vDomainInsightRules, xDomain))
+            nLen = Len($vDomainInsightRules[xDomain])
+            
+            for i = 1 to nLen
+                if StzIsTrue(this._EvaluateCondition($vDomainInsightRules[xDomain][i][:condition]))
+                    xResults + this._InterpolateTemplate($vDomainInsightRules[xDomain][i][:template])
+                end
+            end
+        end
+        
+        return xResults
+    end
+	def InsightsForDomain(xDomain)
+		return this.InsightsOfDomain(xDomain)
+	end
+    #===============================#
+    #  RECOMMENDATIONS SYSTEM       #
+    #===============================#
+
+    # Returns the analysis recommendations whose conditions hold for this data, as sentences with the values filled in.
+    #
+    #   returns    a list of text
+    #   see        InsightsOfDomain, SuggestPlan
+    def RecommendAnalysis
+        nLen = Len($vRecommendations)
+        xResults = []
+        
+        for i = 1 to nLen
+            xTemplate = $vRecommendations[i]
+            
+            if StzIsTrue(this._EvaluateCondition(xTemplate[:condition]))
+                tRecommendation = this._InterpolateTemplate(xTemplate[:recommendation])
+                
+                xResults + tRecommendation
+            end
+        end
+        
+        return xResults
+    end
+        def Recommendations
+            return this.RecommendAnalysis()
+        end
+        def Advises
+            return this.RecommendAnalysis()
+        end
+
+    #============================#
+    #  DYNAMIC REPORTING SYSTEM  #
+    #============================#
+
+    # Returns a text report: the data, its type and count, and the insights that apply.
+    #
+    #   returns    text with box-drawn titles
+    #   see        ValidateData, RecommendAnalysis
+    def Summary
+        return this._GenerateReport($vSummaryTemplate)
+    end
+        def Report
+            return this.Summary()
+        end
+    def SummaryXT
+        return this._GenerateReport($vSummaryXTTemplate)
+    end
+        def ReportXT
+            return this.SummaryXT()
+        end
+    def _GenerateReport(xTemplate)
+        tFormat = xTemplate[:format]
+        xSections = xTemplate[:sections]
+
+        tReport = ""
+        
+        nSections1Len = Len(xSections)
+        for iLoopSections1 = 1 to nSections1Len
+        	xSection = xSections[iLoopSections1]
+            # Check for inheritance (first element is :inherit)
+            if Len(xSection) >= 2 and xSection[1] = :inherit
+
+                # Handle inheritance
+                tInheritedTemplate = xSection[2]
+                if not StzIsTrue(StzIsPlainIdentifier(tInheritedTemplate))
+                    StzRaise("Can't proceed! The inherited template must be named by a plain name.")
+                end
+                Eval("xInheritedSections = " + tInheritedTemplate + "[:sections]")
+           
+                nInheritedSections1Len = Len(xInheritedSections)
+                for iLoopInheritedSections1 = 1 to nInheritedSections1Len
+                	xInheritedSection = xInheritedSections[iLoopInheritedSections1]
+                    tReport += StzRoundText(this._ProcessSection(xInheritedSection, tFormat))
+                end
+
+            else
+                tReport += this._ProcessSection(xSection, tFormat)
+            end
+        end
+        
+        return @trim(tReport)
+    end
+
+	def _ProcessSection(xSection, tFormat)
+	    tSectionContent = ""
+	    
+	    tKey = xSection[1][1]
+	    if tKey = :condition
+	        if not StzIsTrue(this._EvaluateCondition(xSection[2][2]))
+	            return ""
+	        end
+	    end
+	    if tKey = :title
+	        tTitle = xSection[1][2]
+	        if tFormat = "text"
+	            tSectionContent += (Char(10) + BoxifyRound(tTitle) + Char(10))
+	        end
+	    end
+	    
+	    xContent = xSection[2][2]
+	    if IsString(xContent)
+	        tSectionContent += this._InterpolateContent(xContent) + Char(10)
+	
+	    elseif IsList(xContent)
+	        if tFormat = "text"
+				nLen = Len(xContent)
+				for i = 1 to nLen
+					tItem = xContent[i]
+	                tSectionContent += "• " + @trim(this._InterpolateContent(tItem)) + Char(10)
+					if i < nLen
+						tSectionContent += Char(10)
+					end
+	            end
+	        end
+	    end
+	    
+	    return tSectionContent
+	end
+
+    #===============================#
+    #  CORE INTERPOLATION METHODS   #
+    #===============================#
+
+    # 1 when a rule's condition holds for this dataset, 0 when it does not or cannot be read.
+    #
+    #   xCondition   a function of the dataset, or a text such as "Count() >= 5 and abs(Skewness())
+    #                > $nSkewnessThreshold" -- the dataset's methods, the thresholds named in
+    #                _NamedThresholds, and the grammar of StzMethodExprValue
+    #   returns      1 or 0
+    #   note         the text is read, never run as code (Haro runs no text as code)
+    #   see          _NamedThresholds
+    def _EvaluateCondition(xCondition)
+        if StzIsTrue(StzIsFunctionValue(xCondition))
+            return call xCondition(this)
+        end
+        if IsString(xCondition) and xCondition = ""
+            StzRaise("Can't evaluate the condition! cCondition must not be be an empty string.")
+        end
+
+        try
+            return StzMethodExprHolds(this, xCondition, this._NamedThresholds())
+        catch
+            return 0
+        end
+    end
+    # The thresholds a rule's condition may name, with their values now.
+    #
+    #   returns    a list of [ "$name", value ] pairs
+    #   see        _EvaluateCondition
+    def _NamedThresholds
+        return [
+            [ "$nSmallSampleSizeThreshold", $nSmallSampleSizeThreshold ],
+            [ "$nSkewnessThreshold", $nSkewnessThreshold ],
+            [ "$nKurtosisThreshold", $nKurtosisThreshold ],
+            [ "$nDiversityThreshold", $nDiversityThreshold ],
+            [ "$nEntropyThreshold", $nEntropyThreshold ],
+            [ "$nMeanDifferenceThreshold", $nMeanDifferenceThreshold ],
+            [ "$nVarThreshold", $nVarThreshold ],
+            [ "$nCorrelationThreshold", $nCorrelationThreshold ],
+            [ "$nOutlierThreshold", $nOutlierThreshold ],
+            [ "$nNormalityThreshold", $nNormalityThreshold ],
+            [ "$nMovingAverageWindow", $nMovingAverageWindow ]
+        ]
+    end
+    def _InterpolateTemplate(tTemplate)
+        return this._InterpolateContent(tTemplate)
+    end
+
+	def _InterpolateContent(tContent)
+	    if not IsString(tContent)
+	        return tContent
+	    end
+	    
+	    oTempStr = new stzString(tContent)
+	    
+	    # Handle special cases first
+	    if StzIsTrue(oTempStr.Contains("{Insights()}"))
+	        xInsights = this.Insights()
+	        tInsightText = ""
+	        nLen = Len(xInsights)
+	
+	        for i = 1 to nLen
+	            tInsightText += "• " + xInsights[i]
+	            if i < nLen
+	                tInsightText += Char(10) + Char(10)  # Added extra NL
+	            end
+	        end
+	        oTempStr.Replace("{Insights()}", tInsightText)
+	    end
+	    
+	    if StzIsTrue(oTempStr.Contains("{Recommendations()}"))
+	        xRecommendations = this.Recommendations()
+		nLen = Len(xRecommendations)
+	        tRecommendText = ""
+	        for i = 1 to nLen
+	            tRecommendText += "• " + StzRoundText(xRecommendations[i]) + Char(10) + Char(10)  # Added extra NL
+	        end
+	        oTempStr.Replace("{Recommendations()}", tRecommendText)
+	    end
+	  
+	    # Find all remaining method calls and replace them one by one
+	    nMaxIterations = 50
+	    nIterations = 0
+	    
+	    while StzIsTrue(oTempStr.Contains("{")) and StzIsTrue(oTempStr.Contains("}")) and nIterations < nMaxIterations
+	        nIterations++
+	        
+	        nStart = oTempStr.FindFirst("{")
+	        nEnd = oTempStr.FindNext("}", nStart)
+	        
+	        if nEnd = 0
+	            exit
+	        end
+	        
+	        # Extract method name without braces
+	        tMethod = oTempStr.Section(nStart + 1, nEnd - 1)
+	        # read by the grammar of StzMethodExprValue, never run as code
+	        xValue = StzMethodExprValue(this, tMethod, this._NamedThresholds())
+	        tValue = this._FormatValue(xValue)
+	        oTempStr.ReplaceSection(nStart, nEnd, tValue)
+
+	    end
+	    
+	    return oTempStr.Content()
+	end
+
+    def _FormatValue(xValue)
+        if IsNumber(xValue)
+            if StzNumbersAreEqual(xValue, Floor(xValue))
+                return StzRoundText(xValue)
+            else
+                return @@(xValue)
+            end
+
+        elseif IsString(xValue)
+            return xValue
+
+        elseif IsList(xValue)
+            tResult = "["
+            nValueLen = Len(xValue)
+            for i = 1 to nValueLen
+                tResult += this._FormatValue(xValue[i])
+                if i < Len(xValue)
+                    tResult += ", "
+                end
+            end
+            tResult += "]"
+            return tResult
+        else
+            return StzRoundText(xValue)
+        end
+    end
+
+    #===============================#
+    #  RULE MANAGEMENT METHODS      #
+    #===============================#
+
+    # Adds a rule to a domain: a condition and a text template, where {Method()} is replaced by its value.
+    #
+    #   xDomain    the domain name, as text
+    #   tCondition   a condition written in the library's syntax, such as Mean() > 1
+    #   tInsight   the text, which may hold {Method()} calls
+    #   returns      nothing; the rule table changes
+    #   note         the rule table is shared by every data set of the process
+    #   see          AddRule, AddWeightedRule, InsightsOfDomain
+    def AddInsightRule(xDomain, tCondition, tInsight)
+        if not StzIsTrue(HasKey($vDomainInsightRules, xDomain))
+            $vDomainInsightRules[xDomain] = []
+        end
+        $vDomainInsightRules[xDomain] + [[:condition, tCondition], [:template, tInsight]]
+    end
+    # Adds a rule to a domain; another spelling of the rule-adding call.
+    #
+    #   xDomain    the domain name, as text
+    #   tCondition   a condition written in the library's syntax
+    #   tInsight   the text, which may hold {Method()} calls
+    #   returns      nothing; the rule table changes
+    #   see          AddInsightRule
+    def AddRule(xDomain, tCondition, tInsight)
+        this.AddInsightRule(xDomain, tCondition, tInsight)
+    end
+    # Adds a rule to a domain with a weight, which PrioritizedInsights sorts by.
+    #
+    #   xDomain    the domain name, as text
+    #   tCondition   a condition written in the library's syntax
+    #   tInsight   the text, which may hold {Method()} calls
+    #   xWeight    the weight, 1 when empty
+    #   returns      nothing; the rule table changes
+    #   see          PrioritizedInsights, AddInsightRule
+    def AddWeightedRule(xDomain, tCondition, tInsight, xWeight)
+        if IsString(xWeight) and xWeight = "" xWeight = 1 end
+        if not StzIsTrue(HasKey($vDomainInsightRules, xDomain))
+            $vDomainInsightRules[xDomain] = []
+        end
+        $vDomainInsightRules[xDomain] + [[:condition, tCondition], [:template, tInsight], [:weight, xWeight]]
+    end
+    # Returns the insights of a domain that hold for this data, as [ text, weight ] pairs, the heaviest first.
+    #
+    #   xDomain   the domain name, as text
+    #   returns     a list of pairs; [ ] for an unknown domain
+    #   note        a rule without a weight counts as 1
+    #   see         AddWeightedRule, InsightsOfDomain
+    def PrioritizedInsights(xDomain)
+        xResults = []
+        
+        if StzIsTrue(HasKey($vDomainInsightRules, xDomain))
+            xRules = $vDomainInsightRules[xDomain]
+            
+            nRules1Len = Len(xRules)
+            for iLoopRules1 = 1 to nRules1Len
+            	xRule = xRules[iLoopRules1]
+                if StzIsTrue(this._EvaluateCondition(xRule[:condition]))
+                    tInsight = this._InterpolateTemplate(xRule[:template])
+                    nWeight = 1
+                    
+                    if StzIsTrue(HasKey(xRule, :weight))
+                        nWeight = xRule[:weight]
+                    end
+                    
+                    xResults + [tInsight, nWeight]
+                end
+            end
+            
+            # Sort by weight descending
+            xResults = SortOnXT(2, xResults, :descending)
+        end
+        
+        return xResults
+    end
+    #======================================#
+    #  Plan (Workflow) GENERATION SYSTEM   #
+    #======================================#
+    
+    # Builds a plan from a template name or a goal word, keeping the steps whose conditions hold for this data.
+    #
+    #   xNameOrGoalOrTemplate   a plan name such as eda, normality, correlation, outliers, trends or
+    #                           quality, or a goal such as anomalies
+    #   returns                 a list of [ name, value ] pairs: template, name, title, description,
+    #                           steps, total_steps
+    #   warning                 an unknown name raises an error
+    #   see                     ExecutePlan, AddPlan, SuggestPlan
+    #@ aka  Generating the plan
+    def MakePlan(xNameOrGoalOrTemplate)
+        /*
+        Generate a statistical Plan based on user goal or template name
+        @param cGoalOrTemplate: Either a goal description or template name
+        @return: Plan object with steps and execution plan
+        */
+
+        tTemplate = this._ResolvePlanTemplate(xNameOrGoalOrTemplate)
+
+        if tTemplate = ""
+            StzRaise("Unknown Plan name, goal or template: " + xNameOrGoalOrTemplate)
+        end
+
+		xN = StzFindFirst(tTemplate, this._PlanNames())
+
+		if xN = 0
+			StzRaise("Inexistant Plan template name!")
+		end
+
+        xTemplate = $vPlanTemplates[xN][2]
+        xExecutableSteps = this._FilterPlanSteps(xTemplate[:steps])
+
+        return [
+            [:template, tTemplate],
+			[:name, xTemplate[:name]],
+            [:title, xTemplate[:title]],
+            [:description, xTemplate[:description]],
+            [:steps, xExecutableSteps],
+            [:total_steps, Len(xExecutableSteps)],
+        ]
+    end
+		def GeneratePlan(xNameOrGoalOrTemplate)
+			return this.MakePlan(xNameOrGoalOrTemplate)
+		end
+		def PreparePlan(xNameOrGoalOrTemplate)
+			return this.MakePlan(xNameOrGoalOrTemplate)
+		end
+
+	# Runs several plans one after the other on this data, printing each plan and the result of each step.
+	#
+	#   xPlans    a list of plan names, as text
+	#   returns    nothing; it prints
+	#   warning    a text instead of a list raises an error
+	#   see        ExecutePlan, MakePlan
+	def ExecutePlans(xPlans)
+		if StzIsTrue(CheckParams())
+			if not ( IsList(xPlans) and StzIsTrue(IsListOfStrings(xPlans)) )
+				StzRaise("Incorrect param type! acPlans must be a list of strings.")
+			end
+		end
+		@bChain = true
+		nLen = Len(xPlans)
+		for i = 1 to nLen
+			if i = 1
+				@bFirstChain = true
+			else
+				@bFirstChain = false
+			end
+
+			this.ExecutePlan(xPlans[i])
+			? ""
+		end
+	end
+		# Runs several plans one after the other, printing each; another spelling of the chained call.
+		#
+		#   xPlans    a list of plan names, as text
+		#   returns    nothing; it prints
+		#   see        ExecutePlans
+		def RunPlans(xPlans)
+			this.ExecutePlans(xPlans)
+		end
+		# Runs several plans one after the other, printing each; another spelling of the chained call.
+		#
+		#   xPlans    a list of plan names, as text
+		#   returns    nothing; it prints
+		#   see        ExecutePlans
+		def PerformPlans(xPlans)
+			this.ExecutePlans(xPlans)
+		end
+		# Runs several plans one after the other, printing each; another spelling of the chained call.
+		#
+		#   xPlans    a list of plan names, as text
+		#   returns    nothing; it prints
+		#   see        ExecutePlans
+		def ChainPlans(xPlans)
+			this.ExecutePlans(xPlans)
+		end
+
+	# Runs a plan on this data, printing its title, goal and the result of each step.
+	#
+	#   xNameOrGoalOrTemplate   a plan name or goal, such as eda or anomalies
+	#   returns                 nothing; it prints
+	#   note                    ExecutePlanXT returns the results as well; a step that raises is
+	#                           reported and skipped
+	#   see                     ExecutePlanXT, MakePlan, ExecutePlans
+	def ExecutePlan(xNameOrGoalOrTemplate)
+		this.ExecutePlanXT(xNameOrGoalOrTemplate, 1)
+	end
+		# Runs a plan on this data, printing its steps; another spelling of the run call.
+		#
+		#   xNameOrGoalOrTemplate   a plan name or goal
+		#   returns                 nothing; it prints
+		#   see                     ExecutePlan
+		def RunPlan(xNameOrGoalOrTemplate)
+			this.ExecutePlan(xNameOrGoalOrTemplate)
+		end
+		# Runs a plan on this data, printing its steps; another spelling of the run call.
+		#
+		#   xNameOrGoalOrTemplate   a plan name or goal
+		#   returns                 nothing; it prints
+		#   see                     ExecutePlan
+		def PerformPlan(xNameOrGoalOrTemplate)
+			this.ExecutePlan(xNameOrGoalOrTemplate)
+		end
+
+    # Runs a plan on this data and returns the plan, the results and the errors, printing the steps only if asked.
+    #
+    #   xNameOrGoalOrTemplate   a plan name or goal, such as eda
+    #   pxVerbose                1 to print the title, every step and the closing line, 0 to print
+    #                           nothing; an empty text means 1
+    #   returns                 a hash-list with the keys plan, results, errors and success_rate
+    #   note                    a number is a switch whatever its value: 0 is quiet and any other
+    #                           number is verbose; the empty text is the only way to say not given,
+    #                           since Ring has no default values; a step that raises is reported in
+    #                           errors and skipped
+    #   see                     ExecutePlan, MakePlan
+    def ExecutePlanXT(xNameOrGoalOrTemplate, pxVerbose)
+        /*
+        Execute a complete Plan and return results
+        @param cNameOrGoalOrTemplate: Plan to execute
+        @param StzIsTrue(pxVerbose): Include step-by-step details
+        @return: Plan execution results
+        */
+
+	nTime = Clock()
+
+        # an empty text means "not given" and is verbose; a number is a switch, so 0 is quiet
+        # (0 = "" is true in Ring, which is why the type is tested and not the value)
+        if IsString(pxVerbose)
+            if ring_len(pxVerbose) = 0
+                pxVerbose = true
+            end
+        end
+        
+        xPlan = this.GeneratePlan(xNameOrGoalOrTemplate)
+        xResults = []
+        xErrors = []
+        
+        if StzIsTrue(pxVerbose)
+            ? BoxRound("Executing Plan: " + xPlan[:title])
+
+		? "• Name: {" + xPlan[:name] + "}"
+           	? "• Goal: " + xPlan[:description]
+            	? "• Steps: " + String(xPlan[:total_steps]) + Char(10)
+        end
+        
+        nStepNum = 1
+        xPlansteps2 = xPlan[:steps]
+        nPlansteps2Len = Len(xPlansteps2)
+        for iLoopPlansteps2 = 1 to nPlansteps2Len
+        	xStep = xPlansteps2[iLoopPlansteps2]
+            if StzIsTrue(pxVerbose)
+                ? "✅ Step " + String(nStepNum) + "/" + String(xPlan[:total_steps]) + ": " + xStep[:description]
+            end
+            
+            try
+                xResult = this._ExecutePlanStep(xStep)
+                xResults + [
+                    [:step, nStepNum],
+                    [:function, xStep[:function]],
+                    [:description, xStep[:description]],
+                    [:result, xResult],
+                    [:status, "success"]
+                ]
+                
+                if StzIsTrue(pxVerbose)
+                    ? "╰─> " + this._FormatStepResult(xStep[:function], xResult) + Char(10)
+                end
+                
+
+            catch
+                xErrors + [
+                    [:step, nStepNum],
+                    [:function, xStep[:function]],
+                    [:error, CatchError()]
+                ]
+                
+                if StzIsTrue(pxVerbose)
+                    ? "❌ Error: " + CatchError() + Char(10)
+                end
+            end
+            
+            nStepNum++
+        end
+        
+        if StzIsTrue(pxVerbose)
+	    nTime = StzDivide(Clock() - nTime, ClocksPerSecond())
+            ? "( Plan completed in " + StzRoundText(nTime) + "s : " + String(Len(xResults)) + " successful step(s), " + String(Len(xErrors)) + " error(s) )"
+        end
+        
+        return [
+            [:plan, xPlan],
+            [:results, xResults],
+            [:errors, xErrors],
+            [:success_rate, StzTimes(StzDivide(Len(xResults), xPlan[:total_steps]), 100)]
+        ]
+    end
+	def RunPlanXT(xNameOrGoalOrTemplate, pxVerbose)
+		return this.ExecutePlanXT(xNameOrGoalOrTemplate, pxVerbose)
+	end
+	def PerformPlanXT(xNameOrGoalOrTemplate, pxVerbose)
+		return this.ExecutePlanXT(xNameOrGoalOrTemplate, pxVerbose)
+	end
+
+    # Returns a text preview of a plan's steps for this data, without running any of them.
+    #
+    #   xNameOrGoalOrTemplate   a plan name or goal, such as eda or anomalies
+    #   returns                 text: a boxed title, then the data, the plan name and goal, the
+    #                           number of steps and one numbered line per step, in order, each with
+    #                           its description, "(conditional)" when it carries a condition and
+    #                           its params when it has any
+    #   warning                 an unknown name raises an error
+    #   note                    nothing is run: only the step conditions are read, to keep the steps
+    #                           that apply to this data, so a plan with no step to run ends after
+    #                           the line "Steps (0):"; MakePlan returns the same plan as data
+    #   see                     MakePlan, ExecutePlan
+    def PlanSummary(xNameOrGoalOrTemplate)
+        /*
+        Get a preview of Plan steps without execution
+        @param cNameOrGoalOrTemplate: Plan to preview
+        @return: Formatted Plan summary
+        */
+
+        xPlan = this.GeneratePlan(xNameOrGoalOrTemplate)
+        tSummary = BoxifyRound("Plan: " + xPlan[:title]) + Char(10)
+
+		if not @bChain or
+			(@bChain and @bFirstChain)
+
+			tSummary += "• Data: " + @@(this.Content()) + Char(10)
+		end
+
+		tSummary += "• Name: {" + xPlan[:name] + "}" + Char(10)
+        tSummary += "• Goal: " + xPlan[:description] + Char(10)
+        tSummary += "• Steps (" + String(xPlan[:total_steps]) + "):" + Char(10)
+        
+        nStep = 1
+        xPlansteps1 = xPlan[:steps]
+        nPlansteps1Len = Len(xPlansteps1)
+        for iLoopPlansteps1 = 1 to nPlansteps1Len
+        	xStep = xPlansteps1[iLoopPlansteps1]
+            tSummary += "  " + String(nStep) + ". " + xStep[:description]
+            if StzIsTrue(HasKey(xStep, :condition))
+                tSummary += " (conditional)"
+            end
+            if StzIsTrue(HasKey(xStep, :args))
+                tSummary += " [params: " + String(this._FormatArgs(xStep[:args])) + "]"
+            end
+            tSummary += Char(10)
+            nStep++
+        end
+        
+        return tSummary
+    end
+    
+    # Registers a custom plan template under a name, so that MakePlan and ExecutePlan accept it.
+    #
+    #   xName          the plan name, as text
+    #   xTitle       the plan title
+    #   xDescription   what the plan is for
+    #   xSteps         a list of steps, each a list of [ function, name ] [ description, text ] and
+    #                  optionally [ required, 1 ], [ condition, text ] or [ args, list ] pairs
+    #   returns        the key "custom_" followed by the lowercase name
+    #   note           the template table is shared by every data set of the process
+    #   see            MakePlan, ExecutePlan
+    def AddPlan(xName, xTitle, xDescription, xSteps)
+        /*
+        Create a custom Plan template
+        @param _cTitle_: Plan title
+        @param cDescription: Plan description  
+        @param xSteps: Array of step definitions
+        */
+ 
+		
+        tKey = "custom_" + StzLower(xName)
+
+        $vPlanTemplates[xName] = [
+			[:name, xName],
+            [:title, xTitle],
+            [:description, xDescription],
+            [:steps, xSteps]
+        ]
+        
+        return tKey
+    end
+
+	# Returns the plan that fits the data best: outliers, quality, trends, normality, or eda when nothing stands out.
+	#
+	#   returns    a plan name, as text
+	#   see        MakePlan, ExecutePlan, ContainsOutliers
+	def SuggestPlan
+	    tDataType = this.DataType()
+	    nCount = this.Count()
+	    
+	    if nCount < 3 or tDataType != "numeric"
+	        return :eda
+	    end
+	    
+	    # Zero variance check
+	    if not StzIsTrue(this.StandardDeviation())
+	        return :eda
+	    end
+	    
+	    # Check outliers first
+	    if StzIsTrue(this.ContainsOutliers())
+	        nOutlierPct = StzTimes(StzDivide(Len(this.Outliers()), nCount), 100)
+	        if StzIsLess(5, nOutlierPct)
+	            return :outliers
+	        end
+	    end
+	    
+	    # High variability
+	    nCV = this.CoefficientOfVariation()
+	    if StzIsLess(50, nCV)
+	        return :quality
+	    end
+	    
+	    # Trending data detection
+	    if nCount >= 5
+	        xTrend = this.TrendAnalysis()
+	        if Len(xTrend) = 1 and xTrend[1][1] != "stable"
+	            return :trends
+	        end
+	    end
+	    
+	    # Check normality
+	    if nCount >= 8
+	        nSkew = Abs(this.Skewness())
+	        nKurt = Abs(this.Kurtosis())
+	        
+	        nSkewLimit = iff(nCount < 30, 1.0, 0.75)
+	        nKurtLimit = iff(nCount < 30, 5.0, 2.0)
+	        
+	        if StzIsLess(nSkew, nSkewLimit) and StzIsLess(nKurt, nKurtLimit)
+	            return :normality
+	        end
+	    end
+	    
+	    return :eda
+	end
+
+	# Runs the eda plan, then the outliers, normality, quality and trends plans that the data calls for, printing each.
+	#
+	#   returns    nothing; it prints
+	#   note       normality needs at least 20 values, quality a variation above 40 percent, trends
+	#              at least 5 values with a pattern
+	#   see        ExecutePlan, SuggestPlan
+	def AdaptiveAnalysis
+	    # Multi-stage intelligent analysis workflow
+	    
+	    ? "~> Start with basic exploration..."
+	    ? "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~" + Char(10)
+	    
+	    # Stage 1: Always start with EDA
+	    this.ExecutePlan("eda")
+	    
+	    # Stage 2: Check for outliers
+	    if StzIsTrue(this.ContainsOutliers())
+	        ? ""
+	        ? "~> Outliers found, performing detailed outlier analysis..."
+	        ? "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~" + Char(10)
+	        this.ExecutePlan("outliers")
+	    end
+	    
+	    # Stage 3: If sufficient data, test normality
+	    if this.Count() >= 20
+	        ? ""
+	        ? "~> Sufficient sample size, testing normality assumptions..."
+	        ? "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~" + Char(10)
+	        this.ExecutePlan("normality")
+	    end
+	    
+	    # Stage 4: High variability triggers quality control
+	    if StzIsLess(40, this.CoefficientOfVariation())
+	        ? ""
+	        ? "~> High variability detected, running quality assessment..."
+	        ? "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~" + Char(10)
+	        this.ExecutePlan("quality")
+	    end
+	    
+	    # Stage 5: Detect trends if sequential data
+	    if this.Count() >= 5
+	        xTrend = this.TrendAnalysis()
+	        if Len(xTrend) >= 2 or (Len(xTrend) = 1 and xTrend[1][1] != "stable")
+	            ? ""
+	            ? "~> Trend pattern identified, analyzing temporal behavior..."
+	            ? "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~"
+	            this.ExecutePlan("trends")
+	        end
+	    end
+	end
+	    def AdaptiveAnalysisXT(pxVerbose)
+	        # Version with verbosity control
+	        @bAdaptiveVerbose = StzIsTrue(pxVerbose)
+	        this.AdaptiveAnalysis()
+	    end
+    #===============================#
+    #  Plan HELPER METHODS      #
+    #===============================#
+    
+	def _PlanNames
+		nLen = Len($vPlanTemplates)
+		xResult = []
+
+		for i = 1 to nLen
+			xResult + $vPlanTemplates[i][1]
+		end
+
+		return xResult
+	end
+	def _PlanTemplates
+		nLen = Len($vPlanTemplates)
+		xResult = []
+
+		for i = 1 to nLen
+			xResult + $vPlanTemplates[i][2]
+		end
+
+		return xResult
+	end
+	def _PlanGoals
+		nLen = Len($vPlanGoals)
+		xResult = []
+
+		for i = 1 to nLen
+			xResult + $vPlanGoals[i][1]
+		end
+
+		return xResult
+	end
+    def _ResolvePlanTemplate(xInput)
+        xInput = Lower(@trim(xInput))
+
+		# Check if it's a Plan name
+		if StzIsTrue(StzFindFirst(xInput, _PlanNames()))
+			return xInput
+		end
+
+        # Check if it's a direct template key
+		if StzIsTrue(StzFindFirst(xInput, _PlanTemplates()))
+			return xInput
+		end
+        
+        # Check goal mappings
+		if StzIsTrue(StzFindFirst(xInput, _PlanGoals()))
+			return $vPlanGoals[xInput]
+		end
+        
+        return ""
+    end
+    def _FilterPlanSteps(xSteps)
+
+        xFiltered = []
+        
+        nSteps1Len = Len(xSteps)
+        for iLoopSteps1 = 1 to nSteps1Len
+        	xStep = xSteps[iLoopSteps1]
+            bInclude = true
+        
+            # Check if step has condition
+            if StzIsTrue(HasKey(xStep, :condition))
+                bInclude = StzIsTrue(this._EvaluateCondition(xStep[:condition]))
+            end
+            
+            # Check if required step
+            if StzIsTrue(HasKey(xStep, :required)) and xStep[:required] = 1
+                bInclude = true
+            end
+            
+            if bInclude
+                xFiltered + xStep
+            end
+        end
+
+        return xFiltered
+    end
+    def _ExecutePlanStep(xStep)
+        tFunction = xStep[:function]
+        xArgs = []
+
+        if StzIsTrue(HasKey(xStep, :args))
+            xArgs = xStep[:args]
+        end
+
+        # Correlation/pairwise steps need a SECOND dataset. A single-dataset
+        # ExecutePlan can't supply one, so skip them gracefully instead of
+        # eval-calling a 1-arg method with 0 args (R19, "too few params").
+        if Len(xArgs) = 0 and StzIsTrue(this._NeedsPairedDataset(tFunction))
+            return "skipped (needs a second dataset)"
+        end
+
+        # the step names a method of this dataset, or a function; its arguments are values
+        return StzCallMethodOrFunction(this, tFunction, xArgs)
+    end
+    # Functions that require a second/paired dataset as an argument.
+    def _NeedsPairedDataset(tFunction)
+        xPaired = [ "CorrelationWith", "RankCorrelationWith", "PartialCorrelation",
+                    "CovarianceWith", "CompareWith", "CompareTo" ]
+        nLen = Len(xPaired)
+        for i = 1 to nLen
+            if tFunction = xPaired[i]
+                return 1
+            end
+        end
+        return 0
+    end
+    def _FormatStepResult(tFunction, xResult)
+        switch tFunction
+        case "DataType"
+            return "Data type: " + xResult
+
+        case "Count"
+            return "Sample size: " + String(xResult)
+
+        case "Mean"
+            return "Mean: " + @@(xResult)
+
+        case "Median" 
+            return "Median: " + @@(xResult)
+
+        case "StandardDeviation"
+            return "Std Dev: " + @@(xResult)
+
+        case "ContainsOutliers"
+            return "Outliers present: " + String(xResult)
+
+        case "NormalityTest"
+            return "Normality p-value: " + @@(xResult[2])
+
+        case "TrendAnalysis"
+            # TrendAnalysis returns a list of [trend, length] segments;
+            # "string + list" raises R21, so summarise the segment count.
+            if IsList(xResult)
+                return "Trend: " + String(Len(xResult)) + " segment(s)"
+            end
+            return "Trend: " + @@(xResult)
+
+        else
+
+            if IsNumber(xResult)
+                return tFunction + ": " + @@(xResult)
+
+            elseif IsString(xResult)
+                return tFunction + ": " + xResult
+
+            elseif IsList(xResult)
+                return tFunction + ": " + String(Len(xResult)) + " value(s)"
+
+            else
+                return tFunction + ": completed"
+            end
+
+        end
+    end
+    def _FormatArgs(xArgs)
+        tResult = ""
+        nArgsLen = Len(xArgs)
+        for i = 1 to nArgsLen
+            tResult += String(xArgs[i])
+            if i < Len(xArgs)
+                tResult += ", "
+            end
+        end
+        return tResult
+    end
+
+	#=======================#
+	#  SIMPLE CACHE SYSTEM  #
+	#=======================#
+
+	def _InitializeCache
+	    @xCache = []
+	end
+	def _InitEngine
+	    if @tDataType = "numeric" and Len(@xData) > 0
+	        @xEngineStats = StzEngineStatsCreate(@xData)
+	    end
+	end
+	def _EngineAvailable
+	    return not IsString(@xEngineStats)
+	end
+	def _EngineHandle
+	    return @xEngineStats
+	end
+	# ASKED FIRST, then read.
+	#
+	# Reading a Ring hashlist at a key it does not hold does not merely answer
+	# nothing -- it leaves the key behind, holding "". That is how a cache
+	# inspected before it was ever written came back carrying
+	# [ "freq_table", "" ]: the MISS created the entry, and every later
+	# _KeyIsCached() then answered yes to a key whose value was empty.
+	def _GetCached(xKey)
+	    if not StzIsTrue(this._KeyIsCached(xKey))
+	        return ""
+	    end
+	    return @xCache[xKey]
+	end
+	# THE KEYS, not the last entry.
+	#
+	# This read `_acKeys_ = @aCache[i]` -- an ASSIGNMENT where an append was
+	# meant, and of the whole PAIR where the key was meant. After two entries
+	# it answered [ "alpha", 11 ]: the last pair, wearing the shape of a key
+	# list.
+	#
+	# Everything that consults it was therefore wrong. _KeyIsCached() said no
+	# for a key that was plainly there, so _SetCache()'s remove-then-add
+	# deleted by an index found in the wrong list -- which is how a cached
+	# frequency table came back as [ [ "freq_table", "" ], [ "50", ... ] ],
+	# one entry emptied and another invented.
+	def _CacheKeys
+		nLen = Len(@xCache)
+		xKeys = []
+
+		for i = 1 to nLen
+			if IsList(@xCache[i]) and Len(@xCache[i]) >= 1
+				xKeys + @xCache[i][1]
+			end
+		end
+
+		return xKeys
+	end
+	def _KeyIsCached(xKey)
+
+		if not (IsString(xKey) and @trim(xKey) != "")
+			StzRaise("Incorrect param type! cKey must be a non empty string.")
+		end
+
+		if StzIsTrue(StzFindFirst(StzLower(xKey), this._CacheKeys()))
+			return 1
+		else
+			return 0
+		end
+	end
+	def _RemoveFromCache(xKey)
+
+		if not IsString(xKey)
+			StzRaise("Incorrect param type! cKey must be a non empty string.")
+		end
+
+		if @trim(xKey) = ""
+			return
+		end
+
+		xN = StzFindFirst(StzLower(xKey), this._CacheKeys())
+		if xN > 0
+			Del(@xCache, xN)
+		end
+	end
+	def _SetCache(xKey, xValue)
+
+	    # This.  -- a bare call here is a GLOBAL function call in Ring, not a
+	    # method call on this object.
+		this._RemoveFromCache(xKey)
+	    
+	    # Add new cache entry
+	    @xCache + [xKey, xValue]
+	end
+	# Empties the cache of computed values and forgets the sorted copy of the data.
+	#
+	#   returns    nothing; the cache is emptied
+	#   see        Cache, NumberOfCachedValues
+	def ClearCache
+	    @xCache = []
+        @bSorted = false
+        @xSortedData = []
+	end
+	# Returns the cache of computed values, as [ key, value ] pairs.
+	#
+	#   returns    a list of pairs; [ ] before anything was cached
+	#   note       only some methods cache, such as the mode and the frequency table
+	#   see        CacheIsEmpty, NumberOfCachedValues, ClearCache
+	def Cache
+	    return @xCache
+	end
+	# WHAT is cached, and HOW MUCH -- without reading the values, which are
+	# whole frequency tables and unique-value lists and make an unreadable
+	# print. _CacheKeys() has always existed for the class's own use; these
+	# are the public way to ask, and they are what makes a cache HIT
+	# observable from outside rather than merely believed.
+	def CacheKeys
+	    return this._CacheKeys()
+	end
+	# Returns how many values the cache holds.
+	#
+	#   returns    a number
+	#   see        Cache, CacheIsEmpty
+	def NumberOfCachedValues
+	    return Len(@xCache)
+	end
+		def CacheSize
+			return this.NumberOfCachedValues()
+		end
+	# TRUE if nothing has been cached yet or the cache was cleared.
+	#
+	#   returns    TRUE or FALSE (1 or 0)
+	#   see        Cache, ClearCache
+	#@ aka  TRUE when nothing has been computed yet.
+	def CacheIsEmpty
+	    return Len(@xCache) = 0
+	end
+    #================================#
+    #  UTILITY AND ACCESSOR METHODS  #
+    #================================#
+
+    # Returns the values of the data set, after the missing ones were dropped.
+    #
+    #   returns    a list
+    #   see        Values, SortedData, Content
+    def Data
+        return @xData
+    end
+    # Returns the data type found: numeric, categorical, mixed or empty.
+    #
+    #   returns    text
+    #   see        Data, Count
+    def DataType
+        return @tDataType
+    end
+    # Returns the values in ascending order when they are numeric, or in their own order otherwise.
+    #
+    #   returns    a list
+    #   see        Data
+    def SortedData
+        if @tDataType = "numeric"
+            this._SortIfNeeded()
+            return @xSortedData
+        end
+        return @xData
+    end
+
+    # Returns the main statistics as [ name, value ] pairs: those of numbers when numeric, the diversity and frequencies when not.
+    #
+    #   returns    a list of [ name, value ] pairs
+    #   see        Summary, Data
+    def Export
+        # Export statistical results as structured data
+        oExport = new stzHashList([])
+        xExport = []
+
+        xExport + ["data_type", @tDataType]
+        xExport + ["count", this.Count()]
+        xExport + ["unique_count", this.UniqueCount()]
+        
+        if @tDataType = "numeric"
+            xExport + ["mean", this.Mean()]
+            xExport + ["median", this.Median()]
+            xExport + ["mode", this.Mode()]
+            xExport + ["standard_deviation", this.StandardDeviation()]
+            xExport + ["variance", this.Variance()]
+            xExport + ["range", this.Range()]
+            xExport + ["min", this.Min()]
+            xExport + ["max", this.Max()]
+            xExport + ["quartiles", this.Quartiles()]
+            xExport + ["skewness", this.Skewness()]
+            xExport + ["kurtosis", this.Kurtosis()]
+            xExport + ["outliers", this.Outliers()]
+
+        else
+            xExport + ["mode", this.Mode()]
+            xExport + ["diversity", this.Diversity()]
+            xExport + ["entropy", this.EntropyIndex()]
+            xExport + ["frequency_table", this.FrequencyTable()]
+
+        end
+        
+        return xExport
+    end
+
+	# Returns the values of the data set; another spelling of the data accessor.
+	#
+	#   returns    a list
+	#   see        Data
+	def Values
+		return @xData
+	end
+		# Returns the values of the data set; another spelling of the data accessor.
+		#
+		#   returns    a list
+		#   see        Data
+		def Content
+			return @xData
+		end
+	# Returns a new data set built from the same values, with an empty cache.
+	#
+	#   returns    a stzDataSet
+	#   see        Data
+	def Copy
+		return new stzDataSet(this.Content())
+	end
+	# Returns the table of domain insight rules, as [ domain, rules ] pairs.
+	#
+	#   returns    a list of pairs
+	#   note       the table is global, so every data set shares it
+	#   see        AddInsightRule, InsightsOfDomain
+	def Rules
+		return $vDomainInsightRules
+	end
+
+    #==========================#
+    #  PRIVATE HELPER METHODS  #
+    #==========================#
+
+	private
+
+    def _IsVarDefined(tVarName)
+        # Check if instance variable is defined -- asked, not run (Haro runs no text as code)
+        if not IsString(tVarName)  return 0  end
+        return IsAttribute(this, tVarName)
+    end
+    def _SafeDivision(nNumerator, nDenominator)
+        if StzNumbersAreEqual(nDenominator, 0)
+            return 0
+        end
+        return StzDivide(nNumerator, nDenominator)
+    end
+end

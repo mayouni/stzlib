@@ -1,0 +1,1223 @@
+
+/*
+    stzStochasticSolver - Enhanced Stochastic Programming Component for Softanza
+    Author: Softanza Team
+    Version: 1.1
+    Features: _scenario_-based optimization, robust optimization, uncertainty modeling, string constraint values
+*/
+
+# Describes one optimisation problem under several scenarios, each with a probability, and checks and scores a plan against all of them.
+#
+# Declare variables, constraints and an objective as for stzLinearSolver, then add scenarios: each
+# has a name, a description, parameters such as [ "d", 4 ] that are replaced as text inside the
+# expressions and the constraint values, and a probability. The probabilities must add up to 1 when
+# the problem is solved. setSolverType chooses expected, robust, chance or montecarlo. WHAT WORKS
+# TODAY: the description of the problem, the scenario parameters, evaluateConstraintValue,
+# checkScenarioFeasibility, calculateScenarioObjectiveValue, analyzeScenarios and
+# expectedObjectiveValue for a plan you supply. WHAT DOES NOT: solve gives wrong answers. The
+# expected, robust and chance solvers leave every variable at its lower bound, because they update a
+# copy of each solution pair, and calculateScenarioMaxValue answers 999999 (no limit) for every
+# constraint, because its switch label on "=" or "<=" matches no operator, so the Monte Carlo solver
+# returns upper bounds that break the constraints. The status is optimal in every case. See the
+# defect list of wave 10.
+#
+#   receiver   o1 = new stzStochasticSolver()
+#   example    o1.addVariable("x", 0, 10).addVariable("y", 0, 10)
+#              o1.addScenario("low", "Low demand", [ [ "d", 4 ] ], 0.4).addScenario("high", "High demand", [ [ "d", 8 ] ], 0.6)
+#              o1.addConstraint("x + y", "<=", "d").maximize("3*x + 2*y")
+#              ? o1.checkScenarioFeasibility([ [ "x", 3 ], [ "y", 1 ] ], o1.scenarios()[1])
+#              #--> 1
+#              ? o1.checkScenarioFeasibility([ [ "x", 3 ], [ "y", 3 ] ], o1.scenarios()[1])
+#              #--> 0
+#              ? o1.calculateScenarioObjectiveValue([ [ "x", 3 ], [ "y", 1 ] ], o1.scenarios()[2])
+#              #--> 11
+#   see        stzLinearSolver, stzMultiObjectiveSolver
+class stzStochasticSolver from stzObject
+
+    @xVariables = []
+    @xConstraints = []
+    @tObjective = ""
+    @tObjectiveType = "maximize"
+    @vScenarios = []
+    @xSolution = []
+    @tStatus = ""
+    @nIterations = 0
+    @nSolveTime = 0
+    @tSolverType = "expected"
+    @nRobustnessFactor = 0.1
+    @nConfidenceLevel = 0.95
+
+	@oCoeffExtractor
+
+    # Builds an empty stochastic problem, with no variable, constraint, objective or scenario.
+    #
+    #   returns    nothing; the object is built
+    #   see        clear, addVariable, addScenario, solve
+    def init
+        this.clear()
+		@oCoeffExtractor = new stzCoeffExtractor(this.variableNames())
+    end
+    # Empties the problem and restores the defaults: solver type expected, robustness factor 0.1 and confidence level 0.95.
+    #
+    #   returns    nothing; the problem is empty again
+    #   see        init, setSolverType
+    def clear
+        @xVariables = []
+        @xConstraints = []
+        @tObjective = ""
+        @tObjectiveType = "maximize"
+        @vScenarios = []
+        @xSolution = []
+        @tStatus = ""
+        @nIterations = 0
+        @nSolveTime = 0
+        @tSolverType = "expected"
+        @nRobustnessFactor = 0.1
+        @nConfidenceLevel = 0.95
+    end
+    # Adds a continuous variable with a lower and an upper bound, in declaration order.
+    #
+    #   xVarName     the variable's name, as text
+    #   xLowerBound  the smallest value the variable may take
+    #   xUpperBound  the largest value it may take, never below the lower bound
+    #   returns      the solver itself, so calls chain
+    #   warning      all three arguments must be given (R19 otherwise) and the bounds must be
+    #                numbers; a name that is not text and an upper bound below the lower bound raise
+    #                an error
+    #   see          addIntegerVariable, addBinaryVariable, variableNames
+    #@ aka  Variables Management
+    def addVariable(xVarName, xLowerBound, xUpperBound)
+        if not IsString(xVarName) StzRaise("Variable name must be a string!") end
+        if not (IsNumber(xLowerBound) and IsNumber(xUpperBound)) StzRaise("Bounds must be numbers!") end
+        if StzIsLess(xUpperBound, xLowerBound) StzRaise("Upper bound must be >= lower bound!") end
+
+        @xVariables + [ [:name, xVarName], [:lowerbound, xLowerBound], [:upperbound, xUpperBound], [:type, "continuous"] ]
+        return this
+    end
+    # Adds a variable marked integer, with the same arguments and checks as a continuous one.
+    #
+    #   xVarName     the variable's name, as text
+    #   xLowerBound  the smallest value the variable may take
+    #   xUpperBound  the largest value it may take
+    #   returns      the solver itself, so calls chain
+    #   warning      the mark is only recorded in the variable list, no solver enforces it
+    #   see          addVariable, addBinaryVariable
+    def addIntegerVariable(xVarName, xLowerBound, xUpperBound)
+        this.addVariable(xVarName, xLowerBound, xUpperBound)
+        @xVariables[Len(@xVariables)][:type] = "integer"
+        return this
+    end
+    # Adds a variable bounded between 0 and 1 and marked binary.
+    #
+    #   xVarName    the variable's name, as text
+    #   returns     the solver itself, so calls chain
+    #   warning     the mark is only recorded, no solver enforces it
+    #   see         addVariable, addIntegerVariable
+    def addBinaryVariable(xVarName)
+        this.addVariable(xVarName, 0, 1)
+        @xVariables[Len(@xVariables)][:type] = "binary"
+        return this
+    end
+    # Returns the declared variables in order, each as a list of name, lowerbound, upperbound and type pairs.
+    #
+    #   returns    a list with one list of [ key, value ] pairs per variable; [ ] when none is
+    #              declared
+    #   note       the keys are lower case
+    #   see        variableNames, addVariable
+    def variables
+        return @xVariables
+    end
+    # Returns the names of the declared variables, in declaration order.
+    #
+    #   returns    a list of text
+    #   see        variables, addVariable
+    def variableNames
+        xNames = []
+        nVariables3Len = Len(@xVariables)
+        for iLoopVariables3 = 1 to nVariables3Len
+        	xVar = @xVariables[iLoopVariables3]
+            xNames + xVar[:name]
+        end
+        return xNames
+    end
+		def VarNames
+			return this.variableNames()
+		end
+	# Replaces the whole variable list with the list given, without reshaping it.
+	#
+	#   pxNames    the new variable records, each a list holding a name pair such as [ "name", "q" ]
+	#   returns    nothing
+	#   warning    despite its name it replaces the variable records, not only their names:
+	#              SetVariableNames([ "a", "b" ]) makes variables() answer [ "a", "b" ] and
+	#              variableNames() then raises R5, and any bounds are lost; the code carries a TODO
+	#              for more checks
+	#   see        variables, variableNames, addVariable
+	def SetVariableNames(pxNames)
+		#TODO // Add more checks here
+		@xVariables = pxNames
+	end
+    # Adds one future state of the world, with the parameter values that define it and its probability.
+    #
+    #   xName         the scenario's name, as text
+    #   xDescription  a sentence describing it, as text
+    #   xParameters   a list of [ name, value ] pairs, such as [ [ "d", 4 ] ], replaced as text
+    #                 inside expressions and constraint values
+    #   xProbability  a number from 0 to 1
+    #   returns       the solver itself, so calls chain
+    #   warning       a name or description that is not text, parameters that are not a list, and a
+    #                 probability that is not a number between 0 and 1 each raise an error;
+    #                 probabilities are only checked together when the problem is solved
+    #   see           scenarios, validateScenarios, applyScenarioParameters
+    #@ aka  Scenario Management
+    def addScenario(xName, xDescription, xParameters, xProbability)
+        if not IsString(xName) StzRaise("Scenario name must be a string!") end
+        if not IsString(xDescription) StzRaise("Description must be a string!") end
+        if not IsList(xParameters) StzRaise("Parameters must be a list of [name, value] pairs!") end
+        if not IsNumber(xProbability) StzRaise("Probability must be a number!") end
+        if StzIsLess(xProbability, 0) or StzIsLess(1, xProbability) StzRaise("Probability must be between 0 and 1!") end
+
+        @vScenarios + [ [:name, xName], [:description, xDescription], [:parameters, xParameters], [:probability, xProbability] ]
+        return this
+    end
+    # Returns the declared scenarios in order, each as a list of name, description, parameters and probability pairs.
+    #
+    #   returns    a list of lists of [ key, value ] pairs; [ ] when none is declared
+    #   see        addScenario
+    def scenarios
+        return @vScenarios
+    end
+    # Raises an error unless the probabilities of the scenarios add up to 1, within 0.001.
+    #
+    #   returns    nothing; it raises when the check fails
+    #   note       with no scenario the total is 0 and it raises as well
+    #   see        addScenario, solve
+    def validateScenarios
+        nTotalProb = 0
+        nScenarios14Len = Len(@vScenarios)
+        for iLoopScenarios14 = 1 to nScenarios14Len
+        	xScenario = @vScenarios[iLoopScenarios14]
+            nTotalProb = StzPlus(nTotalProb, xScenario[:probability])
+        end
+        if StzIsLess(0.001, Abs(StzMinus(nTotalProb, 1.0))) StzRaise("Scenario probabilities must sum to 1.0!") end
+    end
+    # Adds a constraint that holds in every scenario: an expression, a comparison and a number or a text to evaluate per scenario.
+    #
+    #   xExpression  the left side, as text
+    #   xOperator    the comparison: "<=", ">=" or "="
+    #   xValue       a number, or a text such as "d * 2" in which scenario parameters are replaced
+    #                and one arithmetic operation is evaluated
+    #   returns      the solver itself, so calls chain
+    #   note         the stored constraint has scenario all and chance 1
+    #   warning      an expression that is not text, another operator, or a value that is neither a
+    #                number nor text raise an error
+    #   see          addScenarioConstraint, addChanceConstraint, constraints
+    #@ aka  Constraints Management - Enhanced to support string values
+    def addConstraint(xExpression, xOperator, xValue)
+        if not IsString(xExpression) StzRaise("Expression must be a string!") end
+        if not (xOperator = "<=" or xOperator = ">=" or xOperator = "=") StzRaise("Operator must be '<=', '>=', or '='!") end
+        if not (IsNumber(xValue) or IsString(xValue)) StzRaise("Value must be a number or string expression!") end
+
+        @xConstraints + [ [:expression, xExpression], [:operator, xOperator], [:value, xValue], [:scenario, "all"], [:chance, 1.0] ]
+        return this
+    end
+    # Adds a constraint that applies in one named scenario only.
+    #
+    #   xExpression    the left side, as text
+    #   xOperator      the comparison: "<=", ">=" or "="
+    #   xValue         a number or a text to evaluate
+    #   xScenarioName  the name of the scenario it applies to, as text
+    #   returns        the solver itself, so calls chain
+    #   warning        the expression and the operator are not checked, unlike addConstraint
+    #   see            addConstraint, addScenario
+    def addScenarioConstraint(xExpression, xOperator, xValue, xScenarioName)
+        if not IsString(xScenarioName) StzRaise("Scenario name must be a string!") end
+        if not (IsNumber(xValue) or IsString(xValue)) StzRaise("Value must be a number or string expression!") end
+        
+        @xConstraints + [ [:expression, xExpression], [:operator, xOperator], [:value, xValue], [:scenario, xScenarioName], [:chance, 1.0] ]
+        return this
+    end
+    # Adds a constraint that must hold with a given probability, to be read when the solver type is chance.
+    #
+    #   xExpression       the left side, as text
+    #   xOperator         the comparison: "<=", ">=" or "="
+    #   xValue            a number or a text to evaluate
+    #   xConfidenceLevel  the probability, from 0 to 1, with which it must hold
+    #   returns           the solver itself, so calls chain
+    #   warning           a confidence level outside 0 to 1, or not a number, raises an error; the
+    #                     expression and the operator are not checked
+    #   see               addConstraint, setConfidenceLevel
+    def addChanceConstraint(xExpression, xOperator, xValue, xConfidenceLevel)
+        if not IsNumber(xConfidenceLevel) StzRaise("Confidence level must be a number!") end
+        if StzIsLess(xConfidenceLevel, 0) or StzIsLess(1, xConfidenceLevel) StzRaise("Confidence level must be between 0 and 1!") end
+        if not (IsNumber(xValue) or IsString(xValue)) StzRaise("Value must be a number or string expression!") end
+
+        @xConstraints + [ [:expression, xExpression], [:operator, xOperator], [:value, xValue], [:scenario, "all"], [:chance, xConfidenceLevel] ]
+        return this
+    end
+    # Returns the declared constraints in order, each as a list of expression, operator, value, scenario and chance pairs.
+    #
+    #   returns    a list of lists of [ key, value ] pairs; [ ] when none is declared
+    #   see        addConstraint
+    def constraints
+        return @xConstraints
+    end
+    # Sets the objective to an expression to make as large as possible, replacing any earlier objective.
+    #
+    #   xExpression  the objective, as text, which may name scenario parameters
+    #   returns      the solver itself, so calls chain
+    #   see          minimize, objective, solve
+    #@ aka  Objective Function
+    def maximize(xExpression)
+        @tObjective = xExpression
+        @tObjectiveType = "maximize"
+        return this
+    end
+    # Sets the objective to an expression to make as small as possible, replacing any earlier objective.
+    #
+    #   xExpression  the objective, as text, which may name scenario parameters
+    #   returns      the solver itself, so calls chain
+    #   see          maximize, objective, solve
+    def minimize(xExpression)
+        @tObjective = xExpression
+        @tObjectiveType = "minimize"
+        return this
+    end
+    # Returns the objective expression as text.
+    #
+    #   returns    a text; "" before an objective is set
+    #   see        maximize, minimize, objectiveType
+    def objective
+        return @tObjective
+    end
+    # Returns whether the objective is to be made larger or smaller.
+    #
+    #   returns    the text "maximize" or "minimize"; "maximize" before any objective is set
+    #   see        maximize, minimize
+    def objectiveType
+        return @tObjectiveType
+    end
+    # Chooses how solve treats the uncertainty: expected, robust, chance or montecarlo.
+    #
+    #   tType      one of "expected", "robust", "chance" or "montecarlo", in lower case
+    #   returns    the solver itself, so calls chain
+    #   warning    any other name raises an error
+    #   see        solverType, solve
+    #@ aka  Solver Configuration
+    def setSolverType(tType)
+        if not (tType = "expected" or tType = "robust" or tType = "chance" or tType = "montecarlo")
+            StzRaise("Solver type must be 'expected', 'robust', 'chance', or 'montecarlo'!")
+        end
+        @tSolverType = tType
+        return this
+    end
+    # Sets the fraction, from 0 to 1, by which the robust solver shrinks every scenario limit; 0.1 by default.
+    #
+    #   nFactor    a number from 0 to 1
+    #   returns    the solver itself, so calls chain
+    #   warning    a value outside 0 to 1, or not a number, raises an error
+    #   see        setSolverType, calculateRobustMaxValue
+    def setRobustnessFactor(nFactor)
+        if not IsNumber(nFactor) StzRaise("Robustness factor must be a number!") end
+        if StzIsLess(nFactor, 0) or StzIsLess(1, nFactor) StzRaise("Robustness factor must be between 0 and 1!") end
+        @nRobustnessFactor = nFactor
+        return this
+    end
+    # Sets the probability, from 0 to 1, that the chance solver aims to cover; 0.95 by default.
+    #
+    #   nLevel     a number from 0 to 1
+    #   returns    the solver itself, so calls chain
+    #   warning    a value outside 0 to 1, or not a number, raises an error
+    #   see        addChanceConstraint, calculateChanceMaxValue
+    def setConfidenceLevel(nLevel)
+        if not IsNumber(nLevel) StzRaise("Confidence level must be a number!") end
+        if StzIsLess(nLevel, 0) or StzIsLess(1, nLevel) StzRaise("Confidence level must be between 0 and 1!") end
+        @nConfidenceLevel = nLevel
+        return this
+    end
+    # Returns a constraint's right side for one scenario: a number as it is, a text after its parameters are replaced and evaluated.
+    #
+    #   xValue       a number or a text such as "d * 2"
+    #   xScenario    a scenario, as returned by scenarios
+    #   returns      a number
+    #   note         with d = 4 the text "d * 2" gives 8 and "d + 3" gives 7
+    #   see          applyScenarioParameters, evaluateExpression
+    #@ aka  Enhanced Value Evaluation - New method to handle string constraint values
+    def evaluateConstraintValue(xValue, xScenario)
+        if IsNumber(xValue)
+            return xValue
+        else
+            # Apply scenario parameters to string expression
+            tEvaluated = this.applyScenarioParameters(String(xValue), xScenario[:parameters])
+            # Simple expression evaluator for basic math operations
+            return this.evaluateExpression(tEvaluated)
+        end
+    end
+    # Returns the value of a text holding a single number or one operation between two numbers: *, /, + or -.
+    #
+    #   xExpression   the text, such as "6 / 3"
+    #   returns       a number
+    #   note          6 / 3 gives 2, 7 - 2 gives 5, 2 + 3 gives 5
+    #   warning       a text with two operations, such as "2 * 3 + 1", raises R41 Invalid numeric
+    #                 string, and a division by zero raises an error
+    #   see           evaluateConstraintValue
+    def evaluateExpression(xExpression)
+        # Simple expression evaluator for basic arithmetic
+        # Handles: number, number * number, number + number, number - number, number / number
+        tExpr = Trim(xExpression)
+        
+        # Handle multiplication
+        if ring_substr1(tExpr, "*") > 0
+            xParts = ring_split(tExpr, "*")
+            if Len(xParts) = 2
+                nLeft = StzValueOf(Trim(xParts[1]))
+                nRight = StzValueOf(Trim(xParts[2]))
+                return StzTimes(nLeft, nRight)
+            end
+        end
+        
+        # Handle division
+        if ring_substr1(tExpr, "/") > 0
+            xParts = ring_split(tExpr, "/")
+            if Len(xParts) = 2
+                nLeft = StzValueOf(Trim(xParts[1]))
+                nRight = StzValueOf(Trim(xParts[2]))
+                if not StzNumbersAreEqual(nRight, 0)
+                    return StzDivide(nLeft, nRight)
+                else
+                    StzRaise("Division by zero in constraint value!")
+                end
+            end
+        end
+        
+        # Handle addition
+        if ring_substr1(tExpr, "+") > 0
+            xParts = ring_split(tExpr, "+")
+            if Len(xParts) = 2
+                nLeft = StzValueOf(Trim(xParts[1]))
+                nRight = StzValueOf(Trim(xParts[2]))
+                return StzPlus(nLeft, nRight)
+            end
+        end
+        
+        # Handle subtraction
+        if ring_substr1(tExpr, "-") > 0
+            xParts = ring_split(tExpr, "-")
+            if Len(xParts) = 2
+                nLeft = StzValueOf(Trim(xParts[1]))
+                nRight = StzValueOf(Trim(xParts[2]))
+                return StzMinus(nLeft, nRight)
+            end
+        end
+        
+        # If no operators, try to convert to number
+        return StzValueOf(tExpr)
+    end
+    # Validates the problem and runs the solver chosen with setSolverType, then stores its solution.
+    #
+    #   returns    the solver itself, so calls chain
+    #   warning    no variable, no objective, no scenario, or probabilities that do not add up to 1
+    #              raise an error; the solvers expected, robust and chance leave every variable at
+    #              its lower bound today, and no solver respects the constraints (see
+    #              solveExpectedValue and calculateScenarioMaxValue); the status is set to optimal
+    #              in every case
+    #   see        setSolverType, solution, status, expectedObjectiveValue
+    #@ aka  Main Solving Methods
+    def solve
+        nStartTime = Clock()
+        if Len(@xVariables) = 0 StzRaise("No variables defined!") end
+        if @tObjective = "" StzRaise("No objective function defined!") end
+        if Len(@vScenarios) = 0 StzRaise("No scenarios defined! Use addScenario() to model uncertainty.") end
+
+        this.validateScenarios()
+
+        switch @tSolverType
+        case "expected"
+            @xSolution = this.solveExpectedValue()
+        case "robust"
+            @xSolution = this.solveRobust()
+        case "chance"
+            @xSolution = this.solveChanceConstrained()
+        case "montecarlo"
+            @xSolution = this.solveMonteCarlo()
+        end
+
+        @nSolveTime = StzDivide(Clock() - nStartTime, ClocksPerSecond())
+        @tStatus = "optimal"
+        return this
+    end
+    # Returns a solution from the probability-weighted objective, giving each variable in turn the largest value its limits allow.
+    #
+    #   returns    a list of [ name, value ] pairs, one per variable
+    #   warning    it answers every variable at its lower bound: the update writes to a copy of the
+    #              pair (_sol_ is a copy of the list item), so the solution never changes; with one
+    #              variable x in 0..3, x <= 2 and maximize x it answers 0, and in a two-variable
+    #              problem it answers 0 and 0; its limits are also broken, see
+    #              calculateScenarioMaxValue
+    #   see        solve, solveRobust, calculateExpectedMaxValue
+    #@ aka  Expected Value Method
+    def solveExpectedValue
+        @nIterations = Len(@xVariables)
+        xVarNames = this.variableNames()
+        xSolution = []
+
+        # Initialize solution
+        nVariablesLen4 = Len(@xVariables)
+        for i = 1 to nVariablesLen4
+            xSolution + [xVarNames[i], @xVariables[i][:lowerbound]]
+        end
+
+        # Calculate expected objective coefficients
+        xExpectedCoeffs = []
+        nVarNames2Len = Len(xVarNames)
+        for iLoopVarNames2 = 1 to nVarNames2Len
+        	xVarName = xVarNames[iLoopVarNames2]
+            nExpectedCoeff = 0
+            nScenarios13Len = Len(@vScenarios)
+            for iLoopScenarios13 = 1 to nScenarios13Len
+            	xScenario = @vScenarios[iLoopScenarios13]
+                tModifiedObjective = this.applyScenarioParameters(@tObjective, xScenario[:parameters])
+                nCoeff = this.extractCoefficient(tModifiedObjective, xVarName)
+                if @tObjectiveType = "minimize" nCoeff = -nCoeff end
+                nExpectedCoeff = StzPlus(nExpectedCoeff, StzTimes(nCoeff, xScenario[:probability]))
+            end
+            xExpectedCoeffs + nExpectedCoeff
+        end
+
+        # Calculate efficiency for each variable
+        xEfficiency = []
+        nVarNamesLen4 = Len(xVarNames)
+        for i = 1 to nVarNamesLen4
+            nCoeff = xExpectedCoeffs[i]
+            nResourceCost = this.calculateExpectedResourceCost(xVarNames[i])
+			if StzNumbersAreEqual(nResourceCost, 0)
+				nEfficiency = 1
+			else
+            	nEfficiency = iff(StzIsLess(0, nResourceCost), StzDivide(nCoeff, nResourceCost), 0)
+			end
+            xEfficiency + [xVarNames[i], nEfficiency, i]
+        end
+
+        # Sort by efficiency (descending)
+        xEfficiency = SortOn(xEfficiency, 2)
+        xEfficiency = Reverse(xEfficiency)
+
+        # Assign maximum feasible values
+        nEfficiency3Len = Len(xEfficiency)
+        for iLoopEfficiency3 = 1 to nEfficiency3Len
+        	xEff = xEfficiency[iLoopEfficiency3]
+            tVarName = xEff[1]
+            nVarIndex = xEff[3]
+            nMaxPossible = this.calculateExpectedMaxValue(tVarName, xSolution)
+            nUpperBound = @xVariables[nVarIndex][:upperbound]
+            nValue = Min([nMaxPossible, nUpperBound])
+            nSolution6Len = Len(xSolution)
+            for iLoopSolution6 = 1 to nSolution6Len
+            	xSol = xSolution[iLoopSolution6]
+                if xSol[1] = tVarName
+                    xSol[2] = nValue
+                    exit
+                end
+            end
+        end
+
+        return xSolution
+    end
+    # Returns a solution built from the first scenario's objective, with each limit shrunk by the robustness factor.
+    #
+    #   returns    a list of [ name, value ] pairs, one per variable
+    #   warning    it answers every variable at its lower bound, for the same reason as
+    #              solveExpectedValue (a copy of the pair is updated), on two problems
+    #   see        solve, setRobustnessFactor, getWorstCaseObjective
+    #@ aka  Robust Optimization
+    def solveRobust
+        xVarNames = this.variableNames()
+        xSolution = []
+
+        # Initialize solution
+        nVariablesLen3 = Len(@xVariables)
+        for i = 1 to nVariablesLen3
+            xSolution + [xVarNames[i], @xVariables[i][:lowerbound]]
+        end
+
+        # Use worst-case scenario for objective
+        tWorstObjective = this.getWorstCaseObjective()
+        xCoeffs = this.parseObjectiveCoefficients(tWorstObjective)
+
+        # Calculate efficiency using worst-case
+        xEfficiency = []
+        nVarNamesLen3 = Len(xVarNames)
+        for i = 1 to nVarNamesLen3
+            nCoeff = xCoeffs[i]
+            nResourceCost = this.calculateWorstCaseResourceCost(xVarNames[i])
+            nEfficiency = iff(nResourceCost > 0, StzDivide(nCoeff, nResourceCost), 0)
+            xEfficiency + [xVarNames[i], nEfficiency, i]
+        end
+
+        xEfficiency = SortOn(xEfficiency, 2)
+        xEfficiency = Reverse(xEfficiency)
+
+        # Assign values using robust constraints
+        nEfficiency2Len = Len(xEfficiency)
+        for iLoopEfficiency2 = 1 to nEfficiency2Len
+        	xEff = xEfficiency[iLoopEfficiency2]
+            tVarName = xEff[1]
+            nVarIndex = xEff[3]
+            nMaxPossible = this.calculateRobustMaxValue(tVarName, xSolution)
+            nUpperBound = @xVariables[nVarIndex][:upperbound]
+            nValue = Min([nMaxPossible, nUpperBound])
+            nSolution5Len = Len(xSolution)
+            for iLoopSolution5 = 1 to nSolution5Len
+            	xSol = xSolution[iLoopSolution5]
+                if xSol[1] = tVarName
+                    xSol[2] = nValue
+                    exit
+                end
+            end
+        end
+
+        return xSolution
+    end
+    # Returns a solution built from the expected objective, with limits read at the confidence level.
+    #
+    #   returns    a list of [ name, value ] pairs, one per variable
+    #   warning    it answers every variable at its lower bound, for the same reason as
+    #              solveExpectedValue (a copy of the pair is updated), on two problems
+    #   see        solve, setConfidenceLevel, calculateChanceMaxValue
+    #@ aka  Chance-Constrained Programming
+    def solveChanceConstrained
+        # Simplified chance-constrained approach
+        # Uses confidence level to adjust constraints
+        xVarNames = this.variableNames()
+        xSolution = []
+
+        # Initialize solution
+        nVariablesLen2 = Len(@xVariables)
+        for i = 1 to nVariablesLen2
+            xSolution + [xVarNames[i], @xVariables[i][:lowerbound]]
+        end
+
+        # Use expected objective but confidence-adjusted constraints
+        xExpectedCoeffs = []
+        nVarNames1Len = Len(xVarNames)
+        for iLoopVarNames1 = 1 to nVarNames1Len
+        	xVarName = xVarNames[iLoopVarNames1]
+            nExpectedCoeff = 0
+            nScenarios12Len = Len(@vScenarios)
+            for iLoopScenarios12 = 1 to nScenarios12Len
+            	xScenario = @vScenarios[iLoopScenarios12]
+                tModifiedObjective = this.applyScenarioParameters(@tObjective, xScenario[:parameters])
+               nCoeff = this.extractCoefficient(tModifiedObjective, xVarName)
+                if @tObjectiveType = "minimize" nCoeff = -nCoeff end
+                nExpectedCoeff = StzPlus(nExpectedCoeff, StzTimes(nCoeff, xScenario[:probability]))
+            end
+            xExpectedCoeffs + nExpectedCoeff
+        end
+
+        # Calculate efficiency with chance constraints
+        xEfficiency = []
+        nVarNamesLen2 = Len(xVarNames)
+        for i = 1 to nVarNamesLen2
+            nCoeff = xExpectedCoeffs[i]
+            nResourceCost = this.calculateChanceResourceCost(xVarNames[i])
+            nEfficiency = iff(StzIsLess(0, nResourceCost), StzDivide(nCoeff, nResourceCost), 0)
+            xEfficiency + [xVarNames[i], nEfficiency, i]
+        end
+
+        xEfficiency = SortOn(xEfficiency, 2)
+        xEfficiency = Reverse(xEfficiency)
+
+        # Assign values respecting chance constraints
+        nEfficiency1Len = Len(xEfficiency)
+        for iLoopEfficiency1 = 1 to nEfficiency1Len
+        	xEff = xEfficiency[iLoopEfficiency1]
+            tVarName = xEff[1]
+            nVarIndex = xEff[3]
+            nMaxPossible = this.calculateChanceMaxValue(tVarName, xSolution)
+            nUpperBound = @xVariables[nVarIndex][:upperbound]
+            nValue = Min([nMaxPossible, nUpperBound])
+            nSolution4Len = Len(xSolution)
+            for iLoopSolution4 = 1 to nSolution4Len
+            	xSol = xSolution[iLoopSolution4]
+                if xSol[1] = tVarName
+                    xSol[2] = nValue
+                    exit
+                end
+            end
+        end
+
+        return xSolution
+    end
+    # Returns the best of 100 per-scenario solutions, each for a scenario drawn at random by probability.
+    #
+    #   returns    a list of [ name, value ] pairs, one per variable
+    #   warning    the draws are random; the constraints do not limit anything today, so every
+    #              variable comes back at its upper bound (with x in 0..3 and x <= 2 it answered 3;
+    #              with x + y <= d it answered 10 and 10)
+    #   see        solve, solveForScenario
+    #@ aka  Monte Carlo Simulation
+    def solveMonteCarlo
+        nSimulations = 100
+        xBestSolution = []
+        nBestValue = iff(@tObjectiveType = "maximize",-999999, 999999)
+
+        for xSim = 1 to nSimulations
+            # Sample scenario based on probabilities
+            nRand = StzDivide(StzEngineRandomInt(0, 100), 100.0)
+            nCumProb = 0
+            xSelectedScenario = @vScenarios[1]
+            nScenarios11Len = Len(@vScenarios)
+            for iLoopScenarios11 = 1 to nScenarios11Len
+            	xScenario = @vScenarios[iLoopScenarios11]
+                nCumProb = StzPlus(nCumProb, xScenario[:probability])
+                if StzIsAtMost(nRand, nCumProb)
+                    xSelectedScenario = xScenario
+                    exit
+                end
+            end
+
+            # Solve for this scenario
+            xSampleSolution = this.solveForScenario(xSelectedScenario)
+            nSampleValue = this.calculateScenarioObjectiveValue(xSampleSolution, xSelectedScenario)
+
+            # Update best solution
+            if (@tObjectiveType = "maximize" and StzIsLess(nBestValue, nSampleValue)) or 
+               (@tObjectiveType = "minimize" and StzIsLess(nSampleValue, nBestValue))
+                nBestValue = nSampleValue
+                xBestSolution = xSampleSolution
+            end
+        end
+
+        return xBestSolution
+    end
+    # Returns the expression with every parameter name replaced by its value, as text.
+    #
+    #   tExpression   the expression, as text
+    #   xParameters   a list of [ name, value ] pairs
+    #   returns       a text
+    #   note          the replacement is plain text: 2*d + x with d = 4 gives 2*4 + x, and dd + 2*d
+    #                 gives 44 + 2*4
+    #   see           evaluateConstraintValue, addScenario
+    #@ aka  Helper Methods
+    def applyScenarioParameters(tExpression, xParameters)
+        tResult = tExpression
+        nParameters1Len = Len(xParameters)
+        for iLoopParameters1 = 1 to nParameters1Len
+        	xParam = xParameters[iLoopParameters1]
+            tResult = StzStringQ(tResult).ReplaceAllQ(xParam[1], StzRoundText(xParam[2])).Content()
+        end
+        return tResult
+    end
+    # Returns the coefficient of one variable in an expression.
+    #
+    #   xExpression   the expression, as text
+    #   tVarName    the variable's name
+    #   returns       a number; 0 when the variable does not appear
+    #   note          in 3*x + 2*y the coefficient of y is 2
+    #   see           parseObjectiveCoefficients
+    def extractCoefficient(xExpression, tVarName)
+        return @oCoeffExtractor.extractCoefficient(xExpression, tVarName)
+    end
+
+    # Returns the coefficient of each declared variable in an expression, in declaration order.
+    #
+    #   xExpression   the expression, as text
+    #   returns       a list of numbers
+    #   note          3*x + 2*y gives [ 3, 2 ]
+    #   see           extractCoefficient, variableNames
+    def parseObjectiveCoefficients(xExpression)
+		@oCoeffExtractor.SetVariableNames(this.variableNames())
+        return @oCoeffExtractor.extractAllCoefficients(xExpression)
+    end
+    # Returns the probability-weighted sum, over the scenarios, of the absolute coefficients of a variable in the constraints that apply.
+    #
+    #   tVarName   the variable's name
+    #   returns      a number
+    #   see          calculateWorstCaseResourceCost, calculateChanceResourceCost
+    def calculateExpectedResourceCost(tVarName)
+        nExpectedCost = 0
+        nScenarios10Len = Len(@vScenarios)
+        for iLoopScenarios10 = 1 to nScenarios10Len
+        	xScenario = @vScenarios[iLoopScenarios10]
+            nScenarioCost = 0
+            nConstraints6Len = Len(@xConstraints)
+            for iLoopConstraints6 = 1 to nConstraints6Len
+            	xConst = @xConstraints[iLoopConstraints6]
+                if xConst[:scenario] = "all" or StzNumbersAreEqual(xConst[:scenario], xScenario[:name])
+                    tModifiedExpression = this.applyScenarioParameters(xConst[:expression], xScenario[:parameters])
+                    nCoeff = this.extractCoefficient(tModifiedExpression, tVarName)
+                    nScenarioCost += Abs(nCoeff)
+                end
+            end
+            nExpectedCost = StzPlus(nExpectedCost, StzTimes(nScenarioCost, xScenario[:probability]))
+        end
+        return nExpectedCost
+    end
+    # Returns the largest, over the scenarios, of the summed absolute coefficients of a variable in the constraints that apply.
+    #
+    #   tVarName   the variable's name
+    #   returns      a number
+    #   see          calculateExpectedResourceCost, solveRobust
+    def calculateWorstCaseResourceCost(tVarName)
+        nWorstCost = 0
+        nScenarios9Len = Len(@vScenarios)
+        for iLoopScenarios9 = 1 to nScenarios9Len
+        	xScenario = @vScenarios[iLoopScenarios9]
+            nScenarioCost = 0
+            nConstraints5Len = Len(@xConstraints)
+            for iLoopConstraints5 = 1 to nConstraints5Len
+            	xConst = @xConstraints[iLoopConstraints5]
+                if xConst[:scenario] = "all" or StzNumbersAreEqual(xConst[:scenario], xScenario[:name])
+                    tModifiedExpression = this.applyScenarioParameters(xConst[:expression], xScenario[:parameters])
+                    nCoeff = this.extractCoefficient(tModifiedExpression, tVarName)
+                    nScenarioCost += Abs(nCoeff)
+                end
+            end
+            if nScenarioCost > nWorstCost nWorstCost = nScenarioCost end
+        end
+        return nWorstCost
+    end
+    # Returns the probability-weighted resource cost of a variable, each constraint weighted by its chance against the confidence level.
+    #
+    #   tVarName   the variable's name
+    #   returns      a number
+    #   see          calculateExpectedResourceCost, setConfidenceLevel
+    def calculateChanceResourceCost(tVarName)
+        # Use confidence level to weight resource costs
+        nWeightedCost = 0
+        nScenarios8Len = Len(@vScenarios)
+        for iLoopScenarios8 = 1 to nScenarios8Len
+        	xScenario = @vScenarios[iLoopScenarios8]
+            nScenarioCost = 0
+            nConstraints4Len = Len(@xConstraints)
+            for iLoopConstraints4 = 1 to nConstraints4Len
+            	xConst = @xConstraints[iLoopConstraints4]
+                if xConst[:scenario] = "all" or StzNumbersAreEqual(xConst[:scenario], xScenario[:name])
+                    tModifiedExpression = this.applyScenarioParameters(xConst[:expression], xScenario[:parameters])
+                    nCoeff = this.extractCoefficient(tModifiedExpression, tVarName)
+                    nWeight = iff(StzIsAtMost(@nConfidenceLevel, xConst[:chance]), 1, StzDivide(xConst[:chance], @nConfidenceLevel))
+                    nScenarioCost += Abs(nCoeff) * nWeight
+                end
+            end
+            nWeightedCost = StzPlus(nWeightedCost, StzTimes(nScenarioCost, xScenario[:probability]))
+        end
+        return nWeightedCost
+    end
+    # Returns the smallest probability-weighted scenario limit on a variable, never below 0.
+    #
+    #   tVarName    the variable's name
+    #   xSolution   a list of [ name, value ] pairs for the other variables
+    #   returns       a number
+    #   note          the weighting by probability makes the limit smaller than any single scenario
+    #                 allows
+    #   warning       built on calculateScenarioMaxValue, so it answers 399999.6 for a variable
+    #                 whose scenario limit is really 4 and 6: the weighting multiplies the 999999
+    #                 that means no limit
+    #   see           calculateScenarioMaxValue, solveExpectedValue
+    def calculateExpectedMaxValue(tVarName, xSolution)
+        nMinLimit = 999999
+        nScenarios7Len = Len(@vScenarios)
+        for iLoopScenarios7 = 1 to nScenarios7Len
+        	xScenario = @vScenarios[iLoopScenarios7]
+            nScenarioLimit = this.calculateScenarioMaxValue(tVarName, xSolution, xScenario)
+            nWeightedLimit = StzTimes(nScenarioLimit, xScenario[:probability])
+            if StzIsLess(nWeightedLimit, nMinLimit) nMinLimit = nWeightedLimit end
+        end
+        return Max([0, nMinLimit])
+    end
+    # Returns the smallest scenario limit on a variable, reduced by the robustness factor, never below 0.
+    #
+    #   tVarName    the variable's name
+    #   xSolution   a list of [ name, value ] pairs for the other variables
+    #   returns       a number
+    #   warning       built on calculateScenarioMaxValue, so it answers 899999.1 where the limit is
+    #                 really 4 and 6
+    #   see           calculateScenarioMaxValue, setRobustnessFactor
+    def calculateRobustMaxValue(tVarName, xSolution)
+        nMinLimit = 999999
+        nScenarios6Len = Len(@vScenarios)
+        for iLoopScenarios6 = 1 to nScenarios6Len
+        	xScenario = @vScenarios[iLoopScenarios6]
+            nScenarioLimit = this.calculateScenarioMaxValue(tVarName, xSolution, xScenario)
+            nRobustLimit = StzTimes(nScenarioLimit, StzMinus(1, @nRobustnessFactor))
+            if StzIsLess(nRobustLimit, nMinLimit) nMinLimit = nRobustLimit end
+        end
+        return Max([0, nMinLimit])
+    end
+    # Returns the scenario limit on a variable at which the cumulated probability, from the smallest limit up, reaches the confidence level.
+    #
+    #   tVarName    the variable's name
+    #   xSolution   a list of [ name, value ] pairs for the other variables
+    #   returns       a number, never below 0
+    #   warning       built on calculateScenarioMaxValue, so it answers 999999 where the limit is
+    #                 really 4 and 6
+    #   see           calculateScenarioMaxValue, setConfidenceLevel
+    def calculateChanceMaxValue(tVarName, xSolution)
+        xLimits = []
+        nScenarios5Len = Len(@vScenarios)
+        for iLoopScenarios5 = 1 to nScenarios5Len
+        	xScenario = @vScenarios[iLoopScenarios5]
+            nScenarioLimit = this.calculateScenarioMaxValue(tVarName, xSolution, xScenario)
+            xLimits + [nScenarioLimit, xScenario[:probability]]
+        end
+        
+        # Sort limits and find confidence level cutoff
+        xLimits = SortOn(xLimits, 1)
+        nCumProb = 0
+        nLimits1Len = Len(xLimits)
+        for iLoopLimits1 = 1 to nLimits1Len
+        	xLimit = xLimits[iLoopLimits1]
+            nCumProb = StzPlus(nCumProb, xLimit[2])
+            if StzIsAtMost(@nConfidenceLevel, nCumProb)
+                return Max([0, xLimit[1]])
+            end
+        end
+        return Max([0, xLimits[Len(xLimits)][1]])
+    end
+    # Returns the largest value a variable can take in one scenario, given the values of the others, from the constraints that apply.
+    #
+    #   tVarName    the variable's name
+    #   xSolution   a list of [ name, value ] pairs for the other variables
+    #   xScenario     a scenario, as returned by scenarios
+    #   returns       a number
+    #   warning       it answers 999999, meaning no limit, for every constraint with "<=", ">=" or
+    #                 "=": the switch labelled on "=" or "<=" matches none of the operators; one
+    #                 variable x with x <= 6, x >= 6 or x = 6 gives 999999 each time
+    #   see           calculateExpectedMaxValue, solveForScenario
+    def calculateScenarioMaxValue(tVarName, xSolution, xScenario)
+        nMinLimit = 999999
+        nConstraints3Len = Len(@xConstraints)
+        for iLoopConstraints3 = 1 to nConstraints3Len
+        	xConst = @xConstraints[iLoopConstraints3]
+            if xConst[:scenario] = "all" or StzNumbersAreEqual(xConst[:scenario], xScenario[:name])
+                tModifiedExpression = this.applyScenarioParameters(xConst[:expression], xScenario[:parameters])
+                nModifiedValue = this.evaluateConstraintValue(xConst[:value], xScenario)  # Enhanced to handle string values
+                nCoeff = this.extractCoefficient(tModifiedExpression, tVarName)
+                if nCoeff != 0
+                    nUsedResources = 0
+                    xThisvariableNames2 = this.variableNames()
+                    nThisvariableNames2Len = Len(xThisvariableNames2)
+                    for iLoopThisvariableNames2 = 1 to nThisvariableNames2Len
+                    	xVar = xThisvariableNames2[iLoopThisvariableNames2]
+                        if xVar != tVarName
+                            nVarCoeff = this.extractCoefficient(tModifiedExpression, xVar)
+                            nVarValue = this.getSolutionValue(xSolution, xVar)
+                            nUsedResources = StzPlus(nUsedResources, StzTimes(nVarCoeff, nVarValue))
+                        end
+                    end
+                    nRemainingCapacity = StzMinus(nModifiedValue, nUsedResources)
+                    # The limit is not lowered here: the operator was tested against a condition no text ever met,
+                    # so every variable keeps the start value 999999 (see the warnings above).
+                end
+            end
+        end
+        return nMinLimit
+    end
+    # Returns the objective expression of the first scenario, with its parameters replaced.
+    #
+    #   returns    a text
+    #   warning    it does not look for a worst case: it keeps the first scenario's objective, as
+    #              its comment says
+    #   see        solveRobust, applyScenarioParameters
+    def getWorstCaseObjective
+        tWorstObjective = @tObjective
+        nWorstValue = iff(@tObjectiveType = "maximize", -999999, 999999)
+        
+        nScenarios4Len = Len(@vScenarios)
+        for iLoopScenarios4 = 1 to nScenarios4Len
+        	xScenario = @vScenarios[iLoopScenarios4]
+            tScenarioObjective = this.applyScenarioParameters(@tObjective, xScenario[:parameters])
+            # For simplicity, return the first scenario's objective
+            # In practice, would need more sophisticated worst-case analysis
+            if xScenario = @vScenarios[1]
+                tWorstObjective = tScenarioObjective
+            end
+        end
+        return tWorstObjective
+    end
+    # Returns a solution for one scenario, filling the variables in declaration order with the largest value the limits and the upper bound allow.
+    #
+    #   xScenario    a scenario, as returned by scenarios
+    #   returns      a list of [ name, value ] pairs, one per variable
+    #   warning      the constraints do not limit anything today (calculateScenarioMaxValue), so
+    #                every variable comes back at its upper bound: with x + y <= d it answered 10
+    #                and 10
+    #   see          solveMonteCarlo, calculateScenarioMaxValue
+    def solveForScenario(xScenario)
+        xVarNames = this.variableNames()
+        xSolution = []
+        
+        # Initialize solution
+        nVariablesLen = Len(@xVariables)
+        for i = 1 to nVariablesLen
+            xSolution + [xVarNames[i], @xVariables[i][:lowerbound]]
+        end
+        
+        # Solve using this scenario's parameters
+        tScenarioObjective = this.applyScenarioParameters(@tObjective, xScenario[:parameters])
+        xCoeffs = this.parseObjectiveCoefficients(tScenarioObjective)
+        
+        # Simple greedy assignment
+        nVarNamesLen = Len(xVarNames)
+        for i = 1 to nVarNamesLen
+            tVarName = xVarNames[i]
+            nMaxPossible = this.calculateScenarioMaxValue(tVarName, xSolution, xScenario)
+            nUpperBound = @xVariables[i][:upperbound]
+            nValue = Min([nMaxPossible, nUpperBound])
+            xSolution[i][2] = nValue
+        end
+        
+        return xSolution
+    end
+    # Returns the objective's value for a solution under one scenario's parameters.
+    #
+    #   xSolution   a list of [ name, value ] pairs
+    #   xScenario     a scenario, as returned by scenarios
+    #   returns       a number
+    #   note          3*x + 2*y with x = 1 and y = 2 gives 7
+    #   see           expectedObjectiveValue, analyzeScenarios
+    def calculateScenarioObjectiveValue(xSolution, xScenario)
+        tScenarioObjective = this.applyScenarioParameters(@tObjective, xScenario[:parameters])
+        nResult = 0
+        nVariables2Len = Len(@xVariables)
+        for iLoopVariables2 = 1 to nVariables2Len
+        	xVar = @xVariables[iLoopVariables2]
+            nValue = this.getSolutionValue(xSolution, xVar[:name])
+            nCoeff = this.extractCoefficient(tScenarioObjective, xVar[:name])
+            nResult = StzPlus(nResult, StzTimes(nCoeff, nValue))
+        end
+        return nResult
+    end
+    # Returns the value of one variable in a list of [ name, value ] pairs.
+    #
+    #   xSolution   a list of [ name, value ] pairs
+    #   tVarName    the variable's name
+    #   returns       a number; 0 when the name is not in the list
+    #   see           calculateScenarioObjectiveValue
+    def getSolutionValue(xSolution, tVarName)
+        nSolution3Len = Len(xSolution)
+        for iLoopSolution3 = 1 to nSolution3Len
+        	xSol = xSolution[iLoopSolution3]
+            if xSol[1] = tVarName return xSol[2] end
+        end
+        return 0
+    end
+    # Returns, for each scenario, the objective value and the feasibility of the stored solution.
+    #
+    #   returns    a list of lists of scenario, probability, objectivevalue and feasible pairs
+    #   warning    raises an error when no solution is stored, so call solve first
+    #   see        checkScenarioFeasibility, expectedObjectiveValue, exportScenarioAnalysis
+    #@ aka  Analysis Methods
+    def analyzeScenarios
+        if Len(@xSolution) = 0 StzRaise("No solution available! Call solve() first.") end
+        
+        xScenarioResults = []
+        nScenarios3Len = Len(@vScenarios)
+        for iLoopScenarios3 = 1 to nScenarios3Len
+        	xScenario = @vScenarios[iLoopScenarios3]
+            nObjectiveValue = this.calculateScenarioObjectiveValue(@xSolution, xScenario)
+            bFeasible = this.checkScenarioFeasibility(@xSolution, xScenario)
+            xScenarioResults + [ [:scenario, xScenario[:name]], [:probability, xScenario[:probability]], 
+                               [:objectivevalue, nObjectiveValue], [:feasible, bFeasible] ]
+        end
+        return xScenarioResults
+    end
+    # TRUE if a solution satisfies every constraint that applies in one scenario, within 0.001.
+    #
+    #   xSolution   a list of [ name, value ] pairs
+    #   xScenario     a scenario, as returned by scenarios
+    #   returns       TRUE or FALSE
+    #   note          with 2*x + y <= d, d = 4, x = 1 and y = 2 it is TRUE and with x = 2 and y = 2
+    #                 it is FALSE
+    #   see           analyzeScenarios, addScenarioConstraint
+    def checkScenarioFeasibility(xSolution, xScenario)
+        nConstraints2Len = Len(@xConstraints)
+        for iLoopConstraints2 = 1 to nConstraints2Len
+        	xConst = @xConstraints[iLoopConstraints2]
+            if xConst[:scenario] = "all" or StzNumbersAreEqual(xConst[:scenario], xScenario[:name])
+                tModifiedExpression = this.applyScenarioParameters(xConst[:expression], xScenario[:parameters])
+                nModifiedValue = this.evaluateConstraintValue(xConst[:value], xScenario)  # Enhanced to handle string values
+                
+                nLHS = 0
+                xThisvariableNames1 = this.variableNames()
+                nThisvariableNames1Len = Len(xThisvariableNames1)
+                for iLoopThisvariableNames1 = 1 to nThisvariableNames1Len
+                	xVar = xThisvariableNames1[iLoopThisvariableNames1]
+                    nCoeff = this.extractCoefficient(tModifiedExpression, xVar)
+                    nVarValue = this.getSolutionValue(xSolution, xVar)
+                    nLHS = StzPlus(nLHS, StzTimes(nCoeff, nVarValue))
+                end
+                
+                nRHS = nModifiedValue
+                switch xConst[:operator]
+                case "<="
+                    if StzIsLess(StzPlus(nRHS, 0.001), nLHS) return 0 end
+                case ">="  
+                    if StzIsLess(nLHS, StzMinus(nRHS, 0.001)) return 0 end
+                case "="
+                    if StzIsLess(0.001, Abs(StzMinus(nLHS, nRHS))) return 0 end
+                end
+            end
+        end
+        return 1
+    end
+    # Returns the probability-weighted objective value of the stored solution over all scenarios.
+    #
+    #   returns    a number; 0 before any solve
+    #   see        analyzeScenarios, calculateScenarioObjectiveValue
+    def expectedObjectiveValue
+        if Len(@xSolution) = 0 return 0 end
+        
+        nExpectedValue = 0
+        nScenarios2Len = Len(@vScenarios)
+        for iLoopScenarios2 = 1 to nScenarios2Len
+        	xScenario = @vScenarios[iLoopScenarios2]
+            nScenarioValue = this.calculateScenarioObjectiveValue(@xSolution, xScenario)
+            nExpectedValue = StzPlus(nExpectedValue, StzTimes(nScenarioValue, xScenario[:probability]))
+        end
+        return nExpectedValue
+    end
+    # Returns the solution stored by the last solve.
+    #
+    #   returns    a list of [ name, value ] pairs; [ ] before any solve
+    #   see        solve, getSolutionValue
+    #@ aka  Solution Access
+    def solution
+        return @xSolution
+    end
+    # Returns how the last solve ended.
+    #
+    #   returns    the text optimal after a solve; "" before
+    #   see        solve
+    def status
+        return @tStatus
+    end
+    # Returns the work counted by the last solve: the number of variables, set by the expected solver only.
+    #
+    #   returns    a number; 0 before any solve or for the other solver types
+    #   see        solve
+    def iterations
+        return @nIterations
+    end
+    # Returns the time the last solve took, in seconds.
+    #
+    #   returns    a number; 0 before any solve
+    #   see        solve
+    def solveTime
+        return @nSolveTime
+    end
+    # Returns the solver type in force.
+    #
+    #   returns    the text expected, robust, chance or montecarlo; expected by default
+    #   see        setSolverType
+    def solverType
+        return @tSolverType
+    end
+    # Prints the problem, its scenarios and, once solved, the solution, the expected objective and the analysis of every scenario.
+    #
+    #   returns    nothing; it prints to the console
+    #   see        exportToCSV, exportScenarioAnalysis, analyzeScenarios
+    #@ aka  Display and Reporting
+    def show
+
+        ? BoxRound("Stochastic Programming Problem")
+        ? "• Variables:"
+        nVariables1Len = Len(@xVariables)
+        for iLoopVariables1 = 1 to nVariables1Len
+        	xVar = @xVariables[iLoopVariables1]
+            ? " ─ " + xVar[:name] + " ∈ [" + StzRoundText(xVar[:lowerbound]) + ", " + StzRoundText(xVar[:upperbound]) + "] (" + xVar[:type] + ")"
+        end
+
+		? ""
+        ? "• Objective:"  
+        ? "╰─> " + StzRoundText(Upper(@tObjectiveType)) + " " + @tObjective
+
+		? ""
+        ? "• Scenarios:"
+        nScenarios1Len = Len(@vScenarios)
+        for iLoopScenarios1 = 1 to nScenarios1Len
+        	xScenario = @vScenarios[iLoopScenarios1]
+            ? " ─ " + StzRoundText(xScenario[:name]) + ": " + StzRoundText(xScenario[:description]) + " (p=" + StzRoundText(xScenario[:probability]) + ")"
+            xScenarioparameters1 = xScenario[:parameters]
+            nScenarioparameters1Len = Len(xScenarioparameters1)
+            for iLoopScenarioparameters1 = 1 to nScenarioparameters1Len
+            	xParam = xScenarioparameters1[iLoopScenarioparameters1]
+                ? " ╰─> " + StzRoundText(xParam[1]) + " = " + StzRoundText(xParam[2])
+            end
+			? ""
+        end
+
+        ? "• Constraints:"
+        nConstraints1Len = Len(@xConstraints)
+        for iLoopConstraints1 = 1 to nConstraints1Len
+        	xConst = @xConstraints[iLoopConstraints1]
+            tScenarioInfo = iff(xConst[:scenario] != "all", " [" + StzRoundText(xConst[:scenario]) + "]", "")
+            tChanceInfo = iff(StzIsLess(xConst[:chance], 1.0), " (chance=" + StzRoundText(xConst[:chance]) + ")", "")
+            ? " ─ " + StzRoundText(xConst[:expression]) + " " + StzRoundText(xConst[:operator]) + " " + StzRoundText(xConst[:value]) + tScenarioInfo + tChanceInfo
+        end
+
+		? ""
+        if @tStatus != ""
+            ? BoxRound("Solution")
+            ? "• Status: " + @tStatus
+            ? "• Solver: " + @tSolverType
+            ? "• Solved in " + StzRoundText(@nSolveTime) + " second(s)"
+
+			? ""
+            ? "• Variable Values:"
+            nSolution2Len = Len(@xSolution)
+            for iLoopSolution2 = 1 to nSolution2Len
+            	xSol = @xSolution[iLoopSolution2]
+                ? " ─ " + StzRoundText(xSol[1]) + " = " + StzRoundText(xSol[2])
+            end
+
+			? ""
+            ? "• Expected Objective Value: " + StzRoundText(this.expectedObjectiveValue())
+
+			? ""
+            ? "• Scenario Analysis:"
+            xResults = this.analyzeScenarios()
+            nResults2Len = Len(xResults)
+            for iLoopResults2 = 1 to nResults2Len
+            	xResult = xResults[iLoopResults2]
+                tFeasible = iff(xResult[:feasible], "✓", "✗")
+                ? " ─ " + StzRoundText(xResult[:scenario]) + " (p=" + StzRoundText(xResult[:probability]) + "): " + StzRoundText(xResult[:objectivevalue]) + " " + tFeasible
+            end
+        end
+    end
+    # Writes the stored solution to a file, one Variable,Value line per variable.
+    #
+    #   tFileName   the path of the file to write
+    #   returns     nothing; the file is written
+    #   see         exportScenarioAnalysis, solution
+    def exportToCSV(tFileName)
+        oFile = new stzFile(tFileName)
+        tContent = "Variable,Value" + Char(10)
+        nSolution1Len = Len(@xSolution)
+        for iLoopSolution1 = 1 to nSolution1Len
+        	xSol = @xSolution[iLoopSolution1]
+            tContent += StzRoundText(xSol[1]) + "," + StzRoundText(xSol[2]) + Char(10)
+        end
+        oFile.Write(tContent)
+    end
+    # Writes the objective value and feasibility of the stored solution for each scenario to a file.
+    #
+    #   tFileName   the path of the file to write
+    #   returns     nothing; the file is written
+    #   note        the first line is Scenario,Probability,ObjectiveValue,Feasible; it raises when
+    #               nothing is solved
+    #   see         exportToCSV, analyzeScenarios
+    def exportScenarioAnalysis(tFileName)
+        oFile = new stzFile(tFileName)
+        tContent = "Scenario,Probability,ObjectiveValue,Feasible" + Char(10)
+        
+        xResults = this.analyzeScenarios()
+        nResults1Len = Len(xResults)
+        for iLoopResults1 = 1 to nResults1Len
+        	xResult = xResults[iLoopResults1]
+            tFeasible = iff(xResult[:feasible], "Yes", "No")
+            tContent += StzRoundText(xResult[:scenario]) + "," + StzRoundText(xResult[:probability]) + "," + StzRoundText(xResult[:objectivevalue]) + "," + tFeasible + Char(10)
+        end
+        
+        oFile.Write(tContent)
+    end
+end

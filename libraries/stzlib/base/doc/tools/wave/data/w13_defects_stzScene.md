@@ -55,7 +55,7 @@ stated that the cause is plain from the code. Comments only were changed. Each i
 
 - none found. (observed) **TraceCount** counts every trace ever recorded, so it exceeds the ring's capacity (3 after capacity 2).
 
-## stzDataWrangler (stats/stzDataWrangler.ring)
+## stzDataWrangler (stats/stzDataWrangler.haro)
 
 - **ValidateDataTypes, GetDataProfile, ShowReport** on a table holding any text that is not boolean-like: raise "Bad parameter
   type!". Evidence: three different tables; `o._IsDate("a")` raises on its own. Cause: `_IsDate` calls Ring's list search

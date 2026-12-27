@@ -3,7 +3,7 @@
 Found by calling every root with real data (Ring 1.27, Windows, 2026-10-09). None was fixed; each is a warning in the doc block of the method.
 Every item was confirmed with a second, different call unless marked otherwise.
 
-## stzLinearSolver (stats/stzLinearSolver.ring)
+## stzLinearSolver (stats/stzLinearSolver.haro)
 
 | method | symptom | cause | evidence |
 |---|---|---|---|
@@ -18,7 +18,7 @@ Every item was confirmed with a second, different call unless marked otherwise.
 | Mutate | the first variable is mutated about twice as often | the index is drawn as RandomInt(0, n) and 0 is mapped to 1 | 300 calls on three variables: 157, 72, 71 changes |
 | show | each variable, constraint and value is printed twice (plain and bulleted); the plain constraint line has no operator and value | duplicate print blocks left in the method | output of show after a greedy solve |
 
-## stzStochasticSolver (stats/stzStochasticSolver.ring)
+## stzStochasticSolver (stats/stzStochasticSolver.haro)
 
 | method | symptom | cause | evidence |
 |---|---|---|---|

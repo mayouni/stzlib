@@ -1,0 +1,1650 @@
+﻿
+# =============================================================================
+# stzDataWRangler - Intelligent Data Wrangling Class for Softanza Library
+# =============================================================================
+# Purpose: Clean, validate, and transform datasets with configurable plans
+# Author: Softanza Team
+# Philosophy: Simple, practical, and pedagogical data wrangling
+
+# GLOBAL CONFIGURATION
+# ===================
+# Define global settings for data wrangling operations
+
+$vWRANGLE_MISSING_VALUES = [ "", 'NA', 'NULL', 'n/a', 'NaN', 'nil', '-', '?' ]
+$vWRANGLE_TRUE_VALUES = [ "true", "True", "TRUE", "yes", "Yes", "YES", "1", "y", "Y" ]
+$vWRANGLE_FALSE_VALUES = [ "false", "False", "FALSE", "no", "No", "NO", "0", "n", "N" ]
+
+$nWRANGLE_OUTLIER_THRESHOLD = 2.5  # Z-score threshold for outlier detection
+$nWRANGLE_MIN_SAMPLE_SIZE = 5      # Minimum sample size for statistical operations
+
+# WRANGLING PLAN TEMPLATES
+# ========================
+# Pre-defined plans for common data wrangling scenarios
+
+$vWranglingPlanTemplates = [
+    [:basic_cleanup, [
+        [:name, "basic_cleanup"],
+        [:title, "Basic Data Cleanup"],
+        [:description, "Remove duplicates, handle missing values, normalize formats"],
+        [:steps, [
+            [ [:function, "RemoveDuplicates"], [:description, "Remove duplicate rows"] ],
+            [ [:function, "HandleMissingValues"], [:description, "Fill or remove missing values"] ],
+            [ [:function, "TrimWhitespace"], [:description, "Clean whitespace from text"] ],
+            [ [:function, "NormalizeCase"], [:description, "Standardize text case"] ]
+        ]]
+    ]],
+    
+    [:data_validation, [
+        [:name, "data_validation"],
+        [:title, "Data Quality Validation"],
+        [:description, "Validate data types, formats, and constraints"],
+        [:steps, [
+            [ [:function, "ValidateDataTypes"], [:description, "Check data type consistency"] ],
+            [ [:function, "ValidateRanges"], [:description, "Check numeric ranges"] ],
+            [ [:function, "ValidateFormats"], [:description, "Validate text formats"] ],
+            [ [:function, "DetectOutliers"], [:description, "Identify potential outliers"] ]
+        ]]
+    ]],
+    
+    [:prepare_for_analysis, [
+        [:name, "prepare_analysis"],
+        [:title, "Prepare for Statistical Analysis"],
+        [:description, "Transform data for statistical processing"],
+        [:steps, [
+            [ [:function, "HandleMissingValues"], [:description, "Fill missing values"] ],
+            [ [:function, "ConvertDataTypes"], [:description, "Convert to appropriate types"] ],
+            [ [:function, "NormalizeNumeric"], [:description, "Normalize numeric columns"] ],
+            [ [:function, "EncodeCategories"], [:description, "Encode categorical variables"] ]
+        ]]
+    ]],
+    
+    [:export_ready, [
+        [:name, "export_ready"],
+        [:title, "Prepare for Export"],
+        [:description, "Format data for external systems"],
+        [:steps, [
+            [ [:function, "StandardizeHeaders"], [:description, "Clean column names"] ],
+            [ [:function, "HandleMissingValues"], [:description, "Replace with export-friendly values"] ],
+            [ [:function, "FormatDates"], [:description, "Standardize date formats"] ],
+            [ [:function, "ValidateExport"], [:description, "Final validation check"] ]
+        ]]
+    ]]
+]
+
+# WRANGLING GOALS TO PLANS MAPPING
+# ================================
+$vWranglingGoals = [
+    [:clean, :basic_cleanup],
+    [:validate, :data_validation],
+    [:analyze, :prepare_for_analysis],
+    [:export, :export_ready]
+]
+
+# =============================================================================
+# stzDataWrangler Class Definition
+# =============================================================================
+
+# Cleans, checks and reshapes a list or a table of values step by step, and keeps a log of what it did.
+#
+# Give it a flat list or a table (a list of rows, with the column names). The operations change the
+# data in place and answer how many values they touched: RemoveDuplicates, HandleMissingValues,
+# TrimWhitespace, NormalizeCase, ConvertDataTypes, NormalizeNumeric and EncodeCategories. The
+# checks, ValidateRanges, DetectOutliers and ValidateDataTypes, report problems and record them as
+# issues. ExecutePlan, QuickClean and the other Quick methods run a whole plan of steps at once, and
+# GetData returns the result. Several things fail today on a table that holds text:
+# ValidateDataTypes, GetDataProfile and ShowReport raise, the analysis plan does not resolve, and
+# the export plan reports errors; each method says so in its own warning.
+#
+#   receiver   o1 = new stzDataWrangler([ [ "Ann", 31 ], [ "Bob", 25 ], [ "Ann", 31 ] ], [ "name",
+#              "age" ])
+#   example    ? o1.RemoveDuplicates()
+#              #--> 1
+#              ? @@( o1.ValidateRanges([ [ "age", 0, 30 ] ]) )
+#              #--> [ "Row 1, age: 31 outside range [0, 30]" ]
+#              ? o1.NormalizeCase("upper")
+#              #--> 2
+#              ? o1.NormalizeNumeric("minmax")
+#              #--> 2
+#              ? @@( o1.GetData() )
+#              #--> [ [ "ANN", 1 ], [ "BOB", 0 ] ]
+#              ? @@( o1.GetHeaders() )
+#              #--> [ "name", "age" ]
+#              ? @@( o1.GetIssues()[1][:type] )
+#              #--> "range_violation"
+#   see        stzTable, stzDataSet, stzMatrix
+class stzDataWrangler from stzObject
+    # ATTRIBUTES
+    # ==========
+    @xData = []              # The dataset (list or 2D list)
+    @xHeaders = []           # Column headers (if 2D table)
+    @tDataStructure = ""     # "list", "table", "empty"
+    @vIssues = []            # Detected data quality issues
+    @vTransformLog = []      # Log of applied transformations
+    @vValidationRules = []   # Custom validation rules
+    @vFillRules = []         # Rules for filling missing values
+    @bVerbose = true         # Show detailed operation messages
+
+    # Builds a wrangler around a list of values or a table, a list of rows, and detects which of the two it is.
+    #
+    #   pxData      the dataset, a flat list or a list of rows
+    #   pxHeaders   the column names of a table, or [ ] to get Col1, Col2 and so on
+    #   returns     nothing; the object is built
+    #   note        the first item decides: a list there makes it a table
+    #   warning     Raises an error when the data is not a list (a number, for example); an empty
+    #               list is accepted as an empty dataset
+    #   see         GetData, Reset
+    #@ aka  INITIALIZATION ==============
+    def init(pxData, pxHeaders)
+        # Initialize the data rangler with your dataset
+        #
+        # Usage:
+        # oRangler = new stzDataWrangler(myData)           # For simple list
+        # oRangler = new stzDataWrangler(myTable, headers) # For 2D table
+        @xData = pxData
+        @xHeaders = pxHeaders
+        this._DetectDataStructure()
+        this._InitializeDefaults()
+        this._LogTransformation("Data loaded", "Structure: " + @tDataStructure)
+    end
+    def _DetectDataStructure
+        """Automatically detect if data is a simple list or 2D table"""
+        if Len(@xData) = 0
+            @tDataStructure = "empty"
+            return
+        end
+        
+        if IsList(@xData[1])
+            @tDataStructure = "table"
+            if Len(@xHeaders) = 0 and Len(@xData) > 0
+                # Generate default headers
+				nData1Len = Len(@xData[1])
+				for i = 1 to nData1Len
+                	@xHeaders + ("Col" + String(i))
+				end
+            end
+        else
+            @tDataStructure = "list"
+        end
+    end
+    def _InitializeDefaults
+        """Set up default rules and configurations"""
+        @vIssues = []
+        @vTransformLog = []
+        @vValidationRules = []
+        @vFillRules = [
+            [ [:type, "numeric"], [:method, "mean"] ],
+            [ [:type, "categorical"], [:method, "mode"] ],
+            [ [:type, "date"], [:method, "interpolate"] ]
+        ]
+    end
+    # Removes repeated items of a list, or repeated whole rows of a table, keeping the first of each.
+    #
+    #   returns    the number of items or rows removed
+    #   see        GetData, GetDataProfile
+    #@ aka  PILLAR 1: DATA CLEANING ======================
+    def RemoveDuplicates
+        # Remove duplicate rows from the dataset
+        # Returns: Number of duplicates removed
+        nOriginalSize = this._GetRowCount()
+        xCleanData = []
+        
+        if @tDataStructure = "list"
+            xCleanData = Unique(@xData)
+        else
+            # For tables, compare entire rows
+            nData8Len = Len(@xData)
+            for iLoopData8 = 1 to nData8Len
+            	xRow = @xData[iLoopData8]
+                if not StzIsTrue(this._FindRowIndex(xCleanData, xRow))
+                    xCleanData + xRow
+                end
+            end
+        end
+        
+        @xData = xCleanData
+        nRemoved = nOriginalSize - this._GetRowCount()
+        this._LogTransformation("RemoveDuplicates", String(nRemoved) + " duplicates removed")
+        return nRemoved
+    end
+    # Fills or removes the missing values, which are empty text and NA, NULL, n/a, NaN, nil, - and ?.
+    #
+    #   tStrategy   remove, fill_zero, fill_mean, or anything else (auto): the mean of the numbers
+    #                 of the column, or the most frequent value when it holds no number
+    #   returns       the number of values filled; 0 when the strategy is remove
+    #   note          an empty strategy means auto
+    #   warning       on a table the strategy remove does not remove anything: it only records one
+    #                 missing_value issue per cell, and interpolate acts as auto; the comparison
+    #                 with the missing words is case sensitive, so Na is not missing
+    #   see           RemoveDuplicates, TrimWhitespace
+    def HandleMissingValues(tStrategy)
+        # Handle missing values using specified strategy
+        #
+        # Strategies:
+        # "auto" - Use intelligent defaults based on data type
+        # "remove" - Remove rows/items with missing values
+        # "fill_mean" - Fill with mean (numeric) or mode (categorical)
+        # "fill_zero" - Fill with zero or empty string
+        # "interpolate" - Linear interpolation for numeric sequences
+
+		if tStrategy = ""
+			tStrategy = "auto"
+		end
+
+        nFilled = 0
+        
+        if @tDataStructure = "list"
+            nFilled = this._HandleMissingInList(tStrategy)
+        else
+            nFilled = this._HandleMissingInTable(tStrategy)
+        end
+        
+        this._LogTransformation("HandleMissingValues", String(nFilled) + " values processed with strategy: " + tStrategy)
+        return nFilled
+    end
+    def _HandleMissingInList(tStrategy)
+        nFilled = 0
+        xCleanData = []
+        
+        nData7Len = Len(@xData)
+        for iLoopData7 = 1 to nData7Len
+        	xItem = @xData[iLoopData7]
+            if StzIsTrue(this._IsMissing(xItem))
+                if tStrategy = "remove"
+                    # Skip missing items
+                    loop
+                elseif tStrategy = "fill_zero"
+                    xCleanData + 0
+                    nFilled++
+                else
+                    # Auto or other strategies
+                    xFillValue = this._GetFillValue(@xData, tStrategy)
+                    xCleanData + xFillValue
+                    nFilled++
+                end
+            else
+                xCleanData + xItem
+            end
+        end
+        
+        @xData = xCleanData
+        return nFilled
+    end
+    def _HandleMissingInTable(tStrategy)
+        nFilled = 0
+        
+        nDataLen20 = Len(@xData)
+        for i = 1 to nDataLen20
+            nDataiLen3 = Len(@xData[i])
+            for j = 1 to nDataiLen3
+                if StzIsTrue(this._IsMissing(@xData[i][j]))
+                    if tStrategy = "remove"
+                        # Mark row for removal (handled separately)
+                        this._AddIssue("missing_value", "Row " + String(i) + ", Col " + String(j))
+                    else
+                        # Get column data for context
+						xColumnData = []
+						nDataLen19 = Len(@xData)
+						for k = 1 to nDataLen19
+                        	xColumnData + @xData[k][j]
+						end
+
+                        xFillValue = this._GetFillValue(xColumnData, tStrategy)
+                        @xData[i][j] = xFillValue
+                        nFilled++
+                    end
+                end
+            end
+        end
+        
+        return nFilled
+    end
+    # Removes the spaces around every text value, in a list or in every cell of a table.
+    #
+    #   returns    the number of values that changed
+    #   see        NormalizeCase, GetData
+    def TrimWhitespace
+        """Remove leading and trailing whitespace from text data"""
+        nCleaned = 0
+
+        if @tDataStructure = "list"
+            nDataLen18 = Len(@xData)
+            for i = 1 to nDataLen18
+                if IsString(@xData[i])
+                    tOriginal = @xData[i]
+                    @xData[i] = Trim(@xData[i])
+                    if StrCmp(tOriginal, @xData[i]) != 0
+                        nCleaned++
+                    end
+                end
+            end
+        else
+            nDataLen17 = Len(@xData)
+            for i = 1 to nDataLen17
+                nDataiLen2 = Len(@xData[i])
+                for j = 1 to nDataiLen2
+                    if IsString(@xData[i][j])
+                        tOriginal = @xData[i][j]
+                        @xData[i][j] = Trim(@xData[i][j])
+                        if StrCmp(tOriginal, @xData[i][j]) != 0
+                            nCleaned++
+                        end
+                    end
+                end
+            end
+        end
+        
+        this._LogTransformation("TrimWhitespace", String(nCleaned) + " values cleaned")
+        return nCleaned
+    end
+    # Changes the letter case of every text value, in a list or in every cell of a table.
+    #
+    #   xMode    lower, upper, title or sentence
+    #   returns    the number of values that changed
+    #   see        TrimWhitespace, GetData
+    def NormalizeCase(xMode)
+        # Normalize text case
+        # Modes: lower, upper, title, sentence
+
+		if Trim(xMode) = ""
+			xMode = "lower"
+		end
+
+        nNormalized = 0
+        
+        if @tDataStructure = "list"
+            nDataLen16 = Len(@xData)
+            for i = 1 to nDataLen16
+                if IsString(@xData[i])
+                    tOrig = @xData[i]
+                    @xData[i] = this._ApplyCaseNormalization(@xData[i], xMode)
+                    if StrCmp(tOrig, @xData[i]) != 0
+                        nNormalized++
+                    end
+                end
+            end
+        else
+            nDataLen15 = Len(@xData)
+            for i = 1 to nDataLen15
+                nDataiLen = Len(@xData[i])
+                for j = 1 to nDataiLen
+                    if IsString(@xData[i][j])
+                        tOrig = @xData[i][j]
+                        @xData[i][j] = this._ApplyCaseNormalization(@xData[i][j], xMode)
+                        if StrCmp(tOrig, @xData[i][j]) != 0
+                            nNormalized++
+                        end
+                    end
+                end
+            end
+        end
+        
+        this._LogTransformation("NormalizeCase", String(nNormalized) + " values normalized to " + xMode)
+        return nNormalized
+    end
+    # Reports the columns of a table whose values mix several types, among numeric, boolean, date and string.
+    #
+    #   returns    a list of texts such as Column age has mixed types: numeric, string; [ ] for a
+    #              list
+    #   note       a list dataset returns [ ] without looking
+    #   warning    Raises Bad parameter type today instead of reporting the mixed types, as soon as
+    #              the table holds a text that is not boolean-like (confirmed on two tables): the
+    #              helper that tests for a date calls the list search find on the text
+    #   see        ValidateRanges, GetIssues, GetDataProfile
+    #@ aka  PILLAR 2: DATA VALIDATION =========================
+    def ValidateDataTypes
+        # Validate data type consistency within columns
+        # Returns: List of validation issues found
+        xIssues = []
+        
+        if @tDataStructure = "table"
+            nHeadersLen7 = Len(@xHeaders)
+            for j = 1 to nHeadersLen7
+                xColumnTypes = []
+                nDataLen14 = Len(@xData)
+                for i = 1 to nDataLen14
+                    if not StzIsTrue(this._IsMissing(@xData[i][j]))
+                        tType = this._GetDataType(@xData[i][j])
+                        if not StzIsTrue(StzFindFirst(tType, xColumnTypes))
+                            xColumnTypes + tType
+                        end
+                    end
+                end
+                
+                if Len(xColumnTypes) > 1
+                    tIssue = "Column " + @xHeaders[j] + " has mixed types: " + this._JoinList(xColumnTypes, ", ")
+                    xIssues + tIssue
+                    this._AddIssue("mixed_types", tIssue)
+                end
+            end
+        end
+        
+        this._LogTransformation("ValidateDataTypes", String(Len(xIssues)) + " type issues found")
+        return xIssues
+    end
+    # Reports the numbers of a table that fall outside the range given for their column.
+    #
+    #   vRangeRules   a list of rules [ column name, lowest, highest ], such as [ [ "age", 0, 120 ]
+    #                 ]
+    #   returns       a list of texts such as Row 2, v: 50 outside range [0, 10]; [ ] when all are
+    #                 inside or the column is unknown
+    #   note          each violation is also added to the issues; a list dataset returns [ ]
+    #   see           ValidateDataTypes, DetectOutliers, GetIssues
+    def ValidateRanges(vRangeRules)
+        # Validate numeric values against specified ranges
+        #
+        # Range rules format:
+        # [ ["column_name", min_value, max_value], ... ]
+        xIssues = []
+        
+        if @tDataStructure = "table"
+            nRangeRules1Len = Len(vRangeRules)
+            for iLoopRangeRules1 = 1 to nRangeRules1Len
+            	xRule = vRangeRules[iLoopRangeRules1]
+                xColumn = xRule[1]
+                nMin = xRule[2]
+                nMax = xRule[3]
+                nColIndex = StzFindFirst(xColumn, @xHeaders)
+                
+                if nColIndex > 0
+                    nDataLen13 = Len(@xData)
+                    for i = 1 to nDataLen13
+                        xValue = @xData[i][nColIndex]
+                        if IsNumber(xValue) and (xValue < nMin or xValue > nMax)
+                            tIssue = "Row " + String(i) + ", " + String(xColumn) + ": " + String(xValue) + " outside range [" + String(nMin) + ", " + String(nMax) + "]"
+                            xIssues + tIssue
+                            this._AddIssue("range_violation", tIssue)
+                        end
+                    end
+                end
+            end
+        end
+        
+        this._LogTransformation("ValidateRanges", String(Len(xIssues)) + " range violations found")
+        return xIssues
+    end
+    # Finds the numbers of a table whose distance from the mean of their column, in standard deviations, exceeds a threshold.
+    #
+    #   nThreshold   the z-score above which a value is an outlier
+    #   returns        a list of [ row, column, value, z-score ] for each outlier; [ ] when none
+    #   note           a column needs at least 5 numbers to be judged; each outlier is also added to
+    #                  the issues
+    #   see            ValidateRanges, GetIssues
+    def DetectOutliers(nThreshold)
+        # Detect statistical outliers using Z-score method
+        # Returns: List of outlier positions
+
+		if StzIsTrue(IsEmpty(nThreshold)) or StzNumbersAreEqual(nThreshold, 0)
+			nThreshold = $nWRANGLE_OUTLIER_THRESHOLD
+		end
+
+        xOutliers = []
+        
+        if @tDataStructure = "table"
+            nHeadersLen6 = Len(@xHeaders)
+            for j = 1 to nHeadersLen6
+                xColumnData = this._GetNumericColumnData(j)
+                if Len(xColumnData) >= $nWRANGLE_MIN_SAMPLE_SIZE
+                    nMean = this._CalculateMean(xColumnData)
+                    nStdDev = this._CalculateStdDev(xColumnData)
+                    
+                    if StzIsLess(0, nStdDev)
+                        nDataLen12 = Len(@xData)
+                        for i = 1 to nDataLen12
+                            xValue = @xData[i][j]
+                            if IsNumber(xValue)
+                                nZScore = Abs(StzDivide(StzMinus(xValue, nMean), nStdDev))
+                                if StzIsLess(nThreshold, nZScore)
+                                    xOutliers + [i, j, xValue, nZScore]
+                                    this._AddIssue("outlier", "Row " + String(i) + ", " + @xHeaders[j] + ": " + StzRoundText(xValue) + " (Z-score: " + StzRoundText(nZScore) + ")")
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        
+        this._LogTransformation("DetectOutliers", String(Len(xOutliers)) + " outliers detected")
+        return xOutliers
+    end
+    # Converts the cells of the named columns of a table to numeric, string, boolean or date, leaving the cells that do not convert.
+    #
+    #   vConversionRules   a list of pairs [ column name, target type ], such as [ [ "age",
+    #                      "numeric" ] ]
+    #   returns            the number of cells converted
+    #   note               missing cells are skipped; text that is not a number stays text
+    #   warning            a boolean target turns true-like texts into 1 and leaves false-like texts
+    #                      such as false, no and 0 as they were (confirmed on two tables), because
+    #                      the converted 0 is taken as no result; the date target changes nothing
+    #                      yet but still counts the cells
+    #   see                NormalizeNumeric, ValidateDataTypes
+    #@ aka  PILLAR 3: DATA TRANSFORMATION =============================
+    def ConvertDataTypes(vConversionRules)
+        # Convert data types based on rules or auto-detection
+        #
+        # Conversion rules format:
+        # [ ["column_name", "target_type"], ... ]
+        # Target types: "numeric", "string", "boolean", "date"
+        nConverted = 0
+        
+        if @tDataStructure = "table"
+            nConversionRules1Len = Len(vConversionRules)
+            for iLoopConversionRules1 = 1 to nConversionRules1Len
+            	xRule = vConversionRules[iLoopConversionRules1]
+                xColumn = xRule[1]
+                tTargetType = xRule[2]
+                nColIndex = StzFindFirst(xColumn, @xHeaders)
+                
+                if nColIndex > 0
+                    nDataLen11 = Len(@xData)
+                    for i = 1 to nDataLen11
+                        if not StzIsTrue(this._IsMissing(@xData[i][nColIndex]))
+                            xConvertedValue = this._ConvertValue(@xData[i][nColIndex], tTargetType)
+                            if not (IsString(xConvertedValue) and xConvertedValue = "")
+                                @xData[i][nColIndex] = xConvertedValue
+                                nConverted++
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        
+        this._LogTransformation("ConvertDataTypes", String(nConverted) + " values converted")
+        return nConverted
+    end
+    # Rescales every column of numbers of a table, replacing the values in place.
+    #
+    #   tMethod   minmax (0 to 1), zscore (mean 0) or robust (median based)
+    #   returns     the number of values rescaled
+    #   note        list datasets are left alone
+    #   warning     an unknown method counts the values but leaves them unchanged
+    #   see         EncodeCategories, ConvertDataTypes
+    def NormalizeNumeric(tMethod)
+        # Normalize numeric columns
+        # Methods: "minmax" (0-1), "zscore" (mean=0, std=1), "robust" (median-based)
+
+		if StzIsTrue(IsEmpty(tMethod))
+			tMethod = "minmax"
+		end
+
+        nNormalized = 0
+        
+        if @tDataStructure = "table"
+            nHeadersLen5 = Len(@xHeaders)
+            for j = 1 to nHeadersLen5
+                xColumnData = this._GetNumericColumnData(j)
+                if Len(xColumnData) > 0
+                    xNormalizedData = this._NormalizeArray(xColumnData, tMethod)
+                    nDataIndex = 1
+                    
+                    # Apply normalized values back to original positions
+                    nDataLen10 = Len(@xData)
+                    for i = 1 to nDataLen10
+                        if IsNumber(@xData[i][j]) and not StzIsTrue(this._IsMissing(@xData[i][j]))
+                            @xData[i][j] = xNormalizedData[nDataIndex]
+                            nDataIndex++
+                            nNormalized++
+                        end
+                    end
+                end
+            end
+        end
+        
+        this._LogTransformation("NormalizeNumeric", String(nNormalized) + " values normalized using " + tMethod)
+        return nNormalized
+    end
+    # Replaces the values of every column that looks categorical with whole numbers, in order of first appearance from 0.
+    #
+    #   tMethod   label
+    #   returns     the number of values encoded
+    #   note        list datasets are left alone
+    #   warning     a column counts as categorical with fewer than 20 distinct values, so small
+    #               numeric columns are encoded too
+    #   see         NormalizeNumeric
+    def EncodeCategories(tMethod)
+        # Encode categorical variables for analysis
+        # Methods: "label" (0,1,2...), "onehot" (binary columns), "ordinal" (custom order)
+
+		if StzIsTrue(IsEmpty(tMethod))
+			tMethod = "label"
+		end
+
+        nEncoded = 0
+        
+        if @tDataStructure = "table"
+            nHeadersLen4 = Len(@xHeaders)
+            for j = 1 to nHeadersLen4
+                if this._IsColumnCategorical(j)
+                    xUniqueValues = this._GetUniqueColumnValues(j)
+                    if tMethod = "label"
+                        nEncoded = StzPlus(nEncoded, this._ApplyLabelEncoding(j, xUniqueValues))
+                    end
+                end
+            end
+        end
+        
+        this._LogTransformation("EncodeCategories", String(nEncoded) + " categorical values encoded")
+        return nEncoded
+    end
+    # Looks up a wrangling plan by goal or by template name and returns it with an estimated time.
+    #
+    #   xGoalOrTemplate   a goal (clean, validate or export) or a template name such as
+    #                     basic_cleanup, data_validation, prepare_analysis or export_ready, in any
+    #                     case
+    #   returns           a hash-list with name, title, description, steps and estimated_time; empty
+    #                     text when the goal is unknown
+    #   note              an unknown goal is also written to the transformation log
+    #   warning           the goal analyze returns empty text today instead of the analysis plan
+    #                     (confirmed twice), because it maps to prepare_for_analysis while the
+    #                     template is named prepare_analysis; use the template name
+    #   see               ExecutePlan, QuickClean
+    #@ aka  PILLAR 4: PLAN EXECUTION SYSTEM ===============================
+    def GeneratePlan(xGoalOrTemplate)
+        # Generate a wrangling plan based on goal or template name
+        #
+        # Goals: "clean", "validate", "analyze", "export"
+        # Templates: "basic_cleanup", "data_validation", etc.
+        tTemplate = this._ResolvePlanTemplate(xGoalOrTemplate)
+        if tTemplate = ""
+            this._LogTransformation("GeneratePlan", "Unknown goal/template: " + xGoalOrTemplate)
+            return ""
+        end
+        
+        # Find template definition
+        nWranglingPlanTemplates2Len = Len($vWranglingPlanTemplates)
+        for iLoopWranglingPlanTemplates2 = 1 to nWranglingPlanTemplates2Len
+        	xTemplate = $vWranglingPlanTemplates[iLoopWranglingPlanTemplates2]
+            if xTemplate[2][:name] = tTemplate
+                return [
+                    [:name, xTemplate[2][:name]],
+                    [:title, xTemplate[2][:title]],
+                    [:description, xTemplate[2][:description]],
+                    [:steps, xTemplate[2][:steps]],
+                    [:estimated_time, this._EstimatePlanTime(xTemplate[2][:steps])]
+                ]
+            end
+        end
+        
+        return ""
+    end
+    # Runs the steps of a plan on the data one after another and collects what each did.
+    #
+    #   xGoalOrTemplate   a goal or template name as for GeneratePlan
+    #   pxVerbose          1 to print each step as it runs, 0 for silence
+    #   returns           a hash-list with plan, results, execution_time and summary; empty text
+    #                     when the plan is unknown
+    #   note              the data is changed in place; each step uses default settings
+    #   warning           a step that raises is recorded with status error and the run goes on; the
+    #                     export plan reports 3 errors of 4 steps today because its header and date
+    #                     helpers raise
+    #   see               GeneratePlan, QuickClean
+    def ExecutePlan(xGoalOrTemplate, pxVerbose)
+        # Execute a complete wrangling plan
+        # Returns: Execution summary with results and any errors
+
+        @bVerbose = StzIsTrue(pxVerbose)
+        xPlan = this.GeneratePlan(xGoalOrTemplate)
+        if IsString(xPlan) return "" end
+        
+        if @bVerbose
+            ? "ðŸ”§ Executing Plan: " + xPlan[:title]
+            ? "ðŸ“ " + xPlan[:description]
+            ? Char(226) + Char(143) + Char(177) + Char(239) + Char(184) + Char(143) + "  Estimated time: " + StzRoundText(xPlan[:estimated_time]) + " seconds"
+            ? ""
+        end
+        
+        xResults = []
+        nStartTime = Clock()
+        
+        xPlansteps1 = xPlan[:steps]
+        nPlansteps1Len = Len(xPlansteps1)
+        for iLoopPlansteps1 = 1 to nPlansteps1Len
+        	xStepp = xPlansteps1[iLoopPlansteps1]
+            if @bVerbose
+                ? Char(226) + Char(150) + Char(182) + Char(239) + Char(184) + Char(143) + "  " + xStepp[:description] + "..."
+            end
+            
+            try
+                xResult = this._ExecutePlanStep(xStepp)
+                xResults + [
+                    [:function, xStepp[:function]],
+                    [:description, xStepp[:description]],
+                    [:result, xResult],
+                    [:status, "success"]
+                ]
+                
+                if @bVerbose
+                    ? "   " + Char(226) + Char(156) + Char(133) + " " + xResult
+                end
+                
+            catch
+                xResults + [
+                    [:function, xStepp[:function]],
+                    [:description, xStepp[:description]],
+                    [:error, cCatchError],
+                    [:status, "error"]
+                ]
+                
+                if @bVerbose
+                    ? "   " + Char(226) + Char(157) + Char(140) + " Error: " + StzRoundText(cCatchError)
+                end
+            end
+        end
+        
+        nEndTime = Clock()
+        nActualTime = (nEndTime - nStartTime)
+        
+        if @bVerbose
+            ? ""
+            ? "ðŸŽ‰ Plan execution completed in " + String(nActualTime) + " seconds"
+            ? "ðŸ“Š " + this._GetExecutionSummary(xResults)
+        end
+        
+        return [
+            [:plan, xPlan],
+            [:results, xResults],
+            [:execution_time, nActualTime],
+            [:summary, this._GetExecutionSummary(xResults)]
+        ]
+    end
+    # Returns the data as it stands now, a flat list or the rows of the table.
+    #
+    #   returns    the list or the rows of the table
+    #   see        ExportForStzTable, ExportForStzMatrix
+    #@ aka  PILLAR 5: EXPORT AND INTEGRATION ================================
+    def ExportForStzDataSet
+        # Export cleaned data in format suitable for stzDataSet
+        # Returns: Clean list or 2D array ready for statistical analysis
+        if @tDataStructure = "list"
+            return @xData
+        else
+            # For tables, might want to return specific columns or flattened data
+            return @xData
+        end
+    end
+    # Returns the data in the shape the table class takes: the headers and then the rows.
+    #
+    #   returns    a pair [ headers, rows ]; for a flat list [ [ "Value" ], [ the items ] ]
+    #   see        ExportForStzDataSet, GetHeaders
+    def ExportForStzTable
+        # Export as structured table data for stzTable class
+        # Returns: [headers, data] format
+        if @tDataStructure = "table"
+            return [ @xHeaders, @xData ]
+        else
+			xItems = []
+			nDataLen9 = Len(@xData)
+			for i = 1 to nDataLen9
+				xItems + @xData[i]
+			end
+            return [ ["Value"], [ xItems ] ]
+        end
+    end
+    # Returns the data as rows of numbers, with a 0 in place of every cell that is not a number.
+    #
+    #   returns    a list of rows of numbers; for a flat list a single row holding its numbers
+    #   see        ExportForStzDataSet
+    def ExportForStzMatrix
+        # Export numeric data suitable for stzMatrix operations
+        # Returns: 2D numeric array
+        if @tDataStructure = "table"
+            # Extract only numeric columns
+            xNumericData = []
+            nData6Len = Len(@xData)
+            for iLoopData6 = 1 to nData6Len
+            	xRow = @xData[iLoopData6]
+                xNumericRow = []
+                nRow3Len = Len(xRow)
+                for iLoopRow3 = 1 to nRow3Len
+                	xItem = xRow[iLoopRow3]
+                    if IsNumber(xItem)
+                        xNumericRow + xItem
+                    else
+                        xNumericRow + 0  # Default for non-numeric
+                    end
+                end
+                xNumericData + xNumericRow
+            end
+            return xNumericData
+        else
+            # Convert list to single column matrix
+			xItems = []
+			nDataLen8 = Len(@xData)
+			for i = 1 to nDataLen8
+				if IsNumber(@xData[i])
+					xItems + @xData[i]
+				end
+			end
+            return [ xItems ]
+        end
+    end
+    # Returns a summary of the data: structure, rows, columns, issues, transformations, types, missing values and duplicates.
+    #
+    #   returns    a hash-list with structure, rows, columns, issues_found, transformations_applied,
+    #              data_types, missing_values and duplicates
+    #   note       the profile of a flat list has columns 0 and data_types empty
+    #   warning    Raises Bad parameter type today instead of the profile for a table holding text
+    #              (confirmed on two tables), for the same reason as ValidateDataTypes; a flat list
+    #              or an empty dataset works
+    #   see        ShowReport, GetIssues
+    #@ aka  REPORTING AND DIAGNOSTICS =========================
+    def GetDataProfile
+        """Generate comprehensive data profile report"""
+        xProfile = [
+            [:structure, @tDataStructure],
+            [:rows, this._GetRowCount()],
+            [:columns, Len(@xHeaders)],
+            [:issues_found, Len(@vIssues)],
+            [:transformations_applied, Len(@vTransformLog)],
+            [:data_types, this._GetDataTypesSummary()],
+            [:missing_values, this._CountMissingValues()],
+            [:duplicates, this._CountDuplicates()]
+        ]
+        
+        return xProfile
+    end
+    # Returns the log of every operation applied, oldest first, starting with the loading of the data.
+    #
+    #   returns    a list of hash-lists with timestamp, operation and details
+    #   see        GetIssues, Reset
+    def GetTransformationLog
+        """Return complete log of all transformations applied"""
+        return @vTransformLog
+    end
+    # Returns the data quality issues recorded by the checks so far.
+    #
+    #   returns    a list of hash-lists with type, description and detected_at
+    #   see        ValidateRanges, DetectOutliers, Reset
+    def GetIssues
+        """Return all detected data quality issues"""
+        return @vIssues
+    end
+    # Prints the structure, size, issues and operations of the data as a report on the console.
+    #
+    #   returns    nothing
+    #   note       the heading lines of the report carry garbled symbols because of their source
+    #              encoding
+    #   warning    Raises Bad parameter type today for a table holding text, as the profile does; a
+    #              flat list prints
+    #   see        GetDataProfile
+    def ShowReport
+        """Display formatted data quality report"""
+        xProfile = this.GetDataProfile()
+        
+        ? "ðŸ“‹ DATA WRANGLING REPORT"
+        ? "========================"
+        ? "Structure: " + xProfile[:structure]
+        ? "Dimensions: " + String(xProfile[:rows]) + " rows × " + String(xProfile[:columns]) + " columns"
+        ? "Issues Found: " + String(xProfile[:issues_found])
+        ? "Transformations: " + String(xProfile[:transformations_applied])
+        ? ""
+        
+        if Len(@vIssues) > 0
+            ? "ðŸš¨ ISSUES DETECTED:"
+            nIssues1Len = Len(@vIssues)
+            for iLoopIssues1 = 1 to nIssues1Len
+            	xIssue = @vIssues[iLoopIssues1]
+                ? "  " + Char(226) + Char(128) + Char(162) + " " + xIssue[:type] + ": " + StzRoundText(xIssue[:description])
+            end
+            ? ""
+        end
+        
+        if Len(@vTransformLog) > 0
+            ? "ðŸ”„ TRANSFORMATIONS APPLIED:"
+            nTransformLog1Len = Len(@vTransformLog)
+            for iLoopTransformLog1 = 1 to nTransformLog1Len
+            	xTransform = @vTransformLog[iLoopTransformLog1]
+                ? "  " + Char(226) + Char(128) + Char(162) + " " + xTransform[:operation] + ": " + xTransform[:details]
+            end
+        end
+    end
+    # HELPER METHODS
+    # ==============
+    
+    def _IsMissing(xValue)
+        if IsList(xValue) or IsObject(xValue) return StzIsTrue(IsEmpty(xValue)) end
+        return StzIsTrue(IsEmpty(xValue)) or StzFindFirst(StzRoundText(xValue), $vWRANGLE_MISSING_VALUES) > 0
+    end
+    def _GetFillValue(xData, tStrategy)
+        # Determine best fill value based on data and strategy
+        if tStrategy = "fill_zero" return 0 end
+        if tStrategy = "fill_mean" return this._CalculateMean(this._GetNumericValues(xData)) end
+        
+        # Auto strategy - intelligent selection
+        xNumericValues = this._GetNumericValues(xData)
+        if Len(xNumericValues) > 0
+            return this._CalculateMean(xNumericValues)  # Use mean for numeric
+        else
+            return this._GetMostFrequent(xData)  # Use mode for categorical
+        end
+    end
+
+    def _GetNumericValues(xData)
+		nLen = Len(xData)
+		xResult = []
+		for i = 1 to nLen
+			if IsNumber(xData[i]) and not StzIsTrue(this._IsMissing(xData[i]))
+				xResult + xData[i]
+			end
+		end
+
+        return xResult
+    end
+    def _CalculateMean(xNumbers)
+        if Len(xNumbers) = 0 return 0 end
+        return StzDivide(Sum(xNumbers), Len(xNumbers))
+    end
+    def _CalculateStdDev(xNumbers)
+        if Len(xNumbers) < 2 return 0 end
+        nMean = this._CalculateMean(xNumbers)
+
+		nSum = 0
+		nLen = Len(xNumbers)
+		for i = 1 to nLen
+			xX = xNumbers[i]
+			nSum = StzPlus(nSum, StzTimes(StzMinus(xX, nMean), StzMinus(xX, nMean)))
+		end
+		nVariance = StzDivide(nSum, nLen - 1)
+
+        return Sqrt(nVariance)
+    end
+    def _GetMostFrequent(xData)
+        # Find mode (most frequent value)
+        xVFreq = []
+        nData5Len = Len(xData)
+        for iLoopData5 = 1 to nData5Len
+        	xItem = xData[iLoopData5]
+            if not StzIsTrue(this._IsMissing(xItem))
+                nIndex = this._FindInFreqArray(xVFreq, xItem)
+                if nIndex = 0
+                    xVFreq + [xItem, 1]
+                else
+                    xVFreq[nIndex][2]++
+                end
+            end
+        end
+        
+        if Len(xVFreq) = 0 return "" end
+        
+        # Find item with highest frequency
+        nMaxFreq = 0
+        xMostFrequent = xVFreq[1][1]
+        nFreq1Len = Len(xVFreq)
+        for iLoopFreq1 = 1 to nFreq1Len
+        	xFreq = xVFreq[iLoopFreq1]
+            if xFreq[2] > nMaxFreq
+                nMaxFreq = xFreq[2]
+                xMostFrequent = xFreq[1]
+            end
+        end
+        
+        return xMostFrequent
+    end
+    def _ApplyCaseNormalization(xText, tMode)
+        switch tMode
+        case "lower"   return StzLower(xText)
+        case "upper"   return StzUpper(xText)
+        case "title"   return this._ToTitleCase(xText)
+        case "sentence" return this._ToSentenceCase(xText)
+        else        return xText
+        end
+    end
+    def _ToTitleCase(tText)
+        # Simple title case implementation
+        xWords = ring_split(tText, " ")
+        nWordsLen = Len(xWords)
+        for i = 1 to nWordsLen
+            if Len(xWords[i]) > 0
+                xWords[i] = StzUpper(StzLeft(xWords[i], 1)) + StzLower(StzMid(xWords[i], 2, StzLen(xWords[i]) - 1))
+            end
+        end
+        return this._JoinList(xWords, " ")
+    end
+    def _ToSentenceCase(xText)
+        if Len(xText) > 0
+            return StzUpper(StzLeft(xText, 1)) + StzLower(StzMid(xText, 2, StzLen(xText) - 1))
+        end
+        return xText
+    end
+    def _GetDataType(xValue)
+        if IsNumber(xValue) return "numeric" end
+        if IsString(xValue) 
+            if this._IsBoolean(xValue) return "boolean" end
+            if this._IsDate(xValue) return "date" end
+            return "string"
+        end
+        return "unknown"
+    end
+    def _IsBoolean(xValue)
+        return StzFindFirst(StzLower(Trim(StzRoundText(xValue))), $vWRANGLE_TRUE_VALUES + $vWRANGLE_FALSE_VALUES) > 0
+    end
+    def _IsDate(xValue)
+        # Simple date detection - could be enhanced
+        xValue = StzRoundText(xValue)
+        return (ring_substr1(xValue, "/") > 0 or ring_substr1(xValue, "-") > 0) and Len(xValue) >= 8
+    end
+    def _ConvertValue(xValue, tTargetType)
+        switch tTargetType
+        case "numeric"
+            if IsNumber(xValue) return xValue end
+            if IsString(xValue)
+                try
+                    return StzValueOf(xValue)  # Ring's implicit conversion
+                catch
+                    return ""
+                end
+            end
+            
+        case "string"
+            return StzRoundText(xValue)
+            
+        case "boolean"
+            if this._IsBoolean(xValue)
+                return StzFindFirst(StzLower(Trim(String(xValue))), $vWRANGLE_TRUE_VALUES) > 0
+            end
+            
+        case "date"
+            # Date conversion would need more sophisticated logic
+            return xValue
+        end
+        
+        return ""
+    end
+    def _LogTransformation(tOperation, tDetails)
+        @vTransformLog + [
+            [:timestamp, Date() + " " + Time()],
+            [:operation, tOperation],
+            [:details, tDetails]
+        ]
+    end
+    def _AddIssue(tType, tDescription)
+        @vIssues + [
+            [:type, tType],
+            [:description, tDescription],
+            [:detected_at, Date() + " " + Time()]
+        ]
+    end
+    def _GetRowCount
+        if @tDataStructure = "list"
+            return Len(@xData)
+        else
+            return Len(@xData)
+        end
+    end
+    def _ResolvePlanTemplate(xInput)
+        xInput = StzLower(Trim(xInput))
+        
+        # Check if it's a direct template name
+        nWranglingPlanTemplates1Len = Len($vWranglingPlanTemplates)
+        for iLoopWranglingPlanTemplates1 = 1 to nWranglingPlanTemplates1Len
+        	xTemplate = $vWranglingPlanTemplates[iLoopWranglingPlanTemplates1]
+            if xTemplate[2][:name] = xInput
+                return xInput
+            end
+end
+        
+        # Check if it's a goal that maps to a template
+        nWranglingGoals1Len = Len($vWranglingGoals)
+        for iLoopWranglingGoals1 = 1 to nWranglingGoals1Len
+        	xGoal = $vWranglingGoals[iLoopWranglingGoals1]
+            if xGoal[1] = xInput
+                return xGoal[2]
+            end
+        end
+        
+        return ""
+    end
+    def _EstimatePlanTime(xSteps)
+        # Simple time estimation based on number of steps
+        nBaseTime = StzTimes(Len(xSteps), 0.5)  # 0.5 seconds per step
+        nDataSizeFactor = StzDivide(this._GetRowCount(), 1000.0)  # Additional time for larger datasets
+        return StzPlus(nBaseTime, nDataSizeFactor)
+    end
+    def _ExecutePlanStep(xStep)
+        tFunction = xStep[:function]
+        
+        switch tFunction
+        case "RemoveDuplicates"
+            nRemoved = this.RemoveDuplicates()
+            return "Removed " + String(nRemoved) + " duplicate rows"
+            
+        case "HandleMissingValues"
+            nFilled = this.HandleMissingValues("")
+            return "Processed " + String(nFilled) + " missing values"
+            
+        case "TrimWhitespace"
+            nCleaned = this.TrimWhitespace()
+            return "Cleaned " + String(nCleaned) + " text values"
+            
+        case "NormalizeCase"
+            nNormalized = this.NormalizeCase("")
+            return "Normalized " + String(nNormalized) + " text values"
+            
+        case "ValidateDataTypes"
+            xIssues = this.ValidateDataTypes()
+            return "Found " + String(Len(xIssues)) + " type inconsistencies"
+            
+        case "ValidateRanges"
+            xIssues = this.ValidateRanges([])
+            return "Validated ranges - " + String(Len(xIssues)) + " violations found"
+            
+        case "ValidateFormats"
+            return "Format validation completed"
+            
+        case "DetectOutliers"
+            xOutliers = this.DetectOutliers(0)
+            return "Detected " + String(Len(xOutliers)) + " potential outliers"
+            
+        case "ConvertDataTypes"
+            nConverted = this.ConvertDataTypes([])
+            return "Converted " + StzRoundText(nConverted) + " values"
+            
+        case "NormalizeNumeric"
+            nNormalized = this.NormalizeNumeric("")
+            return "Normalized " + String(nNormalized) + " numeric values"
+            
+        case "EncodeCategories"
+            nEncoded = this.EncodeCategories("")
+            return "Encoded " + StzRoundText(nEncoded) + " categorical values"
+            
+        case "StandardizeHeaders"
+            nStandardized = this._StandardizeHeaders()
+            return "Standardized " + String(nStandardized) + " column headers"
+            
+        case "FormatDates"
+            nFormatted = this._FormatDates()
+            return "Formatted " + String(nFormatted) + " date values"
+            
+        case "ValidateExport"
+            xIssues = this._ValidateForExport()
+            return "Export validation - " + String(Len(xIssues)) + " issues found"
+            
+        else
+            return "Unknown function: " + tFunction
+        end
+    end
+    def _GetExecutionSummary(xResults)
+        nSuccessful = 0
+        nErrors = 0
+        
+        nResults1Len = Len(xResults)
+        for iLoopResults1 = 1 to nResults1Len
+        	xResult = xResults[iLoopResults1]
+            if xResult[:status] = "success"
+                nSuccessful++
+            else
+                nErrors++
+            end
+        end
+        
+        return String(nSuccessful) + " successful, " + String(nErrors) + " errors"
+    end
+    def _GetDataTypesSummary
+        if @tDataStructure != "table" return [] end
+        
+        xTypeSummary = []
+        nHeadersLen3 = Len(@xHeaders)
+        for j = 1 to nHeadersLen3
+            xTypes = []
+            nDataLen7 = Len(@xData)
+            for i = 1 to nDataLen7
+                if not StzIsTrue(this._IsMissing(@xData[i][j]))
+                    tType = this._GetDataType(@xData[i][j])
+                    if not StzIsTrue(StzFindFirst(tType, xTypes))
+                        xTypes + tType
+                    end
+                end
+            end
+            xTypeSummary + [@xHeaders[j], xTypes]
+        end
+        
+        return xTypeSummary
+    end
+    def _CountMissingValues
+        nMissing = 0
+        
+        if @tDataStructure = "list"
+            nData4Len = Len(@xData)
+            for iLoopData4 = 1 to nData4Len
+            	xItem = @xData[iLoopData4]
+                if StzIsTrue(this._IsMissing(xItem)) nMissing++ end
+            end
+        else
+            nData3Len = Len(@xData)
+            for iLoopData3 = 1 to nData3Len
+            	xRow = @xData[iLoopData3]
+                nRow2Len = Len(xRow)
+                for iLoopRow2 = 1 to nRow2Len
+                	xItem = xRow[iLoopRow2]
+                    if StzIsTrue(this._IsMissing(xItem)) nMissing++ end
+                end
+            end
+        end
+        
+        return nMissing
+    end
+    def _CountDuplicates
+        if @tDataStructure = "list"
+            return Len(@xData) - Len(Unique(@xData))
+        else
+            nOriginal = Len(@xData)
+            xUnique = []
+            nData2Len = Len(@xData)
+            for iLoopData2 = 1 to nData2Len
+            	xRow = @xData[iLoopData2]
+                if not StzIsTrue(this._FindRowIndex(xUnique, xRow))
+                    xUnique + xRow
+                end
+            end
+            return nOriginal - Len(xUnique)
+        end
+    end
+    def _FindRowIndex(xRows, xTargetRow)
+        nRowsLen = Len(xRows)
+        for i = 1 to nRowsLen
+            if StzIsTrue(this._RowsEqual(xRows[i], xTargetRow))
+                return i
+            end
+        end
+        return 0
+    end
+    def _RowsEqual(xRow1, xRow2)
+        if Len(xRow1) != Len(xRow2) return 0 end
+        nRow1Len = Len(xRow1)
+        for i = 1 to nRow1Len
+            if not StzIsTrue(AreBothEqual(xRow1[i], xRow2[i])) return 0 end
+        end
+        return 1
+    end
+    def _GetNumericColumnData(nColIndex)
+        xNumericData = []
+        iColumn = Integer(nColIndex)
+        nDataLen6 = Len(@xData)
+        for i = 1 to nDataLen6
+            if IsNumber(@xData[i][Floor(iColumn)]) and not StzIsTrue(this._IsMissing(@xData[i][iColumn]))
+                xNumericData + @xData[i][iColumn]
+            end
+        end
+        return xNumericData
+    end
+    def _NormalizeArray(xData, tMethod)
+        switch tMethod
+        case "minmax"
+			xResult = []
+            nMin = Min(xData)
+            nMax = Max(xData)
+            if StzNumbersAreEqual(nMax, nMin) return xData end
+
+			nLen = Len(xData)
+			for i = 1 to nLen
+				xX = xData[i]
+				xResult + ( StzDivide(StzMinus(xX, nMin), StzMinus(nMax, nMin)) )
+			end
+
+            return xResult
+            
+        case "zscore"
+            nMean = this._CalculateMean(xData)
+            nStdDev = this._CalculateStdDev(xData)
+            if StzNumbersAreEqual(nStdDev, 0) return xData end
+
+			xResult = []
+			nLen = Len(xData)
+			for i = 1 to nLen
+				xX = xData[i]
+				xResult + ( StzDivide(StzMinus(xX, nMean), nStdDev) )
+			end
+
+            return xResult
+            
+        case "robust"
+            # Median-based normalization
+            nMedian = this._CalculateMedian(xData) 
+            nMAD = this._CalculateMAD(xData, nMedian)  # Median Absolute Deviation
+            if StzNumbersAreEqual(nMAD, 0) return xData end
+
+			xResult = []
+			nLen = Len(xData)
+			for i = 1 to nLen
+				xX = xData[i]
+				xResult + ( StzDivide(StzMinus(xX, nMedian), nMAD) )
+			end
+
+            return xResult
+            
+        else
+            return xData
+        end
+    end
+    def _CalculateMedian(xData)
+        xSorted = Sort(xData)
+        nLen = Len(xSorted)
+        if nLen % 2 = 1
+            return xSorted[Floor(StzDivide(nLen + 1, 2))]
+        else
+            return StzDivide(StzPlus(xSorted[Floor(StzDivide(nLen, 2))], xSorted[Floor(StzPlus(StzDivide(nLen, 2), 1))]), 2)
+        end
+    end
+    def _CalculateMAD(xData, nMedian)
+		xDeviations = []
+		nLen = Len(xData)
+		for i = 1 to nLen
+			xX = xData[i]
+			xDeviations + Abs(StzMinus(xX, nMedian))
+		end
+        return this._CalculateMedian(xDeviations)
+    end
+    def _IsColumnCategorical(nColIndex)
+        xUniqueValues = this._GetUniqueColumnValues(nColIndex)
+        nUniqueCount = Len(xUniqueValues)
+        nTotalCount = this._GetNonMissingCount(nColIndex)
+        
+        # Consider categorical if:
+        # 1. Less than 20 unique values, OR
+        # 2. Unique values are less than 50% of total values, OR
+        # 3. Contains non-numeric data
+        return (nUniqueCount < 20) or 
+               (StzIsLess(nUniqueCount, StzTimes(nTotalCount, 0.5))) or
+               this._ContainsNonNumeric(nColIndex)
+    end
+    def _GetUniqueColumnValues(nColIndex)
+        xUnique = []
+        nDataLen5 = Len(@xData)
+        for i = 1 to nDataLen5
+            xValue = @xData[i][Floor(nColIndex)]
+            if not StzIsTrue(this._IsMissing(xValue)) and not StzIsTrue(StzFindFirst(xValue, xUnique))
+                xUnique + xValue
+            end
+        end
+        return xUnique
+    end
+    def _GetNonMissingCount(nColIndex)
+        nCount = 0
+        nDataLen4 = Len(@xData)
+        for i = 1 to nDataLen4
+            if not StzIsTrue(this._IsMissing(@xData[i][Floor(nColIndex)]))
+                nCount++
+            end
+        end
+        return nCount
+    end
+    def _ContainsNonNumeric(nColIndex)
+        nDataLen3 = Len(@xData)
+        for i = 1 to nDataLen3
+            xValue = @xData[i][Floor(nColIndex)]
+            if not StzIsTrue(this._IsMissing(xValue)) and not IsNumber(xValue)
+                return 1
+            end
+        end
+        return 0
+    end
+    def _ApplyLabelEncoding(nColIndex, xUniqueValues)
+        nEncoded = 0
+        nDataLen2 = Len(@xData)
+        for i = 1 to nDataLen2
+            xValue = @xData[i][Floor(nColIndex)]
+            if not StzIsTrue(this._IsMissing(xValue))
+                nLabelIndex = StzFindFirst(xValue, xUniqueValues)
+                if nLabelIndex > 0
+                    @xData[i][Floor(nColIndex)] = nLabelIndex - 1  # 0-based encoding
+                    nEncoded++
+                end
+            end
+        end
+        return nEncoded
+    end
+    def _FindInFreqArray(xFreq, xItem)
+        nFreqLen = Len(xFreq)
+        for i = 1 to nFreqLen
+            if StzIsTrue(AreBothEqual(xFreq[i][1], xItem))
+                return i
+            end
+        end
+        return 0
+    end
+    def _JoinList(xList, tSeparator)
+        if Len(xList) = 0 return "" end
+        tResult = StzRoundText(xList[1])
+        nListLen = Len(xList)
+        for i = 2 to nListLen
+            tResult += tSeparator + StzRoundText(xList[i])
+        end
+        return tResult
+    end
+    def _StandardizeHeaders
+        """Standardize column headers for export compatibility"""
+        nStandardized = 0
+        
+        nHeadersLen2 = Len(@xHeaders)
+        for i = 1 to nHeadersLen2
+            tOriginal = @xHeaders[i]
+            tStandardized = this._CleanHeaderName(tOriginal)
+            if tOriginal != tStandardized
+                @xHeaders[i] = tStandardized
+                nStandardized++
+            end
+        end
+        
+        return nStandardized
+    end
+    def _CleanHeaderName(tHeader)
+        # Remove special characters, normalize spacing
+        tCleaned = ""
+        nHeaderLen = Len(tHeader)
+        for i = 1 to nHeaderLen
+            tChar = tHeader[i]
+            if StzIsTrue(IsAlnum(tChar)) or tChar = "_"
+                tCleaned += tChar
+            elseif tChar = " "
+                tCleaned += "_"
+            end
+        end
+        
+        # Remove double underscores and trim
+        while ring_substr1(tCleaned, "__") > 0
+            tCleaned = StzReplace(tCleaned, "__", "_")
+        end
+        
+        return Trim(tCleaned)
+    end
+    def _FormatDates
+        """Standardize date formats across the dataset"""
+        nFormatted = 0
+        
+        if @tDataStructure = "table"
+            nHeadersLen = Len(@xHeaders)
+            for j = 1 to nHeadersLen
+                nDataLen = Len(@xData)
+                for i = 1 to nDataLen
+                    if this._IsDate(@xData[i][j])
+                        tFormatted = this._StandardizeDateFormat(@xData[i][j])
+                        if tFormatted != @xData[i][j]
+                            @xData[i][j] = tFormatted
+                            nFormatted++
+                        end
+                    end
+                end
+            end
+        end
+        
+        return nFormatted
+    end
+    def _StandardizeDateFormat(xDate)
+        # Simple date standardization - could be enhanced with proper date parsing
+        xDate = String(xDate)
+        
+        # Convert common formats to ISO format (YYYY-MM-DD)
+        if ring_substr1(xDate, "/") > 0
+            # Handle MM/DD/YYYY or DD/MM/YYYY formats
+            xParts = ring_split(xDate, "/")
+            if Len(xParts) = 3
+                # Assume MM/DD/YYYY for now
+                return xParts[3] + "-" + this._PadZero(xParts[1]) + "-" + this._PadZero(xParts[2])
+            end
+        end
+        
+        return xDate
+    end
+    def _PadZero(tNumber)
+        tNumber = String(tNumber)
+        if Len(tNumber) = 1
+            return "0" + tNumber
+        end
+        return tNumber
+    end
+    def _ValidateForExport
+        """Final validation before export"""
+        xIssues = []
+        
+        # Check for remaining missing values
+        nMissing = this._CountMissingValues()
+        if nMissing > 0
+            xIssues + "Missing values detected: "
+            xIssues + nMissing
+        end
+        
+        # Check for problematic characters in headers
+        if @tDataStructure = "table"
+            nHeaders1Len = Len(@xHeaders)
+            for iLoopHeaders1 = 1 to nHeaders1Len
+            	xHeader = @xHeaders[iLoopHeaders1]
+                if ring_substr1(xHeader, " ") > 0 or ring_substr1(xHeader, "-") > 0
+                    xIssues + "Header contains spaces/hyphens: "
+                    xIssues + xHeader
+                end
+            end
+        end
+        
+        return xIssues
+    end
+    # Runs the clean plan silently: removes duplicates, fills missing values, trims spaces and lowers the case.
+    #
+    #   returns    the same hash-list as ExecutePlan
+    #   note       the data is changed in place
+    #   see        Clean, ExecutePlan
+    #@ aka  CONVENIENCE METHODS FOR QUICK OPERATIONS =======================================
+    def QuickClean
+        """Perform basic cleaning operations quickly"""
+        return this.ExecutePlan("clean", 0)
+    end
+    # Runs the validation plan silently: types, ranges, formats and outliers.
+    #
+    #   returns    the same hash-list as ExecutePlan
+    #   warning    Reports one error for ValidateDataTypes today on a table holding text, as that
+    #              method raises
+    #   see        Validate, ExecutePlan
+    def QuickValidate
+        """Perform validation checks quickly"""  
+        return this.ExecutePlan("validate", 0)
+    end
+    # Runs the analysis plan silently, which should fill, convert, normalize and encode the data.
+    #
+    #   returns    the same hash-list as ExecutePlan when the plan resolves; empty text today
+    #   note       see GeneratePlan
+    #   warning    Returns empty text and does nothing today (confirmed twice), because the goal
+    #              analyze maps to a template name that does not exist; ExecutePlan with
+    #              prepare_analysis works
+    #   see        Transform, GeneratePlan
+    def QuickPrepareForAnalysis
+        """Prepare data for statistical analysis quickly"""
+        return this.ExecutePlan("analyze", 0)
+    end
+    # Runs the export plan silently: headers, missing values, dates and a final check.
+    #
+    #   returns    the same hash-list as ExecutePlan
+    #   warning    Reports 3 errors out of 4 steps today, since the header and date helpers raise;
+    #              only the missing-value step does its work
+    #   see        Export, ExecutePlan
+    def QuickPrepareForExport
+        """Prepare data for export quickly"""
+        return this.ExecutePlan("export", 0)
+    end
+    # Runs the clean plan silently and returns the wrangler, so that calls chain.
+    #
+    #   returns    the wrangler itself
+    #   see        QuickClean
+    #@ aka  CHAINABLE OPERATIONS ===================
+    def Clean
+        this.ExecutePlan("clean", 0)
+        return this
+    end
+    # Runs the validation plan silently and returns the wrangler, so that calls chain.
+    #
+    #   returns    the wrangler itself
+    #   note       the results of the plan are dropped; read GetIssues
+    #   see        QuickValidate
+    def Validate
+        this.ExecutePlan("validate", 0)
+        return this
+    end
+    # Runs the analysis plan silently and returns the wrangler, so that calls chain.
+    #
+    #   returns    the wrangler itself
+    #   warning    Does nothing today, as the analyze goal does not resolve to a plan
+    #   see        QuickPrepareForAnalysis
+    def Transform
+        this.ExecutePlan("analyze", 0)
+        return this
+    end
+    # Runs the export plan silently and returns the wrangler, so that calls chain.
+    #
+    #   returns    the wrangler itself
+    #   warning    Its header and date steps fail today, so only the missing values are handled
+    #   see        QuickPrepareForExport
+    def Export
+        this.ExecutePlan("export", 0)
+        return this
+    end
+    # Returns the dataset in its current state.
+    #
+    #   returns    the list or the rows of the table
+    #   see        GetHeaders, GetCleanData
+    #@ aka  DATA ACCESS METHODS ==================
+    def GetData
+        """Return the current dataset"""
+        return @xData
+    end
+    # Returns the column names of the table, or the generated Col1, Col2 names.
+    #
+    #   returns    a list of text; [ ] for a flat list
+    #   see        GetData
+    def GetHeaders
+        """Return column headers"""
+        return @xHeaders
+    end
+    # Returns a cleaned copy of the data, running the clean plan on a temporary wrangler, and leaves this wrangler's data untouched.
+    #
+    #   returns    the cleaned list or rows
+    #   see        QuickClean, GetData
+    def GetCleanData
+        """Return data with basic cleaning applied"""
+        oTempRangler = new stzDataWrangler(@xData, @xHeaders)
+        oTempRangler.QuickClean()
+        return oTempRangler.GetData()
+    end
+    # Sets the flag that says whether plans print their steps, and returns the wrangler.
+    #
+    #   pxVerbose   1 to print, 0 for silence
+    #   returns    the wrangler itself
+    #   warning    has no lasting effect today: ExecutePlan overwrites the flag with its own
+    #              argument on every call
+    #   see        ExecutePlan
+    def SetVerbose(pxVerbose)
+        """Enable/disable verbose output"""
+        @bVerbose = StzIsTrue(pxVerbose)
+        return this
+    end
+    # Clears the recorded issues and the transformation log and restores the default fill rules, and returns the wrangler.
+    #
+    #   returns    the wrangler itself
+    #   warning    does not restore the data despite what its comment says: after cleaning, the
+    #              cleaned rows stay (confirmed on two wranglers); the log is left empty, without
+    #              even the entry for loading the data
+    #   see        GetIssues, GetTransformationLog
+    def Reset
+        """Reset to original data state"""
+        this._InitializeDefaults()
+        return this
+    end
+end

@@ -1,0 +1,1047 @@
+﻿
+#---------------------------------------#
+#  SURFACE COMPOSITION-ORIENTED CHART   #
+#---------------------------------------#
+
+class stzSurfaceChart from stzSurfacePlot
+end
+class stzSquareChart from stzSurfacePlot
+end
+class stzSquarePlot from stzSurfacePlot
+end
+# Draws parts of a whole as a treemap whose cell areas are proportional to the values: as text, SVG or PNG.
+#
+# Despite its name it draws no function surface: it is a composition plot. The data is positive
+# numbers, or label = number pairs, and the largest values get the largest cells. ToString draws
+# box-drawing borders with a name centred in each cell; ToSVG and ToPNG draw coloured rectangles
+# with the name and the share of the total, which :ShowValues = 0 removes. Setters answer the plot
+# itself so calls can be chained, unlike the other plot classes. In the text picture a name wider
+# than its cell is cut at both ends (Support reads upp.), values and percentages together run into
+# each other, and in the pixel picture parts too small for a label get none; see the warnings.
+# Gallery: doc/gallery/stzSurfacePlot/budget.png (five departments), seen right by stzlib-docs
+# visual pass (a model reading the PNG), 2026-10-05, not a person; manyparts.png (twelve parts,
+# seven with no label), seen uncertain by the same pass; terminal.txt is the text picture, read as
+# text and judged wrong because a label is clipped.
+#
+#   receiver   o1 = new stzSurfacePlot([ :Eng = 45, :Sales = 25, :Admin = 10 ])
+#   example    ? o1.Sum([ 1, 2, 3 ])
+#              #--> 6
+#   see        stzBarPlot, stzHistogram
+class stzSurfacePlot from stzObject
+
+	@bShowPercent = false
+	@bShowBorders = true
+	@bShowLabels = true
+	@bShowValues = false
+
+	@nMinWidth = 40
+	@nMinHeight = 12
+	@nMaxWidth = 120
+	@nMaxHeight = 30
+	
+	@nWidth = 40
+	@nHeight = 12
+	@nMinLabelWidth = 3  # Minimum characters to show from label
+
+	# Border characters
+	@tTopLeft = Char(226) + Char(149) + Char(173)
+	@tTopRight = Char(226) + Char(149) + Char(174)
+	@tBottomLeft = Char(226) + Char(149) + Char(176)
+	@tBottomRight = Char(226) + Char(149) + Char(175)
+	@tHorizontal = Char(226) + Char(148) + Char(128)
+	@tVertical = Char(226) + Char(148) + Char(130)
+	@tTeeDown = Char(226) + Char(148) + Char(172)
+	@tTeeUp = Char(226) + Char(148) + Char(180)
+	@tTeeRight = Char(226) + Char(148) + Char(156)
+	@tTeeLeft = Char(226) + Char(148) + Char(164)
+	@tCross = Char(226) + Char(148) + Char(188)
+
+	@vRectangles = []
+	@nSum = 0
+	@xValues = []
+	@xLabels = []
+	@xCanvas = []
+# Builds a treemap whose cell areas are proportional to the values, from positive numbers or label = number pairs.
+#
+#   pxData     The parts of the whole: a list of positive numbers (labelled 1, 2, 3 ...), or pairs
+#              such as [ :Sales = 25, :Admin = 10 ]
+#   returns    nothing; the plot is built
+#   note       it is not a function surface: it draws shares of a total
+#   warning    Zero and negative values raise "You must provide only positive numbers", and an empty
+#              list is accepted but its picture then raises "the engine could not render this plot"
+#   see        Sum, ToString
+#@ aka  NO LEGEND HERE. There were three public ways to ask for one -- AddLegend(), SetLegend(), IncludeLegend() -- all writing a flag that nothing read, and an @aLegend list nothing filled. A surface plot has never drawn a legend. stzMBarPlot has a real one if you need the shape.
+def init(pxData)
+	if not IsList(pxData)
+		Raise("Can't create the stzSquareChart object! paData must be a list.")
+	end
+
+	if not (StzIsTrue(IsListOfNumbers(pxData)) or StzIsTrue(IsHashList(pxData)))
+		Raise("Can't create the stzSquareChart object! paData must be a list of numbers or a hashlist.")
+	end
+
+	# In case a list of numbers is provided (the dataset
+	# contains no labels ~> Added automatically as :1, :2, etc.
+	if StzIsTrue(IsListOfNumbers(pxData))
+		xTemp = []
+		nLen = Len(pxData)
+
+		for i = 1 to nLen
+			xTemp + [ String(i), pxData[i] ]
+		end
+
+		pxData = xTemp
+	end
+
+	# Forming the object container attributes from the hashlist
+	oHash = new stzHashList(pxData)
+	@xValues = oHash.Values()
+	@xLabels = oHash.Keys()
+
+	if not StzIsTrue(IsListOfPositiveNumbers(@xValues))
+		Raise("Incorrect param value! You must provide only positive numbers.")
+	end
+
+	@nSum = Sum(@xValues)	
+	_calculateSquaremap()
+end
+	# Draws the parts as a treemap on a new canvas, each rectangle's area proportional to its value, and answers it.
+	#
+	#   pxOptions   A list of options [ :Width = , :Height = , :Title = , :Font = an stzFont,
+	#               :ShowValues = ]
+	#   returns     an stzCanvas holding the picture
+	#   note        each cell carries its name and its share of the total unless :ShowValues = 0
+	#               removes all text, and without a Font option there is none anyway
+	#   warning     Percent, value, border and label switches set on this object do not carry over
+	#               to pixels
+	#   see         ToSVG, ToPNG
+	#@ aka  -- the PIXEL tiers (GR6c) -------------------------------------------- A surface chart is a COMPOSITION: area is the value. Drawn as a treemap, so the picture is the proportion rather than a legend a reader has to convert.
+	def ToCanvasQ(pxOptions)
+		return StzPlotCanvasQ(:treemap, @xValues, @xLabels, pxOptions)
+	end
+	# Returns the treemap as SVG text, with one rectangle per part and no graphics device needed.
+	#
+	#   pxOptions   A list of options [ :Width = , :Height = , :Title = , :Font = an stzFont, ... ],
+	#               as for ToCanvasQ
+	#   returns     the SVG document as a string
+	#   note        the default size is 900 by 500 and text needs a Font
+	#   see         ToCanvasQ, ToPNG
+	def ToSVG(pxOptions)
+		# the canvas is TRANSIENT: its engine scene (a target texture on the GPU
+		# tier, vertex buffers, the command list) is freed once the answer is taken --
+		# a picture per call used to leave a texture live per call (found 2026-09-11)
+		oCv = this.ToCanvasQ(pxOptions)
+		tOut = oCv.ToSVG()
+		oCv.Free()
+		return tOut
+	end
+	# Draws the treemap on the graphics device and returns the PNG bytes, writing them to a file when a path is given.
+	#
+	#   ptPath      The file to write, or an empty text to write none
+	#   pxOptions   A list of options [ :Width = , :Height = , :Title = , :Font = an stzFont, ... ],
+	#               as for ToCanvasQ
+	#   returns     the PNG bytes as a string, empty when no device is available
+	#   see         ToSVG, ToCanvasQ
+	def ToPNG(ptPath, pxOptions)
+		# the canvas is TRANSIENT: its engine scene (a target texture on the GPU
+		# tier, vertex buffers, the command list) is freed once the answer is taken --
+		# a picture per call used to leave a texture live per call (found 2026-09-11)
+		oCv = this.ToCanvasQ(pxOptions)
+		tOut = oCv.ToPNG(ptPath)
+		oCv.Free()
+		return tOut
+	end
+	# Returns the total of a list of numbers, a helper the plot also uses on its own values.
+	#
+	#   xNumbers   The list of numbers to add up
+	#   returns     a number
+	#   note        0 for an empty list
+	#   warning     It adds the list given, not the plot's values, and a non-list raises R41
+	#   see         IsListOfNumbers
+	def Sum(xNumbers)
+		nResult = 0
+		nAnNumbers1Len = Len(xNumbers)
+		for iLoopAnNumbers1 = 1 to nAnNumbers1Len
+			xN = xNumbers[iLoopAnNumbers1]
+			nResult = StzPlus(nResult, xN)
+		end
+		return nResult
+	end
+	# TRUE if every item of the list given is a number, which is also the case for an empty list.
+	#
+	#   xList      The list to test
+	#   returns    1 (TRUE) or 0 (FALSE)
+	#   note       an internal helper reachable as a method
+	#   warning    It tests the argument, not the plot, and answers 1 or 0 where the library's own
+	#              predicates answer TRUE and FALSE
+	#   see        IsListOfPositiveNumbers
+	def IsListOfNumbers(xList)
+		nList3Len = Len(xList)
+		for iLoopList3 = 1 to nList3Len
+			xItem = xList[iLoopList3]
+			if not IsNumber(xItem)
+				return 0
+			end
+		end
+		return 1
+	end
+	# TRUE if every item of the list given is a number above zero, which is also the case for an empty list.
+	#
+	#   xList      The list to test
+	#   returns    1 (TRUE) or 0 (FALSE)
+	#   note       an internal helper reachable as a method
+	#   warning    It tests the argument, not the plot
+	#   see        IsListOfNumbers
+	def IsListOfPositiveNumbers(xList)
+		nList2Len = Len(xList)
+		for iLoopList2 = 1 to nList2Len
+			xItem = xList[iLoopList2]
+			if not (IsNumber(xItem) and StzIsLess(0, xItem))
+				return 0
+			end
+		end
+		return 1
+	end
+	# TRUE if the list given is not empty and every item is a list of exactly two items.
+	#
+	#   xList      The list to test
+	#   returns    1 (TRUE) or 0 (FALSE)
+	#   note       an internal helper reachable as a method
+	#   warning    It tests the argument, not the plot, and only the shape of the items, not their
+	#              types
+	#   see        IsListOfNumbers
+	def IsHashList(xList)
+		if Len(xList) = 0
+			return 0
+		end
+		nList1Len = Len(xList)
+		for iLoopList1 = 1 to nList1Len
+			xItem = xList[iLoopList1]
+			if not (IsList(xItem) and Len(xItem) = 2)
+				return 0
+			end
+		end
+		return 1
+	end
+	# Writes each part's share of the total in its cell, such as 45%.
+	#
+	#   returns    the plot itself, so calls can be chained
+	#   note       the figure is cut when the cell is narrow
+	#   see        SetPercent, AddValues
+	def AddPercent
+		@bShowPercent = true
+		return this
+	end
+		# Shows or hides each part's share of the total in its cell.
+		#
+		#   pxShow      1 to write the shares, 0 to stop
+		#   returns    the plot itself, so calls can be chained
+		#   note       the figure is cut when the cell is narrow
+		#   see        AddPercent, SetValues
+		def SetPercent(pxShow)
+			@bShowPercent = StzIsTrue(pxShow)
+			return this
+		end
+		# Writes each part's share of the total in its cell, under the Include name.
+		#
+		#   returns    the plot itself, so calls can be chained
+		#   see        SetPercent
+		def IncludePercent
+			@bShowPercent = true
+			return this
+		end
+	# Writes each part's value in its cell below the label.
+	#
+	#   returns    the plot itself, so calls can be chained
+	#   note       together with the shares the two figures run into each other and are cut, as in 5
+	#              (25%)
+	#   see        SetValues, AddPercent
+	def AddValues
+		@bShowValues = true
+		return this
+	end
+		# Shows or hides each part's value in its cell.
+		#
+		#   pxShow      1 to write the values, 0 to stop
+		#   returns    the plot itself, so calls can be chained
+		#   note       turning values and percentages on together gives a garbled cell
+		#   see        AddValues, SetPercent
+		def SetValues(pxShow)
+			@bShowValues = StzIsTrue(pxShow)
+			return this
+		end
+		# Writes each part's value in its cell, under the Include name.
+		#
+		#   returns    the plot itself, so calls can be chained
+		#   see        SetValues
+		def IncludeValues
+			@bShowValues = true
+			return this
+		end
+	# Removes the frame and the lines between the cells, leaving the labels where the cells were.
+	#
+	#   returns    the plot itself, so calls can be chained
+	#   see        SetBorders
+	def WithoutBorders
+		@bShowBorders = false
+		return this
+	end
+	# Shows or hides the frame and the lines between the cells.
+	#
+	#   pxShow      1 to draw the borders, 0 to hide them
+	#   returns    the plot itself, so calls can be chained
+	#   note       they are shown by default
+	#   see        WithoutBorders
+	def SetBorders(pxShow)
+		@bShowBorders = StzIsTrue(pxShow)
+		return this
+	end
+	# Removes the name written in each cell.
+	#
+	#   returns    the plot itself, so calls can be chained
+	#   note       a value or a share still shows when it is on
+	#   see        SetLabels
+	def WithoutLabels
+		@bShowLabels = false
+		return this
+	end
+	# Shows or hides the name written in each cell.
+	#
+	#   pxShow      1 to write the names, 0 to hide them
+	#   returns    the plot itself, so calls can be chained
+	#   note       they are shown by default
+	#   see        WithoutLabels
+	def SetLabels(pxShow)
+		@bShowLabels = StzIsTrue(pxShow)
+		return this
+	end
+	# Sets how many columns wide the picture is drawn.
+	#
+	#   nWidth     The width in characters, kept between 40 and 120
+	#   returns    the plot itself, so calls can be chained
+	#   note       the default is 40
+	#   warning    Raises "Incorrect param type! nWidth must be a number." for a non-number
+	#   see        SetHeight, SetSize
+	def SetWidth(nWidth)
+		if not IsNumber(nWidth)
+			Raise("Incorrect param type! nWidth must be a number.")
+		end
+
+		@nWidth = Max([@nMinWidth, nWidth])
+
+		if @nWidth > @nMaxWidth
+			@nWidth = @nMaxWidth
+		end
+
+		_calculateSquaremap()
+		return this
+	end
+	# Sets how many rows tall the picture is drawn.
+	#
+	#   nHeight    The height in rows, kept between 12 and 30
+	#   returns    the plot itself, so calls can be chained
+	#   note       the default is 12
+	#   warning    Raises "Incorrect param type! nHeight must be a number." for a non-number
+	#   see        SetWidth, SetSize
+	def SetHeight(nHeight)
+		if not IsNumber(nHeight)
+			Raise("Incorrect param type! nHeight must be a number.")
+		end
+
+		@nHeight = Max([@nMinHeight, nHeight])
+		
+		if @nHeight > @nMaxHeight
+			@nHeight = @nMaxHeight
+		end
+
+		_calculateSquaremap()
+		return this
+	end
+	# Sets how many columns and rows the picture is drawn with.
+	#
+	#   nWidth     The width in characters, kept between 40 and 120
+	#   nHeight    The height in rows, kept between 12 and 30
+	#   returns    the plot itself, so calls can be chained
+	#   note       the other name, SetDimensions, does the same
+	#   warning    Raises an error unless both are numbers
+	#   see        SetWidth, SetHeight
+	def SetSize(nWidth, nHeight)
+		if not (IsNumber(nWidth) and IsNumber(nHeight))
+			Raise("Incorrect param type! nWidth and nHeight must be both numbers.")
+		end
+
+		@nWidth = Max([@nMinWidth, nWidth])
+		@nHeight = Max([@nMinHeight, nHeight])
+
+		if @nWidth > @nMaxWidth
+			@nWidth = @nMaxWidth
+		end
+		
+		if @nHeight > @nMaxHeight
+			@nHeight = @nMaxHeight
+		end
+
+		_calculateSquaremap()
+		return this
+	end
+		def SetDimensions(nWidth, nHeight)
+			return this.SetSize(nWidth, nHeight)
+		end
+	# Prints the treemap as text on the console.
+	#
+	#   returns    nothing; the plot is printed
+	#   see        ToString
+	def Show
+		? this.ToString()
+	end
+	# Returns the treemap as text, with box-drawing borders and a name centred in each cell.
+	#
+	#   returns    a multi-line string
+	#   note       small parts get narrow cells
+	#   warning    A name wider than its cell is cut at both ends, so Support in a narrow cell reads
+	#              upp. and Admin reads dmin; the engine also raises an error for a plot of no
+	#              values
+	#   see        Show, ToStringInRing, ToSVG
+	#@ aka  THE PICTURE, rendered by the engine.
+	def ToString
+		tLabels = ""
+		nLenL = Len(@xLabels)
+		for i = 1 to nLenL
+			if i > 1
+				tLabels += Char(10)
+			end
+			tLabels += @xLabels[i]
+		end
+
+		vOpts = [
+			@nWidth, @nHeight, @nMinWidth, @nMaxWidth, @nMinLabelWidth,
+			iff(@bShowBorders, 1, 0), iff(@bShowLabels, 1, 0),
+			iff(@bShowValues, 1, 0), iff(@bShowPercent, 1, 0)
+		]
+
+		tOut = StzEnginePlotSurface(@xValues, tLabels, vOpts)
+		if not IsString(tOut) or tOut = ""
+			StzRaise("stzSurfacePlot: the engine could not render this plot.")
+		end
+		return tOut
+	end
+	# Returns the treemap as text drawn by the Ring code the engine renderer was ported from.
+	#
+	#   returns    a multi-line string
+	#   note       slower than ToString and kept for the parity guard
+	#   see        ToString
+	#@ aka  The Ring renderer this was ported from, kept so the guard can prove the two agree character for character.
+	def ToStringInRing
+		_autoResize()  # Auto-resize based on content needs
+		_calculateSquaremap()
+		_initCanvas()
+		
+		if @bShowBorders
+			_drawBorders()
+			_connectBordersToOuter()
+		end
+		
+		_drawContent()
+		
+		return _finalizeCanvas()
+	end
+	def _autoResize
+		# Calculate minimum size needed for labels
+		nMaxLabelLen = 0
+		nLen = Len(@xLabels)
+		for i = 1 to nLen
+			nLenLabel = StzLen(@xLabels[i])
+			if nLenLabel > nMaxLabelLen
+				nMaxLabelLen = nLenLabel
+			end
+		end
+		
+		# Calculate minimum width needed
+		nMinNeededWidth = Max([@nMinWidth, nMaxLabelLen + 4])  # +4 for borders and spacing
+		if @nWidth < nMinNeededWidth
+			@nWidth = Min([nMinNeededWidth, @nMaxWidth])
+		end
+	end
+	def _initCanvas
+		@xCanvas = []
+		for i = 1 to @nHeight
+			xRow = []
+			for j = 1 to @nWidth
+				xRow + " "
+			end
+			@xCanvas + xRow
+		end
+	end
+	def _finalizeCanvas
+		tResult = ""
+		for i = 1 to @nHeight
+			for j = 1 to @nWidth
+				tResult += @xCanvas[i][j]
+			end
+			if i < @nHeight
+				tResult += Char(10)
+			end
+		end
+		return tResult
+	end
+	def _calculateSquaremap
+		@vRectangles = []
+		nValues = Len(@xValues)
+		
+		if nValues = 0
+			return
+		end
+		
+		# Sort values by size (descending) for better layout
+		xSorted = []
+		for i = 1 to nValues
+			xSorted + [@xValues[i], @xLabels[i], i]
+		end
+		
+		# Simple bubble sort (descending)
+		nLenSorted = Len(xSorted)
+		for i = 1 to nLenSorted - 1
+			for j = i + 1 to nLenSorted
+				if StzIsLess(xSorted[i][1], xSorted[j][1])
+					xTemp = xSorted[i]
+					xSorted[i] = xSorted[j]
+					xSorted[j] = xTemp
+				end
+			end
+		end
+		
+		# Calculate available area (excluding borders if shown)
+		nAvailWidth = @nWidth
+		nAvailHeight = @nHeight
+		
+		if @bShowBorders
+			nAvailWidth = nAvailWidth - 2
+			nAvailHeight = nAvailHeight - 2
+		end
+		
+		nTotalArea = nAvailWidth * nAvailHeight
+		
+		# Calculate rectangles using squarified treemap algorithm (simplified)
+		_squarifyLayout(xSorted, 1, 1, nAvailWidth, nAvailHeight, nTotalArea)
+	end
+	def _squarifyLayout(xSorted, nH, nV, nWidth, nHeight, nTotalArea)
+		
+		nLen = Len(xSorted)
+		if nLen = 0
+			return
+		end
+		
+		if nLen = 1
+			# Single rectangle fills the space
+			nValue = xSorted[1][1]
+			tLabel = xSorted[1][2]
+			nIndex = xSorted[1][3]
+			
+			@vRectangles + [nH, nV, nWidth, nHeight, nValue, tLabel, nIndex]
+			return
+		end
+		
+		# Improved treemap layout - better space utilization
+		if nLen <= 4
+			# Small number of rectangles - create a 2x2 or similar grid
+			_createGridLayout(xSorted, nH, nV, nWidth, nHeight)
+		else
+			# Larger number - use recursive division
+			_recursiveDivision(xSorted, nH, nV, nWidth, nHeight)
+		end
+	end
+	def _createGridLayout(xSorted, nH, nV, nWidth, nHeight)
+		nLen = Len(xSorted)
+		
+		if nLen = 2
+			# Two rectangles - divide by larger dimension
+			if nWidth > nHeight
+				# Split horizontally
+				nValue1 = xSorted[1][1]
+				nValue2 = xSorted[2][1]
+				nTotal = nValue1 + nValue2
+				nWidth1 = Max([1, Floor(StzTimes(StzDivide(nValue1, nTotal), nWidth))])
+				nWidth2 = nWidth - nWidth1
+				
+				@vRectangles + [nH, nV, nWidth1, nHeight, nValue1, xSorted[1][2], xSorted[1][3]]
+				@vRectangles + [nH + nWidth1, nV, nWidth2, nHeight, nValue2, xSorted[2][2], xSorted[2][3]]
+			else
+				# Split vertically
+				nValue1 = xSorted[1][1]
+				nValue2 = xSorted[2][1]
+				nTotal = StzPlus(nValue1, nValue2)
+				nHeight1 = Max([1, Floor(StzTimes(StzDivide(nValue1, nTotal), nHeight))])
+				nHeight2 = StzMinus(nHeight, nHeight1)
+				
+				@vRectangles + [nH, nV, nWidth, nHeight1, nValue1, xSorted[1][2], xSorted[1][3]]
+				@vRectangles + [nH, StzPlus(nV, nHeight1), nWidth, nHeight2, nValue2, xSorted[2][2], xSorted[2][3]]
+			end
+			
+		elseif nLen = 3
+			# Three rectangles - one large, two smaller
+			nLargest = xSorted[1][1]
+			nSecond = xSorted[2][1]
+			nThird = xSorted[3][1]
+			nTotal = StzPlus(StzPlus(nLargest, nSecond), nThird)
+			
+			if nWidth > nHeight
+				# Horizontal layout: largest left, two on right
+				nWidth1 = Max([1, Floor(StzTimes(StzDivide(nLargest, nTotal), nWidth))])
+				nWidth2 = nWidth - nWidth1
+				
+				# Largest rectangle on left
+				@vRectangles + [nH, nV, nWidth1, nHeight, nLargest, xSorted[1][2], xSorted[1][3]]
+				
+				# Two smaller on right, split vertically
+				nSubTotal = StzPlus(nSecond, nThird)
+				nHeight1 = Max([1, Floor(StzTimes(StzDivide(nSecond, nSubTotal), nHeight))])
+				nHeight2 = nHeight - nHeight1
+				
+				@vRectangles + [nH + nWidth1, nV, nWidth2, nHeight1, nSecond, xSorted[2][2], xSorted[2][3]]
+				@vRectangles + [nH + nWidth1, nV + nHeight1, nWidth2, nHeight2, nThird, xSorted[3][2], xSorted[3][3]]
+			else
+				# Vertical layout: largest top, two below
+				nHeight1 = Max([1, Floor(StzTimes(StzDivide(nLargest, nTotal), nHeight))])
+				nHeight2 = StzMinus(nHeight, nHeight1)
+				
+				# Largest rectangle on top
+				@vRectangles + [nH, nV, nWidth, nHeight1, nLargest, xSorted[1][2], xSorted[1][3]]
+				
+				# Two smaller below, split horizontally
+				nSubTotal = StzPlus(nSecond, nThird)
+				nWidth1 = Max([1, Floor(StzTimes(StzDivide(nSecond, nSubTotal), nWidth))])
+				nWidth2 = StzMinus(nWidth, nWidth1)
+				
+				@vRectangles + [nH, StzPlus(nV, nHeight1), nWidth1, nHeight2, nSecond, xSorted[2][2], xSorted[2][3]]
+				@vRectangles + [StzPlus(nH, nWidth1), StzPlus(nV, nHeight1), nWidth2, nHeight2, nThird, xSorted[3][2], xSorted[3][3]]
+			end
+			
+		else # nLen = 4
+			# Four rectangles - 2x2 grid
+			nSum1 = StzPlus(xSorted[1][1], xSorted[2][1])
+			nSum2 = StzPlus(xSorted[3][1], xSorted[4][1])
+			nTotal = StzPlus(nSum1, nSum2)
+			
+			if nWidth >= nHeight
+				# Split horizontally first
+				nWidth1 = Max([1, Floor(StzTimes(StzDivide(nSum1, nTotal), nWidth))])
+				nWidth2 = nWidth - nWidth1
+				
+				# Left column
+				nSubTotal1 = StzPlus(xSorted[1][1], xSorted[2][1])
+				nHeight1 = Max([1, Floor(StzTimes(StzDivide(xSorted[1][1], nSubTotal1), nHeight))])
+				nHeight2 = nHeight - nHeight1
+				
+				@vRectangles + [nH, nV, nWidth1, nHeight1, xSorted[1][1], xSorted[1][2], xSorted[1][3]]
+				@vRectangles + [nH, nV + nHeight1, nWidth1, nHeight2, xSorted[2][1], xSorted[2][2], xSorted[2][3]]
+				
+				# Right column
+				nSubTotal2 = StzPlus(xSorted[3][1], xSorted[4][1])
+				nHeight3 = Max([1, Floor(StzTimes(StzDivide(xSorted[3][1], nSubTotal2), nHeight))])
+				nHeight4 = nHeight - nHeight3
+				
+				@vRectangles + [nH + nWidth1, nV, nWidth2, nHeight3, xSorted[3][1], xSorted[3][2], xSorted[3][3]]
+				@vRectangles + [nH + nWidth1, nV + nHeight3, nWidth2, nHeight4, xSorted[4][1], xSorted[4][2], xSorted[4][3]]
+			else
+				# Split vertically first
+				nHeight1 = Max([1, Floor(StzTimes(StzDivide(nSum1, nTotal), nHeight))])
+				nHeight2 = nHeight - nHeight1
+				
+				# Top row
+				nSubTotal1 = StzPlus(xSorted[1][1], xSorted[2][1])
+				nWidth1 = Max([1, Floor(StzTimes(StzDivide(xSorted[1][1], nSubTotal1), nWidth))])
+				nWidth2 = nWidth - nWidth1
+				
+				@vRectangles + [nH, nV, nWidth1, nHeight1, xSorted[1][1], xSorted[1][2], xSorted[1][3]]
+				@vRectangles + [nH + nWidth1, nV, nWidth2, nHeight1, xSorted[2][1], xSorted[2][2], xSorted[2][3]]
+				
+				# Bottom row
+				nSubTotal2 = StzPlus(xSorted[3][1], xSorted[4][1])
+				nWidth3 = Max([1, Floor(StzTimes(StzDivide(xSorted[3][1], nSubTotal2), nWidth))])
+				nWidth4 = nWidth - nWidth3
+				
+				@vRectangles + [nH, nV + nHeight1, nWidth3, nHeight2, xSorted[3][1], xSorted[3][2], xSorted[3][3]]
+				@vRectangles + [nH + nWidth3, nV + nHeight1, nWidth4, nHeight2, xSorted[4][1], xSorted[4][2], xSorted[4][3]]
+			end
+		end
+	end
+	def _recursiveDivision(xSorted, nH, nV, nWidth, nHeight)
+		# For larger numbers, use simple recursive division
+		nLen = Len(xSorted)
+		nMid = Floor(StzDivide(nLen, 2))
+		
+		# Calculate sum for first half
+		nSum1 = 0
+		for i = 1 to nMid
+			nSum1 = StzPlus(nSum1, xSorted[i][1])
+		end
+		
+		# Calculate sum for second half
+		nSum2 = 0
+		for i = nMid + 1 to nLen
+			nSum2 = StzPlus(nSum2, xSorted[i][1])
+		end
+		
+		nTotal = StzPlus(nSum1, nSum2)
+		
+		if nWidth >= nHeight
+			# Divide horizontally
+			nWidth1 = Max([1, Floor(StzTimes(StzDivide(nSum1, nTotal), nWidth))])
+			nWidth2 = nWidth - nWidth1
+			
+			# First half
+			xFirst = []
+			for i = 1 to nMid
+				xFirst + xSorted[i]
+			end
+			_squarifyLayout(xFirst, nH, nV, nWidth1, nHeight, nWidth1 * nHeight)
+			
+			# Second half
+			xSecond = []
+			for i = nMid + 1 to nLen
+				xSecond + xSorted[i]
+			end
+			_squarifyLayout(xSecond, nH + nWidth1, nV, nWidth2, nHeight, nWidth2 * nHeight)
+		else
+			# Divide vertically
+			nHeight1 = Max([1, Floor(StzTimes(StzDivide(nSum1, nTotal), nHeight))])
+			nHeight2 = nHeight - nHeight1
+			
+			# First half
+			xFirst = []
+			for i = 1 to nMid
+				xFirst + xSorted[i]
+			end
+			_squarifyLayout(xFirst, nH, nV, nWidth, nHeight1, nWidth * nHeight1)
+			
+			# Second half
+			xSecond = []
+			for i = nMid + 1 to nLen
+				xSecond + xSorted[i]
+			end
+			_squarifyLayout(xSecond, nH, nV + nHeight1, nWidth, nHeight2, nWidth * nHeight2)
+		end
+	end
+	def _drawBorders
+		
+		# Draw outer border
+		# Top border
+		@xCanvas[1][1] = @tTopLeft
+		@xCanvas[1][@nWidth] = @tTopRight
+		for i = 2 to @nWidth - 1
+			@xCanvas[1][i] = @tHorizontal
+		end
+		
+		# Bottom border
+		@xCanvas[@nHeight][1] = @tBottomLeft
+		@xCanvas[@nHeight][@nWidth] = @tBottomRight
+		for i = 2 to @nWidth - 1
+			@xCanvas[@nHeight][i] = @tHorizontal
+		end
+		
+		# Side borders
+		for i = 2 to @nHeight - 1
+			@xCanvas[i][1] = @tVertical
+			@xCanvas[i][@nWidth] = @tVertical
+		end
+		
+		# Draw internal borders between rectangles
+		_drawInternalBorders()
+	end
+	def _connectBordersToOuter
+	    # Check each position on outer border for connections
+	    
+	    # Top border connections
+	    for j = 2 to @nWidth - 1
+	        if @xCanvas[2][j] = @tVertical  # Internal border connects from below
+	            @xCanvas[1][j] = @tTeeDown
+	        end
+	    end
+	    
+	    # Bottom border connections  
+	    for j = 2 to @nWidth - 1
+	        if @xCanvas[@nHeight-1][j] = @tVertical  # Internal border connects from above
+	            @xCanvas[@nHeight][j] = @tTeeUp
+	        end
+	    end
+	    
+	    # Left border connections
+	    for i = 2 to @nHeight - 1
+	        if @xCanvas[i][2] = @tHorizontal  # Internal border connects from right
+	            @xCanvas[i][1] = @tTeeRight
+	        end
+	    end
+	    
+	    # Right border connections
+	    for i = 2 to @nHeight - 1
+	        if @xCanvas[i][@nWidth-1] = @tHorizontal  # Internal border connects from left
+	            @xCanvas[i][@nWidth] = @tTeeLeft
+	        end
+	    end
+	end
+	def _drawInternalBorders
+	    
+	    nLen = Len(@vRectangles)
+	    
+	    # First pass: draw all borders without intersections
+	    for i = 1 to nLen
+	        xRect = @vRectangles[i]
+	        nH = xRect[1]
+	        nV = xRect[2] 
+	        nW = xRect[3]
+	        nHt = xRect[4]
+	        
+	        # Adjust for outer border offset
+	        if @bShowBorders
+	            nH++
+	            nV++
+	        end
+	        
+	        # Draw right border if not at edge
+	        if nH + nW < @nWidth
+	            for j = nV to nV + nHt - 1
+	                if j >= 1 and j <= @nHeight
+	                    if @xCanvas[j][nH + nW] = " "
+	                        @xCanvas[j][nH + nW] = @tVertical
+	                    end
+	                end
+	            end
+	        end
+	        
+	        # Draw bottom border if not at edge
+	        if nV + nHt < @nHeight and nV + nHt > 1
+	            for j = nH to nH + nW - 1
+	                if j >= 1 and j <= @nWidth
+	                    if @xCanvas[nV + nHt][j] = " "
+	                        @xCanvas[nV + nHt][j] = @tHorizontal
+	                    end
+	                end
+	            end
+	        end
+	    end
+	    
+	    # Second pass: fix all intersections
+	    _fixBorderIntersections()
+	end
+	def _fixBorderIntersections
+		
+		for i = 1 to @nHeight
+			for j = 1 to @nWidth
+				
+				tCurrent = @xCanvas[i][j]
+				
+				# Only process positions that have border characters
+				if tCurrent = @tVertical or tCurrent = @tHorizontal
+				
+					# Check all four directions for connections
+					bUp = false
+					bDown = false
+					bLeft = false
+					bRight = false
+					
+					# Check up
+					if i > 1
+						tUp = @xCanvas[i-1][j]
+						bUp = (tUp = @tVertical or tUp = @tTeeDown or tUp = @tTeeUp or tUp = @tCross or tUp = @tTeeLeft or tUp = @tTeeRight)
+					end
+					
+					# Check down
+					if i < @nHeight
+						tDown = @xCanvas[i+1][j]
+						bDown = (tDown = @tVertical or tDown = @tTeeDown or tDown = @tTeeUp or tDown = @tCross or tDown = @tTeeLeft or tDown = @tTeeRight)
+					end
+					
+					# Check left
+					if j > 1
+						tLeft = @xCanvas[i][j-1]
+						bLeft = (tLeft = @tHorizontal or tLeft = @tTeeLeft or tLeft = @tTeeRight or tLeft = @tCross or tLeft = @tTeeDown or tLeft = @tTeeUp)
+					end
+					
+					# Check right
+					if j < @nWidth
+						tRight = @xCanvas[i][j+1]
+						bRight = (tRight = @tHorizontal or tRight = @tTeeLeft or tRight = @tTeeRight or tRight = @tCross or tRight = @tTeeDown or tRight = @tTeeUp)
+					end
+					
+					# Determine proper intersection character
+					nConnections = 0
+					if bUp  nConnections++ end
+					if bDown  nConnections++ end
+					if bLeft  nConnections++ end
+					if bRight  nConnections++ end
+					
+					# Apply appropriate intersection character
+					if nConnections >= 2
+						if bUp and bDown and bLeft and bRight
+							@xCanvas[i][j] = @tCross
+						elseif bUp and bDown and bRight and not bLeft
+							@xCanvas[i][j] = @tTeeRight
+						elseif bUp and bDown and bLeft and not bRight
+							@xCanvas[i][j] = @tTeeLeft
+						elseif bLeft and bRight and bDown and not bUp
+							@xCanvas[i][j] = @tTeeDown
+						elseif bLeft and bRight and bUp and not bDown
+							@xCanvas[i][j] = @tTeeUp
+						elseif bUp and bRight and not bDown and not bLeft
+							@xCanvas[i][j] = @tBottomLeft
+						elseif bUp and bLeft and not bDown and not bRight
+							@xCanvas[i][j] = @tBottomRight
+						elseif bDown and bRight and not bUp and not bLeft
+							@xCanvas[i][j] = @tTopLeft
+						elseif bDown and bLeft and not bUp and not bRight
+							@xCanvas[i][j] = @tTopRight
+						end
+					end
+				end
+			end
+		end
+	end
+	def _truncateLabel(xLabel, nMaxWidth)
+		if StzLen(xLabel) <= nMaxWidth
+			return xLabel
+		end
+
+		if nMaxWidth <= @nMinLabelWidth
+			return StzLeft(xLabel, Max([1, StzMinus(nMaxWidth, 1)])) + "."
+		end
+
+		return StzLeft(xLabel, nMaxWidth - 1) + "."
+	end
+	def _drawContent
+	    
+	    nLen = Len(@vRectangles)
+	    
+	    for i = 1 to nLen
+	        xRect = @vRectangles[i]
+	        nH = xRect[1]
+	        nV = xRect[2]
+	        nW = xRect[3]
+	        nHt = xRect[4]
+	        nValue = xRect[5]
+	        tLabel = Capitalise(xRect[6])
+	        nOrigIndex = xRect[7]
+	        
+	        # Adjust for border offset
+	        if @bShowBorders
+	            nH++
+	            nV++
+	        end
+	        
+	        # Calculate usable content area (avoiding borders)
+	        nContentH = nH
+	        nContentV = nV
+	        nContentW = nW
+	        nContentHt = nHt
+
+	        if @bShowBorders
+	            # Shrink content area to avoid internal borders
+	            if nH + nW < @nWidth
+	                nContentW = nContentW - 1  # Avoid right border
+	            end
+	            if nV + nHt < @nHeight
+	                nContentHt = nContentHt - 1  # Avoid bottom border
+	            end
+	        end
+
+	        # Only proceed if we have reasonable space
+	        if nContentW < 3 or nContentHt < 1
+	            loop  # Skip this rectangle - too small for meaningful content
+	        end
+
+	        # Build content lines
+	        xContentLines = []
+
+	        # Prepare label and value content
+	        tMainContent = ""
+	        tSubContent = ""
+
+	        if @bShowLabels and StzLen(tLabel) > 0
+	            tMainContent = _truncateLabel(tLabel, nContentW)
+	        end
+
+	        # Build value/percent string
+	        tValueStr = ""
+	        if @bShowValues
+	            tValueStr = String(RoundN(nValue, 1))
+				tValueStr = StzReplace(tValueStr, ".0", "")
+	        end
+
+	        if @bShowPercent
+	            tPercentStr = String(RoundN(StzTimes(StzDivide(nValue, @nSum), 100), 1))
+				tPercentStr = StzReplace(tPercentStr, ".0", "")
+	            tPercentStr += "%"
+
+	            if StzLen(tValueStr) > 0
+	                tSubContent = tValueStr + " (" + tPercentStr + ")"
+	            else
+	                tSubContent = tPercentStr
+	            end
+	        elseif StzLen(tValueStr) > 0
+	            tSubContent = tValueStr
+	        end
+
+	        # Ensure sub-content fits
+	        if StzLen(tSubContent) > nContentW
+	            if StzIsLess(3, nContentW)
+	                tSubContent = StzLeft(tSubContent, StzMinus(nContentW, 1)) + "."
+	            else
+	                tSubContent = StzLeft(tSubContent, nContentW)
+	            end
+	        end
+
+	        # Determine layout - prioritize compact, clean display
+	        bShowMain = (StzLen(tMainContent) > 0 and StzLen(tMainContent) <= nContentW)
+	        bShowSub = (StzLen(tSubContent) > 0 and StzLen(tSubContent) <= nContentW)
+	        
+	        if bShowMain and bShowSub
+	            if nContentHt >= 2
+	                # Multi-line: label on top, value below
+	                xContentLines + tMainContent
+	                xContentLines + tSubContent
+	            elseif StzIsAtMost(StzLen(tMainContent) + StzLen(tSubContent) + 1, nContentW)
+	                # Single line if they fit together
+	                xContentLines + tMainContent + " " + tSubContent
+	            else
+	                # Prioritize more important content
+	                if @bShowPercent or @bShowValues
+	                    xContentLines + tSubContent  # Values/percentages more important in compact view
+	                else
+	                    xContentLines + tMainContent
+	                end
+	            end
+	        elseif bShowMain
+	            xContentLines + tMainContent
+	        elseif bShowSub
+	            xContentLines + tSubContent
+	        end
+	        
+			# Draw content lines centered in available space
+			nLenLines = Len(xContentLines)
+	        if nLenLines > 0
+	            # Vertical centering
+	            nStartV = nContentV + Max([0, Floor(StzDivide(nContentHt - Len(xContentLines), 2))])
+	
+	            for k = 1 to nLenLines
+	                tLine = xContentLines[k]
+	                nLineLen = StzLen(tLine)
+	                nCurrentV = nStartV + k - 1
+	
+	                # Horizontal centering
+	                nCenterH = nContentH + Max([0, Floor(StzDivide(nContentW - nLineLen, 2))])
+	
+	                # Draw the line
+	                if nCurrentV >= nContentV and nCurrentV < nContentV + nContentHt and nCurrentV >= 1 and nCurrentV <= @nHeight
+	                    for j = 1 to nLineLen
+	                        nCol = nCenterH + j - 1
+	                        if nCol >= nContentH and nCol < nContentH + nContentW and nCol >= 1 and nCol <= @nWidth
+	                            if @xCanvas[nCurrentV][nCol] = " "
+	                                @xCanvas[nCurrentV][nCol] = tLine[j]
+	                            end
+	                        end
+	                    end
+	                end
+	            end
+	        end
+    	end
+	end
+end

@@ -332,7 +332,7 @@
 - **Reference data**: SQLite-backed ref_data module (country/language/currency/script
   lookups). 18 bridge functions. stzUnicodeData.ring + stzLocale.ring consume it.
 - **stz_stats**: Mean/median/mode/variance/stddev/percentile/correlation/regression/
-  z-score/outlier detection. 28 bridge functions. stzDataSet.ring fully delegates.
+  z-score/outlier detection. 28 bridge functions. stzDataSet.haro fully delegates.
 - **stz_random**: Uniform/range/shuffle/sample/weighted selection. 6 bridge functions.
 - **stz_csv**: Parse/write CSV with headers. 7 bridge functions.
 - **Ring-side bridging completed**: stzNumber, stzListFinder, stzListCounter,

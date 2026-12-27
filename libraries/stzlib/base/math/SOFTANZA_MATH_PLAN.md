@@ -61,18 +61,18 @@ Two facts that shape M1 and M5:
 | L-BFGS | `base/number/stzObjective.haro:33`, `engine/src/lbfgs.zig` | `MinimizeFrom, MaximizeFrom, SetMaxIterations, SetGradientTolerance` |
 | polynomials | `base/number/stzPolynomial.haro:59, 215` | roots by companion-matrix eigenvalues (2.0e-15 against `numpy.roots`); **the header at `:49` promises `RootMultiplicity()`, which is not defined** |
 | LP / MIP | `base/optim/stzOptimModel.ring:60`, `engine/src/optim.zig` | `Vars, Maximize, Minimize, SubjectTo, SolveWith, Solution, Why, AST`; `:highs` refused (`:30-35`); `.zopt` through `stzOptimFile.ring:55` (no sample `.zopt` file exists in the tree); `stzOptimSentence.ring:48`; NSGA-II in `stzMultiObjectiveSolver.ring:9, 139` |
-| the stats-side solver | `base/stats/stzLinearSolver.ring:475-478, 813` | **still raises "Branch-and-bound needs the simplex relaxation, which is not implemented yet" and keeps a placeholder tableau**, while the engine's `optim.zig` has both; routed |
+| the stats-side solver | `base/stats/stzLinearSolver.haro:475-478, 813` | **still raises "Branch-and-bound needs the simplex relaxation, which is not implemented yet" and keeps a placeholder tableau**, while the engine's `optim.zig` has both; routed |
 | quadrature, RK4 | `engine/src/geo_furniture.zig:341-414`, `base/geo/stzGeoMap.ring:2785` | RK4 exists for streamlines only; Gauss-Legendre for geodesy only; no general ODE solver, no interpolation family |
 
 ### 1.4 Statistics
 
-`base/stats/stzHypothesis.ring:116-226`: eight tests, **global functions,
+`base/stats/stzHypothesis.haro:116-226`: eight tests, **global functions,
 not a class** (`StzTTestOneSample`, two-sample Welch and pooled, paired,
 chi-square goodness of fit and independence, one-way ANOVA, correlation).
 Every one returns an effect size -- Cohen's d, Cohen's w, Cramer's V, eta
 squared or r (`engine/src/hypothesis.zig:45-327`); a test that did not run
 reports `p = 1` (`:71`). Special functions from incomplete gamma and beta
-(`special.zig`). `stzDataSet.BoxPlotStats` (`base/stats/stzDataSet.ring:2423`)
+(`special.zig`). `stzDataSet.BoxPlotStats` (`base/stats/stzDataSet.haro:2423`)
 computes the five numbers and the 1.5x fences (`stats.zig:498-523`); **its
 comment names an `stzBoxPlot` class that does not exist**. No bootstrap, no
 Bayesian inference beyond the naive Bayes classifier, no non-parametric
@@ -189,7 +189,7 @@ histogram `:830`, mbar `:1082`, scatter `:1333`, surface `:1839`), byte-parity
 between the Zig text renderer and the Ring text renderer it was ported from
 (`base/test/stats/plot_engine_parity_narrated.ring`; expected strings
 "GENERATED FROM THOSE BYTES, NOT TYPED", `plot.zig:1586`). **`renderSurface`
-is a treemap** (`plot.zig:1825-1826`; `stzSurfacePlot.ring:85-88`). There is
+is a treemap** (`plot.zig:1825-1826`; `stzSurfacePlot.haro:85-88`). There is
 no `y = f(x)` plotter, no parametric or polar plot, no number line, no
 fraction picture, no complex-plane plot, no drawn box plot, no slider and no
 animation of a diagram anywhere in the tree (grep, 2026-09-25).
@@ -305,9 +305,9 @@ the owner Central routes it to. Filed in `mailbox/stzlib-math.md` as
 | F04 | `SOFTANZA_NUMERIC_FOUNDATION.md:4, 83, 939, 1118 vs 1396, 1566, 3152` | the foundation contradicts itself: "ALL PHASES 0-7 COMPLETE" beside "Phases 5-7 are design"; P4 "STARTED" beside "PHASE 4 IS COMPLETE"; `:rational` "not built"; FFT "not built" while `fft.zig` and `stzFourier` exist; "No GPU" while GPU guards exist; `numtheory.zig` credited with factorial and digit predicates it lacks | checked | number |
 | F05 | `base/number/stzPolynomial.haro:49` | the header promises `RootMultiplicity()`; no such method is defined | checked | number |
 | F06 | `base/number/stzComplex.haro` | no `Sqrt` or `Exp` on the face while `complex.zig:99, 108` implement them | checked | number |
-| F07 | `base/stats/stzHypothesis.ring:116-226`, `base/number/stzRandom.ring` | the eight tests and the random module are naked globals; LAW 1 asks for an instantiable entry object with a global form as sugar | checked; whether this is a defect or a ruled exception is for the owner | stats, number |
-| F08 | `base/stats/stzLinearSolver.ring:475-478, 813` | raises "Branch-and-bound needs the simplex relaxation, which is not implemented yet"; `BuildSimplexTableau` is a placeholder; the engine's `optim.zig` has both | checked | stats |
-| F09 | `base/stats/stzDataSet.ring:2423` | the comment names `stzBoxPlot`, which does not exist | checked | stats |
+| F07 | `base/stats/stzHypothesis.haro:116-226`, `base/number/stzRandom.ring` | the eight tests and the random module are naked globals; LAW 1 asks for an instantiable entry object with a global form as sugar | checked; whether this is a defect or a ruled exception is for the owner | stats, number |
+| F08 | `base/stats/stzLinearSolver.haro:475-478, 813` | raises "Branch-and-bound needs the simplex relaxation, which is not implemented yet"; `BuildSimplexTableau` is a placeholder; the engine's `optim.zig` has both | checked | stats |
+| F09 | `base/stats/stzDataSet.haro:2423` | the comment names `stzBoxPlot`, which does not exist | checked | stats |
 | F10 | `base/graphics/stzPlotCanvas.ring:28, 64-73, 258` | header lists four of seven kinds; colours are raw hex against the colour system's rule that colour is a meaning | checked | graphics |
 | F11 | `base/graph/stzMathDiagram.ring:93-98` | header says "Three domains ship"; eighteen do | checked | graphics |
 | F12 | `base/graph/stzStoryboard.ring:204-243` | `_CloseOpen` ignores `ToPNG`'s return: on a machine with no GPU the frame name is recorded and no file exists; `_SbFilesDiffer` compares names only | checked by reading, not run | graphics |
