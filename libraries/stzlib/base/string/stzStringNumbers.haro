@@ -50,15 +50,17 @@ class stzStringNumbers from stzObject
 	#   returns           nothing; the object is built
 	#   note              stzString does not build one: its own Numbers is a different method; build
 	#                     one with new stzStringNumbers("text")
-	#   warning           RemoveNumbers and ReplaceNumbers on an object built from a stzString leave
-	#                     that stzString EMPTY while the extractor holds the new text; confirmed
-	#                     twice, so pass a text, not a stzString, when the edit matters
+	#   note              with a stzString argument, edits change a text of its own: the stzString
+	#                     you passed keeps its text
 	#   see               Numbers, Content
 	def init(pxStrOrStzStrObj)
 		if IsString(pxStrOrStzStrObj)
 			@oString = new stzString(pxStrOrStzStrObj)
 		elseif IsObject(pxStrOrStzStrObj)
 			@oString = pxStrOrStzStrObj
+			if IsAttribute(@oString, "@bEngineIsBorrowed")
+				@oString._BorrowEngine()
+			end
 		else
 			StzRaise("Can't create stzStringNumbers! Parameter must be a string or stzString object.")
 		end

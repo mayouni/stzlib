@@ -39,6 +39,7 @@ class stzString from stzObject
 	@vUndoStack = []
 	@vRedoStack = []
 	@bUndoTracking = true
+	@bEngineIsBorrowed = false
 
 	xThese
 	xThose
@@ -616,6 +617,14 @@ class stzString from stzObject
 	def Engine
 		return @nEngine
 	end
+	# Marks the engine string as belonging to another stzString, so the first Update leaves it alone.
+	#
+	#   returns    nothing
+	#   note       a helper given a stzString holds a copy of the object that shares its engine string: without this
+	#              mark, the helper's first edit freed the string the caller still read
+	def _BorrowEngine
+		@bEngineIsBorrowed = true
+	end
 	  #=======================================#
 	 #     GETTING THE SIZE OF THE STRING    #
 	#=======================================#
@@ -789,7 +798,12 @@ class stzString from stzObject
 			end
 		end
 
-		StzEngineStringFree(@nEngine)
+		# a borrowed engine string is still the caller's: it is left to them, and this object takes one of its own
+		if @bEngineIsBorrowed = true
+			@bEngineIsBorrowed = false
+		else
+			StzEngineStringFree(@nEngine)
+		end
 		@nEngine = StzEngineString(pxNewStr)
 	end
 		#< @FunctionFluentForm

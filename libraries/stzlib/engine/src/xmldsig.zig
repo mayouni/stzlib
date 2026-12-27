@@ -95,7 +95,9 @@ pub fn verifySignature(
         return .{ .ok = false, .why = "the signature is not enveloped in the element it references" };
     }
 
+    // each element of the document walks this list, before any signature is checked
     const inclusive = inclusivePrefixes(doc);
+    if (inclusive.len > 4096) return .{ .ok = false, .why = "the list of prefixes is too long" };
 
     // ---- 1. the DIGEST, over the referenced element minus the Signature ----
     const half = scratch.len / 2;

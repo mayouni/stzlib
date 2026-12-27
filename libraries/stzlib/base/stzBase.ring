@@ -434,6 +434,7 @@ ok
     load "harness/stzHarnessPlan.haro"      # what a sound harness implies: its steps and the expected observation of each (REQ-03 item 5)
     load "harness/stzHarnessDrawing.haro"   # the harness drawn to scale on its board, with its wiring table (REQ-10 item 1)
     load "harness/stzHarnessDeviation.haro" # one wire as seen, set against its planned step; the drawing marks where they part (REQ-10 item 2)
+    load "harness/stzHarnessKbl.haro"       # a KBL 2.4 file read into the lines of the harness model (REQ-03 item 3)
     load "graph/stzDrakonNotation.haro"
     load "graph/stzMathDiagram.haro"
     # a narration is facts made visible, in an order (DN9f)

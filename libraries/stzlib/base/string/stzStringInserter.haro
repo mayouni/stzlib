@@ -54,6 +54,9 @@ class stzStringInserter from stzObject
 			@oString = new stzString(pxStrOrStzStrObj)
 		elseif IsObject(pxStrOrStzStrObj)
 			@oString = pxStrOrStzStrObj
+			if IsAttribute(@oString, "@bEngineIsBorrowed")
+				@oString._BorrowEngine()
+			end
 		else
 			StzRaise("Can't create stzStringInserter! Parameter must be a string or stzString object.")
 		end

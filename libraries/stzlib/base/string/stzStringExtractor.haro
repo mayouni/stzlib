@@ -19,8 +19,8 @@
 # characters, so Hebrew, Arabic and emoji are cut by letter. A section must have its start before
 # its end: a reversed pair kills the process or removes nothing today. Extract(substr) returns the
 # whole text before removal, not the part removed, and ExtractCharsW raises an error after removing;
-# see their warnings. Do not pass a stzString object you still need: the first extraction empties
-# it.
+# see their warnings. Given a stzString, it edits a text of its own, and the stzString passed in
+# keeps its text.
 #
 #   receiver   o1 = new stzStringExtractor("hello world, hello moon")
 #   example    ? o1.ExtractSection(1, 5)
@@ -42,16 +42,17 @@ class stzStringExtractor from stzObject
 	#   returns           nothing; the object is built
 	#   note              any other kind of value raises "Can't create stzStringExtractor! Parameter
 	#                     must be a string or stzString object."
-	#   warning           Given a stzString object, the first extraction leaves that stzString EMPTY
-	#                     while the extractor holds the rest: after oe.ExtractSection(1, 5) on a
-	#                     stzString "hello world", oe.Content() answers " world" and the stzString
-	#                     answers "". Pass the text, os.Content(), to be safe
+	#   note              with a stzString argument, edits change a text of its own: the stzString
+	#                     you passed keeps its text
 	#   see               ExtractSection, Content
 	def init(pxStrOrStzStrObj)
 		if IsString(pxStrOrStzStrObj)
 			@oString = new stzString(pxStrOrStzStrObj)
 		elseif IsObject(pxStrOrStzStrObj)
 			@oString = pxStrOrStzStrObj
+			if IsAttribute(@oString, "@bEngineIsBorrowed")
+				@oString._BorrowEngine()
+			end
 		else
 			StzRaise("Can't create stzStringExtractor! Parameter must be a string or stzString object.")
 		end

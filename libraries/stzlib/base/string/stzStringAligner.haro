@@ -20,8 +20,8 @@
 # PadLeft, PadRight, PadBoth) changes the text it holds and has a passive twin that returns the
 # padded text (AlignedLeft, AlignedRight, AlignedCenter, PaddedLeft ...). Widths count characters,
 # not bytes, so Hebrew, Arabic and emoji align like any other text, and a width smaller than the
-# text changes nothing. Do not pass a stzString object you still need: the first in-place edit
-# empties it.
+# text changes nothing. Given a stzString, it edits a text of its own, and the stzString passed in
+# keeps its text.
 #
 #   receiver   o1 = new stzStringAligner("abc")
 #   example    ? o1.AlignedLeft(6, ".")
@@ -44,17 +44,17 @@ class stzStringAligner from stzObject
 	#   returns           nothing; the object is built
 	#   note              any other kind of value raises "Can't create stzStringAligner! Parameter
 	#                     must be a string or stzString object."
-	#   warning           Given a stzString object, the first in-place edit (AlignLeft, AlignRight,
-	#                     AlignCenter, PadLeft ...) leaves that stzString EMPTY: after
-	#                     oa.AlignRight(8, ".") on a stzString "hello", oa holds "...hello" and the
-	#                     stzString holds ""; the passive forms (AlignedLeft ...) do not do it. Pass
-	#                     the text, os.Content(), to be safe
+	#   note              with a stzString argument, edits change a text of its own: the stzString
+	#                     you passed keeps its text
 	#   see               AlignLeft, AlignedLeft
 	def init(pxStrOrStzStrObj)
 		if IsString(pxStrOrStzStrObj)
 			@oString = new stzString(pxStrOrStzStrObj)
 		elseif IsObject(pxStrOrStzStrObj)
 			@oString = pxStrOrStzStrObj
+			if IsAttribute(@oString, "@bEngineIsBorrowed")
+				@oString._BorrowEngine()
+			end
 		else
 			StzRaise("Can't create stzStringAligner! Parameter must be a string or stzString object.")
 		end
