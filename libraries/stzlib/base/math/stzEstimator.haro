@@ -57,8 +57,9 @@ class stzEstimator from stzObject
 	#   pxMeasure        H, what a measurement sees of the unknowns: m x n rows, or one number
 	#   pxMeasureNoise   R, the measurement's noise: m x m rows, or one number
 	#   returns          nothing; the gate is 4 deviations for a share of wrong corrections of 0.05
-	#   warning          shapes that do not fit, or a measurement noise that is not positive definite, are
-	#                    refused by name
+	#   warning          shapes that do not fit, a measurement noise that is not positive definite, or a
+	#                    starting certainty or motion noise that is not symmetric or has a negative variance,
+	#                    are refused by name; so is a Predict or a Correct that would leave the floats
 	#   see              SetGate, SetInput
 	def init(pxStart, pxCertainty, pxMotion, pxMotionNoise, pxMeasure, pxMeasureNoise)
 		if not _StzEstEngineHasIt()
@@ -94,9 +95,11 @@ class stzEstimator from stzObject
 	#
 	#   pnDeviations   a correction further than this many deviations is refused; 0 accepts every one
 	#   pnWrongShare   the share of wrong corrections expected, from 0 to below 1
-	#   pnWindow       how many recent decisions the lost test reads; 0 never says lost
+	#   pnWindow       how many recent decisions the lost test reads, at most 1000; 0 never says lost
 	#   pnAlpha        how improbable the refusals must be under WrongShare to say lost
-	#   returns        nothing
+	#   returns        nothing; the estimator starts afresh, its recent decisions and its lost state cleared
+	#   warning        a window above 1000, or one with a share under which no count of refusals could say
+	#                  lost (6 decisions at a share of 0.5), is refused by name
 	#   see            IsLost, Journal
 	def SetGate(pnDeviations = 4, pnWrongShare = 0.05, pnWindow = 6, pnAlpha = 0.002)
 		try

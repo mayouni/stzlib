@@ -22,6 +22,12 @@
 //!
 //! Every correction is written in the journal: the step (Predicts so far), accepted or refused, its distance, and its
 //! event (0 none, 1 said lost, 2 reopened).
+//!
+//! WHAT IT REFUSES, by name, leaving its state as it was (the stzlib-rust desk's read, 2026-12-27; guard
+//! base/test/math/estimator_limits_narrated.haro): a window above 1000 decisions; a window and a share under which no
+//! count of refusals could say lost; a starting certainty or motion noise that is not symmetric or has a negative
+//! variance (a zero variance is allowed); a Predict or a Correct whose new estimate or certainty would not be finite.
+//! SetGate starts afresh: it clears the recent decisions, the lost state and the probation.
 
 use crate::linalg;
 use std::collections::VecDeque;
@@ -62,6 +68,8 @@ pub struct Estimator {
 }
 
 const PROBATION: usize = 2;
+/// The largest window the lost test reads.
+const MAX_WINDOW: usize = 1000;
 
 impl Estimator {
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -70,29 +78,38 @@ impl Estimator {
 }
 
 /// The smallest k with P(at least k of w refused) <= alpha when each is refused with probability p; w + 1 when none is.
+/// Each term is taken through its logarithm, ln C(w, j) + j ln p + (w - j) ln(1 - p), so no coefficient overflows, and
+/// the tail is summed once from the top: the time grows with w, not with its cube.
 fn lost_count(w: usize, p: f64, alpha: f64) -> usize {
-    for k in 1..=w {
-        let mut tail = 0.0;
-        for j in k..=w {
-            tail += binomial(w, j) * p.powi(i32::try_from(j).unwrap_or(i32::MAX))
-                * (1.0 - p).powi(i32::try_from(w - j).unwrap_or(i32::MAX));
-        }
-        if tail <= alpha {
-            return k;
-        }
+    if w == 0 {
+        return 1;
     }
-    w + 1
-}
-
-fn binomial(n: usize, k: usize) -> f64 {
-    let mut c = 1.0;
-    for i in 0..k {
-        // exact: n and k are window sizes, far below 2^53
+    if p <= 0.0 {
+        // no wrong correction is expected: one refusal in a full window is already past alpha
+        return 1;
+    }
+    let (lp, lq) = (p.ln(), (1.0 - p).ln());
+    let mut logpmf = Vec::with_capacity(w + 1);
+    let mut lc = 0.0;
+    for j in 0..=w {
+        // exact: a window is at most MAX_WINDOW
         #[allow(clippy::cast_precision_loss)]
-        let (num, den) = ((n - i) as f64, (i + 1) as f64);
-        c = c * num / den;
+        let (jf, wf) = (j as f64, w as f64);
+        if j > 0 {
+            lc += (wf - jf + 1.0).ln() - jf.ln();
+        }
+        logpmf.push(lc + jf * lp + (wf - jf) * lq);
     }
-    c
+    let (mut tail, mut best) = (0.0, w + 1);
+    for k in (1..=w).rev() {
+        tail += logpmf[k].exp();
+        if tail <= alpha {
+            best = k;
+        } else {
+            break;
+        }
+    }
+    best
 }
 
 /// a (r x k) times b (k x c), row by row.
@@ -140,6 +157,21 @@ fn solve_sym(s: &[f64], m: usize, y: &[f64]) -> Result<Vec<f64>, String> {
     }
 }
 
+/// A covariance: symmetric (to 1e-12 of its largest entry), with no negative variance; a zero variance is allowed.
+fn covariance(c: &[f64], n: usize, what: &str) -> Result<(), String> {
+    if !linalg::is_symmetric(c, n) {
+        return Err(format!("{what} is not symmetric"));
+    }
+    if (0..n).any(|i| c[i * n + i] < 0.0) {
+        return Err(format!("{what} has a negative variance on its diagonal"));
+    }
+    Ok(())
+}
+
+fn all_finite(v: &[f64]) -> bool {
+    v.iter().all(|x| x.is_finite())
+}
+
 fn square(len: usize, n: usize, what: &str) -> Result<(), String> {
     if len == n * n { Ok(()) } else { Err(format!("{what} holds {len} values where {n} x {n} = {} are wanted", n * n)) }
 }
@@ -153,6 +185,8 @@ pub fn new(x0: &[f64], p0: &[f64], f: &[f64], q: &[f64], h: &[f64], r: &[f64]) -
     square(p0.len(), n, "the starting certainty P0")?;
     square(f.len(), n, "the motion F")?;
     square(q.len(), n, "the motion's noise Q")?;
+    covariance(p0, n, "the starting certainty P0")?;
+    covariance(q, n, "the motion's noise Q")?;
     if h.is_empty() || h.len() % n != 0 {
         return Err(format!("the measurement H holds {} values, which is no whole number of rows of {n}", h.len()));
     }
@@ -197,8 +231,12 @@ pub fn set_input(e: &Estimator, b: &[f64]) -> Result<(), String> {
 }
 
 /// estimatorsetgate(estimator, deviations, share of wrong corrections, window, alpha) -> 0; deviations 0 accepts every
-/// correction, window 0 never says lost
+/// correction, window 0 never says lost; a window is at most 1000 decisions. It starts afresh: the recent decisions,
+/// the lost state and the probation are cleared
 pub fn set_gate(e: &Estimator, deviations: f64, share: f64, window: usize, alpha: f64) -> Result<(), String> {
+    if window > MAX_WINDOW {
+        return Err(format!("the window is at most {MAX_WINDOW} decisions, not {window}"));
+    }
     if !(deviations >= 0.0) {
         return Err(format!("the gate is 0 or more deviations, not {deviations}"));
     }
@@ -208,11 +246,21 @@ pub fn set_gate(e: &Estimator, deviations: f64, share: f64, window: usize, alpha
     if !(alpha > 0.0 && alpha < 1.0) {
         return Err(format!("alpha is above 0 and below 1, not {alpha}"));
     }
+    let lost_at = lost_count(window, share, alpha);
+    if deviations > 0.0 && window > 0 && lost_at > window {
+        return Err(format!(
+            "with a window of {window} and a share of wrong corrections of {share}, no count of refusals is improbable \
+             at alpha {alpha}, so it could never say lost: widen the window or raise alpha"
+        ));
+    }
     let mut s = e.lock();
     s.gate = deviations;
     s.window = window;
-    s.lost_at = lost_count(window, share, alpha);
+    s.lost_at = lost_at;
     s.recent.clear();
+    s.mode = Mode::Normal;
+    s.held = None;
+    s.probation = 0;
     Ok(())
 }
 
@@ -235,6 +283,11 @@ pub fn predict(e: &Estimator, u: &[f64]) -> Result<(), String> {
     for i in 0..n * n {
         p[i] += s.q[i];
     }
+    if !all_finite(&x) || !all_finite(&p) {
+        return Err(String::from(
+            "the prediction leaves the range of floats: the estimate or its certainty would not be finite; nothing changed",
+        ));
+    }
     s.x = x;
     s.p = p;
     s.step += 1;
@@ -244,35 +297,43 @@ pub fn predict(e: &Estimator, u: &[f64]) -> Result<(), String> {
 impl State {
     /// H P H' + R
     fn innovation_cov(&self) -> Vec<f64> {
+        self.innovation_cov_of(&self.p)
+    }
+
+    /// The estimate and certainty after the correction v with its S, from the certainty p: K = p H' S^-1,
+    /// x + K v, p - K (H p). Nothing is stored here, so a result that is not finite leaves the state as it was.
+    fn applied(&self, p: &[f64], v: &[f64], sm: &[f64]) -> Result<(Vec<f64>, Vec<f64>), String> {
         let (n, m) = (self.n, self.m);
-        let hp = mul(&self.h, &self.p, m, n, n);
+        let pht = mul(p, &transpose(&self.h, m, n), n, n, m);
+        let mut k = vec![0.0; n * m];
+        for i in 0..n {
+            // row i of K solves S k' = (row i of p H')', S being symmetric
+            let row = solve_sym(sm, m, &pht[i * m..i * m + m])?;
+            k[i * m..i * m + m].copy_from_slice(&row);
+        }
+        let kv = mul(&k, v, n, m, 1);
+        let x: Vec<f64> = (0..n).map(|i| self.x[i] + kv[i]).collect();
+        let hp = mul(&self.h, p, m, n, n);
+        let khp = mul(&k, &hp, n, m, n);
+        let pn: Vec<f64> = (0..n * n).map(|i| p[i] - khp[i]).collect();
+        if !all_finite(&x) || !all_finite(&pn) {
+            return Err(String::from(
+                "the correction leaves the range of floats: the estimate or its certainty would not be finite; \
+                 nothing changed",
+            ));
+        }
+        Ok((x, pn))
+    }
+
+    /// H p H' + R for a certainty p.
+    fn innovation_cov_of(&self, p: &[f64]) -> Vec<f64> {
+        let (n, m) = (self.n, self.m);
+        let hp = mul(&self.h, p, m, n, n);
         let mut sm = mul(&hp, &transpose(&self.h, m, n), m, n, m);
         for i in 0..m * m {
             sm[i] += self.r[i];
         }
         sm
-    }
-
-    /// Applies the correction v with its S: K = P H' S^-1, x <- x + K v, P <- P - K (H P).
-    fn apply(&mut self, v: &[f64], sm: &[f64]) -> Result<(), String> {
-        let (n, m) = (self.n, self.m);
-        let pht = mul(&self.p, &transpose(&self.h, m, n), n, n, m);
-        let mut k = vec![0.0; n * m];
-        for i in 0..n {
-            // row i of K solves S k' = (row i of P H')', S being symmetric
-            let row = solve_sym(sm, m, &pht[i * m..i * m + m])?;
-            k[i * m..i * m + m].copy_from_slice(&row);
-        }
-        let kv = mul(&k, v, n, m, 1);
-        for i in 0..n {
-            self.x[i] += kv[i];
-        }
-        let hp = mul(&self.h, &self.p, m, n, n);
-        let khp = mul(&k, &hp, n, m, n);
-        for i in 0..n * n {
-            self.p[i] -= khp[i];
-        }
-        Ok(())
     }
 }
 
@@ -286,12 +347,18 @@ pub fn correct(e: &Estimator, z: &[f64]) -> Result<Vec<f64>, String> {
     }
     let hx = mul(&s.h, &s.x, m, n, 1);
     let v: Vec<f64> = (0..m).map(|i| z[i] - hx[i]).collect();
-    let mut sm = s.innovation_cov();
+    let sm = s.innovation_cov();
     let sv = solve_sym(&sm, m, &v)?;
     let d2: f64 = (0..m).map(|i| v[i] * sv[i]).sum();
     let g2 = s.gate * s.gate;
     let mut ok = s.gate == 0.0 || d2 <= g2;
     let mut event = 0.0;
+    // what this correction changes, computed first and stored only when every value is finite
+    let mut new_xp: Option<(Vec<f64>, Vec<f64>)> = None;
+    let mut new_mode = s.mode;
+    let mut new_held = s.held.clone();
+    let mut new_probation = s.probation;
+    let mut new_recent = s.recent.clone();
     if s.mode == Mode::Lost {
         let agrees = match &s.held {
             Some(hv) => {
@@ -304,48 +371,60 @@ pub fn correct(e: &Estimator, z: &[f64]) -> Result<Vec<f64>, String> {
         };
         if agrees {
             let c = d2.max(1.0);
-            for x in s.p.iter_mut() {
-                *x *= c;
+            let pw: Vec<f64> = s.p.iter().map(|x| x * c).collect();
+            if !all_finite(&pw) {
+                return Err(String::from(
+                    "the correction leaves the range of floats: the widened certainty would not be finite; nothing \
+                     changed",
+                ));
             }
-            sm = s.innovation_cov();
-            s.apply(&v, &sm)?;
-            s.mode = Mode::Probation;
-            s.probation = PROBATION;
-            s.recent.clear();
-            s.held = None;
+            let smw = s.innovation_cov_of(&pw);
+            new_xp = Some(s.applied(&pw, &v, &smw)?);
+            new_mode = Mode::Probation;
+            new_probation = PROBATION;
+            new_recent.clear();
+            new_held = None;
             ok = true;
             event = 2.0;
         } else {
-            s.held = Some(v.clone());
+            new_held = Some(v.clone());
             ok = false;
         }
     } else {
         if s.window > 0 {
-            s.recent.push_back(!ok);
-            while s.recent.len() > s.window {
-                s.recent.pop_front();
+            new_recent.push_back(!ok);
+            while new_recent.len() > s.window {
+                new_recent.pop_front();
             }
         }
-        let refused = s.recent.iter().filter(|r| **r).count();
+        let refused = new_recent.iter().filter(|r| **r).count();
         if s.mode == Mode::Probation {
-            s.probation -= 1;
+            new_probation -= 1;
             if !ok {
-                s.mode = Mode::Lost;
-                s.held = Some(v.clone());
+                new_mode = Mode::Lost;
+                new_held = Some(v.clone());
                 event = 1.0;
-            } else if s.probation == 0 {
-                s.mode = Mode::Normal;
+            } else if new_probation == 0 {
+                new_mode = Mode::Normal;
             }
-        } else if s.window > 0 && s.gate > 0.0 && s.recent.len() == s.window && refused >= s.lost_at {
-            s.mode = Mode::Lost;
-            s.held = if ok { None } else { Some(v.clone()) };
+        } else if s.window > 0 && s.gate > 0.0 && new_recent.len() == s.window && refused >= s.lost_at {
+            new_mode = Mode::Lost;
+            new_held = if ok { None } else { Some(v.clone()) };
             ok = false;
             event = 1.0;
         }
         if ok {
-            s.apply(&v, &sm)?;
+            new_xp = Some(s.applied(&s.p, &v, &sm)?);
         }
     }
+    if let Some((x, p)) = new_xp {
+        s.x = x;
+        s.p = p;
+    }
+    s.mode = new_mode;
+    s.held = new_held;
+    s.probation = new_probation;
+    s.recent = new_recent;
     // exact: a step count is far below 2^53
     #[allow(clippy::cast_precision_loss)]
     let step = s.step as f64;
