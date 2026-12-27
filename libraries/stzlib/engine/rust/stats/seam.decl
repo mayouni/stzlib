@@ -229,3 +229,11 @@ stzengineodeat                       ode::at(handle<ode::OdeSolution>, finite)  
 stzengineodederivativeat             ode::derivative_at(handle<ode::OdeSolution>, finite)                -> list?
 stzengineodelargestdefect            ode::largest_defect(handle<ode::OdeSolution>)                       -> f64?
 stzengineodefree                     ode::free(release<ode::OdeSolution>)                                -> i32?
+
+# MATH-BRANCH-CUT-01 -- calls the Zig never had (engine/rust/PORTING.md section 5), written by stzlib-math, the group's
+# owning desk: the complex logarithm, exponential, square root and power under the branch-cut policy of C99 Annex G and
+# Python's cmath (complexfn.rs). Going back to the kept Zig file loses these four names.
+stzenginecomplexlog                  complexfn::log(finite, finite)                                      -> list?
+stzenginecomplexexp                  complexfn::exp(finite, finite)                                      -> list?
+stzenginecomplexsqrt                 complexfn::sqrt(finite, finite)                                     -> list?
+stzenginecomplexpow                  complexfn::pow(finite, finite, finite, finite)                      -> list?

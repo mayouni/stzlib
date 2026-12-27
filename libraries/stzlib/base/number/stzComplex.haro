@@ -19,9 +19,14 @@
 # That refusal was right -- returning the eigenvalues of (A + A')/2 and letting you
 # believe they belong to A would have been far worse -- and this is the type it named.
 #
-# WHAT IS DELIBERATELY ABSENT: log, the inverse trigonometric functions, and general
-# powers. Each needs a branch-cut policy, nothing asks for one yet, and a guessed
-# branch cut is a wrong answer a library cannot take back later.
+# THE BRANCH CUTS (MATH-BRANCH-CUT-01, 2026-12-27). A guessed branch cut is a wrong
+# answer a library cannot take back later, so log, the square root and general powers
+# came only with a WRITTEN policy, C99 Annex G's and Python's cmath's: arg z in
+# (-pi, pi]; log and the square root cut along the negative real axis, the sign of
+# zero naming the side of a point on the cut (log(-1 + 0i) = i pi, log(-1 - 0i) =
+# -i pi); exp has no cut; z ** w as Python computes it. They are computed in the
+# engine (engine/rust/stats/src/complexfn.rs). The inverse trigonometric functions
+# are still absent: their cuts are a policy of their own, to be written the same way.
 
 # Builds a complex number from its real and imaginary parts, ready to chain on.
 #
@@ -303,6 +308,61 @@ class stzComplex from stzObject
 			xA = this.DividedBy(pxZ)
 			return new stzComplex(xA[1], xA[2])
 		end
+	# Returns the principal logarithm as a pair [ re, im ]: ln|z| + i arg z, the argument in (-pi, pi].
+	#
+	#   returns    a list [ re, im ] of floats
+	#   note       its branch cut is the negative real axis, and the sign of zero says on which side of
+	#              it a point of the axis lies: log(-1 + 0i) = i pi, log(-1 - 0i) = -i pi, as in C99 and
+	#              Python's cmath; LogarithmQ answers a new stzComplex
+	#   warning    log 0 is refused by name
+	#   see        Exponential, SquareRoot, Power
+	def Logarithm
+		return _StzComplexEngine("log", [ Float(@nRe), Float(@nIm) ])
+	end
+		def LogarithmQ
+			return new stzComplex(this.Logarithm(), 0)
+		end
+	# Returns e raised to this number as a pair [ re, im ]: e^re (cos im + i sin im), with no branch cut.
+	#
+	#   returns    a list [ re, im ] of floats
+	#   note       ExponentialQ answers a new stzComplex
+	#   warning    a result past the largest float is refused by name
+	#   see        Logarithm
+	def Exponential
+		return _StzComplexEngine("exp", [ Float(@nRe), Float(@nIm) ])
+	end
+		def ExponentialQ
+			return new stzComplex(this.Exponential(), 0)
+		end
+	# Returns the principal square root as a pair [ re, im ]: the root whose real part is at least 0.
+	#
+	#   returns    a list [ re, im ] of floats
+	#   note       the same cut as the logarithm: sqrt(-4 + 0i) = 2i, sqrt(-4 - 0i) = -2i;
+	#              SquareRootQ answers a new stzComplex
+	#   see        Logarithm, Power
+	def SquareRoot
+		return _StzComplexEngine("sqrt", [ Float(@nRe), Float(@nIm) ])
+	end
+		def SquareRootQ
+			return new stzComplex(this.SquareRoot(), 0)
+		end
+	# Returns this number raised to another as a pair [ re, im ], as Python computes z ** w.
+	#
+	#   pxW        the exponent: a plain number, a pair [ re, im ] or a stzComplex
+	#   returns    a list [ re, im ] of floats
+	#   note       a whole exponent of size at most 100 is a product, exact for a Gaussian integer
+	#              and meeting no cut; any other goes through |z| and arg z, and inherits the
+	#              logarithm's cut; 0 ** 0 is 1; PowerQ answers a new stzComplex
+	#   warning    0 to a negative or complex power, and a result past the largest float, are
+	#              refused by name
+	#   see        Logarithm, SquareRoot
+	def Power(pxW)
+		xW = this._PartsOf(pxW)
+		return _StzComplexEngine("pow", [ Float(@nRe), Float(@nIm), Float(xW[1]), Float(xW[2]) ])
+	end
+		def PowerQ(pxW)
+			return new stzComplex(this.Power(pxW), 0)
+		end
 	# TRUE if the other number has the same real and imaginary parts.
 	#
 	#   pxZ        the number to compare with: a plain number, a pair [ re, im ] or a stzComplex
@@ -325,4 +385,28 @@ class stzComplex from stzObject
 		end
 		StzRaise("Give me a number, a [re, im] pair, or another stzComplex.")
 	end
+end
+
+# One crossing to the engine's complex functions, the answer read back as floats; an engine without them is
+# said in words, and an engine refusal keeps its reason without the engine's own name.
+func _StzComplexEngine(tWhich, vfArgs)
+	vxR = []
+	try
+		if tWhich = "log"
+			vxR = StzEngineComplexLog(vfArgs[1], vfArgs[2])
+		elseif tWhich = "exp"
+			vxR = StzEngineComplexExp(vfArgs[1], vfArgs[2])
+		elseif tWhich = "sqrt"
+			vxR = StzEngineComplexSqrt(vfArgs[1], vfArgs[2])
+		else
+			vxR = StzEngineComplexPow(vfArgs[1], vfArgs[2], vfArgs[3], vfArgs[4])
+		end
+	catch oErr
+		tMsg = oErr.Message()
+		if StkFindFirst("without definition", tMsg) > 0
+			StzRaise("The engine lacks the complex functions (StzEngineComplexLog, Exp, Sqrt and Pow, MATH-BRANCH-CUT-01): they are in the Rust stats library built since that task, and a stats library built before it, or from the Zig, does not have them.")
+		end
+		StzRaise(StzReplace(tMsg, "stzenginecomplex" + tWhich + ": ", ""))
+	end
+	return [ Float(vxR[1]), Float(vxR[2]) ]
 end

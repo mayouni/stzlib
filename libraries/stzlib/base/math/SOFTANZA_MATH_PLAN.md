@@ -1648,6 +1648,27 @@ words ("the engine lacks smoothed least squares ..."), tried on the shared
 engine of today. The choice costs about 170 QR solves: milliseconds at n = 40,
 about a minute at n = 500.
 
+### M7 row 6 -- the branch cuts, BUILT 2026-12-27 (MATH-BRANCH-CUT-01)
+
+**The policy, written before any code**: C99 Annex G's and Python's cmath's, so the library never guesses one and a
+program moved from either reads the same answers. arg z in (-pi, pi]; log z = ln|z| + i arg z and sqrt z (its real
+part at least 0) cut along the negative real axis, the SIGN OF ZERO naming the side of a point on the cut -- Haro
+keeps it, measured: ATan2(-0.0, -1.0) = -pi; exp has no cut; z ** w as Python computes it, a whole exponent of size at
+most 100 by products (exact for a Gaussian integer, meeting no cut), any other through |z| and arg z. log 0, 0 to a
+negative or complex power, and a result past the largest float are refused by name. The inverse trigonometric
+functions stay absent: their cuts are a policy of their own, to be written the same way.
+
+**Built**: the engine in the Rust stats crate (`engine/rust/stats/src/complexfn.rs`, four names at the end of its
+`seam.decl`, PORTING.md section 5), each function CPython's line for line (cmathmodule.c's c_log, c_sqrt, c_exp;
+complexobject.c's complex_pow) over the engine's own zmath; the face on `stzComplex`: `Logarithm`, `Exponential`,
+`SquareRoot`, `Power(w)`, each with a Q form answering a new stzComplex. **Proof**: `base/test/math/
+complex_cut_narrated.haro`, frozen at 3a505b0a3 before the code, reads **25 of 25** (one stated revision of its own
+lettering): exp(log z) = z to 1e-15 of |z| above, below and on the cut, back on the same side; the negative that
+crossing the cut jumps by 2 pi; cmath's values to 1e-15 or 1e-16; the products exact; four refusals. The stats
+group's frozen guard is unchanged (1,237 passed, 25 not run without a GPU library); the seam gate passes (205 + 12).
+**Still owed for this row**: the picture of the plane with its cut, which waits on the move of
+`stzComplexPlaneFigure.ring` to .haro.
+
 ### The notation moves to .haro (2026-12-27)
 
 `base/math/stzMathNotation.ring` became `stzMathNotation.haro` (stzBase loads it), by Haro's converter and ten
