@@ -216,3 +216,30 @@ the shared engine and compared with the shared engine itself, whose five are the
   give the same output before and after it, but for the line numbers in error messages, which moved by 14.
 
 stz_list and stz_yielder come from one commit, always: they read one list type.
+
+## The staged build of 2026-12-27, checked: eight libraries may be shared
+
+Staging holds stzlib 729d85b9a. Eight of its files are checked for sharing, on haro 0.97 (e1b0f54e). Each equals a
+build made apart from it: the five of part 3b and stz_crypto this desk's, stz_stats and stz_matrix the math desk's.
+
+| library | staged sha256 | now shared | its guard, on the staged file |
+|---|---|---|---|
+| stz_crypto | 2da8fbb1f104b2fc | Rust, with the fault of SECURITY-XMLCOST-01 | 309 of 309, es384 51 of 51, xml_cost 14 of 14 |
+| stz_list | d751c862861d869f | Zig | 462 of 462 |
+| stz_yielder | b6670646bf7650e0 | Zig | 132 of 132 |
+| stz_string | c82f5e0b659e6366 | Zig | 2,588 of 2,588 |
+| stk_string | f38f08b76c54e711 | Zig | 2,588 of 2,588 |
+| stz_number | c70c3b082ed41e25 | Zig | 341 of 341 |
+| stz_stats | 9d37c601b860c58c | Rust, without the ODE solver | 1,262 of 1,262 |
+| stz_matrix | 24a58cceb1ec5416 | Rust, without the smoothing and the estimator | 471 of 471 |
+
+- **Programs, all eight in place of the shared ones:** 92 that use mathematics, statistics, matrices, numbers or neural
+  networks. None is worse. Seven fail alike on both. Five fail on the shared engine and pass here: ode, ode_limits,
+  smoothlsq, estimator, estimator_limits, whose calls the shared libraries do not have.
+- **The comparison of 1,677 programs above still holds for the five of part 3b.** The files tested then differ from the
+  staged ones in five or six bytes: the checksum, and three source line numbers in error texts, each 32 higher because
+  a function was added above them in the seam crate.
+- **What it costs:** reading a text one character at a time from a program is about 1.7 times slower than on the Zig.
+- **What stays:** the Zig files of the five are kept beside the shared engine, so that going back is a copy.
+
+Sharing them waits on the Principal's word.
