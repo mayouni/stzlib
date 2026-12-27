@@ -1564,6 +1564,90 @@ substance, so the engine computes it, and a refused solve says why):
   floats at t, a right-hand side that is not finite, a start of the wrong length,
   an interval that does not run forward, a program that is not a tape.
 
+**Built 2026-12-27, in Rust, by this desk (RUST-ODE-SEAM-01 answered yes)**: the
+stzlib-rust desk ruled that the owning desk writes a call the Zig never had in
+its group's crate (`engine/rust/PORTING.md` section 5, stzlib 1d4ab8853). Three
+commits, each read by that desk before main: the seam (`Args::handle_in_list`,
+1aea57bfb, which lends a tape handle named inside the list of right-hand sides
+and refuses a dead, fractional, foreign or wrong-kind one by its item), then
+the stats crate: `engine/rust/stats/src/ode.rs`, eight names at the END of
+`seam.decl`, and three crate-wide reads of a tape in `part_c` (its variable
+count, its node count, its value); nothing of the ported code changes. One
+difference from the contract above: a dead handle, or one that names no tape,
+is RAISED by the seam, naming the item, as every handle refusal of the seam is;
+everything that depends on the data answers 0 and a reason.
+
+**Proved, on haro.exe 0.97 with this desk's stats library in a private engine
+folder** (the shared one untouched): `ode_narrated.haro` reads **23 of 23** on
+its first run, and the step counts are SciPy's own -- 53 for the decay, 198,002
+for the oscillator, 337 for Robertson -- with the decay's largest defect
+7.39e-8 against SciPy's 7.4e-8, so the port follows RK45 step for step. The
+group's frozen stats guard reads 1,237 passed, 0 failed, 25 not run (the device
+scene, no GPU library named), line for line as on the shared library; the seam
+gate passes (205 names in the Zig's order, the 8 added after them); 0 compiler
+warnings; the release build takes 28-38 s with a peak of 412 MB.
+
+**The Rust desk's read found two defects at the edge of the floats, fixed the
+same day**: an interval whose length t1 - t0 is not finite (-1.7e308 to 1.7e308)
+looped forever, since its first step was infinite and no rejection shrinks an
+infinite step; and a solution that overflowed (y' = 1e300 to t = 1e10) was
+accepted with an end of inf, since an infinite y_new made the error's scale
+infinite and the error 0. The first is now refused at the start, the second
+rejects the step and ends the solve saying the SOLUTION left the range of floats.
+`base/test/math/ode_limits_narrated.haro`, frozen at c757b3169 before the fix
+(reproduced: a hang to the timeout, and 334 steps ending at inf), reads 8 of 8
+after it, with the step counts 53, 198,002 and 337 held EXACTLY.
+
+**What going back costs**: the kept Zig stats library has none of the eight
+calls. The face then refuses at `init`, in words ("The engine lacks the ODE
+solver ..."), tried with the shared engine of today, which is a Rust stats
+library built before these calls. A whole number in an engine list crosses
+into `.haro` as an integer, which does not mix with a float, so the face turns
+every answer into floats. The face stays loaded on purpose, not by `stzBase`,
+until the shared engine carries the calls: the Haro desk stages the library,
+the stzlib-rust desk checks it, and sharing waits on the Principal's word.
+
+### RADAR-SMOOTHLSQ-01 -- least squares with a smoothing term (adopted 2026-12-27)
+
+**Where it comes from**: Radar rebuilt a published example of a physics-informed
+network that finds the heat entering a solid from noisy temperatures (stzradar
+b0cd568), and showed that least squares with a little smoothing solves the same
+case in a millisecond: the unknown enters the heat equation linearly. It asked
+this plane for a named form "where the amount of smoothing is given or is chosen
+from the data". Adopted the same day.
+
+**Deliverable**: `stzMatrix.SmoothedLeastSquaresFor(vB, Smoothing:, Order:)`,
+the x that minimises |A x - b|^2 + s |D x|^2 with D the differences of order 0
+(ridge), 1 or 2 (2 by default), and `stzMatrix.SmoothingFor(vB, Order:)`, the s
+chosen by generalised cross-validation, which the first uses when no s is given.
+Both in the engine, in the Rust matrix crate (`engine/rust/matrix/src/smooth.rs`,
+two names at the end of its `seam.decl`), the third commit of RUST-ODE-SEAM-01
+after the seam and the stats ones; calls the Zig never had. The stacked system
+[A; sqrt(s) D] is solved by the crate's Householder QR, so no matrix is squared,
+and trace(H_s) is the squared norm of the first m rows of its thin Q. s runs on
+a grid relative to |A|^2 / |D|^2, refined by golden section, so the choice does
+not move when the units do.
+
+**Proof, frozen before the code** (`base/test/math/smoothlsq_narrated.haro`,
+e53fc7271, with `_gen_smoothlsq_reference.py` and `smoothlsq_heat.txt`): the case
+is a sensor a fifth of the way into the slab, condition number 57, where a plain
+solve misses the true flow by 21.3% (Radar's own sensor at the heated face is
+easy, 5% either way). The guard keeps SAMENESS with NumPy (the chosen s, the
+solution, two given smoothings) apart from RIGHTNESS, which no implementation
+produced: the error against the true flow, the peaks in place, invariance to
+the units, and four closed forms worked by hand (ridge, first differences,
+s = 0 as plain least squares, the straight-line limit of order 2).
+
+**Built 2026-12-27, 17 of 17 on its first run** (haro 0.97, this desk's matrix
+library in a private engine folder): s = 1.889465e-4 against NumPy's 1.889463e-4,
+the flow within 8.37% of the truth against 21.3% for the plain solve. The
+group's frozen matrix guard reads 471 of 471, line for line as on the shared
+library; the seam gate passes (88 names in the Zig's order, 2 after them); the
+doc gate reads 0 errors. On an engine without the calls, the face says so in
+words ("the engine lacks smoothed least squares ..."), tried on the shared
+engine of today. The choice costs about 170 QR solves: milliseconds at n = 40,
+about a minute at n = 500.
+
 ### M8 -- A check of a composed formula (RADAR-TYPEDCOMPOSE-01, adapted 2026-12-15)
 
 **Where it comes from**: Marom and Buehler (MIT, FormalGen, arXiv 2611.41809)

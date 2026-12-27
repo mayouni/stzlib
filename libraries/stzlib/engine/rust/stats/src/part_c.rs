@@ -153,6 +153,22 @@ pub struct Grad {
     root: u32,
 }
 
+/// What the ODE solver (`crate::ode`, RUST-ODE-SEAM-01) reads of a tape; nothing of the ported code changes.
+impl Grad {
+    /// How many variables the tape reads, as it was compiled.
+    pub(crate) fn vars(&self) -> usize {
+        self.n_vars
+    }
+    /// How many nodes it holds: the length of the buffer `value_into` takes.
+    pub(crate) fn nodes(&self) -> usize {
+        self.nodes.len()
+    }
+    /// The tape's value at x, through `tape_value`; `val` holds `nodes()` numbers.
+    pub(crate) fn value_into(&self, x: &[f64], val: &mut [f64]) -> f64 {
+        tape_value(self, x, val)
+    }
+}
+
 #[derive(Debug)]
 enum ParseError {
     UnexpectedCharacter,

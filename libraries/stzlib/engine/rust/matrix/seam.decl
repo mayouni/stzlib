@@ -100,3 +100,9 @@ stzenginematrixminnormsolve          matrix::min_norm_solve(nullable<matrix::Mat
 stzenginematrixispositivedefinite    matrix::is_positive_definite(nullable<matrix::Matrix>)                    -> i32
 stzenginematrixpower                 matrix::power(nullable<matrix::Matrix>, f64)                              -> none
 stzenginematrixnewfromlist           native::new_from_list!
+
+# RADAR-SMOOTHLSQ-01 (RUST-ODE-SEAM-01 part (b)) -- calls the Zig never had (engine/rust/PORTING.md section 5), written
+# by stzlib-math, the group's owning desk: least squares with a smoothing term, and the choice of its amount by
+# generalised cross-validation (smooth.rs). Going back to the kept Zig file loses these two names.
+stzenginematrixsmoothedleastsquares  smooth::solve(handle<matrix::Matrix>, list<finite>, finite, usize)    -> list?
+stzenginematrixchoosesmoothing       smooth::choose(handle<matrix::Matrix>, list<finite>, usize)           -> f64?

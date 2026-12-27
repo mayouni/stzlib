@@ -20,9 +20,14 @@
 # It needs no reference answer: it is a second measurement of the same truth
 # beside a comparison with a known solution (RADAR-PILNO-01).
 #
-# STATUS: the engine calls this face makes (StzEngineOde*) are proposed to the
-# stzlib-rust desk (RUST-ODE-SEAM-01) and written in the Rust stats crate after
-# the switch's wave 3a. Until then this file is not loaded by stzBase.
+# THE ENGINE. The eight calls this face makes (StzEngineOde*) are in the Rust
+# stats library (engine/rust/stats/src/ode.rs, RUST-ODE-SEAM-01), calls the Zig
+# library never had: on a stats library built before them, or from the Zig, they
+# are absent, and init says so in words instead of stopping on an undefined
+# function. Until the shared engine carries them this file is loaded on purpose
+# (load "math/stzOdeSolver.haro"), not by stzBase. A whole number in an engine
+# list arrives as an integer, so every answer of the face is turned into floats
+# here, where an integer and a float do not mix.
 
 # Holds a system of ordinary differential equations as formulas and solves it in the engine by Dormand-Prince with error control.
 #
@@ -61,6 +66,9 @@ class stzOdeSolver from stzObject
 		nN = Len(pvFormulas)
 		if nN = 0 or Len(pvNames) != nN
 			StzRaise("A system has one formula per unknown: " + StzTextOf(nN) + " formula(s) and " + StzTextOf(Len(pvNames)) + " name(s) were given.")
+		end
+		if not _StzOdeEngineHasSolver()
+			StzRaise("The engine lacks the ODE solver (StzEngineOdeSolve and its seven companions, RUST-ODE-SEAM-01): they are in the Rust stats library built since that task, and a stats library built before it, or from the Zig, does not have them.")
 		end
 		tVars = "t"
 		@vtNames = []
@@ -153,7 +161,7 @@ class stzOdeSolver from stzObject
 	#   warning    a time outside the interval, or a call before Solve, is refused by name
 	#   see        DerivativeAt, Solve
 	def ValueAt(pnTime)
-		return StzEngineOdeAt(@nSolution, this._TimeIn(pnTime))
+		return _StzOdeFloats(StzEngineOdeAt(@nSolution, this._TimeIn(pnTime)))
 	end
 
 	# Returns the unknowns' derivatives at a time, from the same continuous extension: what the defect compares with f.
@@ -162,7 +170,7 @@ class stzOdeSolver from stzObject
 	#   returns    a list of floats, one per unknown
 	#   see        ValueAt, LargestDefect
 	def DerivativeAt(pnTime)
-		return StzEngineOdeDerivativeAt(@nSolution, this._TimeIn(pnTime))
+		return _StzOdeFloats(StzEngineOdeDerivativeAt(@nSolution, this._TimeIn(pnTime)))
 	end
 
 	# Returns how many steps the solve accepted.
@@ -180,7 +188,7 @@ class stzOdeSolver from stzObject
 	#   see        Steps
 	def Times
 		this._NeedSolution()
-		return StzEngineOdeTimes(@nSolution)
+		return _StzOdeFloats(StzEngineOdeTimes(@nSolution))
 	end
 
 	# Returns the largest defect of the solution: how far its derivative misses the equation, at every step's midpoint, scaled by |f| + Absolute.
@@ -191,7 +199,7 @@ class stzOdeSolver from stzObject
 	#   see        DerivativeAt
 	def LargestDefect
 		this._NeedSolution()
-		return StzEngineOdeLargestDefect(@nSolution)
+		return Float(StzEngineOdeLargestDefect(@nSolution))
 	end
 
 	# Returns the right-hand side's value at a time and a point, from the same tapes the solve used.
@@ -248,4 +256,25 @@ class stzOdeSolver from stzObject
 		end
 		return fT
 	end
+end
+
+# Whether the engine has the ODE solver: its one call without an effect, tried once.
+func _StzOdeEngineHasSolver
+	bHas = true
+	try
+		StzEngineOdeWhy()
+	catch oErr
+		bHas = false
+	end
+	return bHas
+end
+
+# The numbers of an engine list as floats: a whole number crosses as an integer.
+func _StzOdeFloats(pvNumbers)
+	vfOut = []
+	nN = Len(pvNumbers)
+	for i = 1 to nN
+		vfOut + Float(pvNumbers[i])
+	end
+	return vfOut
 end

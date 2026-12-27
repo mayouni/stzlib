@@ -8,6 +8,9 @@
 //!
 //! Since ggml is C++, this crate builds for x86_64-pc-windows-gnullvm, linked by zig (engine/rust/CPP-TARGET.md,
 //! RUSTPORT-CPP-01); stz_ggml's build script refuses any other target before a compiler runs.
+//!
+//! And one module the Zig never had (engine/rust/PORTING.md section 5): `smooth`, least squares with a smoothing term
+//! and the choice of its amount by cross-validation (2 names, RADAR-SMOOTHLSQ-01, by stzlib-math).
 
 pub mod eigen;
 pub mod ggml;
@@ -15,6 +18,8 @@ pub mod linalg;
 pub mod matrix;
 pub mod native;
 pub mod sparse;
+/// RADAR-SMOOTHLSQ-01: calls the Zig never had, written by the group's owning desk (PORTING.md section 5).
+pub mod smooth;
 pub mod zmath;
 
 /// The natives and the table `NATIVES`, generated from seam.decl.

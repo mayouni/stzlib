@@ -1,0 +1,204 @@
+# THE GUARD OF RADAR-SMOOTHLSQ-01: stzMatrix.SmoothedLeastSquaresFor, least squares
+# with a smoothing term, minimising |A x - b|^2 + s |D x|^2 (D the differences of
+# order 0, 1 or 2), where s is given or is chosen from the data by generalised
+# cross-validation (SmoothingFor).
+#
+# FROZEN BEFORE THE ENGINE CODE IT JUDGES (engine/rust/PORTING.md section 1). The
+# case is a hidden heat flow, after Radar's rebuild of a published example
+# (stzradar b0cd568): a sensor a fifth of the way into a slab reads the
+# temperature 40 times, and the 40 values of the flow heating the far face are
+# found from them. _gen_smoothlsq_reference.py beside this file builds the case
+# (smoothlsq_heat.txt: A, the readings b with 1% noise, the TRUE flow, and NumPy's
+# smoothed solution) and runs the same choice of s in NumPy.
+#
+# TWO KINDS OF CHECK, kept apart. SAMENESS: the engine's s and solution are
+# NumPy's -- two implementations of one method agree. RIGHTNESS: the flow found
+# is held to the TRUE flow, which no implementation produced, and the closed
+# forms of scene 4 are worked by hand. A method that is the same as NumPy's and
+# wrong would pass the first kind and fail the second.
+#
+#   cd libraries/stzlib/base/test/math
+#   haro smoothlsq_narrated.haro          (STZ_ENGINE_DIR names the engine root)
+load "../../stzBase.ring"
+
+$nPass = 0
+$nFail = 0
+
+vvRows = _ReadRows("smoothlsq_heat.txt")
+vvA = []
+for i = 1 to 40
+	vvA + vvRows[i]
+end
+vfB = vvRows[41]
+vfTrue = vvRows[42]
+vfNumPy = vvRows[43]
+
+? "-- 1. THE HIDDEN HEAT FLOW: THE SMOOTHING IS CHOSEN FROM THE DATA"
+oA = new stzMatrix(vvA)
+fS = oA.SmoothingFor(vfB)
+chk("cross-validation chooses s = 1.8894633e-4, NumPy's, to a relative 1e-4  [" + String(fS) + "]", _Rel(fS, 0.00018894633469447244f) < 0.0001f)
+vfQ = oA.SmoothedLeastSquaresFor(vfB)
+chk("the smoothed solution is NumPy's to 1e-6 in each of its 40 values", Len(vfQ) = 40 and _Worst(vfQ, vfNumPy) < 0.000001f)
+fErr = _RelErr(vfQ, vfTrue)
+chk("RIGHTNESS: the flow found is within 10% of the true flow (NumPy's: 8.37%)  [" + String(fErr) + "]", fErr < 0.1f)
+vfPlain = oA.LeastSquaresFor(vfB)
+fPlain = _RelErr(vfPlain, vfTrue)
+chk("the plain least squares misses the true flow by more than twice as much (21.3%)  [" + String(fPlain) + "]", fPlain > 2.0f * fErr)
+chk("both peaks of the flow are where they are: the largest value before t = 0.5 is at t = 0.29 or 0.31, after it at t = 0.69 or 0.71",
+	_PeakAt(vfQ, 1, 20) >= 12 and _PeakAt(vfQ, 1, 20) <= 13 and _PeakAt(vfQ, 21, 40) >= 28 and _PeakAt(vfQ, 21, 40) <= 29)
+
+? "-- 2. A SMOOTHING GIVEN BY HAND"
+vfQ4 = oA.SmoothedLeastSquaresFor(vfB, Smoothing: 0.0001)
+chk("with s = 1e-4 the error against the true flow is NumPy's, 0.0975090246, to 1e-6", _Near(_RelErr(vfQ4, vfTrue), 0.09750902460240828f, 0.000001f))
+vfQ6 = oA.SmoothedLeastSquaresFor(vfB, Smoothing: 0.000001)
+chk("with s = 1e-6, too little, the error is NumPy's 0.2053652505 to 1e-6: the noise comes back", _Near(_RelErr(vfQ6, vfTrue), 0.20536525045356405f, 0.000001f))
+
+? "-- 3. THE CHOICE DOES NOT DEPEND ON THE UNITS"
+vvBig = []
+for i = 1 to 40
+	vfRow = []
+	for j = 1 to 40
+		vfRow + (1000.0f * vvA[i][j])
+	end
+	vvBig + vfRow
+end
+vfBigB = []
+for i = 1 to 40
+	vfBigB + (1000.0f * vfB[i])
+end
+oBig = new stzMatrix(vvBig)
+fBigS = oBig.SmoothingFor(vfBigB)
+chk("A and b in units a thousand times smaller: s is a million times larger, to a relative 1e-4", _Rel(fBigS / 1000000.0f, fS) < 0.0001f)
+chk("and the flow found is the same to 1e-6", _Worst(oBig.SmoothedLeastSquaresFor(vfBigB), vfQ) < 0.000001f)
+
+? "-- 4. CLOSED FORMS, WORKED BY HAND"
+# ridge (order 0), A = I: (1 + s) x = b, so x = (2, 4) / 2
+vfR = new stzMatrix([ [ 1, 0 ], [ 0, 1 ] ]).SmoothedLeastSquaresFor([ 2, 4 ], Smoothing: 1, Order: 0)
+chk("order 0, A = I, b = (2, 4), s = 1: x = (1, 2) to 1e-12", _Near(vfR[1], 1.0f, 0.000000000001f) and _Near(vfR[2], 2.0f, 0.000000000001f))
+# order 1, A = I3: (I + D'D) x = b, with D'D = [[1,-1,0],[-1,2,-1],[0,-1,1]]; by symmetry x = (a, 2a, a), 4a = 3
+vfF = new stzMatrix([ [ 1, 0, 0 ], [ 0, 1, 0 ], [ 0, 0, 1 ] ]).SmoothedLeastSquaresFor([ 0, 3, 0 ], Smoothing: 1, Order: 1)
+chk("order 1, A = I, b = (0, 3, 0), s = 1: x = (0.75, 1.5, 0.75) to 1e-12", _Near(vfF[1], 0.75f, 0.000000000001f) and _Near(vfF[2], 1.5f, 0.000000000001f) and _Near(vfF[3], 0.75f, 0.000000000001f))
+# no smoothing: the plain least squares, A'A x = A'b, [[2,1],[1,2]] x = (5, 6)
+oT = new stzMatrix([ [ 1, 0 ], [ 0, 1 ], [ 1, 1 ] ])
+vfZ = oT.SmoothedLeastSquaresFor([ 1, 2, 4 ], Smoothing: 0, Order: 0)
+chk("s = 0 is the plain least squares: x = (4/3, 7/3) to 1e-12, and LeastSquaresFor's answer", _Near(vfZ[1], 1.3333333333333333f, 0.000000000001f) and _Near(vfZ[2], 2.3333333333333335f, 0.000000000001f) and _Worst(vfZ, oT.LeastSquaresFor([ 1, 2, 4 ])) < 0.000000000001f)
+# order 2 with a very large s: D x is forced to 0, so x is the straight line that fits b best
+vfL = new stzMatrix([ [ 1, 0, 0, 0, 0 ], [ 0, 1, 0, 0, 0 ], [ 0, 0, 1, 0, 0 ], [ 0, 0, 0, 1, 0 ], [ 0, 0, 0, 0, 1 ] ]).SmoothedLeastSquaresFor([ 1, 3, 2, 5, 4 ], Smoothing: 100000000, Order: 2)
+chk("order 2, s = 1e8: x is the line fitted to b = (1, 3, 2, 5, 4), slope 0.8 through (3, 3): (1.4, 2.2, 3, 3.8, 4.6) to 1e-6",
+	_Worst(vfL, [ 1.4f, 2.2f, 3.0f, 3.8f, 4.6f ]) < 0.000001f)
+
+? "-- 5. WHAT CANNOT BE SOLVED IS REFUSED BY NAME"
+chk("observations of the wrong length are refused", _Refuses("length", "one observation per row"))
+chk("an order of differences other than 0, 1 or 2 is refused", _Refuses("order", "0, 1 or 2"))
+chk("a negative smoothing is refused", _Refuses("negative", "0 or above"))
+chk("dependent columns with no smoothing are refused, naming them", _Refuses("dependent", "dependent"))
+
+? "=============================================================="
+? " " + String($nPass) + " ok, " + String($nFail) + " failed"
+? "=============================================================="
+if $nFail > 0
+	Shutdown(1)
+end
+
+func chk(tLabel, bCond)
+	if bCond
+		$nPass++
+		? "   ok   " + tLabel
+	else
+		$nFail++
+		? "  FAIL  " + tLabel
+	end
+end
+
+# the rows of the data file, each a list of floats; lines beginning with # are skipped
+func _ReadRows(tFile)
+	vvOut = []
+	vtLines = StzSplit(Read(tFile), Char(10))
+	nL = Len(vtLines)
+	for i = 1 to nL
+		tLine = Trim(StzReplace(vtLines[i], Char(13), ""))
+		if tLine != "" and Left(tLine, 1) != "#"
+			vtParts = StzSplit(tLine, " ")
+			vfRow = []
+			nP = Len(vtParts)
+			for j = 1 to nP
+				vfRow + Float(vtParts[j])
+			end
+			vvOut + vfRow
+		end
+	end
+	return vvOut
+end
+
+func _Abs(fX)
+	if fX < 0.0f
+		return -fX
+	end
+	return fX
+end
+
+func _Near(fA, fB, fTol)
+	return _Abs(Float(fA) - fB) <= fTol
+end
+
+func _Rel(fA, fB)
+	return _Abs(Float(fA) - fB) / _Abs(fB)
+end
+
+# the largest difference between two lists of numbers, component by component
+func _Worst(vxA, vxB)
+	if Len(vxA) != Len(vxB)
+		return 1000000.0f
+	end
+	fW = 0.0f
+	nN = Len(vxA)
+	for i = 1 to nN
+		fD = _Abs(Float(vxA[i]) - Float(vxB[i]))
+		if fD > fW
+			fW = fD
+		end
+	end
+	return fW
+end
+
+# |x - truth| / |truth|, in the Euclidean norm
+func _RelErr(vxX, vfTruth)
+	fNum = 0.0f
+	fDen = 0.0f
+	nN = Len(vfTruth)
+	for i = 1 to nN
+		fD = Float(vxX[i]) - vfTruth[i]
+		fNum = fNum + fD * fD
+		fDen = fDen + vfTruth[i] * vfTruth[i]
+	end
+	return Sqrt(fNum) / Sqrt(fDen)
+end
+
+# where the largest value of a stretch of the list is, by its place in the whole list
+func _PeakAt(vxX, nFrom, nTo)
+	nAt = nFrom
+	for i = nFrom to nTo
+		if Float(vxX[i]) > Float(vxX[nAt])
+			nAt = i
+		end
+	end
+	return nAt
+end
+
+func _Refuses(tCase, tWords)
+	tMsg = ""
+	try
+		if tCase = "length"
+			new stzMatrix([ [ 1, 0 ], [ 0, 1 ], [ 1, 1 ] ]).SmoothedLeastSquaresFor([ 1, 2 ])
+		elseif tCase = "order"
+			new stzMatrix([ [ 1, 0 ], [ 0, 1 ], [ 1, 1 ] ]).SmoothedLeastSquaresFor([ 1, 2, 4 ], Smoothing: 1, Order: 3)
+		elseif tCase = "negative"
+			new stzMatrix([ [ 1, 0 ], [ 0, 1 ], [ 1, 1 ] ]).SmoothedLeastSquaresFor([ 1, 2, 4 ], Smoothing: -1)
+		else
+			new stzMatrix([ [ 1, 0 ], [ 1, 0 ], [ 1, 0 ] ]).SmoothedLeastSquaresFor([ 1, 2, 4 ], Smoothing: 0, Order: 0)
+		end
+	catch oErr
+		tMsg = oErr.Message()
+	end
+	return StkFindFirst(tWords, tMsg) > 0
+end
