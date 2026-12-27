@@ -94,12 +94,31 @@ if nOpen > 0 and nClose > nOpen
 	end
 end
 
-# C++-backed: the crate's build.rs carries CPP-TARGET.md's driver line
+# C++-backed: the crate's build.rs carries CPP-TARGET.md's driver line, or the build.rs of a crate its Cargo.toml names by
+# path does (stz_matrix and stz_neural carry no C++ of their own and link stz_ggml's); stz_gpu's line is in the build_c.rs
+# its build.rs includes
 tGnullvm = "x86_64-pc-windows-gnullvm"
 bCpp = false
-if tFolder != "" and FExists(tRoot + "/" + tFolder + "/build.rs")
-	if SubStr(Read(tRoot + "/" + tFolder + "/build.rs"), "const RUST_TARGET: &str = " + tQ + tGnullvm + tQ + ";") > 0
-		bCpp = true
+if tFolder != ""
+	vFolders = [tFolder]
+	vManifest = Str2List(Read(tRoot + "/" + tFolder + "/Cargo.toml"))
+	for i = 1 to Len(vManifest)
+		nAt = SubStr(vManifest[i], "path = " + tQ + "../")
+		if nAt > 0 and Left(Trim(vManifest[i]), 1) != "#"
+			tRest = SubStr(vManifest[i], nAt + 11)
+			vFolders + Left(tRest, SubStr(tRest, tQ) - 1)
+		end
+	end
+	for i = 1 to Len(vFolders)
+		vScripts = ["build.rs", "build_c.rs"]
+		for j = 1 to Len(vScripts)
+			tScript = tRoot + "/" + vFolders[i] + "/" + vScripts[j]
+			if FExists(tScript)
+				if SubStr(Read(tScript), "const RUST_TARGET: &str = " + tQ + tGnullvm + tQ + ";") > 0
+					bCpp = true
+				end
+			end
+		end
 	end
 end
 tLinker = CurrentDir() + "/zig-cc-gnullvm.cmd"

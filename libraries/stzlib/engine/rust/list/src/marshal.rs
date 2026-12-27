@@ -154,33 +154,17 @@ pub fn from_haro(l: &HaroList) -> (Vec<Plain>, Mode) {
 
 /// The engine list a Haro list marshals into.
 ///
-/// A list of numbers only, the common case, is made in one pass: no intermediate copy of the items, the nodes sized
-/// once, and the numbers kept for the first numeric pass. It ends as `from_haro` would: dense ints while every number
-/// is whole, else dense floats with every item a float. Measured on a million whole numbers, 2026-12-20: 0.11 s
-/// through `from_haro` and `with_mode`, against 0.03 s for the Zig (RUST-LISTMARSHAL-SPEED-01).
+/// A list of numbers only, the common case, keeps the numbers alone, as Zig's dense arrays do; its nodes are made when
+/// something first needs them (`List::dense`). It ends as `from_haro` would: dense ints while every number is whole,
+/// else dense floats with every item a float. A -0 is the int 0 to `number`, so it is kept as 0
+/// (RUST-LISTMARSHAL-SPEED-01).
 pub fn list_from_haro(l: &HaroList) -> List {
     let n = l.len();
     if n > 0 && (1..=n).all(|i| matches!(l.tag(i), TAG_INT | TAG_NUM)) {
-        let len = usize::try_from(n).expect("a u32 fits a usize");
-        let nums: Vec<f64> = (1..=n).map(|i| l.num(i)).collect();
-        let ints: Option<Vec<i64>> = nums
-            .iter()
-            .map(|&x| match number(x) {
-                Plain::Int(v) => Some(v),
-                _ => None,
-            })
-            .collect();
-        let mut nodes: Vec<core::Node> = Vec::with_capacity(len);
-        return match ints {
-            Some(ints) => {
-                nodes.extend(ints.into_iter().map(|v| core::Node::new(core::Value::Int(v))));
-                List::dense(nodes, Mode::Ints, nums)
-            }
-            None => {
-                nodes.extend(nums.iter().map(|&x| core::Node::new(core::Value::Float(x))));
-                List::dense(nodes, Mode::Floats, nums)
-            }
-        };
+        // adding 0 turns -0 into 0 and leaves every other number as it is
+        let nums: Vec<f64> = (1..=n).map(|i| l.num(i) + 0.0).collect();
+        let mode = if nums.iter().all(|&x| matches!(number(x), Plain::Int(_))) { Mode::Ints } else { Mode::Floats };
+        return List::dense(mode, nums);
     }
     let (items, mode) = from_haro(l);
     List::with_mode(&items, mode)
