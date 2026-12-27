@@ -1,0 +1,106 @@
+# THE LIMITS OF THE ROW 5 SOLVER -- MATH-RK45-01, stzOdeSolver at the edge of the
+# floats. A guard of its own beside ode_narrated.haro, which stays frozen at
+# 305ded3a3; written 2026-12-27 from the stzlib-rust desk's read of the engine
+# code (RUST-ODE-SEAM-01, stats commit 073b9cd1f), and FROZEN BEFORE THE FIX it
+# judges. That read found two defects, both reproduced here on the library of
+# 073b9cd1f before a line of the fix was written:
+#
+#   1. y' = 1e-300 from t = -1.7e308 to 1.7e308 never returned: t1 - t0 is
+#      infinite, so the first step is infinite, every stage is NaN, and a
+#      rejection multiplies an infinite step by 0.2. The step limit counts
+#      ACCEPTED steps only, so it never stops this. RUN UNDER A TIMEOUT: a hang
+#      here is the defect, and run_guards.py's GUARD_TIMEOUT reads it as a fail.
+#   2. y' = 1e300 from 0 to 1e10 with y(0) = 1 was ACCEPTED, with an end of inf:
+#      the right-hand side stays finite, and an infinite y_new makes the error's
+#      scale infinite, so the error read 0.
+#
+# And what the fix must not move: the steps the solver takes on ode_narrated's
+# three problems are SciPy RK45's EXACTLY -- 53, 198,002 and 337 -- where that
+# guard bounds them only within a factor of three.
+#
+#   cd libraries/stzlib/base/test/math
+#   haro ode_limits_narrated.haro          (STZ_ENGINE_DIR names the engine root)
+load "../../stzBase.ring"
+load "../../math/stzOdeSolver.haro"
+
+$nPass = 0
+$nFail = 0
+
+? "-- 1. AN INTERVAL LONGER THAN A FLOAT CAN HOLD IS REFUSED, AND THE SOLVE RETURNS"
+chk("y' = 1e-300 from -1.7e308 to 1.7e308: refused because t1 - t0 is not finite", StkFindFirst("longer than a float can hold", _RefusalOf("span")) > 0)
+# the control: a long interval whose length a float holds, 2e307, is still solved; y = 1 + 1e-300 (t + 1e307)
+oS = new stzOdeSolver([ "1e-300" ], [ "y" ])
+oS.SetTolerances(Relative: 0.001, Absolute: 0.000001)
+oS.Solve([ 1 ], From: -1.0e307f, To: 1.0e307f)
+chk("the same equation from -1e307 to 1e307, a length a float holds, is solved: y(1e307) = 1 + 2e7 to a relative 1e-9", _Rel(oS.ValueAt(1.0e307f)[1], 20000001.0f) < 0.000000001f)
+oS.Free()
+
+? "-- 2. A SOLUTION THAT LEAVES THE RANGE OF FLOATS IS REFUSED, NAMING THE SOLUTION"
+tWhy = _RefusalOf("overflow")
+chk("y' = 1e300 from 0 to 1e10, y(0) = 1: y passes the largest float, and the solve is refused, naming the solution", StkFindFirst("the solution left the range of floats", tWhy) > 0)
+chk("and the reason does not blame the right-hand side, which stays finite", tWhy != "" and StkFindFirst("right-hand side", tWhy) = 0)
+oG = new stzOdeSolver([ "1e300" ], [ "y" ])
+oG.SetTolerances(Relative: 0.001, Absolute: 0.000001)
+oG.Solve([ 1 ], From: 0, To: 1000000)
+chk("the same equation to t = 1e6, where y stays below 1e307, is solved, and its end is 1e306 to a relative 1e-9", _Rel(oG.ValueAt(1000000)[1], 1.0e306f) < 0.000000001f)
+oG.Free()
+
+? "-- 3. THE FIX MOVES NO STEP: SciPy RK45'S OWN COUNTS"
+oD = new stzOdeSolver([ "-y" ], [ "y" ])
+oD.Solve([ 1 ], From: 0, To: 5)
+chk("exponential decay to t = 5 at the default tolerances: 53 steps  [" + String(oD.Steps()) + "]", oD.Steps() = 53)
+oD.Free()
+oO = new stzOdeSolver([ "y2", "-y1" ], [ "y1", "y2" ])
+oO.SetTolerances(Relative: 0.0000000001, Absolute: 0.000000000001)
+oO.Solve([ 1, 0 ], From: 0, To: 2000.0f * 3.141592653589793f)
+chk("the harmonic oscillator for 1,000 periods: 198,002 steps  [" + String(oO.Steps()) + "]", oO.Steps() = 198002)
+oO.Free()
+oRob = new stzOdeSolver([ "-0.04*a + 10000*b*c", "0.04*a - 10000*b*c - 30000000*b^2", "30000000*b^2" ], [ "a", "b", "c" ])
+oRob.SetTolerances(Relative: 0.00000001, Absolute: 0.00000000000001)
+oRob.Solve([ 1, 0, 0 ], From: 0, To: 0.4)
+chk("Robertson's chemistry to t = 0.4: 337 steps  [" + String(oRob.Steps()) + "]", oRob.Steps() = 337)
+oRob.Free()
+
+? "=============================================================="
+? " " + String($nPass) + " ok, " + String($nFail) + " failed"
+? "=============================================================="
+if $nFail > 0
+	Shutdown(1)
+end
+
+func chk(tLabel, bCond)
+	if bCond
+		$nPass++
+		? "   ok   " + tLabel
+	else
+		$nFail++
+		? "  FAIL  " + tLabel
+	end
+end
+
+func _Rel(fA, fB)
+	fD = Float(fA) - fB
+	if fD < 0.0f
+		fD = -fD
+	end
+	return fD / fB
+end
+
+# the words a solve is refused with, or "" when it is not refused
+func _RefusalOf(tCase)
+	tMsg = ""
+	try
+		if tCase = "span"
+			oX = new stzOdeSolver([ "1e-300" ], [ "y" ])
+			oX.SetTolerances(Relative: 0.001, Absolute: 0.000001)
+			oX.Solve([ 1 ], From: -1.7e308f, To: 1.7e308f)
+		else
+			oX = new stzOdeSolver([ "1e300" ], [ "y" ])
+			oX.SetTolerances(Relative: 0.001, Absolute: 0.000001)
+			oX.Solve([ 1 ], From: 0, To: 10000000000)
+		end
+	catch oErr
+		tMsg = oErr.Message()
+	end
+	return tMsg
+end
