@@ -19,3 +19,4 @@ stz_tls = { path = "../http/tls" }
 
 [build-dependencies]
 stz_bridgegen = { path = "../bridgegen" }
+stz_cbuild = { path = "../cbuild" }

@@ -12,7 +12,8 @@ oReactor = new stzReactor()
 
 Scenario("The reactor reports its libuv backend version")
     Given("a reactor")
-    Then("Version() looks like a 1.x libuv", StzFindFirst("1.", oReactor.Version()) > 0, TRUE)
+    Then("Version() names libuv 1.x, or the Rust standard library",
+        StzFindFirst("1.", oReactor.Version()) > 0 or StzFindFirst("Rust standard library", oReactor.Version()) > 0, TRUE)
 EndScenario()
 
 Scenario("A timer submitted through the class fires")

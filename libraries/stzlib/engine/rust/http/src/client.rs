@@ -21,9 +21,9 @@
 //!   off, as libcurl's VERIFYPEER and VERIFYHOST; `sslcert` and `sslkey` name a PEM certificate and key, where Schannel
 //!   takes a PFX file or a store path; Schannel's revocation check and its fetching of missing intermediate
 //!   certificates are not carried; through a proxy, https goes in a CONNECT tunnel, as libcurl's does;
-//! * a body and the header block are kept whole: curlcore.zig answers -2 past the bridge's 4 MiB, and stops keeping
-//!   headers past 64 KiB. A body that is DECODED has a limit here too, DECODED_CAP, and answers -2 past it: a few
-//!   kilobytes of gzip can hold gigabytes;
+//! * the header block is kept whole: curlcore.zig stops keeping headers past 64 KiB;
+//! * a body past the caller's limit (Call::most) ends the request there, where curlcore.zig reads the rest and drops
+//!   it: the status and the words are the same (HTTP-BODYLIMIT-01);
 //! * authtype=digest, ntlm and negotiate are not carried, and authtype=any sends Basic at once where libcurl first
 //!   asks the server which scheme it takes (HTTP-AUTH-01);
 //! * encodings are read as libcurl reads them when the `acceptencoding` option is given (decode.rs, HTTP-GZIP-01);
@@ -44,8 +44,6 @@ const MAX_REDIRS: u32 = 10;
 const MAX_IDLE: usize = 8;
 /// A download gives up when a read waits this long for a byte (CURLOPT_LOW_SPEED_TIME, 60 s).
 const DOWNLOAD_STALL: Duration = Duration::from_secs(60);
-/// The most bytes a compressed answer may grow to. A download has its own check, the size it was asked for.
-const DECODED_CAP: usize = 64 * 1024 * 1024;
 
 /// The header block of the last request's answers.
 static HEADERS: Mutex<Vec<u8>> = Mutex::new(Vec::new());
@@ -248,7 +246,7 @@ pub enum Fail {
     Curl(String),
     /// the body's receiver refused a piece (a download past its size, or a file that cannot be written)
     Sink,
-    /// a compressed answer that grows past DECODED_CAP
+    /// an answer longer than Call::most
     TooLarge,
 }
 
@@ -795,7 +793,7 @@ fn undecoded(b: Bad) -> Fail {
     }
 }
 
-/// `read_body` with its encodings undone. `capture` is false for a download, whose receiver counts for itself.
+/// `read_body` with its encodings undone.
 fn read_decoded(
     conn: &mut Conn,
     framing: Framing,
@@ -804,31 +802,14 @@ fn read_decoded(
     decoder: &mut Decoder,
     sink: &mut dyn FnMut(&[u8]) -> bool,
 ) -> Result<bool, Fail> {
-    let mut left = if capture && decoder.grows() { DECODED_CAP } else { usize::MAX };
-    let mut too_large = false;
     let mut why: Option<Bad> = None;
-    let r = read_body(conn, framing, clock, capture, &mut |piece| {
-        let fed = decoder.feed(piece, &mut |out| match left.checked_sub(out.len()) {
-            Some(l) => {
-                left = l;
-                sink(out)
-            }
-            None => {
-                too_large = true;
-                false
-            }
-        });
-        match fed {
-            Ok(()) => true,
-            Err(b) => {
-                why = Some(b);
-                false
-            }
+    let r = read_body(conn, framing, clock, capture, &mut |piece| match decoder.feed(piece, sink) {
+        Ok(()) => true,
+        Err(b) => {
+            why = Some(b);
+            false
         }
     });
-    if too_large {
-        return Err(Fail::TooLarge);
-    }
     if let Some(b) = why {
         return Err(undecoded(b));
     }
@@ -849,6 +830,8 @@ pub struct Call<'a> {
     pub connect_ms: u32,
     pub request_ms: u32,
     pub opts: &'a [u8],
+    /// the most bytes of body to take, decoded; a download counts for itself
+    pub most: usize,
     /// curl_download's request: no header capture, no counts, a read may stall for 60 s, no total timeout
     pub download: bool,
 }
@@ -1164,10 +1147,26 @@ fn run(
             url = resolve_location(&t, &loc).into_bytes();
             continue;
         }
-        let at_boundary = match decoder.as_mut() {
-            Some(d) => read_decoded(&mut conn, fr, clock, capture, d, sink)?,
-            None => read_body(&mut conn, fr, clock, capture, sink)?,
+        let mut left = call.most;
+        let mut too_large = false;
+        let mut within = |out: &[u8]| match left.checked_sub(out.len()) {
+            Some(l) => {
+                left = l;
+                sink(out)
+            }
+            None => {
+                too_large = true;
+                false
+            }
         };
+        let at_boundary = match decoder.as_mut() {
+            Some(d) => read_decoded(&mut conn, fr, clock, capture, d, &mut within),
+            None => read_body(&mut conn, fr, clock, capture, &mut within),
+        };
+        if too_large {
+            return Err(Fail::TooLarge);
+        }
+        let at_boundary = at_boundary?;
         if at_boundary && keep && !(via_proxy && t.secure) {
             put_idle(&conn_host, conn_port, t.secure, conn);
         }
@@ -1252,6 +1251,9 @@ mod tests {
     use std::net::TcpListener;
     use std::sync::atomic::Ordering;
 
+    /// The limit of the calls below. A number of its own: stz_reactor compiles this file too, and has no http.rs.
+    const MOST: usize = 4 * 1024 * 1024;
+
     /// A small server on 127.0.0.1 for the client's own tests: canned answers by path, one thread per connection,
     /// serving several requests on a connection while the answer keeps it alive.
     fn server() -> u16 {
@@ -1318,7 +1320,7 @@ mod tests {
     static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     fn call<'a>(method: i32, url: &'a [u8], body: &'a [u8], request_ms: u32) -> Call<'a> {
-        Call { method, url, ct: b"", body, headers: b"", connect_ms: 2000, request_ms, opts: b"", download: false }
+        Call { method, url, ct: b"", body, headers: b"", connect_ms: 2000, request_ms, opts: b"", most: MOST, download: false }
     }
 
     fn run(c: &Call) -> (Result<i64, Fail>, Vec<u8>) {
@@ -1397,8 +1399,23 @@ mod tests {
         let url = format!("http://127.0.0.1:{port}/");
         let (r, b) = run(&Call { opts: b"acceptencoding=", ..call(0, url.as_bytes(), b"", 0) });
         assert!(matches!(r, Err(Fail::TooLarge)), "{r:?}");
-        assert!(b.len() <= super::DECODED_CAP);
+        assert!(b.len() <= MOST);
         h.join().unwrap();
+    }
+
+    #[test]
+    fn a_plain_answer_stops_at_the_limit_too() {
+        let _turn = super::lock(&TURN);
+        for (more, taken) in [(0, true), (1, false)] {
+            let (port, h) = once("", vec![vec![b'x'; MOST + more]]);
+            let url = format!("http://127.0.0.1:{port}/");
+            let (r, b) = run(&call(0, url.as_bytes(), b"", 0));
+            assert_eq!(r.is_ok(), taken, "{r:?}");
+            assert!(!taken || b.len() == MOST);
+            assert!(b.len() <= MOST);
+            // the server may still be writing what is no longer read
+            let _ = h.join();
+        }
     }
 
     #[test]

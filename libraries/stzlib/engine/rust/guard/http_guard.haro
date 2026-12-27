@@ -21,9 +21,10 @@
 #   9  the input rule, and the broker's seal, each case in a child process (http_refusal.haro)
 #   10 https (revision 2)
 #   11 an answer said to be encoded (revision 3)
+#   12 an answer past the limit (revision 4)
 #
-# A body is answered whole: a 5,000,000-byte body is 5,000,000 bytes (the Zig bridge copies a body into 4 MiB and
-# answers -2 past it). Scenes 0 to 9 exercise no https; scene 10 (revision 2) does.
+# A body is answered up to 4 MiB, decoded or as it came, and past it the status is -2; one of a parallel GET, up to
+# 2 MiB (revision 4). Scenes 0 to 9 exercise no https; scene 10 (revision 2) does.
 #
 # REVISION 2 (stzlib-rust, 2026-12-03). WHAT CHANGED: scene 10 is added, and with it the count, the scene list, the
 # dispatcher and one command of the doors sentence (certmaker); scenes 0 to 9 are untouched. WHY: HTTP-HTTPS-01 -- the
@@ -43,6 +44,12 @@
 # libcurl 8.24's, from lib/content_encoding.c and lib/strerror.c, read before either library ran under the scene. THE
 # SERVER needs the route /encoded/, which testserver.zig and its Rust twin have from this revision's commit on.
 #
+# REVISION 4 (stzlib-rust, 2026-12-27). WHAT CHANGED: scene 12 is added, and with it the count, the scene list and the
+# dispatcher; and two assertions of scene 3 are gone, which held a 5,000,000-byte body to be answered whole. WHY:
+# HTTP-BODYLIMIT-01 -- both libraries refuse an answer at the same size. The Rust had no limit on a plain body and one
+# of 64 MiB on a decoded one; it now has the Zig's. Expected values are the Zig source's: BODY_CAP in
+# ring_bridge_http.zig, PARALLEL_BODY_CAP and the sum in http.zig's http_parallel_get_ex, the words in curlcore.zig.
+#
 # THE LAW. This file and http_refusal.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
 # before either library ran under them; run unchanged against both, with the same stz_testsrv; never edited to pass.
 #
@@ -50,14 +57,14 @@
 #   STZ_HTTP_DLL=<library under test> STZ_TESTSRV_DLL=<a stz_testsrv library, the server> haro http_guard.haro
 # The exit code is the number of assertions that failed or did not run.
 #
-# ASSERTION COUNT: 267 -- 36 in scene 0, 31 in 1, 22 in 2, 24 in 3, 13 in 4, 20 in 5, 14 in 6, 25 in 7, 36 in 8,
-# 18 in 9, 6 in 10, 22 in 11.
+# ASSERTION COUNT: 283 -- 36 in scene 0, 31 in 1, 22 in 2, 22 in 3, 13 in 4, 20 in 5, 14 in 6, 25 in 7, 36 in 8,
+# 18 in 9, 6 in 10, 22 in 11, 18 in 12.
 
 load "doors.haro"
 
 $nPass = 0
 $nFail = 0
-$nExpected = 267
+$nExpected = 283
 $tDll = SysGet("STZ_HTTP_DLL")
 $tSrvDll = SysGet("STZ_TESTSRV_DLL")
 if $tDll = "" or not FExists($tDll)
@@ -119,6 +126,7 @@ Scene("8. the credential broker", 8)
 Scene("9. the input rule, and the broker's seal", 9)
 Scene("10. https: verification on by default, and the named way to turn it off", 10)
 Scene("11. an answer said to be encoded: gzip, deflate, and what is refused", 11)
+Scene("12. an answer past the limit", 12)
 
 try
 	stzenginetestserverstop()
@@ -163,8 +171,10 @@ func Scene(tTitle, nWhich)
 			SceneInputRule()
 		elseif nWhich = 10
 			SceneHttps()
-		else
+		elseif nWhich = 11
 			SceneEncoded()
+		else
+			SceneLimit()
 		end
 	catch e
 		$nFail = $nFail + 1
@@ -593,7 +603,7 @@ func SceneAnswers
 	Chk("a URL with no scheme is read as http: headers", stzenginehttpget("127.0.0.1:" + String($nPort) + "/headers"), "headers")
 end
 
-# ---- scene 3: redirects, authorization, cookies, a proxy, large bodies (24) -------------------------------------------------
+# ---- scene 3: redirects, authorization, cookies, a proxy, large bodies (22) -------------------------------------------------
 
 func SceneRedirects
 	tN = $tCrlf
@@ -626,8 +636,6 @@ func SceneRedirects
 	tB = stzenginehttpget(U("/big/100000"))
 	Chk("/big/100000: 100,000 bytes",                  Len(tB), 100000)
 	Chk("...every one an x",                           tB = Copy("x", 100000), true)
-	Chk("/big/5000000: 5,000,000 bytes, answered whole", Len(stzenginehttpget(U("/big/5000000"))), 5000000)
-	Chk("...status 200",                               stzenginehttpgetstatus(U("/big/5000000")), 200)
 	try
 		Remove(tJar)
 	catch e
@@ -978,4 +986,34 @@ func SceneEncoded
 	Chk("238 bytes that hold 66 MiB, gzipped twice, are not taken: status -2", Encoded("gzip,gzip", tBig, tAll) + String(stzenginehttplaststatus()), "-2")
 	Chk("...the error says why",                       stzenginehttplasterror(), "response body exceeds output buffer")
 	Chk("and the library goes on: gzip is read back",  Encoded("gzip", tGz, tAll), tText)
+end
+
+# ---- scene 12: an answer past the limit (18, revision 4) ---------------------------------------------------------------------
+# The limit is on what is answered: 4,194,304 bytes is taken and one more is not, whether they came as they are or
+# compressed. The two texts are that many zeros, gzipped twice (python -I, gzip.compress level 9, mtime 0).
+
+func SceneLimit
+	tAll = "acceptencoding="
+	Chk("4,194,304 bytes are answered",                Len(stzenginehttpget(U("/big/4194304"))), 4194304)
+	Chk("...with an empty last error",                 stzenginehttplasterror(), "")
+	Chk("one byte more is not: an empty text",         stzenginehttpget(U("/big/4194305")), "")
+	Chk("...the error says why",                       stzenginehttplasterror(), "response body exceeds output buffer")
+	Chk("...its status is -2",                         stzenginehttpgetstatus(U("/big/4194305")), -2)
+	Chk("a request's own last status is -2 too",       stzenginehttprequest(0, U("/big/5000000"), "", "", "") + String(stzenginehttplaststatus()), "-2")
+	Chk("and the next request is answered",            stzenginehttpget(U("/")), "ok")
+	Chk("79 bytes that hold 4,194,304, gzipped twice, are answered",
+		Len(Encoded("gzip,gzip", Hex2Str("1f8b08000000000002ff93efe6600001a6ff6f0f323202194d0affd7e7793830328c8251300a46c1281805a360148c8251300a46c1281805a360a8831ae92c07774106060706004848837502100000"), tAll)), 4194304)
+	Chk("...status 200",                               stzenginehttplaststatus(), 200)
+	Chk("79 bytes that hold one more are not: status -2",
+		Encoded("gzip,gzip", Hex2Str("1f8b08000000000002ff93efe6600001a6ff6f0f323202194d0affd7e7793830328c8251300a46c1281805a360148c8251300a46c1281805a360a88339d2dd0a25f58c0c0e0c0069f7fd9a02100000"), tAll) + String(stzenginehttplaststatus()), "-2")
+	Chk("...the error says why",                       stzenginehttplasterror(), "response body exceeds output buffer")
+	Chk("in a parallel GET, 2,097,152 bytes are answered", Len(stzenginehttpparallelget(U("/big/2097152"))), 2097157)
+	Chk("...and one more is -2, with no body",         stzenginehttpparallelget(U("/big/2097153")), "-2:" + $tRs)
+	Chk("...without harm to the page beside it",       stzenginehttpparallelget(U("/big/2097153") + $tLf + U("/")), "-2:" + $tRs + "200:ok" + $tRs)
+	Chk("two pages whose answer is 4,194,304 in all are answered",
+		Len(stzenginehttpparallelget(U("/big/2097147") + $tLf + U("/big/2097147"))), 4194304)
+	Chk("...one byte more in all is not: an empty text",
+		stzenginehttpparallelget(U("/big/2097147") + $tLf + U("/big/2097148")), "")
+	Chk("...the error says why",                       stzenginehttplasterror(), "parallel response exceeds output buffer")
+	Chk("and the library goes on",                     stzenginehttpget(U("/")), "ok")
 end

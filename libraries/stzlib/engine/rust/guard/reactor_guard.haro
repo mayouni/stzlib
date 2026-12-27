@@ -40,6 +40,10 @@
 # the channel's link-up only after its handshake (tlsProcess), a failed handshake closing the connection (a closed
 # event and no data), and the https job's -1 for a certificate no system root vouches for (libcurl over Schannel).
 #
+# REVISION 4 (stzlib-rust, 2026-12-27). WHAT CHANGED: scene 7 gains its last five assertions, and with them the count;
+# nothing else. WHY: HTTP-BODYLIMIT-01 -- a request job's answer has one limit in both libraries, reactor.zig's
+# CURL_OUT_CAP, 4 MiB, past which curl_request answers -2 and the job no text.
+#
 # THE LAW. This file and reactor_refusal.haro are FROZEN at their first commit (stzlib-rust batch 5, 2026-12-03), made
 # before either library ran under them; run unchanged against both; never edited to pass.
 #
@@ -47,13 +51,13 @@
 #   STZ_REACTOR_DLL=<absolute path of the library under test> haro reactor_guard.haro
 # The exit code is the number of assertions that failed or did not run.
 #
-# ASSERTION COUNT: 203 (47 + 11 + 16 + 10 + 12 + 12 + 12 + 9 + 22 + 9 + 6 + 4 + 15 + 18, as $nExpected sums them).
+# ASSERTION COUNT: 208 (47 + 11 + 16 + 10 + 12 + 12 + 12 + 14 + 22 + 9 + 6 + 4 + 15 + 18, as $nExpected sums them).
 
 load "doors.haro"
 
 $nPass = 0
 $nFail = 0
-$nExpected = 47 + 11 + 16 + 10 + 12 + 12 + 12 + 9 + 22 + 9 + 6 + 4 + 15 + 18
+$nExpected = 47 + 11 + 16 + 10 + 12 + 12 + 12 + 14 + 22 + 9 + 6 + 4 + 15 + 18
 $tDll = SysGet("STZ_REACTOR_DLL")
 if $tDll = "" or not FExists($tDll)
 	? "GUARD CANNOT RUN: STZ_REACTOR_DLL does not name a library (the library under test)"
@@ -822,6 +826,15 @@ end
 # A request job runs the HTTP client off the caller's thread; here it reaches the reactor's own HTTP-mode server, which
 # the guard answers.
 
+# a GET job answered with nLen bytes of b
+func BigAnswer(xR, nSid, tU, nLen)
+	nJ = stzenginereactorsubmitcurl(xR, 0, tU, "")
+	AwaitData(xR, nSid, 5000)
+	nC = stzenginereactorserverlastconn()
+	stzenginereactorserverwrite(xR, nSid, nC, "HTTP/1.1 200 OK" + $tCrlf + "Content-Length: " + String(nLen) + $tCrlf + "Connection: close" + $tCrlf + $tCrlf + Copy("b", nLen), 1)
+	return stzenginereactorcurlawait(xR, nJ, 10000)
+end
+
 func SceneCurl
 	xR = stzenginereactorcreate()
 	tN = $tCrlf
@@ -847,6 +860,11 @@ func SceneCurl
 	nJ = stzenginereactorsubmitcurl(xR, 9, tU, "")
 	stzenginereactorcurlawait(xR, nJ, 5000)
 	Chk("method 9: status -1",                         stzenginereactorcurllaststatus(), -1)
+	Chk("an answer of 4,194,304 bytes is taken",       Len(BigAnswer(xR, nSid, tU, 4194304)), 4194304)
+	Chk("...status 200",                               stzenginereactorcurllaststatus(), 200)
+	Chk("one byte more is not: an empty text",         BigAnswer(xR, nSid, tU, 4194305), "")
+	Chk("...status -2",                                stzenginereactorcurllaststatus(), -2)
+	Chk("...and the next job is answered",             BigAnswer(xR, nSid, tU, 3), "bbb")
 	stzenginereactorserverstop(xR, nSid)
 	stzenginereactordestroy(xR)
 end

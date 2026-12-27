@@ -565,6 +565,7 @@ name = "stz_reactor"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
+ "stz_cbuild",
  "stz_seam",
  "stz_tls",
 ]

@@ -8,8 +8,10 @@
 //! last status. Every request that reaches the transport records its latency, in whole milliseconds, and its outcome
 //! for the host's outlier count; a request to an ejected host is refused before it is sent.
 //!
-//! Differences from the Zig column, recorded in the batch report: a body is answered whole (the Zig bridge copies it
-//! into 4 MiB and answers -2 past it, -2 too for a parallel answer past it); the last error and the broker's error are
+//! A body past 4 MiB answers -2, one of a parallel GET past 2 MiB, and a parallel answer past 4 MiB is refused whole: the
+//! Zig's buffers (HTTP-BODYLIMIT-01).
+//!
+//! Differences from the Zig column, recorded in the batch report: the last error and the broker's error are
 //! kept whole (512 and 256 bytes in Zig); a download's URL and path have no length bound (8,192 and 4,090 bytes in
 //! Zig); latencies are measured on the monotonic clock (http.zig reads the wall clock).
 
@@ -36,6 +38,10 @@ static BROKER_ERR: Mutex<Vec<u8>> = Mutex::new(Vec::new());
 /// The answer of a parallel GET past which there are no more URLs.
 const MAX_PARALLEL: usize = 32;
 const RECORD_SEP: u8 = 0x1E;
+/// ring_bridge_http.zig's BODY_CAP: the most a request answers, and a whole parallel GET.
+const BODY_CAP: usize = 4 * 1024 * 1024;
+/// http.zig's PARALLEL_BODY_CAP: the most one page of a parallel GET answers.
+const PARALLEL_BODY_CAP: usize = 2 * 1024 * 1024;
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
@@ -59,7 +65,8 @@ fn status_i32(s: i64) -> i32 {
     i32::try_from(s).unwrap_or(-1)
 }
 
-/// http.zig's doRequest: the request, its latency and its outcome recorded; (status, body).
+/// http.zig's doRequest: the request, its latency and its outcome recorded; (status, body). A body past `most` bytes
+/// is -2.
 #[allow(clippy::too_many_arguments)]
 pub fn do_request(
     method: i32,
@@ -70,6 +77,7 @@ pub fn do_request(
     connect_ms: u32,
     request_ms: u32,
     opts: &[u8],
+    most: usize,
 ) -> (i32, Vec<u8>) {
     lock(&LAST_ERROR).clear();
     if url.is_empty() {
@@ -87,7 +95,7 @@ pub fn do_request(
         out.extend_from_slice(piece);
         true
     };
-    let call = Call { method, url, ct, body, headers, connect_ms, request_ms, opts, download: false };
+    let call = Call { method, url, ct, body, headers, connect_ms, request_ms, opts, most, download: false };
     let r = client::perform(&call, &mut sink);
     let dt_ms = u64::try_from(t0.elapsed().as_millis()).unwrap_or(u64::MAX);
     // exact below 2^53 ms, as Zig's @floatFromInt
@@ -130,18 +138,18 @@ fn body_if_ok(r: (i32, Vec<u8>)) -> Vec<u8> {
 
 pub fn get(url: &[u8]) -> Vec<u8> {
     let d = defaults();
-    body_if_ok(do_request(0, url, b"", b"", b"", d[0], d[1], b""))
+    body_if_ok(do_request(0, url, b"", b"", b"", d[0], d[1], b"", BODY_CAP))
 }
 
 pub fn get_status(url: &[u8]) -> i32 {
     let d = defaults();
-    do_request(0, url, b"", b"", b"", d[0], d[1], b"").0
+    do_request(0, url, b"", b"", b"", d[0], d[1], b"", BODY_CAP).0
 }
 
 pub fn post(url: &[u8], ct: &[u8], body: &[u8]) -> Vec<u8> {
     let d = defaults();
     let ct: &[u8] = if ct.is_empty() { b"application/octet-stream" } else { ct };
-    body_if_ok(do_request(1, url, ct, body, b"", d[0], d[1], b""))
+    body_if_ok(do_request(1, url, ct, body, b"", d[0], d[1], b"", BODY_CAP))
 }
 
 pub fn last_error() -> Vec<u8> {
@@ -150,7 +158,7 @@ pub fn last_error() -> Vec<u8> {
 
 pub fn request(method: i32, url: &[u8], headers: &[u8], ct: &[u8], body: &[u8]) -> Vec<u8> {
     let d = defaults();
-    let r = do_request(method, url, ct, body, headers, d[0], d[1], b"");
+    let r = do_request(method, url, ct, body, headers, d[0], d[1], b"", BODY_CAP);
     LAST_REQUEST_STATUS.store(r.0, Ordering::Relaxed);
     body_if_ok(r)
 }
@@ -200,7 +208,7 @@ pub fn request_ex(
     let d = defaults();
     let cms = if connect_ms == 0 { d[0] } else { connect_ms };
     let rms = if request_ms == 0 { d[1] } else { request_ms };
-    let r = do_request(method, url, ct, body, headers, cms, rms, opts);
+    let r = do_request(method, url, ct, body, headers, cms, rms, opts, BODY_CAP);
     LAST_REQUEST_STATUS.store(r.0, Ordering::Relaxed);
     body_if_ok(r)
 }
@@ -243,7 +251,9 @@ pub fn parallel_get_ex(urls: &[u8], headers: &[u8], opts: &[u8], connect_ms: u32
         let handles: Vec<_> = list
             .iter()
             .map(|url| {
-                std::thread::Builder::new().spawn_scoped(scope, move || do_request(0, url, b"", b"", headers, cms, rms, opts))
+                std::thread::Builder::new().spawn_scoped(scope, move || {
+                    do_request(0, url, b"", b"", headers, cms, rms, opts, PARALLEL_BODY_CAP)
+                })
             })
             .collect();
         handles
@@ -256,7 +266,12 @@ pub fn parallel_get_ex(urls: &[u8], headers: &[u8], opts: &[u8], connect_ms: u32
     });
     let mut out = Vec::new();
     for (status, body) in results {
-        out.extend_from_slice(format!("{status}:").as_bytes());
+        let said = format!("{status}:");
+        if out.len() + said.len() + body.len() + 1 > BODY_CAP {
+            set_error(b"parallel response exceeds output buffer");
+            return Vec::new();
+        }
+        out.extend_from_slice(said.as_bytes());
         out.extend_from_slice(&body);
         out.push(RECORD_SEP);
     }
@@ -384,6 +399,7 @@ fn download(url: &[u8], path_b: &[u8], hex: &[u8], want_bytes: u64, opts: &[u8])
             connect_ms: defaults()[0],
             request_ms: 0,
             opts,
+            most: usize::MAX,
             download: true,
         };
         client::perform(&call, &mut sink)
@@ -534,7 +550,7 @@ pub fn request_brokered(
         LAST_REQUEST_STATUS.store(-3, Ordering::Relaxed);
         return Vec::new();
     }
-    let (status, mut b) = do_request(method, url, ct, body, &hb, connect_ms, request_ms, b"followredirects=0");
+    let (status, mut b) = do_request(method, url, ct, body, &hb, connect_ms, request_ms, b"followredirects=0", BODY_CAP);
     hb.fill(0);
     drop(hb);
     LAST_REQUEST_STATUS.store(status, Ordering::Relaxed);

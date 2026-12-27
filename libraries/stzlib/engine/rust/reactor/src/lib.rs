@@ -6,7 +6,7 @@
 //!
 //! Its 47 names are generated from `seam.decl` by stz_bridgegen; four, which read a value of any kind or answer a
 //! list, are written by hand (native.rs). The HTTP requests run on stz_http's own transport, its client.rs and
-//! cookies.rs compiled in here as they are, so both libraries speak HTTP the same way.
+//! cookies.rs and decode.rs compiled in here as they are, so both libraries speak HTTP the same way.
 
 #[allow(dead_code)]
 #[path = "../../http/src/client.rs"]
@@ -14,6 +14,9 @@ mod client;
 #[allow(dead_code)]
 #[path = "../../http/src/cookies.rs"]
 mod cookies;
+#[allow(dead_code)]
+#[path = "../../http/src/decode.rs"]
+mod decode;
 #[path = "../../http/src/loopback.rs"]
 mod loopback;
 
