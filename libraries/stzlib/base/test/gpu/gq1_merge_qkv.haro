@@ -42,7 +42,7 @@ for i = 1 to Len(vTok)
 		nBestS = Smaller(nBestS, Split(nA, vW, vO, nM, nE))
 		nBestM = Smaller(nBestM, Merged(nA, nWm, nOm, nM, nE))
 	end
-	? "  " + String(nM) + " | " + Us(nBestS) + " | " + Us(nBestM) + " | " + Ratio(nBestS, nBestM) + " | " + StzEngineGpuMmVariantName(nM, nE, nE) + ", " + StzEngineGpuMmVariantName(nM, nE, 3 * nE)
+	? "  " + String(nM) + " | " + Us(nBestS) + " | " + Us(nBestM) + " | " + Ratio(nBestS, nBestM) + " | " + MmVariantFor(nM, nE, nE) + ", " + MmVariantFor(nM, nE, 3 * nE)
 	StzEngineGpuBufferFree(nA)
 	for j = 1 to 3
 		StzEngineGpuBufferFree(vW[j])
@@ -52,6 +52,13 @@ for i = 1 to Len(vTok)
 	StzEngineGpuBufferFree(nOm)
 end
 StzEngineGpuShutdown()
+
+# The name of the variant the matmul table picks for a product of m x k by k x n: the engine's own lookup, which
+# keys the table by m, n and k in that order (gpu_ops.mmVariantFor), and 0, the generic, when no row is stored.
+# StzEngineGpuMmVariantName takes that variant's index, never a shape (RUST-GPU-ARGCOUNT-01, 2026-12-27).
+func MmVariantFor(nM, nK, nN)
+	return StzEngineGpuMmVariantName(StzEngineGpuVariantGet("matmul", nM, nN, nK))
+end
 
 # Six layers of three products tokens x 384 x 384 in one batch, timed from the batch's opening to the sync (ns).
 func Split(nA, vW, vO, nM, nE)
