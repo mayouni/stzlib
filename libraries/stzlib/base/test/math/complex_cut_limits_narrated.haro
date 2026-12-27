@@ -1,0 +1,103 @@
+# THE LIMITS OF THE COMPLEX FUNCTIONS -- MATH-BRANCH-CUT-01 at the edge of the
+# floats. A guard of its own beside complex_cut_narrated.haro (frozen at 3a505b0a3);
+# written 2026-12-27 from the stzlib-rust desk's read of stats commit fa64729c4,
+# and FROZEN BEFORE THE FIX it judges:
+#
+#   1. hypot answered NaN when both parts pass about 1e178 or fall below about
+#      1e-178 (the engine's zmath, after Zig's std.math.hypot; repaired by that desk,
+#      ZMATH-HYPOT-01), so sqrt and the power failed on such numbers;
+#   2. a whole negative power whose product vanished was refused as "0 to a
+#      negative or complex power" though z is not 0, and one whose product
+#      overflowed was refused where the true answer is 0. Python is wrong in both
+#      places (it raises the same sentence, and answers nan+nanj): the policy now
+#      answers through the polar form when the product leaves the floats;
+#   3. the Q forms cross the engine's list seam, where a whole-number part loses
+#      the sign of its zero: (-1 - 0i) ** 1 comes back as -1 + 0i. A point on the
+#      cut is written by hand. That is a limit, stated, and shown here.
+#
+#   cd libraries/stzlib/base/test/math
+#   haro complex_cut_limits_narrated.haro          (STZ_ENGINE_DIR names the engine root)
+load "../../stzBase.ring"
+
+$nPass = 0
+$nFail = 0
+$fPi = 3.141592653589793f
+
+? "-- 1. NUMBERS NEAR THE ENDS OF THE FLOATS"
+chk("log(1e200 + 1e200 i) is cmath's (460.8635921890891, pi/4) to a relative 1e-15", _Rel(new stzComplex(1.0e200f, 1.0e200f).Logarithm(), 460.8635921890891f, $fPi / 4.0f))
+chk("log(1e-200 + 1e-200 i) is cmath's (-460.17044500852916, pi/4)", _Rel(new stzComplex(1.0e-200f, 1.0e-200f).Logarithm(), -460.17044500852916f, $fPi / 4.0f))
+chk("sqrt(1e200 + 1e200 i) is cmath's (1.09868411346781e100, 4.550898605622274e99)", _Rel(new stzComplex(1.0e200f, 1.0e200f).SquareRoot(), 1.09868411346781e100f, 4.550898605622274e99f))
+chk("sqrt(1e-200 + 1e-200 i) is cmath's (1.09868411346781e-100, 4.550898605622273e-101)", _Rel(new stzComplex(1.0e-200f, 1.0e-200f).SquareRoot(), 1.09868411346781e-100f, 4.550898605622273e-101f))
+chk("(1e200 + 1e200 i) ** -2.5 is 0, as Python answers it", _Zero(_PowTry(1.0e200f, 1.0e200f, -2.5f)))
+chk("(1e-200 + 1e-200 i) ** -2.5 passes the largest float, and is refused", StkFindFirst("past the largest float", _Why(1.0e-200f, 1.0e-200f, -2.5f)) > 0)
+
+? "-- 2. A WHOLE NEGATIVE POWER WHOSE PRODUCT LEAVES THE FLOATS"
+chk("(1e200 + 1e200 i) ** -2 is 0: its square overflowed, and the polar form answers (Python: nan+nanj)", _Zero(_PowTry(1.0e200f, 1.0e200f, -2)))
+tWhy = _Why(1.0e-200f, 0.0f, -2)
+chk("1e-200 ** -2 is refused as past the largest float, its square having vanished", StkFindFirst("past the largest float", tWhy) > 0)
+chk("and not as a power of 0, which it is not (Python's sentence)", tWhy != "" and StkFindFirst("0 to a negative", tWhy) = 0)
+chk("0 ** -2 is still refused as a power of 0", StkFindFirst("0 to a negative", _Why(0.0f, 0.0f, -2)) > 0)
+
+? "-- 3. THE SIGN OF A ZERO PART DOES NOT CROSS THE LIST SEAM: A LIMIT, STATED"
+chk("log(-1 - 0i), written by hand, is -i pi", _Near(new stzComplex(-1.0f, -0.0f).Logarithm()[2], -$fPi, 0.000000000000001f))
+chk("(-1 - 0i) ** 1 comes back as -1 + 0i, so its log is +i pi: a point on the cut is written by hand, not computed", _Near(new stzComplex(-1.0f, -0.0f).PowerQ(1).Logarithm()[2], $fPi, 0.000000000000001f))
+
+? "=============================================================="
+? " " + String($nPass) + " ok, " + String($nFail) + " failed"
+? "=============================================================="
+if $nFail > 0
+	Shutdown(1)
+end
+
+func chk(tLabel, bCond)
+	if bCond
+		$nPass++
+		? "   ok   " + tLabel
+	else
+		$nFail++
+		? "  FAIL  " + tLabel
+	end
+end
+
+func _Abs(pnX)
+	fX = Float(pnX)
+	if fX < 0.0f
+		return -fX
+	end
+	return fX
+end
+
+func _Near(pnA, pnB, pnTol)
+	return _Abs(Float(pnA) - Float(pnB)) <= Float(pnTol)
+end
+
+# each part of a pair within a relative 1e-15 of its expected value
+func _Rel(vxZ, pnRe, pnIm)
+	return _Abs(Float(vxZ[1]) - Float(pnRe)) <= 0.000000000000001f * _Abs(pnRe) and _Abs(Float(vxZ[2]) - Float(pnIm)) <= 0.000000000000001f * _Abs(pnIm)
+end
+
+func _Zero(vxZ)
+	return _Abs(vxZ[1]) <= 0.0f and _Abs(vxZ[2]) <= 0.0f
+end
+
+# the words a power is refused with, or "" when it is not
+func _Why(pnRe, pnIm, pxW)
+	tMsg = ""
+	try
+		new stzComplex(pnRe, pnIm).Power(pxW)
+	catch oErr
+		tMsg = oErr.Message()
+	end
+	return tMsg
+end
+
+# the power, or [ 1, 1 ] -- not 0 -- when it is refused, so a refusal fails the check instead of stopping the run
+func _PowTry(pnRe, pnIm, pxW)
+	vxR = [ 1.0f, 1.0f ]
+	try
+		vxR = new stzComplex(pnRe, pnIm).Power(pxW)
+	catch oErr
+		vxR = [ 1.0f, 1.0f ]
+	end
+	return vxR
+end
