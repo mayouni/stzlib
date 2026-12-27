@@ -22,7 +22,7 @@ Three of the eight have a row open in `SWITCH-READY.md`, and S4 says a group who
 | Part | Groups | When |
 |---|---|---|
 | 4a | stz_gpu, stz_image, stz_testoor, stz_ws, stz_crypto | Ready now |
-| 4b | stz_neural, stz_http, stz_reactor | Each when its own row is settled; they do not wait on each other |
+| 4b | stz_neural, stz_http, stz_reactor | Each when its own row is settled; they do not wait on each other. stz_reactor: settled 2026-12-27, in the build with 4a |
 | 4c | stz_agentslots (stz_softanzuter, renamed) | Ready: the rename is done (below) |
 
 The three rows:
@@ -42,7 +42,8 @@ The three rows:
   `network/72_http_features` passes 13 of 13 on it (`guard/results/http-gzip.txt`). Take stz_http from that commit or a
   later one. What is left of the row: no HTTP/2 (`71_http2`), and a plain body past 4 MiB is read (`73_http_loopback`).
   http_guard's scene 11 needs a stz_testsrv from that commit or a later one, for its route /encoded/.
-- **stz_reactor: the version text**, the library desk's. `reactive/55_reactor` and `reactive/57_reactor_async_tcp`
+- **stz_reactor: the version text**, the library desk's, **settled 2026-12-27** (63e75dd3d: the two programs take either
+  library's text). `reactive/55_reactor` and `reactive/57_reactor_async_tcp`
   check that the version looks like libuv 1.x; the Rust answers "stz_reactor 1 (Rust standard library ...)". The kill
   before the child starts answers -4, as reactor.zig documents; the Zig's -4083 is a Zig defect, not copied.
 
@@ -80,7 +81,7 @@ change). `engine/src/softanzuter.zig` and its bridges are deleted at S6, after h
 
 ## The build, for the Haro desk
 
-Part 4a:
+Part 4a as it was planned (the request of 2026-12-27 is at the end of this file):
 
     python engine/build_engine.py --staging --build --rust=<waves 1 to 3>,stz_gpu,stz_image,stz_testoor,stz_ws,stz_crypto
 
@@ -231,9 +232,11 @@ checked Zig libraries?", the answer in chat was: **"Yes, share them"**. It cover
 `guard/results/staged-readers-zig.txt`, Zig for Zig; it moves no group to Rust. The Haro desk copies them together and
 keeps the old ones beside them.
 
-**HTTP-BODYLIMIT-01, open, to settle before stz_http switches (part 4b).** Asked by the security desk, 2026-12-27: the
-two libraries should refuse an answer at the same size. Today the Zig refuses any body past 4 MiB, compressed or not. The
-Rust refuses a decoded body past 64 MiB (`DECODED_CAP`, `http/src/client.rs`) and reads a plain one whole.
+**HTTP-BODYLIMIT-01, settled 2026-12-27 (63e75dd3d).** Asked by the security desk the same day: the two libraries should
+refuse an answer at the same size. The Zig refuses any body past 4 MiB, compressed or not; the Rust refused a decoded
+body past 64 MiB and read a plain one whole. Both now stop at 4 MiB with -2, the size counted once decoded; one answer
+of a parallel GET at 2 MiB, and all of them together at 4 MiB; a download has no limit, as before. http_guard, revision
+4, holds it in scene 12: 18 of 18 on the Zig, and 283 of 283 in all on the Rust.
 
 **SECURITY-XMLCOST-01: stz_crypto to be built again, from d2caf47ae or later (2026-12-27).** The security desk's repair:
 an XML text made of "&#" cost the square of its size, before any signature is checked. This desk read it and built it:
@@ -247,3 +250,47 @@ shared 2fc68d6d:
 
 A test engine folder needs `data` and `src/mtls_certs` beside `zig-out/bin`: without the certificates three programs
 fail, on either library. HARNESS-XMLSIZE-01, which adds calls to the same library, does not hold this up.
+
+## The build request of 2026-12-27: six groups
+
+**stz_gpu, stz_image, stz_testoor, stz_ws, stz_agentslots, stz_reactor**: parts 4a and 4c, and stz_reactor of 4b, whose
+row is settled. stz_crypto of 4a is shared already. stz_http and stz_neural stay on the Zig for now:
+
+- **stz_http** differs from the Zig in one thing left, HTTP/2 (`network/71_http2`, 6 of 6 on the Zig, 2 on the Rust).
+- **stz_neural** differs in its speed only (SUBSTRATE-CPU-SPEED-01).
+
+The build, from stzlib 6a6e00b0a or later, with the `--rust` list of the last staging build and these six added:
+
+    python engine/build_engine.py --staging --build --rust=<that list>,stz_gpu,stz_image,stz_testoor,stz_ws,stz_agentslots,stz_reactor
+
+This desk's own build of 6a6e00b0a, whose bytes are the ones tested below:
+
+    e824429e8af708e200cf5978541b778e28c9eb61ecae1b8598aeef779e66d3fd  3630592  stz_gpu
+    0f422da907fb00e027a0882162a13eaa9fe298f0f6327ae1bc651ec6be74870c  1533440  stz_image
+    7b6bbb2bb7738236d32bbd3c3ed4adb8c28d7b39587011f932a9ee5ea055ea86   701440  stz_testoor
+    4a06d1598b572b4c29ad7a9cc0ffc8b717ff5d87efb3c5abe9909097c5a7dbbf  1474560  stz_ws
+    b86a7e244f53f07dd8d1aa2888b1c8d473de3d0833fde48cdb3e51731c4df746   376832  stz_agentslots
+    7ee89728c0cf262f66c9517fa4dcc68ff1c24ccbcf1d9d5b4de8a007ad45b1e3  1617920  stz_reactor
+
+**Checked before the request**, on haro 0.97, against the staging folder of 729d85b9a (the Zig of these groups):
+
+- `tools/names_check.haro`: 3,209 names in the Zig bridges, 0 the Rust does not have.
+- Guards: gpu 1,800, image 558, testoor 176 + 174 + 61 + 70 + 130, ws 258, reactor 208, agentslots 264, softanzuter 248,
+  all green; and of the two groups not asked for, http 283 and neural 1,338 (heavy scene included), green.
+- 581 library programs, on the Zig and on a folder with these six and stz_http, stz_neural and stz_camera in Rust: none is
+  worse on the six groups, but for `gpu/gq1_merge_qkv`, a measuring script that calls StzEngineGpuMmVariantName with three
+  arguments where it takes one; the Zig ignores the other two and the Rust refuses them, as ruled. `cluster/d0_message_plane`
+  passes its 5 ms round trip on the Rust (0.09 ms) and fails it on the Zig (14.8 ms). 31 reached a time limit
+  on one engine or both: six open a window and wait for a person, and the 25 others ran again with a longer one. Then
+  `security/os_boundary_shared` ended on neither engine; `security/domain_manifest` and `security/os_boundary_install` ended
+  well on the Rust and not on the Zig; and `image/image_codes` ended on both when run alone (18 of 18, 179 s and 198 s).
+- `security/untrusted_media`: 17 of 17 on both. The 25 programs of the neural and ocr topics and
+  `security/model_file_is_data`, with the real models, on exactly the six groups in Rust and the rest Zig: the same text
+  as on the Zig, every one.
+
+**After the build**, this desk compares the six hashes, runs the guards on the staged files, and then asks the Principal's
+word to share them. Evidence: `guard/results/wave4-request.txt`.
+
+**ZMATH-HYPOT-01 (9c2fbb48f).** Zig's std.math.hypot answers NaN past about 1e176 and below about 1e-179, and the port had
+copied it. The shared crate stz_zmath now answers there, and keeps the Zig's bits wherever they were right. stz_image has
+it in this build; stz_matrix, shared already, gets it at its next one.
