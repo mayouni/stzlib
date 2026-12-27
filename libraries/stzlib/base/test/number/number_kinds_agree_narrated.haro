@@ -112,5 +112,24 @@ Then("four places in, four places out", tFour, "2.5000")
 Then("and the program's places are back", StzCurrentRound(), nBefore)
 EndScenario()
 
+Scenario("A count of bytes or a wait in seconds takes a number of any kind")
+xCounts = [ 2, 2.0, 2.0f ]
+xFilled = []
+xPut = []
+for i = 1 to Len(xCounts)
+	oBytes = new stzListOfBytes("abc")
+	oBytes.FillWithAsciiCharUpToNBytes("x", xCounts[i])
+	xFilled + oBytes.ToString()
+	oBytes = new stzListOfBytes("abcdef")
+	oBytes.InsertNBytesOfSubstringAt(2, xCounts[i], "XYZ")
+	xPut + oBytes.ToString()
+end
+Then("filling with two bytes", @@(xFilled), '[ "xx", "xx", "xx" ]')
+Then("inserting two bytes", @@(xPut), '[ "aXYbcdef", "aXYbcdef", "aXYbcdef" ]')
+Sleep(0.01)
+Sleep(0.01f)
+Then("a program waits a hundredth of a second and goes on", 1, 1)
+EndScenario()
+
 Summary()
 Shutdown($nZstFail)

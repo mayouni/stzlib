@@ -188,7 +188,7 @@ class stzListOfBytes from stzList
 	#-------------------------------------------------------------------
 	def InsertNBytesOfSubstringAt(nPosition, nBytes, ptSubstr)
 		xLeft = this._ByteLeft_(StzMinus(nPosition, 1))
-		tInsert = SubStr(ptSubstr, 1, nBytes)
+		tInsert = SubStr(ptSubstr, 1, Integer(Floor(nBytes)))
 		xRight = this._ByteSlice_(nPosition, StzPlus(StzMinus(Len(@tData), nPosition), 1))
 		@tData = StzRoundText(xLeft) + tInsert + StzRoundText(xRight)
 	end
@@ -314,7 +314,7 @@ class stzListOfBytes from stzList
 	#   see                   InsertNBytesOfSubstringAt, RemoveNBytesStartingAt
 	def ReplaceNBytes(nBytesFromMainStr, nStartingAtPosition, nWithNBytes, ptFromSubstr)
 		xLeft = this._ByteLeft_(StzMinus(nStartingAtPosition, 1))
-		tMid = SubStr(ptFromSubstr, 1, nWithNBytes)
+		tMid = SubStr(ptFromSubstr, 1, Integer(Floor(nWithNBytes)))
 		xRight = this._ByteSlice_(StzPlus(nStartingAtPosition, nBytesFromMainStr), StzPlus(StzMinus(Len(@tData), StzPlus(nStartingAtPosition, nBytesFromMainStr)), 1))
 		@tData = StzRoundText(xLeft) + tMid + StzRoundText(xRight)
 	end
@@ -575,7 +575,7 @@ class stzListOfBytes from stzList
 	#   returns    nothing; read ToString for the result
 	#   see        FillWithAsciiChar, Resize
 	def FillWithAsciiCharUpToNBytes(pxChar, nBytes)
-		@tData = @copy(StzChar(Ascii(pxChar)), nBytes)
+		@tData = @copy(StzChar(Ascii(pxChar)), Integer(Floor(nBytes)))
 	end
 	# Replaces the content by one ASCII character repeated for a number of characters.
 	#
@@ -596,7 +596,7 @@ class stzListOfBytes from stzList
 
 		oCaract = new stzChar(pxChar)
 		if StzIsTrue(oCaract.IsAscii())
-			@tData = @copy(StzChar(oCaract.AsciiCode()), nChars)
+			@tData = @copy(StzChar(oCaract.AsciiCode()), Integer(Floor(nChars)))
 		else
 			StzRaise("Can't fill the bytes with a character that is not ASCII!")
 		end

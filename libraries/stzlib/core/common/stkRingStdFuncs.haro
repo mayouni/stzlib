@@ -171,14 +171,14 @@ end
 # in a clock loop. On rnxc and haro.exe syssleep answers nothing, so that form
 # slept twice: Sleep(0.5) took 1.00 s on both (measured 2026-11-09). syssleep
 # is native on both runtimes, so it is the whole wait here.
-func Sleep(nSeconds)
-	if IsString(nSeconds)
-		nSeconds = Decimal(nSeconds)
+func Sleep(pxSeconds)
+	if IsString(pxSeconds)
+		pxSeconds = Float(pxSeconds)
 	end
-	if not IsNumber(nSeconds)
+	if not IsNumber(pxSeconds)
 		Raise("Bad parameter type!")
 	end
-	SysSleep(Float(nSeconds) * Float(1000))
+	SysSleep(Integer(Floor(Float(pxSeconds) * 1000.0f + 0.5f)))   # whole milliseconds: v0.98 refuses any other number
 end
 # cStr without its trailing spaces and tabs. An all-blank or empty text
 # gives "" (Ring's version raised an index error there).
