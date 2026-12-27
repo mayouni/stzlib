@@ -350,8 +350,8 @@ fn decodeEntity(s: []const u8, i: usize) ?Decoded {
     if (std.mem.startsWith(u8, rest, "&quot;")) return .{ .ch = '"', .len = 6 };
     if (std.mem.startsWith(u8, rest, "&apos;")) return .{ .ch = '\'', .len = 6 };
     if (std.mem.startsWith(u8, rest, "&#")) {
-        const semi = std.mem.indexOfScalar(u8, rest, ';') orelse return null;
-        if (semi > 12) return null;
+        // the ';' stands within 13 bytes or this is no reference: looking further made a text of "&#" cost its square
+        const semi = std.mem.indexOfScalar(u8, rest[0..@min(rest.len, 13)], ';') orelse return null;
         var cp: u32 = 0;
         if (rest.len > 2 and (rest[2] == 'x' or rest[2] == 'X')) {
             var k: usize = 3;

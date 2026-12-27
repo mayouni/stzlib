@@ -93,7 +93,11 @@ fn verify_signature(doc: &Doc, kty: &[u8], k1: &[u8], k2: &[u8]) -> SigResult {
         return refused("the signature is not enveloped in the element it references");
     }
 
+    // each element of the document walks this list, before any signature is checked
     let inclusive = inclusive_prefixes(doc);
+    if inclusive.len() > 4096 {
+        return refused("the list of prefixes is too long");
+    }
 
     // 1. the DIGEST, over the referenced element minus the Signature
     let c14n = canonicalize(doc, tgt, Some(sig), inclusive);
