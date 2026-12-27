@@ -246,3 +246,8 @@ build made apart from it: the five of part 3b and stz_crypto this desk's, stz_st
 libraries in the shared engine?", the answer in chat was: **"Yes, share all eight"**. It covers the eight files named by
 hash in the table above. The Haro desk copies them together and keeps the old ones beside them; this desk then checks
 the shared files.
+
+**Shared 2026-12-27 17:09, and checked.** The Haro desk copied the eight. This desk found each shared file equal, byte for
+byte, to the one it had checked, and no other library changed. On the shared folder every guard above gives the same
+counts, and the 92 programs end as they did on staging. The files of before stand beside them, named by their commit:
+`stz_crypto.dll.c857ca2e3`, and `.e3d77d24a` for the seven others. With this, wave 3 is complete.
