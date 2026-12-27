@@ -1,0 +1,215 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  HAND-WRITTEN by the harness-vision desk on 2026-12-15. It is the harness of model/examples/h-small.harness
+  written as a KBL 2.4 file. Its element names follow the class and role names of chapter 4 of VDA 4964.
+  It validates against inputs/kbl24-xsd/kbl24.xsd (checked with lxml on 2026-12-15).
+  It comes from no design tool and from no real plan.
+-->
+<kbl:KBL_container xmlns:kbl="http://www.prostep.org/Car_electric_container/KBL2.3/KBLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="ID_CONTAINER" version_id="2.4">
+
+  <Cartesian_point id="ID_CP1"><Coordinates>1250.0</Coordinates><Coordinates>-420.0</Coordinates><Coordinates>610.0</Coordinates></Cartesian_point>
+  <Cartesian_point id="ID_CP2"><Coordinates>1810.0</Coordinates><Coordinates>-400.0</Coordinates><Coordinates>640.0</Coordinates></Cartesian_point>
+  <Cartesian_point id="ID_CP3"><Coordinates>1990.0</Coordinates><Coordinates>-180.0</Coordinates><Coordinates>700.0</Coordinates></Cartesian_point>
+  <Cartesian_point id="ID_CP4"><Coordinates>2100.0</Coordinates><Coordinates>-610.0</Coordinates><Coordinates>520.0</Coordinates></Cartesian_point>
+
+  <Connector_housing id="ID_HSG6">
+    <Part_number>HSG-6</Part_number><Company_name>example</Company_name><Version>1</Version><Abbreviation>HSG-6</Abbreviation><Description>six-way housing</Description>
+    <Housing_colour>BK</Housing_colour>
+    <Slots id="ID_HSG6_S">
+      <Id>A</Id><Number_of_cavities>6</Number_of_cavities>
+      <Cavities id="ID_HSG6_C1"><Cavity_number>1</Cavity_number></Cavities>
+      <Cavities id="ID_HSG6_C2"><Cavity_number>2</Cavity_number></Cavities>
+      <Cavities id="ID_HSG6_C3"><Cavity_number>3</Cavity_number></Cavities>
+      <Cavities id="ID_HSG6_C4"><Cavity_number>4</Cavity_number></Cavities>
+      <Cavities id="ID_HSG6_C5"><Cavity_number>5</Cavity_number></Cavities>
+      <Cavities id="ID_HSG6_C6"><Cavity_number>6</Cavity_number></Cavities>
+    </Slots>
+  </Connector_housing>
+  <Connector_housing id="ID_HSG3">
+    <Part_number>HSG-3</Part_number><Company_name>example</Company_name><Version>1</Version><Abbreviation>HSG-3</Abbreviation><Description>three-way housing</Description>
+    <Housing_colour>GY</Housing_colour>
+    <Slots id="ID_HSG3_S">
+      <Id>A</Id><Number_of_cavities>3</Number_of_cavities>
+      <Cavities id="ID_HSG3_C1"><Cavity_number>1</Cavity_number></Cavities>
+      <Cavities id="ID_HSG3_C2"><Cavity_number>2</Cavity_number></Cavities>
+      <Cavities id="ID_HSG3_C3"><Cavity_number>3</Cavity_number></Cavities>
+    </Slots>
+  </Connector_housing>
+
+  <Default_dimension_specification id="TOL-SEG">
+    <Tolerance_type>segment-length</Tolerance_type>
+    <Tolerance_indication id="ID_A1"><Lower_limit id="ID_A2"><Unit_component>ID_MM</Unit_component><Value_component>-5</Value_component></Lower_limit><Upper_limit id="ID_A3"><Unit_component>ID_MM</Unit_component><Value_component>5</Value_component></Upper_limit></Tolerance_indication>
+  </Default_dimension_specification>
+  <Default_dimension_specification id="TOL-WIRE">
+    <Tolerance_type>wire-length</Tolerance_type>
+    <Tolerance_indication id="ID_A4"><Lower_limit id="ID_A5"><Unit_component>ID_MM</Unit_component><Value_component>0</Value_component></Lower_limit><Upper_limit id="ID_A6"><Unit_component>ID_MM</Unit_component><Value_component>10</Value_component></Upper_limit></Tolerance_indication>
+  </Default_dimension_specification>
+
+  <Dimension_specification id="ID_D1">
+    <Id>D1</Id>
+    <Dimension_value id="ID_A7"><Unit_component>ID_MM</Unit_component><Value_component>300</Value_component></Dimension_value>
+    <Segments>ID_S1</Segments><Origin>ID_XA</Origin><Target>ID_F1</Target>
+    <Tolerance_indication id="ID_A8"><Lower_limit id="ID_A9"><Unit_component>ID_MM</Unit_component><Value_component>-3</Value_component></Lower_limit><Upper_limit id="ID_A10"><Unit_component>ID_MM</Unit_component><Value_component>3</Value_component></Upper_limit></Tolerance_indication>
+  </Dimension_specification>
+
+  <Fixing id="ID_FIX_CLIP">
+    <Part_number>CLIP-1</Part_number><Company_name>example</Company_name><Version>1</Version><Abbreviation>CLIP-1</Abbreviation><Description>edge clip</Description>
+    <Fixing_type>clip</Fixing_type>
+  </Fixing>
+
+  <General_wire id="ID_WT1">
+    <Part_number>WT-RD-050</Part_number><Company_name>example</Company_name><Version>1</Version><Abbreviation>RD 0.50</Abbreviation><Description>wire</Description>
+    <Cross_section_area id="ID_A11"><Unit_component>ID_MM2</Unit_component><Value_component>0.50</Value_component></Cross_section_area>
+    <Outside_diameter id="ID_A12"><Unit_component>ID_MM</Unit_component><Value_component>1.6</Value_component></Outside_diameter>
+    <Cover_colour id="ID_A13"><Colour_type>base colour</Colour_type><Colour_value>RD</Colour_value></Cover_colour>
+  </General_wire>
+  <General_wire id="ID_WT2">
+    <Part_number>WT-BUWH-035</Part_number><Company_name>example</Company_name><Version>1</Version><Abbreviation>BU/WH 0.35</Abbreviation><Description>wire</Description>
+    <Cross_section_area id="ID_A14"><Unit_component>ID_MM2</Unit_component><Value_component>0.35</Value_component></Cross_section_area>
+    <Outside_diameter id="ID_A15"><Unit_component>ID_MM</Unit_component><Value_component>1.4</Value_component></Outside_diameter>
+    <Cover_colour id="ID_A16"><Colour_type>base colour</Colour_type><Colour_value>BU</Colour_value></Cover_colour>
+    <Cover_colour id="ID_A17"><Colour_type>second</Colour_type><Colour_value>WH</Colour_value></Cover_colour>
+  </General_wire>
+  <General_wire id="ID_WT3">
+    <Part_number>WT-BK-100</Part_number><Company_name>example</Company_name><Version>1</Version><Abbreviation>BK 1.00</Abbreviation><Description>wire</Description>
+    <Cross_section_area id="ID_A18"><Unit_component>ID_MM2</Unit_component><Value_component>1.00</Value_component></Cross_section_area>
+    <Outside_diameter id="ID_A19"><Unit_component>ID_MM</Unit_component><Value_component>2.1</Value_component></Outside_diameter>
+    <Cover_colour id="ID_A20"><Colour_type>base colour</Colour_type><Colour_value>BK</Colour_value></Cover_colour>
+  </General_wire>
+  <General_wire id="ID_WT4">
+    <Part_number>WT-YE-050</Part_number><Company_name>example</Company_name><Version>1</Version><Abbreviation>YE 0.50</Abbreviation><Description>wire</Description>
+    <Cross_section_area id="ID_A21"><Unit_component>ID_MM2</Unit_component><Value_component>0.50</Value_component></Cross_section_area>
+    <Outside_diameter id="ID_A22"><Unit_component>ID_MM</Unit_component><Value_component>1.6</Value_component></Outside_diameter>
+    <Cover_colour id="ID_A23"><Colour_type>base colour</Colour_type><Colour_value>YE</Colour_value></Cover_colour>
+  </General_wire>
+  <General_wire id="ID_WT5">
+    <Part_number>WT-GN-050</Part_number><Company_name>example</Company_name><Version>1</Version><Abbreviation>GN 0.50</Abbreviation><Description>wire</Description>
+    <Cross_section_area id="ID_A24"><Unit_component>ID_MM2</Unit_component><Value_component>0.50</Value_component></Cross_section_area>
+    <Outside_diameter id="ID_A25"><Unit_component>ID_MM</Unit_component><Value_component>1.6</Value_component></Outside_diameter>
+    <Cover_colour id="ID_A26"><Colour_type>base colour</Colour_type><Colour_value>GN</Colour_value></Cover_colour>
+  </General_wire>
+
+  <Harness id="ID_HARNESS">
+    <Part_number>H-SMALL</Part_number><Company_name>example</Company_name><Version>1</Version><Abbreviation>H-SMALL</Abbreviation><Description>Small example harness</Description>
+    <Car_classification_level_2>example</Car_classification_level_2><Model_year>2026</Model_year>
+    <Content>harness complete set</Content>
+
+    <Connection id="ID_CN1"><Id>CN1</Id><Wire>ID_W1</Wire>
+      <Extremities id="ID_A27"><Position_on_wire>0.0</Position_on_wire><Contact_point>ID_XA_P1</Contact_point></Extremities>
+      <Extremities id="ID_A28"><Position_on_wire>1.0</Position_on_wire><Contact_point>ID_XB_P1</Contact_point></Extremities>
+    </Connection>
+    <Connection id="ID_CN2"><Id>CN2</Id><Wire>ID_W2</Wire>
+      <Extremities id="ID_A29"><Position_on_wire>0.0</Position_on_wire><Contact_point>ID_XA_P2</Contact_point></Extremities>
+      <Extremities id="ID_A30"><Position_on_wire>1.0</Position_on_wire><Contact_point>ID_XB_P2</Contact_point></Extremities>
+    </Connection>
+    <Connection id="ID_CN3"><Id>CN3</Id><Wire>ID_W3</Wire>
+      <Extremities id="ID_A31"><Position_on_wire>0.0</Position_on_wire><Contact_point>ID_XA_P3</Contact_point></Extremities>
+      <Extremities id="ID_A32"><Position_on_wire>1.0</Position_on_wire><Contact_point>ID_XC_P1</Contact_point></Extremities>
+    </Connection>
+    <Connection id="ID_CN4"><Id>CN4</Id><Wire>ID_W4</Wire>
+      <Extremities id="ID_A33"><Position_on_wire>0.0</Position_on_wire><Contact_point>ID_XA_P4</Contact_point></Extremities>
+      <Extremities id="ID_A34"><Position_on_wire>1.0</Position_on_wire><Contact_point>ID_XC_P2</Contact_point></Extremities>
+    </Connection>
+    <Connection id="ID_CN5"><Id>CN5</Id><Wire>ID_W5</Wire>
+      <Extremities id="ID_A35"><Position_on_wire>0.0</Position_on_wire><Contact_point>ID_XB_P3</Contact_point></Extremities>
+      <Extremities id="ID_A36"><Position_on_wire>1.0</Position_on_wire><Contact_point>ID_XC_P3</Contact_point></Extremities>
+    </Connection>
+
+    <Connector_occurrence id="ID_XA"><Id>XA</Id><Part>ID_HSG6</Part>
+      <Contact_points id="ID_XA_P1"><Id>1</Id><Contacted_cavity>ID_XA_C1</Contacted_cavity></Contact_points>
+      <Contact_points id="ID_XA_P2"><Id>2</Id><Contacted_cavity>ID_XA_C2</Contacted_cavity></Contact_points>
+      <Contact_points id="ID_XA_P3"><Id>3</Id><Contacted_cavity>ID_XA_C3</Contacted_cavity></Contact_points>
+      <Contact_points id="ID_XA_P4"><Id>4</Id><Contacted_cavity>ID_XA_C4</Contacted_cavity></Contact_points>
+      <Slots id="ID_A37"><Part>ID_HSG6_S</Part>
+        <Cavities id="ID_XA_C1"><Part>ID_HSG6_C1</Part></Cavities>
+        <Cavities id="ID_XA_C2"><Part>ID_HSG6_C2</Part></Cavities>
+        <Cavities id="ID_XA_C3"><Part>ID_HSG6_C3</Part></Cavities>
+        <Cavities id="ID_XA_C4"><Part>ID_HSG6_C4</Part></Cavities>
+        <Cavities id="ID_XA_C5"><Part>ID_HSG6_C5</Part></Cavities>
+        <Cavities id="ID_XA_C6"><Part>ID_HSG6_C6</Part></Cavities>
+      </Slots>
+    </Connector_occurrence>
+    <Connector_occurrence id="ID_XB"><Id>XB</Id><Part>ID_HSG3</Part>
+      <Contact_points id="ID_XB_P1"><Id>1</Id><Contacted_cavity>ID_XB_C1</Contacted_cavity></Contact_points>
+      <Contact_points id="ID_XB_P2"><Id>2</Id><Contacted_cavity>ID_XB_C2</Contacted_cavity></Contact_points>
+      <Contact_points id="ID_XB_P3"><Id>3</Id><Contacted_cavity>ID_XB_C3</Contacted_cavity></Contact_points>
+      <Slots id="ID_A38"><Part>ID_HSG3_S</Part>
+        <Cavities id="ID_XB_C1"><Part>ID_HSG3_C1</Part></Cavities>
+        <Cavities id="ID_XB_C2"><Part>ID_HSG3_C2</Part></Cavities>
+        <Cavities id="ID_XB_C3"><Part>ID_HSG3_C3</Part></Cavities>
+      </Slots>
+    </Connector_occurrence>
+    <Connector_occurrence id="ID_XC"><Id>XC</Id><Part>ID_HSG3</Part>
+      <Contact_points id="ID_XC_P1"><Id>1</Id><Contacted_cavity>ID_XC_C1</Contacted_cavity></Contact_points>
+      <Contact_points id="ID_XC_P2"><Id>2</Id><Contacted_cavity>ID_XC_C2</Contacted_cavity></Contact_points>
+      <Contact_points id="ID_XC_P3"><Id>3</Id><Contacted_cavity>ID_XC_C3</Contacted_cavity></Contact_points>
+      <Slots id="ID_A39"><Part>ID_HSG3_S</Part>
+        <Cavities id="ID_XC_C1"><Part>ID_HSG3_C1</Part></Cavities>
+        <Cavities id="ID_XC_C2"><Part>ID_HSG3_C2</Part></Cavities>
+        <Cavities id="ID_XC_C3"><Part>ID_HSG3_C3</Part></Cavities>
+      </Slots>
+    </Connector_occurrence>
+
+    <Fixing_occurrence id="ID_F1"><Id>F1</Id><Part>ID_FIX_CLIP</Part></Fixing_occurrence>
+
+    <General_wire_occurrence xsi:type="kbl:Wire_occurrence" id="ID_W1"><Part>ID_WT1</Part>
+      <Length_information id="ID_A40"><Length_type>production</Length_type><Length_value id="ID_A41"><Unit_component>ID_MM</Unit_component><Value_component>900</Value_component></Length_value></Length_information>
+      <Wire_number>W1</Wire_number></General_wire_occurrence>
+    <General_wire_occurrence xsi:type="kbl:Wire_occurrence" id="ID_W2"><Part>ID_WT2</Part>
+      <Length_information id="ID_A42"><Length_type>production</Length_type><Length_value id="ID_A43"><Unit_component>ID_MM</Unit_component><Value_component>900</Value_component></Length_value></Length_information>
+      <Wire_number>W2</Wire_number></General_wire_occurrence>
+    <General_wire_occurrence xsi:type="kbl:Wire_occurrence" id="ID_W3"><Part>ID_WT3</Part>
+      <Length_information id="ID_A44"><Length_type>production</Length_type><Length_value id="ID_A45"><Unit_component>ID_MM</Unit_component><Value_component>1000</Value_component></Length_value></Length_information>
+      <Wire_number>W3</Wire_number></General_wire_occurrence>
+    <General_wire_occurrence xsi:type="kbl:Wire_occurrence" id="ID_W4"><Part>ID_WT4</Part>
+      <Length_information id="ID_A46"><Length_type>production</Length_type><Length_value id="ID_A47"><Unit_component>ID_MM</Unit_component><Value_component>1000</Value_component></Length_value></Length_information>
+      <Wire_number>W4</Wire_number></General_wire_occurrence>
+    <General_wire_occurrence xsi:type="kbl:Wire_occurrence" id="ID_W5"><Part>ID_WT5</Part>
+      <Length_information id="ID_A48"><Length_type>production</Length_type><Length_value id="ID_A49"><Unit_component>ID_MM</Unit_component><Value_component>700</Value_component></Length_value></Length_information>
+      <Wire_number>W5</Wire_number></General_wire_occurrence>
+
+    <Wire_protection_occurrence id="ID_T1"><Id>T1</Id>
+      <Protection_length id="ID_B1"><Unit_component>ID_MM</Unit_component><Value_component>480</Value_component></Protection_length>
+      <Part>ID_WP_TAPE</Part>
+    </Wire_protection_occurrence>
+  </Harness>
+
+  <Node id="ID_N1"><Id>N1</Id><Cartesian_point>ID_CP1</Cartesian_point><Referenced_components>ID_XA</Referenced_components></Node>
+  <Node id="ID_N2"><Id>N2</Id><Cartesian_point>ID_CP2</Cartesian_point></Node>
+  <Node id="ID_N3"><Id>N3</Id><Cartesian_point>ID_CP3</Cartesian_point><Referenced_components>ID_XB</Referenced_components></Node>
+  <Node id="ID_N4"><Id>N4</Id><Cartesian_point>ID_CP4</Cartesian_point><Referenced_components>ID_XC</Referenced_components></Node>
+
+  <Routing id="ID_R1"><Routed_wire>ID_CN1</Routed_wire><Segments>ID_S1 ID_S2</Segments></Routing>
+  <Routing id="ID_R2"><Routed_wire>ID_CN2</Routed_wire><Segments>ID_S1 ID_S2</Segments></Routing>
+  <Routing id="ID_R3"><Routed_wire>ID_CN3</Routed_wire><Segments>ID_S1 ID_S3</Segments></Routing>
+  <Routing id="ID_R4"><Routed_wire>ID_CN4</Routed_wire><Segments>ID_S1 ID_S3</Segments></Routing>
+  <Routing id="ID_R5"><Routed_wire>ID_CN5</Routed_wire><Segments>ID_S2 ID_S3</Segments></Routing>
+
+  <Segment id="ID_S1"><Id>S1</Id>
+    <Physical_length id="ID_A50"><Unit_component>ID_MM</Unit_component><Value_component>600</Value_component></Physical_length>
+    <End_node>ID_N2</End_node><Start_node>ID_N1</Start_node>
+    <Fixing_assignment id="ID_A51"><Location>0.5</Location><Absolute_location id="ID_A52"><Unit_component>ID_MM</Unit_component><Value_component>300</Value_component></Absolute_location><Orientation>0.0</Orientation><Orientation>0.0</Orientation><Orientation>1.0</Orientation><Fixing>ID_F1</Fixing></Fixing_assignment>
+    <Protection_area id="ID_A53"><Start_location>0.1</Start_location><Absolute_start_location id="ID_A54"><Unit_component>ID_MM</Unit_component><Value_component>60</Value_component></Absolute_start_location>
+      <End_location>0.9</End_location>
+      <Absolute_end_location id="ID_A55"><Unit_component>ID_MM</Unit_component><Value_component>540</Value_component></Absolute_end_location>
+      <Gradient xsi:type="kbl:Numerical_value" id="ID_B2"><Unit_component>ID_MM</Unit_component><Value_component>15</Value_component></Gradient>
+      <Associated_protection>ID_T1</Associated_protection></Protection_area>
+  </Segment>
+  <Segment id="ID_S2"><Id>S2</Id>
+    <Physical_length id="ID_A56"><Unit_component>ID_MM</Unit_component><Value_component>300</Value_component></Physical_length>
+    <End_node>ID_N3</End_node><Start_node>ID_N2</Start_node>
+  </Segment>
+  <Segment id="ID_S3"><Id>S3</Id>
+    <Physical_length id="ID_A57"><Unit_component>ID_MM</Unit_component><Value_component>400</Value_component></Physical_length>
+    <End_node>ID_N4</End_node><Start_node>ID_N2</Start_node>
+  </Segment>
+
+  <Unit id="ID_MM"><Unit_name>mm</Unit_name><Si_unit_name>metre</Si_unit_name><Si_prefix>milli</Si_prefix></Unit>
+  <Unit id="ID_MM2"><Unit_name>mm2</Unit_name><Si_unit_name>metre</Si_unit_name><Si_prefix>milli</Si_prefix><Si_dimension>square</Si_dimension></Unit>
+
+  <Wire_protection id="ID_WP_TAPE">
+    <Part_number>TAPE-19</Part_number><Company_name>example</Company_name><Version>1</Version><Abbreviation>TAPE-19</Abbreviation><Description>cloth tape 19 mm</Description>
+    <Protection_type>tape</Protection_type>
+  </Wire_protection>
+
+</kbl:KBL_container>
