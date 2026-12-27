@@ -381,10 +381,8 @@ fn decode_entity(s: &[u8], i: usize) -> Option<Decoded> {
         }
     }
     if rest.starts_with(b"&#") {
-        let semi = rest.iter().position(|c| *c == b';')?;
-        if semi > 12 {
-            return None;
-        }
+        // the ';' stands within 13 bytes or this is no reference: looking further made a text of "&#" cost its square
+        let semi = rest.iter().take(13).position(|c| *c == b';')?;
         let mut cp: u32 = 0;
         if rest.len() > 2 && (rest[2] == b'x' || rest[2] == b'X') {
             for &c in &rest[3..semi] {
