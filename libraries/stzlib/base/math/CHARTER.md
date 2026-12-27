@@ -32,7 +32,7 @@ Four things already in the tree are the proof that this is the right ground,
 and none of them has a peer that does the same:
 
 - **a number that says why it is not exact** -- `IsExact`, `WhyNotExact`,
-  `Representation` and the three regimes (`stzNumber.ring:173-191, 4701-4746`);
+  `Representation` and the three regimes (`stzNumber.haro:173-191, 4701-4746`);
 - **a decomposition judged by an oracle with a derived tolerance** -- NumPy and
   exact rationals, `kappa(A) * eps`, never a literal
   (`base/test/number/numeric_reference_oracle_narrated.ring:27-36`);
@@ -146,7 +146,7 @@ Non-negotiable, and each one names the fact in the tree that makes it real.
    looking and none by numbers (`SOFTANZA_GRAPHICS_PLAN.md:1361-1363, 2319`).
    A figure that has not been looked at is not done.
 2. **Exact where it can be, honest where it cannot.** Use the tower. A result
-   that became approximate says why (`WhyNotExact`, `stzNumber.ring:4743`).
+   that became approximate says why (`WhyNotExact`, `stzNumber.haro:4743`).
    Money keeps two places with banker's rounding, always
    (`_pvtApplyRegime`, `:4618-4627`). Nothing downgrades exactness silently.
 3. **Every claim carries its check.** A lesson's numeric claim is a `#-->`

@@ -75,7 +75,7 @@ func FSize(fHandle)
 end
 # The greatest common divisor (Euclid).
 func GCD(nA, nB)
-	while nB
+	while Float(nB) < 0.0f or Float(nB) > 0.0f
 		nC = nA
 		nA = nB
 		nB = nC % nB

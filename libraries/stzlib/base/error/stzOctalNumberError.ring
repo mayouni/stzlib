@@ -1,5 +1,5 @@
 func stzOctalNumberError(pcError)
-	_cErrorMsg_ = "in file stzOctalNumber.ring:" + char(10)
+	_cErrorMsg_ = "in file stzOctalNumber.haro:" + char(10)
 	switch pcError
 
 	on :CanNotCreateOctalNumber

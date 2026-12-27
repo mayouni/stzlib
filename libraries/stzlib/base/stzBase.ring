@@ -55,17 +55,18 @@ ok
 
 # Loading files related to the NUMBER module
 
-    load "number/stzNumber.ring" #TODO Check compatibiiliy with stkNumber in CORE layer
-    load "number/stzListOfNumbers.ring"
+    load "number/stzNumberRound.ring"   # the places a .ring program prints: decimals(n)
+    load "number/stzNumber.haro" #TODO Check compatibiiliy with stkNumber in CORE layer
+    load "number/stzListOfNumbers.haro"
     load "number/stzNumBuffer.haro"   # numbers that LIVE in the engine (residency)
-    load "number/stzPairOfNumbers.ring"
+    load "number/stzPairOfNumbers.haro"
 
     load "number/stzBinaryNumber.haro"
     load "number/stzDecimalToBinary.haro"
     load "number/stzHexNumber.haro"
-    load "number/stzOctalNumber.ring"
+    load "number/stzOctalNumber.haro"
 
-    load "number/stzListOfBytes.ring"
+    load "number/stzListOfBytes.haro"
 
     load "number/stzRandom.haro"
     load "number/stzSciNumber.haro"
@@ -75,7 +76,7 @@ ok
     # stzMatrix covers the hot paths; the file is preserved under
     # base/archive/number/ for reference.
     load "number/stzMatrix.haro"
-    load "number/stzComplex.ring"
+    load "number/stzComplex.haro"
     load "number/stzFourier.haro"
     load "number/stzVectorIndex.haro"
 
@@ -162,12 +163,12 @@ ok
     # the material graph: a material AS a graph, emitting the material
     # language. Same runtime-only dependency on stzGraph and stzRuleReport.
     load "graphics/stzMaterialGraph.haro"
-    load "number/stzPolynomial.ring"
+    load "number/stzPolynomial.haro"
     load "number/stzMathFunction.haro"
     load "number/stzExactMatrix.haro"
-    load "number/stzObjective.ring"
-    load "number/stzPCA.ring"
-    load "number/stzEmbedding.ring"
+    load "number/stzObjective.haro"
+    load "number/stzPCA.haro"
+    load "number/stzEmbedding.haro"
 
 # Loading files related to the STRING module
 
@@ -506,9 +507,9 @@ load "geo/stzGeoMany.haro"
     load "common/stzValidator.haro"
     load "common/stzCache.haro"
     load "common/stzConstraint.haro"
-    load "number/stzSequence.ring"
+    load "number/stzSequence.haro"
     load "common/stzRelation.haro"
-    load "number/stzSimilarity.ring"
+    load "number/stzSimilarity.haro"
     load "common/stzEngineTimeline.haro"
     load "common/stzCancelToken.haro"
     load "common/stzRetryBudget.haro"

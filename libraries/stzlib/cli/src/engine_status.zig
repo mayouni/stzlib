@@ -158,7 +158,7 @@ pub const domains = [_]Domain{
     .{
         .name = "number",
         .engine_module = "engine/src/number.zig",
-        .ring_class = "base/number/stzNumber.ring",
+        .ring_class = "base/number/stzNumber.haro",
         .bridge = "engine/src/ring_bridge_number.zig",
         .engine_fns = 40,
         .ring_methods_bridged = 35,

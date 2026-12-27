@@ -63,7 +63,7 @@ files byte by visible byte — and doubles as the guards' fixture factory.
 | adjacent prototypes (bit/byte toys, ~2020) | `future/stzBit.ring`, `future/stzByte.ring`, `future/stzListOfBits.ring` (66 lines total, Ring-side) |
 | the byte engine (exists, basic) | `engine/src/bytes.zig` (424 lines) + `engine/src/ring_bridge_bytes.zig` — handle-based buffer, hex/base64/percent |
 | the byte engine's KNOWN DEFECT (fix in BN1) | `ring_bridge_bytes.zig` `ring_Left/Right/Mid/ToLower/ToUpper` return through fixed 4096-byte stack buffers — **silent truncation** above 4 KB; violates the engine list-return contract (measure, then whole items or none) |
-| the byte faces (exist, thin) | `base/string/stzBytes.ring` (engine-backed), `base/number/stzListOfBytes.ring` (Ring-side) |
+| the byte faces (exist, thin) | `base/string/stzBytes.ring` (engine-backed), `base/number/stzListOfBytes.haro` (Ring-side) |
 | file I/O engine | `engine/src/file.zig` — `stz_file_read/size/mtime/...` (whole-file; no chunk/seek yet) |
 | where decoded data lands | `base/table/` — stzTable (11 capabilities in ONE class), then stats/Tukey (`base/stats/`), plots (`base/graphics/`) |
 | the verdict contract for schema validation | `base/graph/stzRuleReport.ring` `[:rule,:subject,:where,:severity,:message]` |
