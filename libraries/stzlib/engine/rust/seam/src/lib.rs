@@ -965,6 +965,38 @@ impl<'a> Args<'a> {
         release_id::<T>(id).map_err(|e| self.refuse(e))
     }
 
+    /// RUST-ODE-SEAM-01: item `i` of list argument `k`, whose number `id` the native read from the list, taken as a
+    /// handle -- the object of type T it names, lent for the call as `handle` lends an argument's (the seam has no type
+    /// for a list of handles). Refused as `handle` refuses, naming the item: a number that is no whole number from 1
+    /// (zero and a fraction included), a stale id, an object another library made, an object of another type.
+    pub fn handle_in_list<T: 'static>(&self, k: usize, i: usize, id: f64) -> Result<&'a T, Refusal> {
+        const LAST: i64 = 9_007_199_254_740_992; // 2^53: every id up to it is a double exactly
+        let fid = match exact_i64(id) {
+            // exact: a whole number from 1 to 2^53 is a double
+            Some(x) if (1..=LAST).contains(&x) => x as f64,
+            _ => return Err(self.refuse(format!("argument {k}, item {i}, is no handle: a handle is a whole number from 1"))),
+        };
+        let h = host().ok_or_else(|| self.refuse(String::from("no host: rpp_init has not run")))?;
+        // SAFETY: handle_resolve is Haro's; it answers the pointer a live id names, or null.
+        let p = unsafe { (h.handle_resolve)(fid) };
+        if p.is_null() {
+            return Err(self.refuse(format!(
+                "argument {k}, item {i}, is no live handle: its object was destroyed, or the number was never a handle"
+            )));
+        }
+        let held = held_as::<T>(p).map_err(|s| match s {
+            Stranger::OtherLibrary => {
+                self.refuse(format!("argument {k}, item {i}, is a handle to an object another library made"))
+            }
+            Stranger::OtherType => self.refuse(format!("argument {k}, item {i}, is a handle to another kind of object")),
+        })?;
+        // noted, so `release_id` does not free it while this reference lives
+        lend(p);
+        // SAFETY: as in `handle`: held is a live Held<T> this library's type made, and it stays in the table for the
+        // whole call, since only a release takes it out, and a release takes it by value.
+        Ok(unsafe { &(*held).value })
+    }
+
     // ---- list arguments (SEAM-LIST-01; the rules are above the list section) ----------------------------------------
 
     /// Argument `k`, a list lent for the call, and the host to read it with.
@@ -1798,6 +1830,72 @@ mod tests {
         // the notes of a call end with it
         assert_eq!(LENT.with(|l| l.borrow().len()), 0);
         assert_eq!(DEPTH.with(Cell::get), 0);
+    }
+
+    // ---- a handle inside a list (RUST-ODE-SEAM-01) --------------------------------------------------------------------
+
+    #[test]
+    fn lends_a_handle_named_inside_a_list_and_refuses_each_kind_of_wrong_item() {
+        let mut ids = (0, 0, 0);
+        run(&[], |a| {
+            if let Answer::Int(x) = store(Kept(7), a)? {
+                ids.0 = x;
+            }
+            if let Answer::Int(y) = store(Kept(8), a)? {
+                ids.1 = y;
+            }
+            if let Answer::Int(z) = store(5_u64, a)? {
+                ids.2 = z;
+            }
+            Ok(Answer::Nil)
+        })
+        .unwrap();
+        // an object another library made: no mark at its start
+        let foreign = Box::into_raw(Box::new([0_u64; 4]));
+        // SAFETY: the tests' own handle_store, given a live object.
+        #[allow(clippy::cast_possible_truncation)]
+        let id_foreign = unsafe { f_store(foreign.cast::<c_void>()) } as i64;
+        let dead = ids.1;
+        run(&[int_arg(dead)], |a| {
+            a.release::<Kept>(1)?;
+            Ok(Answer::Nil)
+        })
+        .unwrap();
+        #[allow(clippy::cast_precision_loss)]
+        let f = |x: i64| x as f64;
+        // a good item, and the same live handle twice in one list: both lent, both the same object
+        run(&[], |a| {
+            let k1 = a.handle_in_list::<Kept>(1, 1, f(ids.0))?;
+            let k2 = a.handle_in_list::<Kept>(1, 2, f(ids.0))?;
+            assert_eq!((k1.0, k2.0), (7, 7));
+            assert!(std::ptr::eq(k1, k2));
+            // lent: release_id refuses it while the references live
+            assert!(a.release_id::<Kept>(ids.0).is_err());
+            Ok(Answer::Nil)
+        })
+        .unwrap();
+        // the notes end with the call, and the object is still live
+        assert_eq!(LENT.with(|l| l.borrow().len()), 0);
+        run(&[], |a| a.handle_in_list::<Kept>(1, 1, f(ids.0)).map(|k| Answer::Int(i64::from(k.0)))).unwrap();
+        for (id, want) in [
+            (f(dead), "t: argument 1, item 3, is no live handle: its object was destroyed, or the number was never a handle"),
+            (f(ids.2 + 1000), "t: argument 1, item 3, is no live handle: its object was destroyed, or the number was never a handle"),
+            (2.5, "t: argument 1, item 3, is no handle: a handle is a whole number from 1"),
+            (0.0, "t: argument 1, item 3, is no handle: a handle is a whole number from 1"),
+            (-4.0, "t: argument 1, item 3, is no handle: a handle is a whole number from 1"),
+            (f(ids.2), "t: argument 1, item 3, is a handle to another kind of object"),
+            (f(id_foreign), "t: argument 1, item 3, is a handle to an object another library made"),
+        ] {
+            let e = run(&[], |a| a.handle_in_list::<Kept>(1, 3, id).map(|_| Answer::Nil)).unwrap_err();
+            assert_eq!(e, want);
+        }
+        assert_eq!(LENT.with(|l| l.borrow().len()), 0);
+        // SAFETY: the tests' own handle_release, then the box this test made.
+        unsafe {
+            #[allow(clippy::cast_precision_loss)]
+            f_release(id_foreign as f64);
+            drop(Box::from_raw(foreign));
+        }
     }
 
     // ---- the demonstration: stz_bridgegen's demo.decl, rendered, compiled here and called ---------------------------
