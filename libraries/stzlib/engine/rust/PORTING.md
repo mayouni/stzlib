@@ -59,3 +59,18 @@ Run the guard against the Zig library (the shared engine's build) and the Rust l
 
 Per group: names, Zig lines (group file production, bridge, entry), Rust code lines, assertions, the Zig result, the
 Rust result on its first run, divergences and findings.
+
+## 5. A call the Zig never had (RUST-ODE-SEAM-01, 2026-12-27)
+
+The desk PORT-MAP.md names as owner of a group may add calls to its Rust crate once the shared engine runs that group in
+Rust. It writes them itself, and no Zig twin.
+
+- Branch from `origin/main`, in a worktree of its own. One commit per group, holding the code, the seam lines and the guard.
+- The code goes in a module of its own; the ported modules change only where the new code must reach something private.
+- The seam lines go **at the end** of `seam.decl`, under a comment with the task's name. The Zig's names keep their places,
+  and `tools/seam_gate.haro` is run with `STZ_SEAM_ADDED` naming the new ones, in order.
+- The guard is a new file, frozen before the code. The group's frozen guards are not edited: they must stay green, whole.
+- `cargo build --offline --locked -j2 -p stz_<g>` under `jobcap.py`. No new crate without asking this desk first.
+- Asked of this desk at the end: a read of the diff. Then the build of the shared library and its check go as for a switch.
+- **What it costs, to say in the commit**: the group's Zig library no longer covers it. Going back to the kept Zig file
+  loses these calls, so the face that uses them answers that the engine lacks them, and says so in words.
