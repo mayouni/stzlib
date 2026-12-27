@@ -3,19 +3,28 @@
 //! The calls of xml.rs parse the whole text at every question and stop at 4,096 elements, where they answer as they do
 //! for a text that is not XML. A held document is parsed once, by the same parser and under the same rules -- a
 //! DOCTYPE or an ENTITY is refused -- within larger sizes, and a refused one says why. A closing tag must
-//! carry the name it closes, and there is one root, with no text outside it.
+//! carry the name it closes, there is one root with nothing but comments outside it, and an attribute is given once.
 //!
 //! An element is asked for by its NUMBER: 1 is the root, in the order the elements open; 0 is none, and as a place to
 //! start from it is the document itself. A path is xml.rs's ("a/b[2]/c", "//c"), with "*" for any name.
 
 use crate::xml::{Doc, Limits, XmlError, children_in, count_in, decoded, pretty_emit, seg_parse};
 
-/// The sizes of a held document. An element costs about 200 bytes and an attribute about 80, whatever its text: the
-/// ceiling is some 500 MB for a text built to reach both, and a harness file of 5,000 wires is near 150,000 elements.
-const HELD: Limits = Limits { nodes: 1_000_000, attrs: 4_000_000, depth: 256, names: 512, strict: true };
+/// The sizes of a held document, with stzlib-security. They bound what a text from outside can cost to read and to hold.
+/// Measured 2026-12-27: 1,000,000 elements with 1,999,998 attributes, 16 MB of text, read in 0.2 s, and the whole program
+/// peaked at 510 MB. A harness file of 5,000 wires is near 150,000 elements.
+const HELD: Limits = Limits {
+    nodes: 1_000_000,
+    attrs: 2_000_000,
+    element_attrs: 256,
+    bytes: 64 * 1024 * 1024,
+    depth: 128,
+    names: 512,
+    strict: true,
+};
 
 /// The longest indented document `pretty` answers. Indentation can make one a hundred times its text.
-const PRETTY_MOST: usize = 256 * 1024 * 1024;
+const PRETTY_MOST: usize = 128 * 1024 * 1024;
 
 /// The text and what was read of it. `doc` borrows from `text`, which is never changed or moved while it does.
 pub struct Held {
@@ -46,8 +55,16 @@ impl Held {
     }
 }
 
+fn refused(why: XmlError) -> Held {
+    Held { doc: Err(why), text: Box::into_raw(Vec::new().into_boxed_slice()) }
+}
+
 /// Reads and holds a text, refused or not: `why` says which.
 pub fn read(x: &[u8]) -> Held {
+    // a text too large is not copied first
+    if x.len() > HELD.bytes {
+        return refused(XmlError::TooLarge);
+    }
     let text: *mut [u8] = Box::into_raw(x.to_vec().into_boxed_slice());
     // SAFETY: `text` is a live allocation that only Drop frees, after the last borrow of it (see there).
     let src: &'static [u8] = unsafe { &*text };
@@ -67,6 +84,7 @@ pub fn why(h: Option<&Held>) -> Vec<u8> {
         Err(XmlError::TooMany) => b"too-many-elements",
         Err(XmlError::TooManyAttrs) => b"too-many-attributes",
         Err(XmlError::TooManyNames) => b"too-many-names",
+        Err(XmlError::TooLarge) => b"too-large",
     };
     said.to_vec()
 }
@@ -200,7 +218,7 @@ pub fn pretty(h: Option<&Held>) -> Result<Vec<u8>, String> {
         pretty_emit(d, 0, &mut out, 0, PRETTY_MOST);
     }
     if out.len() > PRETTY_MOST {
-        return Err("pretty: the indented document would be larger than 256 MB".to_string());
+        return Err("pretty: the indented document would be larger than 128 MB".to_string());
     }
     Ok(out)
 }

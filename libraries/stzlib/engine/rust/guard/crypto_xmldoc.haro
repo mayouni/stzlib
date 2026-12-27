@@ -13,11 +13,11 @@
 # RUN, from this folder:   STZ_CRYPTO_DLL=<library under test> haro crypto_xmldoc.haro
 # The exit code is the number of assertions that failed or did not run.
 #
-# ASSERTION COUNT: 80
+# ASSERTION COUNT: 93
 
 $nPass = 0
 $nFail = 0
-$nExpected = 80
+$nExpected = 93
 $tDll = SysGet("STZ_CRYPTO_DLL")
 if $tDll = "" or not FExists($tDll)
 	? "GUARD CANNOT RUN: STZ_CRYPTO_DLL does not name a library"
@@ -49,13 +49,28 @@ func Shown(xVal)
 	end
 	return String(xVal)
 end
-# a root declaring nNames namespace names, holding nInside elements whose own prefix is declared nowhere
+# nNames namespace names in scope at once, 200 at most on each of the nested elements that declare them, around
+# nInside elements whose own prefix is declared nowhere
 func NamedRoot(nNames, nInside)
 	tOut = "<r"
+	tEnd = "</r>"
 	for i = 1 to nNames
+		if i % 200 = 0
+			tOut += "><r"
+			tEnd += "</r>"
+		end
 		tOut += " xmlns:p" + String(i) + "='u'"
 	end
-	return tOut + ">" + Copy("<q:a/>", nInside) + "</r>"
+	return tOut + ">" + Copy("<q:a/>", nInside) + tEnd
+end
+
+# nMany attributes with a name each
+func Numbered(nMany)
+	tOut = ""
+	for i = 1 to nMany
+		tOut += " k" + String(i) + "='1'"
+	end
+	return tOut
 end
 
 $tLib = '<?xml version="1.0"?><!-- a note --><lib xmlns="urn:L" xmlns:x="urn:X" name="main">' +
@@ -119,7 +134,15 @@ $vBad = [
 	[ "a second root", "<a/><b/>", "malformed" ],
 	[ "text after the root", "<a>x</a>more", "malformed" ],
 	[ "an ENTITY", '<a><!ENTITY x "y"></a>', "doctype" ],
-	[ "257 levels", Copy("<a>", 257) + Copy("</a>", 257), "too-deep" ],
+	[ "129 levels", Copy("<a>", 129) + Copy("</a>", 129), "too-deep" ],
+	[ "a CDATA section after the root", "<a/><![CDATA[x]]>", "malformed" ],
+	[ "a CDATA section before the root", "<![CDATA[x]]><a/>", "malformed" ],
+	[ "one attribute twice", "<a k='1' k='2'/>", "malformed" ],
+	[ "one attribute twice, by two prefixes of one namespace", "<a xmlns:p='u' xmlns:q='u' p:k='1' q:k='2'/>", "malformed" ],
+	[ "257 attributes on one element", "<r" + Numbered(257) + "/>", "too-many-attributes" ],
+	[ "2,000,001 attributes in all", "<r j='1'>" + Copy("<a" + Numbered(250) + "/>", 8000) + "</r>", "too-many-attributes" ],
+	[ "a declaration that is none of those", "<a><!THING x></a>", "malformed" ],
+	[ "one byte past 64 MB", "<a>" + Copy(" ", 64 * 1024 * 1024 - 6) + "</a>", "too-large" ],
 	[ "513 namespace names in scope at once", NamedRoot(513, 1), "too-many-names" ],
 	[ "1,000,001 elements", "<r>" + Copy("<a/>", 1000000) + "</r>", "too-many-elements" ]
 ]
@@ -135,8 +158,18 @@ Chk("counts -1, as the older call does", StzEngineXmlDocCount($nBadDoc, "a"), "-
 Chk("and has no text", StzEngineXmlDocText($nBadDoc, 1), "")
 Chk("a mark, blanks and comments around the root are accepted",
 	StzEngineXmlDocWhy(StzEngineXmlDocRead(Char(239) + Char(187) + Char(191) + "<?xml version='1.0'?> <!-- a --> <a></a > <!-- b --> ")), "")
-$nDeepDoc = StzEngineXmlDocRead(Copy("<a>", 256) + Copy("</a>", 256))
-Chk("256 levels are accepted", StzEngineXmlDocWhy($nDeepDoc), "")
+$nDeepDoc = StzEngineXmlDocRead(Copy("<a>", 128) + Copy("</a>", 128))
+Chk("128 levels are accepted", StzEngineXmlDocWhy($nDeepDoc), "")
+Chk("256 attributes on one element are accepted", StzEngineXmlDocWhy(StzEngineXmlDocRead("<r" + Numbered(256) + "/>")), "")
+Chk("2,000,000 attributes in all are accepted",
+	StzEngineXmlDocWhy(StzEngineXmlDocRead("<r>" + Copy("<a" + Numbered(250) + "/>", 8000) + "</r>")), "")
+$nManyDoc = StzEngineXmlDocRead("<r>" + Copy("<a/>", 999999) + "</r>")
+Chk("1,000,000 elements are accepted", StzEngineXmlDocSize($nManyDoc), "1000000")
+StzEngineXmlDocFree($nManyDoc)
+Chk("one name in two namespaces is two attributes", StzEngineXmlDocWhy(StzEngineXmlDocRead("<a xmlns:p='u' k='1' p:k='2'/>")), "")
+$nFullDoc = StzEngineXmlDocRead("<a>" + Copy(" ", 64 * 1024 * 1024 - 7) + "</a>")
+Chk("64 MB exactly is accepted", StzEngineXmlDocWhy($nFullDoc), "")
+StzEngineXmlDocFree($nFullDoc)
 
 ? "scene 5: past 4,096 elements"
 $tBig = "<a>"
@@ -167,15 +200,15 @@ $tSiblings = "<r>" + Copy("<a xmlns:p='u'/>", 600) + "</r>"
 Chk("names declared side by side are not in scope together", StzEngineXmlDocWhy(StzEngineXmlDocRead($tSiblings)), "")
 
 ? "scene 6: an indented document has a size it stops at"
-$nIndentDoc = StzEngineXmlDocRead(Copy("<a>", 250) + Copy("<b/>", 600000) + Copy("</a>", 250))
-Chk("2.4 MB in, about 303 MB out", StzEngineXmlDocWhy($nIndentDoc), "")
+$nIndentDoc = StzEngineXmlDocRead(Copy("<a>", 127) + Copy("<b/>", 600000) + Copy("</a>", 127))
+Chk("2.4 MB in, about 155 MB out", StzEngineXmlDocWhy($nIndentDoc), "")
 tSaid = "answered"
 try
 	StzEngineXmlDocPretty($nIndentDoc)
 catch oErr
 	tSaid = String(oErr)
 end
-Chk("is refused, and says so", String(SubStr(tSaid, "256 MB") > 0), "true")
+Chk("is refused, and says so", String(SubStr(tSaid, "128 MB") > 0), "true")
 StzEngineXmlDocFree($nIndentDoc)
 
 ? "scene 7: the handle"

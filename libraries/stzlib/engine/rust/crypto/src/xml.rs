@@ -23,6 +23,7 @@ pub enum XmlError {
     TooMany,
     TooManyAttrs,
     TooManyNames,
+    TooLarge,
 }
 
 /// The sizes a reader accepts.
@@ -30,16 +31,28 @@ pub enum XmlError {
 pub struct Limits {
     pub nodes: usize,
     pub attrs: usize,
+    /// attributes on one element
+    pub element_attrs: usize,
+    /// bytes of the text
+    pub bytes: usize,
     pub depth: usize,
     /// namespace names in scope at once: each element and each prefixed attribute is looked up among them
     pub names: usize,
-    /// refuse a closing tag of another name, a second root, and text outside the root
+    /// refuse a closing tag of another name, a second root, text or CDATA outside the root, and an attribute given twice
     pub strict: bool,
 }
 
 /// The sizes of every call here and of the signature code. They bound what a text from outside can cost: do not raise
 /// them for a large file, which a held document reads (xmldoc.rs).
-pub const FIXED: Limits = Limits { nodes: MAX_NODES, attrs: MAX_ATTRS, depth: MAX_DEPTH, names: usize::MAX, strict: false };
+pub const FIXED: Limits = Limits {
+    nodes: MAX_NODES,
+    attrs: MAX_ATTRS,
+    element_attrs: MAX_ATTRS,
+    bytes: usize::MAX,
+    depth: MAX_DEPTH,
+    names: usize::MAX,
+    strict: false,
+};
 
 #[derive(Clone, Copy)]
 pub struct Attr<'a> {
@@ -133,6 +146,13 @@ fn resolve_prefix<'a>(bindings: &[(&'a [u8], &'a [u8])], prefix: &[u8]) -> &'a [
     &XML_NS[..0]
 }
 
+/// Whether two attributes of one element have one name: as written, or by two prefixes of one namespace.
+fn has_twin(attrs: &[Attr]) -> bool {
+    attrs.iter().enumerate().any(|(i, a)| {
+        attrs[..i].iter().any(|b| a.qname == b.qname || (!a.uri.is_empty() && a.uri == b.uri && a.local == b.local))
+    })
+}
+
 /// Whether what stands outside the root is only blanks, or the byte order mark that may open a file.
 fn is_outside_text(src: &[u8], from: usize, to: usize) -> bool {
     let t = &src[from..to];
@@ -149,6 +169,9 @@ impl<'a> Doc<'a> {
     /// The one parser, within the sizes it is given.
     pub fn parse_within(src: &'a [u8], max: Limits) -> Result<Doc<'a>, XmlError> {
         let mut doc = Doc { src, nodes: Vec::new(), attrs: Vec::new() };
+        if src.len() > max.bytes {
+            return Err(XmlError::TooLarge);
+        }
         if contains(src, b"<!DOCTYPE") || contains(src, b"<!ENTITY") {
             return Err(XmlError::Unsupported);
         }
@@ -186,11 +209,14 @@ impl<'a> Doc<'a> {
                     continue;
                 }
                 if src[i..].starts_with(b"<![CDATA[") {
+                    if max.strict && depth == 0 {
+                        return Err(XmlError::Malformed);
+                    }
                     let e = find_from(src, i + 9, b"]]>").ok_or(XmlError::Malformed)?;
                     i = e + 3;
                     continue;
                 }
-                return Err(XmlError::Unsupported);
+                return Err(if max.strict { XmlError::Malformed } else { XmlError::Unsupported });
             }
             if c1 == b'/' {
                 let e = find_from(src, i, b">").ok_or(XmlError::Malformed)?;
@@ -307,7 +333,7 @@ impl<'a> Doc<'a> {
                 let val = &src[vs..j];
                 j += 1;
 
-                if doc.attrs.len() >= max.attrs {
+                if doc.attrs.len() >= max.attrs || doc.attrs.len() - node.attr_start >= max.element_attrs {
                     return Err(XmlError::TooManyAttrs);
                 }
                 let (ap, al) = split_qname(aq);
@@ -329,6 +355,9 @@ impl<'a> Doc<'a> {
                 if !a.prefix.is_empty() && a.prefix != b"xmlns" {
                     a.uri = resolve_prefix(&ns, a.prefix);
                 }
+            }
+            if max.strict && has_twin(&doc.attrs[node.attr_start..]) {
+                return Err(XmlError::Malformed);
             }
 
             if depth > 0 {
