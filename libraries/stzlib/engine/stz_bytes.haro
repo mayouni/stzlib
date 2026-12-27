@@ -4,7 +4,7 @@
 # ringlib_init registers all functions natively -- no CallCFunc needed.
 # Ring code calls them directly by name (case-insensitive).
 #
-# Used by: base/number/stzListOfBytes.ring
+# Used by: base/number/stzListOfBytes.haro
 # Function prefix: StzEngine*
 
 if IsWindows()

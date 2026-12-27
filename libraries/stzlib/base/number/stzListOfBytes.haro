@@ -13,41 +13,41 @@
 # Internally stores data as a Ring string (byte array).
 
 
-func StzListOfBytesQ(p)
-	return new stzListOfBytes(p)
-
-func IsListOfBytes(p)
-	if isString(p) or @IsStzString(p) or @IsStzListOfBytes(p)
+func StzListOfBytesQ(xP)
+	return new stzListOfBytes(xP)
+end
+func IsListOfBytes(xP)
+	if IsString(xP) or StzIsTrue(@IsStzstring(xP)) or StzIsTrue(@IsStzlistofbytes(xP))
 		return 1
 	else
 		return 0
-	ok
-
+	end
+end
 	#< @FunctionAlternativeForms
 
-	func @IsListOfBytes(p)
-		return IsListOfBytes(p)
-
+	func @IsListOfBytes(xP)
+		return IsListOfBytes(xP)
+	end
 	#--
 
-	func IsAListOfBytes(p)
-		return IsListOfBytes(p)
-
-	func @IsAListOfBytes(p)
-		return IsListOfBytes(p)
-
+	func IsAListOfBytes(xP)
+		return IsListOfBytes(xP)
+	end
+	func @IsAListOfBytes(xP)
+		return IsListOfBytes(xP)
+	end
 	#>
 
-func NumberInPointer(ptr)
-	if IsPointer(ptr)
-		_BinStr_ = pointer2string(ptr, 0, len(int2bytes(0)) )
-		return bytes2int(_BinStr_)
+func NumberInPointer(xPtr)
+	if IsPointer(xPtr)
+		xBinStr = Pointer2String(xPtr, 0, Len(Int2Bytes(0)) )
+		return Bytes2Int(xBinStr)
 	else
 		StzRaise("Value you provided is not of type Pointer!")
-	ok
-
+	end
+end
 class stzBytes from stzListOfBytes
-
+end
 # Holds a run of raw bytes in a Ring text, and reads, cuts and converts it byte by byte.
 #
 # Positions and sizes count bytes, never characters, so a character of several bytes is several
@@ -68,78 +68,78 @@ class stzBytes from stzListOfBytes
 #   see        stzString, stzList, StzListOfBytesQ
 class stzListOfBytes from stzList
 
-	@cData = ""
+	@tData = ""
 
 	# Builds a list of bytes from a text, or from another list of bytes, keeping the raw bytes of the text.
 	#
-	#   pValue     a text, whose bytes are kept as they are, or a stzListOfBytes, whose bytes are
+	#   pxValue    a text, whose bytes are kept as they are, or a stzListOfBytes, whose bytes are
 	#              copied
 	#   returns    nothing; the object is built
 	#   warning    any other value, a number for instance, raises the error Can't create the
 	#              stzListOfBytes object!
 	#   see        ToString, Copy
-	def init(pValue)
+	def init(pxValue)
 
-		if isString(pValue)
-			@cData = pValue
+		if IsString(pxValue)
+			@tData = pxValue
 
-		but @IsStzListOfBytes(pValue)
-			@cData = pValue.ToString()
+		elseif StzIsTrue(@IsStzlistofbytes(pxValue))
+			@tData = pxValue.ToString()
 
 		else
 			StzRaise("Can't create the stzListOfBytes object!")
-		ok
-
+		end
+	end
 	# Returns the bytes one by one, each as a one-byte text.
 	#
 	#   returns    a list of one-byte texts; a character of several bytes is cut into several items
 	#   note       Value, ListOfBytes and Bytes are the same call
 	#   see        Bytecodes, Chars, ToString
-	def Content()
+	def Content
 
-		_aResult_ = []
-		_nLen_ = This.NumberOfBytes()
+		xResult = []
+		nLen = this.NumberOfBytes()
 
-		for @i = 1 to _nLen_
-			_aResult_ + This.Section(@i, @i)
-		next
+		for @i = 1 to nLen
+			xResult + this.Section(@i, @i)
+		end
 
-		return _aResult_
-
+		return xResult
+	end
 		# Returns the bytes one by one, each as a one-byte text.
 		#
 		#   returns    a list of one-byte texts
 		#   see        Content, Bytecodes
-		def Value()
+		def Value
 			return Content()
-
+		end
 	# Returns a new, independent list of bytes holding the same bytes.
 	#
 	#   returns    a stzListOfBytes; changing it leaves this one as it is
 	#   see        ToString, Content
-	def Copy()
-		return new stzListOfBytes(This.ToString())
-
-	def ListOfBytes()
-		return This.Content()
-
-	def Bytes()
-		return This.ListOfBytes()
-
+	def Copy
+		return new stzListOfBytes(this.ToString())
+	end
+	def ListOfBytes
+		return this.Content()
+	end
+	def Bytes
+		return this.ListOfBytes()
+	end
 	# Returns all the bytes as one text.
 	#
 	#   returns    a text
 	#   see        Content, ToStzString
-	def ToString()
-		return @cData
-
+	def ToString
+		return @tData
+	end
 	# Returns the bytes as a stzString, to use the string methods on them.
 	#
 	#   returns    a stzString
 	#   see        ToString, Chars
-	def ToStzString()
-		return new stzString(This.ToString())
-
+	def ToStzString
+		return new stzString(this.ToString())
+	end
 	#--- BYTE PRIMITIVES -----------------------------------------------
 	#
 	# THIS CLASS SLICES BYTES. Every positional method below used to reach for
@@ -156,144 +156,144 @@ class stzListOfBytes from stzList
 	# the numeric form is the one meant here, and bytes are what we genuinely
 	# want, exactly as len() is the right byte count for @cData.
 
-	def _ByteCount_()
-		return len(@cData)
-
+	def _ByteCount_
+		return Len(@tData)
+	end
 	# 1-based, count-based, clamped. Answers "" rather than raising for an
 	# out-of-range window, which is what the callers below already assumed.
 	def _ByteSlice_(nStart, nCount)
-		_nLen_ = len(@cData)
-		if nStart < 1 nCount = nCount + nStart - 1 nStart = 1 ok
-		if nCount < 1 or nStart > _nLen_ return "" ok
-		if nStart + nCount - 1 > _nLen_ nCount = _nLen_ - nStart + 1 ok
-		return substr(@cData, nStart, nCount)
-
-	def _ByteLeft_(n)
-		return This._ByteSlice_(1, n)
-
-	def _ByteRight_(n)
-		if n < 1 return "" ok
-		_nLen_ = len(@cData)
-		if n >= _nLen_ return @cData ok
-		return This._ByteSlice_(_nLen_ - n + 1, n)
-
+		nLen = Len(@tData)
+		if nStart < 1 nCount = StzMinus(StzPlus(nCount, nStart), 1) nStart = 1 end
+		if nCount < 1 or nStart > nLen return "" end
+		if nStart + nCount - 1 > nLen nCount = StzPlus(StzMinus(nLen, nStart), 1) end
+		return SubStr(@tData, Integer(Floor(nStart)), Integer(Floor(nCount)))
+	end
+	def _ByteLeft_(xN)
+		return this._ByteSlice_(1, xN)
+	end
+	def _ByteRight_(xN)
+		if StzIsLess(xN, 1) return "" end
+		nLen = Len(@tData)
+		if xN >= nLen return @tData end
+		return this._ByteSlice_(nLen - xN + 1, xN)
+	end
 	# Inserts the first bytes of a text before a position, changing the object.
 	#
 	#   nPosition   the byte position the new bytes go before, 1 being the first
-	#   _nBytes_    how many bytes of pcSubstr to insert
-	#   pcSubstr    the text the bytes are taken from
+	#   nBytes      how many bytes of pcSubstr to insert
+	#   ptSubstr    the text the bytes are taken from
 	#   returns     nothing; read ToString for the result
 	#   note        a position past the end appends; a position of 0 or less inserts at the start
 	#   see         RemoveNBytesStartingAt, ReplaceNBytes
 	#-------------------------------------------------------------------
-	def InsertNBytesOfSubstringAt(nPosition, _nBytes_, pcSubstr)
-		_cLeft_ = This._ByteLeft_(nPosition - 1)
-		_cInsert_ = substr(pcSubstr, 1, _nBytes_)
-		_cRight_ = This._ByteSlice_(nPosition, len(@cData) - nPosition + 1)
-		@cData = _cLeft_ + _cInsert_ + _cRight_
-
-	def NLeftBytes(n)
-		return This._ByteLeft_(n)
-
+	def InsertNBytesOfSubstringAt(nPosition, nBytes, ptSubstr)
+		xLeft = this._ByteLeft_(StzMinus(nPosition, 1))
+		tInsert = SubStr(ptSubstr, 1, Integer(Floor(nBytes)))
+		xRight = this._ByteSlice_(nPosition, StzPlus(StzMinus(Len(@tData), nPosition), 1))
+		@tData = StzRoundText(xLeft) + tInsert + StzRoundText(xRight)
+	end
+	def NLeftBytes(xN)
+		return this._ByteLeft_(xN)
+	end
 		# Returns the first n bytes as a text.
 		#
-		#   n          how many bytes to take
+		#   xN         how many bytes to take
 		#   returns    a text; the whole content when n is larger
 		#   note       NLeftBytes is the same call; the cut is by bytes, so a character of several
 		#              bytes can be cut in the middle
 		#   see        RightNBytes, Section
-		def LeftNBytes(n)
-			return NLeftBytes(n)
-
+		def LeftNBytes(xN)
+			return NLeftBytes(xN)
+		end
 	# Returns the first three bytes as a text.
 	#
 	#   returns    a text; the whole content when it has fewer than three bytes
 	#   note       Left3Bytes is the same call
 	#   see        LeftNBytes, 3RightBytes
-	def 3LeftBytes()
-		return This.NLeftBytes(3)
-
-		def Left3Bytes()
-			return This.3LeftBytes()
-
-	def NRightBytes(n)
-		return This._ByteRight_(n)
-
+	def 3LeftBytes
+		return this.NLeftBytes(3)
+	end
+		def Left3Bytes
+			return this.3LeftBytes()
+		end
+	def NRightBytes(xN)
+		return this._ByteRight_(xN)
+	end
 		# Returns the last n bytes as a text.
 		#
-		#   n          how many bytes to take
+		#   xN         how many bytes to take
 		#   returns    a text; the whole content when n is larger
 		#   note       NRightBytes is the same call
 		#   see        LeftNBytes, Section
-		def RightNBytes(n)
-			return NRightBytes(n)
-
+		def RightNBytes(xN)
+			return NRightBytes(xN)
+		end
 	# Returns the last three bytes as a text.
 	#
 	#   returns    a text; the whole content when it has fewer than three bytes
 	#   note       Right3Bytes is the same call
 	#   see        RightNBytes, 3LeftBytes
-	def 3RightBytes()
-		return This.NRightBytes(3)
-
-		def Right3Bytes()
-			return This.3RightBytes()
-
+	def 3RightBytes
+		return this.NRightBytes(3)
+	end
+		def Right3Bytes
+			return this.3RightBytes()
+		end
 	# Removes every byte, leaving the list empty.
 	#
 	#   returns    nothing; use ClearQ to chain
 	#   see        IsEmpty, RemoveNBytesFromEnd
-	def Clear()
-		@cData = ""
-
-		def ClearQ()
-			This.Clear()
-			return This
-
+	def Clear
+		@tData = ""
+	end
+		def ClearQ
+			this.Clear()
+			return this
+		end
 	# TRUE if the list holds no byte.
 	#
 	#   returns    TRUE or FALSE
 	#   see        Clear, NumberOfBytes
-	def IsEmpty()
-		return len(@cData) = 0
-
+	def IsEmpty
+		return Len(@tData) = 0
+	end
 	# Removes a number of bytes from a position, changing the object.
 	#
 	#   nPosition   the byte position of the first byte removed
-	#   _nBytes_    how many bytes to remove, fewer if the end comes first
+	#   nBytes      how many bytes to remove, fewer if the end comes first
 	#   returns     nothing; use RemoveNBytesStartingAtQ to chain
 	#   note        a position outside the content changes nothing
 	#   see         RemoveNBytesFromEnd, InsertNBytesOfSubstringAt
-	def RemoveNBytesStartingAt(nPosition, _nBytes_)
-		_nLen_ = len(@cData)
-		if nPosition < 1 or nPosition > _nLen_ return ok
-		_nEnd_ = nPosition + _nBytes_ - 1
-		if _nEnd_ > _nLen_ _nEnd_ = _nLen_ ok
-		@cData = This._ByteLeft_(nPosition - 1) + This._ByteSlice_(_nEnd_ + 1, _nLen_ - _nEnd_)
-
-	def RemoveNBytesStartingAtQ(nPosition, _nBytes_)
-		This.RemoveNBytesStartingAt(nPosition, _nBytes_)
-		return This
-
+	def RemoveNBytesStartingAt(nPosition, nBytes)
+		nLen = Len(@tData)
+		if nPosition < 1 or nPosition > nLen return end
+		nEnd = nPosition + nBytes - 1
+		if nEnd > nLen nEnd = nLen end
+		@tData = this._ByteLeft_(nPosition - 1) + this._ByteSlice_(nEnd + 1, nLen - nEnd)
+	end
+	def RemoveNBytesStartingAtQ(nPosition, nBytes)
+		this.RemoveNBytesStartingAt(nPosition, nBytes)
+		return this
+	end
 	# Removes the last n bytes, changing the object.
 	#
-	#   n          how many bytes to remove
+	#   xN         how many bytes to remove
 	#   returns    nothing; use RemoveNBytesFromEndQ to chain
 	#   see        RemoveNBytesStartingAt, TruncateAt
-	def RemoveNBytesFromEnd(n)
-		if n >= len(@cData)
-			@cData = ""
+	def RemoveNBytesFromEnd(xN)
+		if StzIsAtMost(Len(@tData), xN)
+			@tData = ""
 		else
-			@cData = This._ByteLeft_(len(@cData) - n)
-		ok
-
-	def RemoveNBytesFromEndQ(n)
-		This.RemoveNBytesFromEnd(n)
-		return This
-
-	def Range(nStart, _nBytes_)
-		return This._ByteSlice_(nStart, _nBytes_)
-
+			@tData = this._ByteLeft_(Len(@tData) - xN)
+		end
+	end
+	def RemoveNBytesFromEndQ(xN)
+		this.RemoveNBytesFromEnd(xN)
+		return this
+	end
+	def Range(xStart, xBytes)
+		return this._ByteSlice_(xStart, xBytes)
+	end
 	# Returns the bytes from one position to another, both included, as a text.
 	#
 	#   n1         the byte position to start at, 1 being the first
@@ -301,285 +301,285 @@ class stzListOfBytes from stzList
 	#   returns    a text; bytes beyond the end are left out, and an empty text when n2 is before n1
 	#   note       Range takes a start and a count
 	#   see        LeftNBytes, RightNBytes
-	def Section(n1, n2)
-		return This.Range( n1, n2 - n1 + 1 )
-
+	def Section(xN1, xN2)
+		return this.Range( xN1, StzMinus(xN2, xN1) + 1 )
+	end
 	# Replaces some bytes at a position by the first bytes of another text, changing the object.
 	#
 	#   nBytesFromMainStr     how many bytes of the list to remove
 	#   nStartingAtPosition   the byte position the replacement starts at
 	#   nWithNBytes           how many bytes of pcFromSubstr to put in
-	#   pcFromSubstr          the text the new bytes are taken from
+	#   ptFromSubstr          the text the new bytes are taken from
 	#   returns               nothing; use ReplaceNBytesQ to chain
 	#   see                   InsertNBytesOfSubstringAt, RemoveNBytesStartingAt
-	def ReplaceNBytes(nBytesFromMainStr, nStartingAtPosition, nWithNBytes, pcFromSubstr)
-		_cLeft_ = This._ByteLeft_(nStartingAtPosition - 1)
-		_cMid_ = substr(pcFromSubstr, 1, nWithNBytes)
-		_cRight_ = This._ByteSlice_(nStartingAtPosition + nBytesFromMainStr, len(@cData) - (nStartingAtPosition + nBytesFromMainStr) + 1)
-		@cData = _cLeft_ + _cMid_ + _cRight_
-
-	def ReplaceNBytesQ(nBytesFromMainStr, nStartingAtPosition, nWithNBytes, pcFromSubstr)
-		This.ReplaceNBytes(nBytesFromMainStr, nStartingAtPosition, nWithNBytes, pcFromSubstr)
-		return This
-
+	def ReplaceNBytes(nBytesFromMainStr, nStartingAtPosition, nWithNBytes, ptFromSubstr)
+		xLeft = this._ByteLeft_(StzMinus(nStartingAtPosition, 1))
+		tMid = SubStr(ptFromSubstr, 1, Integer(Floor(nWithNBytes)))
+		xRight = this._ByteSlice_(StzPlus(nStartingAtPosition, nBytesFromMainStr), StzPlus(StzMinus(Len(@tData), StzPlus(nStartingAtPosition, nBytesFromMainStr)), 1))
+		@tData = StzRoundText(xLeft) + tMid + StzRoundText(xRight)
+	end
+	def ReplaceNBytesQ(nBytesFromMainStr, nStartingAtPosition, nWithNBytes, ptFromSubstr)
+		this.ReplaceNBytes(nBytesFromMainStr, nStartingAtPosition, nWithNBytes, ptFromSubstr)
+		return this
+	end
 	# Returns the value of one byte, a number from 0 to 255.
 	#
-	#   n          the byte position, 1 being the first
+	#   xN         the byte position, 1 being the first
 	#   returns    a number; -1 when n is outside the content
 	#   note       the name says Unicode but the number is the raw byte, not a code point;
 	#              BytecodeOfNthByte is the same call
 	#   see        Bytecodes
-	def UnicodeOfNthByte(n)
+	def UnicodeOfNthByte(xN)
 		# Bounded in BYTES, because @cData[n] indexes bytes. The bound used to
 		# be StzLen (codepoints), so on multibyte content every byte past the
 		# codepoint count answered -1 for a byte that plainly exists.
-		if n < 1 or n > len(@cData) return -1 ok
-		return ascii(@cData[n])
-
-		def UnicodeOfByteNumber(n)
-			return This.UnicodeOfNthByte(n)
-
-		def UnicodeOfByteN(n)
-			return This.UnicodeOfNthByte(n)
-
+		if StzIsLess(xN, 1) or xN > Len(@tData) return -1 end
+		return Ascii(@tData[xN])
+	end
+		def UnicodeOfByteNumber(xN)
+			return this.UnicodeOfNthByte(xN)
+		end
+		def UnicodeOfByteN(xN)
+			return this.UnicodeOfNthByte(xN)
+		end
 		#--
 
-		def BytecodeOfNthByte(n)
-			return This.UnicodeOfNthByte(n)
-
-		def BytecodeOfByteNumber(n)
-			return This.UnicodeOfNthByte(n)
-
-		def BytecodeOfByteN(n)
-			return This.UnicodeOfNthByte(n)
-
+		def BytecodeOfNthByte(xN)
+			return this.UnicodeOfNthByte(xN)
+		end
+		def BytecodeOfByteNumber(xN)
+			return this.UnicodeOfNthByte(xN)
+		end
+		def BytecodeOfByteN(xN)
+			return this.UnicodeOfNthByte(xN)
+		end
 	# Returns the value of every byte, each a number from 0 to 255.
 	#
 	#   returns    a list of numbers
 	#   note       Unicodes is the same call, with the same raw bytes
 	#   see        UnicodeOfNthByte, BytecodesPerChar
-	def Bytecodes()
-		_aResult_ = []
+	def Bytecodes
+		xResult = []
 
-		for i = 1 to len(@cData)
-			_aResult_ + ascii(@cData[i])
-		next
+		for i = 1 to Len(@tData)
+			xResult + Ascii(@tData[i])
+		end
 
-		return _aResult_
-
-		def BytecodesQ()
-			return new stzList( This.Bytecodes() )
-
-		def Unicodes()
-			return This.Bytecodes()
-
-			def UnicodesQ()
-				return This.BytecodesQ()
-
+		return xResult
+	end
+		def BytecodesQ
+			return new stzList( this.Bytecodes() )
+		end
+		def Unicodes
+			return this.Bytecodes()
+		end
+			def UnicodesQ
+				return this.BytecodesQ()
+			end
 	# Returns the characters of the text, each as a text of one or more bytes.
 	#
 	#   returns    a list of texts
 	#   note       the cut is by character and not by byte
 	#   see        Bytecodes, BytesPerChar
-	def Chars()
-		return This.ToStzString().Chars()
-
-		def CharsQ()
-			return new stzList( This.Chars() )
-
+	def Chars
+		return this.ToStzString().Chars()
+	end
+		def CharsQ
+			return new stzList( this.Chars() )
+		end
 	# Returns every character with the values of its bytes.
 	#
 	#   returns    a list of [ character, list of numbers ] pairs
 	#   note       UnicodesPerChar is the same call
 	#   see        Bytecodes, BytesPerChar
-	def BytecodesPerChar()
-		_aChars_ = This.Chars()
-		_nLen_ = len(_aChars_)
+	def BytecodesPerChar
+		xChars = this.Chars()
+		nLen = Len(xChars)
 
-		_aResult_ = []
+		xResult = []
 
-		for i = 1 to _nLen_
-			_aResult_ + [ _aChars_[i], StzListOfBytesQ(_aChars_[i]).Bytecodes()]
-		next
+		for i = 1 to nLen
+			xResult + [ xChars[i], StzListOfBytesQ(xChars[i]).Bytecodes()]
+		end
 
-		return _aResult_
-
-		def UnicodesPerChar()
-			return This.BytecodesPerChar()
-
+		return xResult
+	end
+		def UnicodesPerChar
+			return this.BytecodesPerChar()
+		end
 	# Returns every character with its bytes as one-byte texts.
 	#
 	#   returns    a list of [ character, list of one-byte texts ] pairs
 	#   note       the one-byte texts of a multibyte character are not valid characters and print as
 	#              garbage; use BytecodesPerChar to read them
 	#   see        BytecodesPerChar, NumberOfBytesPerChar
-	def BytesPerChar()
-		_aChars_ = This.Chars()
-		_nLen_ = len(_aChars_)
+	def BytesPerChar
+		xChars = this.Chars()
+		nLen = Len(xChars)
 
-		_aResult_ = []
+		xResult = []
 
-		for i = 1 to _nLen_
-			_aResult_ + [ _aChars_[i], StzListOfBytesQ(_aChars_[i]).Bytes()]
-		next
+		for i = 1 to nLen
+			xResult + [ xChars[i], StzListOfBytesQ(xChars[i]).Bytes()]
+		end
 
-		return _aResult_
-
+		return xResult
+	end
 	# Returns the bytes of a character as one-byte texts, if the list contains that character.
 	#
-	#   pcChar     the character to look for, as text
+	#   pxChar     the character to look for, as text
 	#   returns    a list of one-byte texts; an empty list when the character is not in the content
 	#   see        BytesOfCharNumber, BytecodesPerChar
-	def BytesOfChar(pcChar)
+	def BytesOfChar(pxChar)
 		if CheckingParams()
-			if NOT ( isString(pcChar) and @IsChar(pcChar) )
+			if not ( IsString(pxChar) and StzIsTrue(@IsChar(pxChar)) )
 				StzRaise("Incorrect param type! pcChar must be a char.")
-			ok
-		ok
+			end
+		end
 
-		_aChars_ = This.Chars()
-		_nLen_ = len(_aChars_)
+		xChars = this.Chars()
+		nLen = Len(xChars)
 
-		_aResult_ = []
+		xResult = []
 
-		if StzFindFirst(pcChar, _aChars_) > 0
-			_aResult_ = StzListOfBytesQ(pcChar).Bytes()
-		ok
+		if StzFindFirst(pxChar, xChars) > 0
+			xResult = StzListOfBytesQ(pxChar).Bytes()
+		end
 
-		return _aResult_
-
+		return xResult
+	end
 		# Returns the bytes of a given character, as one-byte texts, when the list holds that character.
 		#
-		#   pcChar     the character to look for, as text
+		#   pxChar     the character to look for, as text
 		#   returns    a list of one-byte texts, 1 to 4 of them for one character; an empty list when
 		#              the character is not in the content
 		#   note       the same answer as BytesOfChar, under the longer spelling
 		#   warning    anything but a text of exactly one character raises the error Incorrect param
 		#              type! pcChar must be a char.
 		#   see        BytesOfChar, BytecodesPerChar
-		def BytesOfThisChar(pcChar)
-			_aResult_ = This.BytesOfChar(pcChar)
-			return _aResult_
-
+		def BytesOfThisChar(pxChar)
+			xResult = this.BytesOfChar(pxChar)
+			return xResult
+		end
 	# Returns how many bytes the character at a position takes.
 	#
-	#   n          the character position, 1 being the first
+	#   xN         the character position, 1 being the first
 	#   returns    a number
 	#   note       NumberOfBytesInCharN is the same call; a position beyond the last character
 	#              raises an error
 	#   see        BytesOfCharNumber, NumberOfBytesInNthChar
-	def NumberOfBytesInCharNumber(n)
-		_nResult_ = len( This.BytesOfCharNumber(n) )
-		return _nResult_
-
-		def NumberOfBytesInCharN(n)
-			return This.NumberOfBytesInCharNumber(n)
-
+	def NumberOfBytesInCharNumber(xN)
+		nResult = Len( this.BytesOfCharNumber(xN) )
+		return nResult
+	end
+		def NumberOfBytesInCharN(xN)
+			return this.NumberOfBytesInCharNumber(xN)
+		end
 	# Returns the bytes of the character at a position, as one-byte texts.
 	#
-	#   n          the character position, 1 being the first
+	#   xN         the character position, 1 being the first
 	#   returns    a list of one-byte texts
 	#   note       BytesOfNthChar and BytesOfCharN are the same call
 	#   warning    a position beyond the last character raises the error Array Access (Index out of
 	#              range)
 	#   see        NumberOfBytesInCharNumber, BytesOfChar
-	def BytesOfCharNumber(n)
+	def BytesOfCharNumber(xN)
 
 		if CheckingParams()
-			if NOT isNumber(n)
+			if not IsNumber(xN)
 				StzRaise("Incorrect param type! n must be a number.")
-			ok
-		ok
+			end
+		end
 
-		_aChars_ = This.Chars()
-		_nLen_ = len(_aChars_)
+		xChars = this.Chars()
+		nLen = Len(xChars)
 
-		_aResult_ = StzListOfBytesQ(_aChars_[n]).Bytes()
-		return _aResult_
-
-		def BytesOfNthChar(n)
-			return This.BytesOfCharNumber(n)
-
-		def BytesOfCharN(n)
-			return This.BytesOfCharNumber(n)
-
+		xResult = StzListOfBytesQ(xChars[xN]).Bytes()
+		return xResult
+	end
+		def BytesOfNthChar(xN)
+			return this.BytesOfCharNumber(xN)
+		end
+		def BytesOfCharN(xN)
+			return this.BytesOfCharNumber(xN)
+		end
 	# Returns how many bytes the list holds.
 	#
 	#   returns    a number
 	#   note       Size and SizeInBytes are the same call; the count is of bytes, so é counts for 2
 	#   see        NumberOfBytesPerChar, IsEmpty
-	def NumberOfBytes()
-		return len(@cData)
-
-		def Size()
-			return This.NumberOfBytes()
-
-		def SizeInBytes()
-			return This.NumberOfBytes()
-
+	def NumberOfBytes
+		return Len(@tData)
+	end
+		def Size
+			return this.NumberOfBytes()
+		end
+		def SizeInBytes
+			return this.NumberOfBytes()
+		end
 	# Returns every character with the number of bytes it takes.
 	#
 	#   returns    a list of [ character, number ] pairs
 	#   see        NumberOfBytes, BytesPerChar
-	def NumberOfBytesPerChar()
+	def NumberOfBytesPerChar
 
-		_aResult_ = []
-		for i = 1 to This.ToStzString().NumberOfChars()
-			_oStzChar_ = new stzChar(This.ToStzString()[i])
-			_aResult_ + [ This.ToStzString()[i], _oStzChar_.NumberOfBytes() ]
-		next
+		xResult = []
+		for i = 1 to this.ToStzString().NumberOfChars()
+			oStzChar = new stzChar(this.ToStzString()[i])
+			xResult + [ this.ToStzString()[i], oStzChar.NumberOfBytes() ]
+		end
 
-		return _aResult_
-
+		return xResult
+	end
 	# Returns how many bytes the character at a position takes.
 	#
-	#   n          the character position, 1 being the first
+	#   xN         the character position, 1 being the first
 	#   returns    a number
 	#   warning    a position beyond the last character raises the error Array Access (Index out of
 	#              range)
 	#   see        NumberOfBytesInCharNumber, NumberOfBytesPerChar
-	def NumberOfBytesInNthChar(n)
+	def NumberOfBytesInNthChar(xN)
 
-		return This.NumberOfBytesPerChar()[n][2]
-
+		return this.NumberOfBytesPerChar()[xN][2]
+	end
 	# Returns how many bytes a given character takes in this list.
 	#
-	#   pcCaract   the character to look for, as text
+	#   pxCaract   the character to look for, as text
 	#   returns    a number; an empty text when the character is not in the list
 	#   see        NumberOfBytesInNthChar, NumberOfBytesPerChar
-	def NumberOfBytesInChar(pcCaract)
-		return This.NumberOfBytesPerChar()[pcCaract]
-
+	def NumberOfBytesInChar(pxCaract)
+		return this.NumberOfBytesPerChar()[pxCaract]
+	end
 	# Replaces every byte by one ASCII character, keeping the same size.
 	#
-	#   pcChar     the ASCII character to fill with
+	#   pxChar     the ASCII character to fill with
 	#   returns    the new content, as a text
 	#   note       the size stays the number of bytes the list had
 	#   warning    a character that is not ASCII raises an error
 	#   see        FillWithAsciiCharUpToNBytes, Resize
-	def FillWithAsciiChar(pcChar)
-		_oCaract_ = new stzChar(pcChar)
-		if _oCaract_.IsAscii()
-			_nCode_ = _oCaract_.AsciiCode()
-			_cChar_ = StzChar(_nCode_)
-			@cData = @copy(_cChar_, This.NumberOfBytes())
-			return @cData
+	def FillWithAsciiChar(pxChar)
+		oCaract = new stzChar(pxChar)
+		if StzIsTrue(oCaract.IsAscii())
+			nCode = oCaract.AsciiCode()
+			tChar = StzChar(nCode)
+			@tData = @copy(tChar, this.NumberOfBytes())
+			return @tData
 		else
 			return StzRaise("Can't fill the bytes with a character that is not ASCII!")
-		ok
-
+		end
+	end
 	# Replaces the content by one ASCII character repeated for a number of bytes.
 	#
-	#   pcChar     the ASCII character to repeat
-	#   _nBytes_   how many bytes the new content has
+	#   pxChar     the ASCII character to repeat
+	#   nBytes     how many bytes the new content has
 	#   returns    nothing; read ToString for the result
 	#   see        FillWithAsciiChar, Resize
-	def FillWithAsciiCharUpToNBytes(pcChar, _nBytes_)
-		@cData = @copy(StzChar(ascii(pcChar)), _nBytes_)
-
+	def FillWithAsciiCharUpToNBytes(pxChar, nBytes)
+		@tData = @copy(StzChar(Ascii(pxChar)), Integer(Floor(nBytes)))
+	end
 	# Replaces the content by one ASCII character repeated for a number of characters.
 	#
-	#   pcChar     the ASCII character to repeat
+	#   pxChar     the ASCII character to repeat
 	#   nChars     how many characters the new content has; an ASCII character is one byte, so this
 	#              is also its size in bytes
 	#   returns    nothing; read ToString for the result
@@ -587,58 +587,60 @@ class stzListOfBytes from stzList
 	#   warning    a character that is not ASCII, a text of several characters and an empty text
 	#              raise an error, and so does a nChars that is not a number
 	#   see        FillWithAsciiCharUpToNBytes, FillWithAsciiChar
-	def FillWithAsciiCharUpToNChars(pcChar, nChars)
+	def FillWithAsciiCharUpToNChars(pxChar, nChars)
 		if CheckingParams()
-			if NOT isNumber(nChars)
+			if not IsNumber(nChars)
 				StzRaise("Incorrect param type! nChars must be a number.")
-			ok
-		ok
+			end
+		end
 
-		_oCaract_ = new stzChar(pcChar)
-		if _oCaract_.IsAscii()
-			@cData = @copy(StzChar(_oCaract_.AsciiCode()), nChars)
+		oCaract = new stzChar(pxChar)
+		if StzIsTrue(oCaract.IsAscii())
+			@tData = @copy(StzChar(oCaract.AsciiCode()), Integer(Floor(nChars)))
 		else
 			StzRaise("Can't fill the bytes with a character that is not ASCII!")
-		ok
-
+		end
+	end
 	# Cuts the content to n bytes, or pads it with zero bytes up to n, changing the object.
 	#
-	#   n          the new size, in bytes
+	#   xN         the new size, in bytes
 	#   returns    nothing; read ToString for the result
 	#   note       the padding bytes have the value 0
 	#   see        FillWithAsciiCharUpToNBytes, TruncateAt
-	def Resize(n)
+	def Resize(xN)
 		# n is a BYTE size: the padding below appends one NUL per unit, so
 		# growing and shrinking have to be measured on the same axis.
-		_nLen_ = len(@cData)
-		if n < _nLen_
-			@cData = This._ByteLeft_(n)
-		but n > _nLen_
-			@cData = @cData + @copy(StzChar(0), n - _nLen_)
-		ok
-
+		nLen = Len(@tData)
+		if StzIsLess(xN, nLen)
+			@tData = this._ByteLeft_(xN)
+		elseif StzIsLess(nLen, xN)
+			@tData = @tData + StzRoundText(@copy(StzChar(0), StzMinus(xN, nLen)))
+		end
+	end
 	# Does nothing: the bytes are not pre-allocated in this class.
 	#
-	#   n          the size that would be reserved, which is ignored
+	#   xN         the size that would be reserved, which is ignored
 	#   returns    nothing
 	#   note       kept so that code written for a byte array can call it
 	#   see        Resize, ReleaseUnusedMemory
-	def Reserve(n)
+	def Reserve(xN)
+	end
 	# Does nothing: the bytes are held in a Ring text with no spare room.
 	#
 	#   returns    nothing
 	#   note       Squeeze is the same call
 	#   see        Reserve, Squeeze
 	#@ aka  No-op in pure Ring -- no pre-allocation concept
-	def ReleaseUnusedMemory()
+	def ReleaseUnusedMemory
+	end
 		# Does nothing: the bytes are held in a Ring text with no spare room.
 		#
 		#   returns    nothing
 		#   see        Reserve, ReleaseUnusedMemory
 		#@ aka  No-op in pure Ring
-		def Squeeze()
-			This.ReleaseUnusedMemory()
-
+		def Squeeze
+			this.ReleaseUnusedMemory()
+		end
 	# Replaces the content by the digits of a number written in a base.
 	#
 	#   nNumber    the whole number to write, a negative one gets a leading -
@@ -647,23 +649,25 @@ class stzListOfBytes from stzList
 	#   note       digits above 9 are lower-case letters; the name has the typo Witht
 	#   see        ToHex, FromHex
 	def SetWithtNumberInBase(nNumber, nBase)
-		_cResult_ = ""
-		_nVal_ = nNumber
-		_cDigits_ = "0123456789abcdefghijklmnopqrstuvwxyz"
-		if _nVal_ = 0
-			@cData = "0"
+		nNumber = Integer(Floor(nNumber))
+		nBase = Integer(Floor(nBase))
+		tResult = ""
+		nVal = nNumber
+		tDigits = "0123456789abcdefghijklmnopqrstuvwxyz"
+		if nVal = 0
+			@tData = "0"
 			return
-		ok
-		_bNeg_ = (_nVal_ < 0)
-		if _bNeg_ _nVal_ = -_nVal_ ok
-		while _nVal_ > 0
-			_nRem_ = _nVal_ % nBase
-			_cResult_ = _cDigits_[_nRem_ + 1] + _cResult_
-			_nVal_ = floor(_nVal_ / nBase)
 		end
-		if _bNeg_ _cResult_ = "-" + _cResult_ ok
-		@cData = _cResult_
-
+		bNeg = (nVal < 0)
+		if bNeg nVal = -nVal end
+		while nVal > 0
+			nRem = nVal % nBase
+			tResult = tDigits[nRem + 1] + tResult
+			nVal = Floor(StzDivide(nVal, nBase))
+		end
+		if bNeg tResult = "-" + tResult end
+		@tData = tResult
+	end
 	# Exchanges the bytes of this list with those of another list of bytes.
 	#
 	#   oOtherListOfBytes   the other stzListOfBytes, which receives this list's bytes
@@ -672,487 +676,487 @@ class stzListOfBytes from stzList
 	#                       swap
 	#   see                 Copy, Update
 	def SwapWith(oOtherListOfBytes)
-		if IsListOfBytes(oOtherListOfBytes)
-			_cTemp_ = @cData
-			@cData = oOtherListOfBytes.ToString()
-			oOtherListOfBytes.Update(_cTemp_)
+		if StzIsTrue(IsListOfBytes(oOtherListOfBytes))
+			tTemp = @tData
+			@tData = oOtherListOfBytes.ToString()
+			oOtherListOfBytes.Update(tTemp)
 		else
-			StzRaise(stzListOfBytesError(:CanNotSwapWithNonListOfBytes))
-		ok
-
+			StzRaise(stzListOfBytesError(:cannotswapwithnonlistofbytes))
+		end
+	end
 	# Returns the bytes written in Base64.
 	#
 	#   returns    a text; an empty text for an empty list
 	#   see        FromBase64, ToHex
-	def ToBase64()
-		pHandle = StzEngineBytesFrom(@cData)
-		if pHandle = "" return "" ok
-		_cResult_ = StzEngineBytesToBase64(pHandle)
-		StzEngineBytesFree(pHandle)
-		return _cResult_
-
+	def ToBase64
+		xHandle = StzEngineBytesFrom(@tData)
+		if StzIsTrue(StzIsNullValue(xHandle)) return "" end
+		tResult = StzEngineBytesToBase64(xHandle)
+		StzEngineBytesFree(xHandle)
+		return tResult
+	end
 	# Replaces the content by the bytes a Base64 text stands for.
 	#
-	#   pcBase64String   the Base64 text to decode
+	#   ptBase64String   the Base64 text to decode
 	#   returns          nothing; read ToString for the result
 	#   see              ToBase64, FromHex
-	def FromBase64(pcBase64String)
-		pHandle = StzEngineBytesNew()
-		if pHandle = "" return ok
-		StzEngineBytesFromBase64(pHandle, pcBase64String)
-		_nSize_ = StzEngineBytesSize(pHandle)
-		if _nSize_ > 0
-			@cData = StzEngineBytesLeft(pHandle, _nSize_)
+	def FromBase64(ptBase64String)
+		xHandle = StzEngineBytesNew()
+		if StzIsTrue(StzIsNullValue(xHandle)) return end
+		StzEngineBytesFromBase64(xHandle, ptBase64String)
+		nSize = StzEngineBytesSize(xHandle)
+		if nSize > 0
+			@tData = StzEngineBytesLeft(xHandle, nSize)
 		else
-			@cData = ""
-		ok
-		StzEngineBytesFree(pHandle)
-
+			@tData = ""
+		end
+		StzEngineBytesFree(xHandle)
+	end
 	# Returns the bytes written with a % escape for every byte that is not a letter, a digit or one of - _ . ~.
 	#
-	#   pcExcludedFromEncoding   meant to name characters left unescaped
-	#   pcIncludedInEncoding     meant to name characters escaped too
-	#   pcPercentAsciiChar       meant to name the escape character
+	#   ptExcludedFromEncoding   meant to name characters left unescaped
+	#   ptIncludedInEncoding     meant to name characters escaped too
+	#   ptPercentAsciiChar       meant to name the escape character
 	#   returns                  a text such as "a%20b"
 	#   note                     the escapes use upper-case hex digits
 	#   warning                  the three arguments are accepted and ignored: with - given as
 	#                            excluded, a given as included and # as escape character the answers
 	#                            did not change (tried three times)
 	#   see                      FromPercentEncoding, ToHex
-	def ToPercentEncoding(pcExcludedFromEncoding, pcIncludedInEncoding, pcPercentAsciiChar)
-		pHandle = StzEngineBytesFrom(@cData)
-		if pHandle = "" return @cData ok
-		_cResult_ = StzEngineBytesToPercent(pHandle)
-		StzEngineBytesFree(pHandle)
-		return _cResult_
-
+	def ToPercentEncoding(ptExcludedFromEncoding, ptIncludedInEncoding, ptPercentAsciiChar)
+		xHandle = StzEngineBytesFrom(@tData)
+		if StzIsTrue(StzIsNullValue(xHandle)) return @tData end
+		tResult = StzEngineBytesToPercent(xHandle)
+		StzEngineBytesFree(xHandle)
+		return tResult
+	end
 	# Replaces the content by the bytes a %-escaped text stands for.
 	#
-	#   pcPercentEncodedString   the text to decode, such as "a%20b"
-	#   pcPercentAsciiChar       meant to name the escape character, which is not used
+	#   ptPercentEncodedString   the text to decode, such as "a%20b"
+	#   ptPercentAsciiChar       meant to name the escape character, which is not used
 	#   returns                  1 when it ran
 	#   note                     the escape character is always %
 	#   see                      ToPercentEncoding, FromHex
-	def FromPercentEncoding(pcPercentEncodedString, pcPercentAsciiChar)
-		pHandle = StzEngineBytesNew()
-		if pHandle = "" return 0 ok
-		StzEngineBytesFromPercent(pHandle, pcPercentEncodedString)
-		_nSize_ = StzEngineBytesSize(pHandle)
-		if _nSize_ > 0
-			@cData = StzEngineBytesLeft(pHandle, _nSize_)
+	def FromPercentEncoding(ptPercentEncodedString, ptPercentAsciiChar)
+		xHandle = StzEngineBytesNew()
+		if StzIsTrue(StzIsNullValue(xHandle)) return 0 end
+		StzEngineBytesFromPercent(xHandle, ptPercentEncodedString)
+		nSize = StzEngineBytesSize(xHandle)
+		if StzIsLess(0, nSize)
+			@tData = StzEngineBytesLeft(xHandle, nSize)
 		else
-			@cData = ""
-		ok
-		StzEngineBytesFree(pHandle)
+			@tData = ""
+		end
+		StzEngineBytesFree(xHandle)
 		return 1
-
+	end
 	# Returns the bytes as hexadecimal digits behind the prefix 0x.
 	#
 	#   returns    a text such as "0x4869"; "0x" for an empty list
 	#   see        ToHexWithoutPrefix, Hexcodes, FromHex
-	def ToHex()
-		pHandle = StzEngineBytesFrom(@cData)
-		if pHandle = "" return HexPrefix() ok
-		_cResult_ = HexPrefix() + StzEngineBytesToHex(pHandle)
-		StzEngineBytesFree(pHandle)
-		return _cResult_
-
-		def ToHexQ()
-			return new stzString(This.ToHex())
-
+	def ToHex
+		xHandle = StzEngineBytesFrom(@tData)
+		if StzIsTrue(StzIsNullValue(xHandle)) return HexPrefix() end
+		tResult = HexPrefix() + StzEngineBytesToHex(xHandle)
+		StzEngineBytesFree(xHandle)
+		return tResult
+	end
+		def ToHexQ
+			return new stzString(this.ToHex())
+		end
 	# Returns the bytes as hexadecimal digits, two per byte, with no prefix.
 	#
 	#   returns    a text such as "4869"
 	#   see        ToHex, FromHex
-	def ToHexWithoutPrefix()
-		pHandle = StzEngineBytesFrom(@cData)
-		if pHandle = "" return "" ok
-		_cResult_ = StzEngineBytesToHex(pHandle)
-		StzEngineBytesFree(pHandle)
-		return _cResult_
-
-		def ToHexWithoutPrefixQ()
-			return new stzString( This.ToHexWithoutPrefix() )
-
+	def ToHexWithoutPrefix
+		xHandle = StzEngineBytesFrom(@tData)
+		if StzIsTrue(StzIsNullValue(xHandle)) return "" end
+		tResult = StzEngineBytesToHex(xHandle)
+		StzEngineBytesFree(xHandle)
+		return tResult
+	end
+		def ToHexWithoutPrefixQ
+			return new stzString( this.ToHexWithoutPrefix() )
+		end
 	# Replaces the content by the bytes that pairs of hexadecimal digits stand for.
 	#
-	#   pcHexString   the digits, two per byte, with no prefix, no space and an even count
+	#   ptHexString   the digits, two per byte, with no prefix, no space and an even count
 	#   returns       nothing; read ToString for the result
 	#   warning       text that is not made of pairs of hex digits, such as one with 0x in front,
 	#                 with a space, with an odd count or with a letter beyond f, does not raise: it
 	#                 empties the list (tried on 0xff, 414, zz and 41 42)
 	#   see           ToHexWithoutPrefix, FromBase64
-	def FromHex(pcHexString)
-		pHandle = StzEngineBytesNew()
-		if pHandle = "" return ok
-		StzEngineBytesFromHex(pHandle, pcHexString)
-		_nSize_ = StzEngineBytesSize(pHandle)
-		if _nSize_ > 0
-			@cData = StzEngineBytesLeft(pHandle, _nSize_)
+	def FromHex(ptHexString)
+		xHandle = StzEngineBytesNew()
+		if StzIsTrue(StzIsNullValue(xHandle)) return end
+		StzEngineBytesFromHex(xHandle, ptHexString)
+		nSize = StzEngineBytesSize(xHandle)
+		if nSize > 0
+			@tData = StzEngineBytesLeft(xHandle, nSize)
 		else
-			@cData = ""
-		ok
-		StzEngineBytesFree(pHandle)
-
+			@tData = ""
+		end
+		StzEngineBytesFree(xHandle)
+	end
 	# Returns the bytes as the UTF-8 text they spell, which is the content itself.
 	#
 	#   returns    a text, the same bytes as ToString; a character of several bytes comes back whole
 	#   note       the content is the raw bytes of a Ring text, which Softanza reads as UTF-8, so no
 	#              conversion happens and the bytes are not checked for being well formed UTF-8
 	#   see        ToString, ToHexUTF8
-	def ToUTF8()
-		_cResult_ = This.ToString()
-		return _cResult_
-
+	def ToUTF8
+		tResult = this.ToString()
+		return tResult
+	end
 	# Returns every byte as a hexadecimal text with the prefix 0x.
 	#
 	#   returns    a list of texts such as "0x48"
 	#   see        HexcodesWithoutPrefix, HexPerByte, ToHex
-	def Hexcodes()
-		_aBytes_ = This.Bytes()
-		_nLen_ = len(_aBytes_)
+	def Hexcodes
+		xBytes = this.Bytes()
+		nLen = Len(xBytes)
 
-		_acResult_ = []
+		xResult = []
 
-		for i = 1 to _nLen_
-			_cHex_ = StzListOfBytesQ(_aBytes_[i]).ToHex()
-			_acResult_ + _cHex_
-		next
+		for i = 1 to nLen
+			tHex = StzListOfBytesQ(xBytes[i]).ToHex()
+			xResult + tHex
+		end
 
-		return _acResult_
-
+		return xResult
+	end
 	# Returns every byte with its hexadecimal text.
 	#
 	#   returns    a list of [ byte, "0x.." ] pairs
 	#   see        Hexcodes, HexPerByteWithoutPrefix
-	def HexPerByte()
-		_aBytes_ = This.Bytes()
-		_nLen_ = len(_aBytes_)
+	def HexPerByte
+		xBytes = this.Bytes()
+		nLen = Len(xBytes)
 
-		_aResult_ = []
+		xResult = []
 
-		for i = 1 to _nLen_
-			_cHex_ = StzListOfBytesQ(_aBytes_[i]).ToHex()
-			_aResult_ + [ _aBytes_[i], _cHex_ ]
-		next
+		for i = 1 to nLen
+			tHex = StzListOfBytesQ(xBytes[i]).ToHex()
+			xResult + [ xBytes[i], tHex ]
+		end
 
-		return _aResult_
-
+		return xResult
+	end
 	# Returns every byte as a two-digit hexadecimal text.
 	#
 	#   returns    a list of texts such as "48"
 	#   see        Hexcodes, HexPerByteWithoutPrefix
-	def HexcodesWithoutPrefix()
-		_aBytes_ = This.Bytes()
-		_nLen_ = len(_aBytes_)
+	def HexcodesWithoutPrefix
+		xBytes = this.Bytes()
+		nLen = Len(xBytes)
 
-		_acResult_ = []
+		xResult = []
 
-		for i = 1 to _nLen_
-			_cHex_ = StzListOfBytesQ(_aBytes_[i]).ToHexWithoutPrefix()
-			_acResult_ + _cHex_
-		next
+		for i = 1 to nLen
+			tHex = StzListOfBytesQ(xBytes[i]).ToHexWithoutPrefix()
+			xResult + tHex
+		end
 
-		return _acResult_
-
+		return xResult
+	end
 	# Returns every byte with its two-digit hexadecimal text.
 	#
 	#   returns    a list of [ byte, "hh" ] pairs
 	#   see        HexcodesWithoutPrefix, HexPerByte
-	def HexPerByteWithoutPrefix()
-		_aBytes_ = This.Bytes()
-		_nLen_ = len(_aBytes_)
+	def HexPerByteWithoutPrefix
+		xBytes = this.Bytes()
+		nLen = Len(xBytes)
 
-		_aResult_ = []
+		xResult = []
 
-		for i = 1 to _nLen_
-			_cHex_ = StzListOfBytesQ(_aBytes_[i]).ToHexWithoutPrefix()
-			_aResult_ + [ _aBytes_[i], _cHex_ ]
-		next
+		for i = 1 to nLen
+			tHex = StzListOfBytesQ(xBytes[i]).ToHexWithoutPrefix()
+			xResult + [ xBytes[i], tHex ]
+		end
 
-		return _aResult_
-
+		return xResult
+	end
 	# Returns the bytes as prefixed hexadecimal texts joined by a separator.
 	#
-	#   pcSep      the text put between two bytes
+	#   pxSep      the text put between two bytes
 	#   returns    a text such as "0x48-0x69"
 	#   note       ToHexSeparatedBy, ToHexSeparatedWith and ToHexSeparatedUsing are the same call
 	#   warning    a separator that is not a text raises an error
 	#   see        ToHexSpacified, ToHexWithoutPrefixSeparated
-	def ToHexSeparated(pcSep)
+	def ToHexSeparated(pxSep)
 		if CheckingParams()
-			if isList(pcSep) and Q(pcSep).IsByOrUsingOrWithNamedParam()
-				pcSep = pcSep[2]
-			ok
+			if IsList(pxSep) and StzIsTrue(Q(pxSep).IsByOrUsingOrWithNamedParam())
+				pxSep = pxSep[2]
+			end
 
-			if NOT isString(pcSep)
+			if not IsString(pxSep)
 				StzRaise("Incorrect param type! pcSep must be a string.")
-			ok
-		ok
+			end
+		end
 
-		_aHex_ = This.Hexcodes()
-		_nLen_ = len(_aHex_)
+		xHex = this.Hexcodes()
+		nLen = Len(xHex)
 
-		_cResult_ = ""
+		tResult = ""
 
-		for i = 1 to _nLen_
-			_cResult_ += _aHex_[i]
-			if i < _nLen_
-				_cResult_ += pcSep
-			ok
-		next
+		for i = 1 to nLen
+			tResult += String(xHex[i])
+			if i < nLen
+				tResult += pxSep
+			end
+		end
 
-		return _cResult_
-
+		return tResult
+	end
 		# Returns the bytes as prefixed hexadecimal texts joined by a separator, as ToHexSeparated does.
 		#
-		#   pcSep      the text put between two bytes
+		#   pxSep      the text put between two bytes
 		#   returns    a text such as "0x48:0x69"
 		#   see        ToHexSeparated, ToHexWithoutPrefixSeparatedBy
 		#< @FunctionAlternativeForm
-		def ToHexSeparatedBy(pcSep)
+		def ToHexSeparatedBy(pxSep)
 			if CheckingParams()
-				if NOT isString(pcSep)
+				if not IsString(pxSep)
 					StzRaise("Incorrect param type! pcSep must be a string.")
-				ok
-			ok
+				end
+			end
 
-			return This.ToHexSeparated(pcSep)
-
+			return this.ToHexSeparated(pxSep)
+		end
 		# Returns the bytes as prefixed hexadecimal texts joined by a separator, as ToHexSeparated does.
 		#
-		#   pcSep      the text put between two bytes
+		#   pxSep      the text put between two bytes
 		#   returns    a text such as "0x48:0x69"
 		#   see        ToHexSeparated, ToHexWithoutPrefixSeparatedWith
-		def ToHexSeparatedWith(pcSep)
+		def ToHexSeparatedWith(pxSep)
 			if CheckingParams()
-				if NOT isString(pcSep)
+				if not IsString(pxSep)
 					StzRaise("Incorrect param type! pcSep must be a string.")
-				ok
-			ok
+				end
+			end
 
-			return This.ToHexSeparated(pcSep)
-
+			return this.ToHexSeparated(pxSep)
+		end
 		# Returns the bytes as prefixed hexadecimal texts joined by a separator, as ToHexSeparated does.
 		#
-		#   pcSep      the text put between two bytes
+		#   pxSep      the text put between two bytes
 		#   returns    a text such as "0x48:0x69"
 		#   see        ToHexSeparated, ToHexWithoutPrefixSeparatedUsing
-		def ToHexSeparatedUsing(pcSep)
+		def ToHexSeparatedUsing(pxSep)
 			if CheckingParams()
-				if NOT isString(pcSep)
+				if not IsString(pxSep)
 					StzRaise("Incorrect param type! pcSep must be a string.")
-				ok
-			ok
+				end
+			end
 
-			return This.ToHexSeparated(pcSep)
-
+			return this.ToHexSeparated(pxSep)
+		end
 		#>
 
 		#< @FunctionMisspelledForms
 
-		def ToHexSeperated(pcSep)
-			return This.ToHexSeparated(pcSep)
-
-		def ToHexSeperatedBy(pcSep)
-			return This.ToHexSeparatedBy(pcSep)
-
-		def ToHexSeperatedWith(pcSep)
-			return This.ToHexSeparatedWith(pcSep)
-
-		def ToHexSeperatedUsing(pcSep)
-			return This.ToHexSeparatedUsing(pcSep)
-
+		def ToHexSeperated(pxSep)
+			return this.ToHexSeparated(pxSep)
+		end
+		def ToHexSeperatedBy(pxSep)
+			return this.ToHexSeparatedBy(pxSep)
+		end
+		def ToHexSeperatedWith(pxSep)
+			return this.ToHexSeparatedWith(pxSep)
+		end
+		def ToHexSeperatedUsing(pxSep)
+			return this.ToHexSeparatedUsing(pxSep)
+		end
 	# Returns the bytes as prefixed hexadecimal texts separated by one space.
 	#
 	#   returns    a text such as "0x48 0x69"
 	#   see        ToHexSeparated, ToHexWithoutPrefixSpacified
 		#>
-	def ToHexSpacified()
-		return This.ToHexSeparatedBy(" ")
-
+	def ToHexSpacified
+		return this.ToHexSeparatedBy(" ")
+	end
 	# Returns the bytes as two-digit hexadecimal texts joined by a separator.
 	#
-	#   pcSep      the text put between two bytes
+	#   pxSep      the text put between two bytes
 	#   returns    a text such as "48-69"
 	#   note       the By, With and Using forms are the same call
 	#   warning    a separator that is not a text raises an error
 	#   see        ToHexWithoutPrefixSpacified, ToHexSeparated
 	#@ aka  --
-	def ToHexWithoutPrefixSeparated(pcSep)
+	def ToHexWithoutPrefixSeparated(pxSep)
 		if CheckingParams()
-			if isList(pcSep) and Q(pcSep).IsByOrUsingOrWithNamedParam()
-				pcSep = pcSep[2]
-			ok
+			if IsList(pxSep) and StzIsTrue(Q(pxSep).IsByOrUsingOrWithNamedParam())
+				pxSep = pxSep[2]
+			end
 
-			if NOT isString(pcSep)
+			if not IsString(pxSep)
 				StzRaise("Incorrect param type! pcSep must be a string.")
-			ok
-		ok
+			end
+		end
 
-		_aHex_ = This.HexcodesWithoutPrefix()
-		_nLen_ = len(_aHex_)
+		xHex = this.HexcodesWithoutPrefix()
+		nLen = Len(xHex)
 
-		_cResult_ = ""
+		tResult = ""
 
-		for i = 1 to _nLen_
-			_cResult_ += _aHex_[i]
-			if i < _nLen_
-				_cResult_ += pcSep
-			ok
-		next
+		for i = 1 to nLen
+			tResult += String(xHex[i])
+			if i < nLen
+				tResult += pxSep
+			end
+		end
 
-		return _cResult_
-
+		return tResult
+	end
 		# Returns the bytes as two-digit hexadecimal texts joined by a separator, as ToHexWithoutPrefixSeparated does.
 		#
-		#   pcSep      the text put between two bytes
+		#   pxSep      the text put between two bytes
 		#   returns    a text such as "48:69"
 		#   see        ToHexWithoutPrefixSeparated, ToHexSeparatedBy
 		#< @FunctionAlternativeForm
-		def ToHexWithoutPrefixSeparatedBy(pcSep)
+		def ToHexWithoutPrefixSeparatedBy(pxSep)
 			if CheckingParams()
-				if NOT isString(pcSep)
+				if not IsString(pxSep)
 					StzRaise("Incorrect param type! pcSep must be a string.")
-				ok
-			ok
+				end
+			end
 
-			return This.ToHexWithoutPrefixSeparated(pcSep)
-
+			return this.ToHexWithoutPrefixSeparated(pxSep)
+		end
 		# Returns the bytes as two-digit hexadecimal texts joined by a separator, as ToHexWithoutPrefixSeparated does.
 		#
-		#   pcSep      the text put between two bytes
+		#   pxSep      the text put between two bytes
 		#   returns    a text such as "48:69"
 		#   see        ToHexWithoutPrefixSeparated, ToHexSeparatedWith
-		def ToHexWithoutPrefixSeparatedWith(pcSep)
+		def ToHexWithoutPrefixSeparatedWith(pxSep)
 			if CheckingParams()
-				if NOT isString(pcSep)
+				if not IsString(pxSep)
 					StzRaise("Incorrect param type! pcSep must be a string.")
-				ok
-			ok
+				end
+			end
 
-			return This.ToHexWithoutPrefixSeparated(pcSep)
-
+			return this.ToHexWithoutPrefixSeparated(pxSep)
+		end
 		# Returns the bytes as two-digit hexadecimal texts joined by a separator, as ToHexWithoutPrefixSeparated does.
 		#
-		#   pcSep      the text put between two bytes
+		#   pxSep      the text put between two bytes
 		#   returns    a text such as "48:69"
 		#   see        ToHexWithoutPrefixSeparated, ToHexSeparatedUsing
-		def ToHexWithoutPrefixSeparatedUsing(pcSep)
+		def ToHexWithoutPrefixSeparatedUsing(pxSep)
 			if CheckingParams()
-				if NOT isString(pcSep)
+				if not IsString(pxSep)
 					StzRaise("Incorrect param type! pcSep must be a string.")
-				ok
-			ok
+				end
+			end
 
-			return This.ToHexWithoutPrefixSeparated(pcSep)
-
+			return this.ToHexWithoutPrefixSeparated(pxSep)
+		end
 		#>
 
 		#< @FunctionMisspelledForms
 
-		def ToHexWithoutPrefixSeperatedBy(pcSep)
-			return This.ToHexWithoutPrefixSeparatedBy(pcSep)
-
-		def ToHexWithoutPrefixSeperatedWith(pcSep)
-			return This.ToHexWithoutPrefixSeparatedWith(pcSep)
-
-		def ToHexWithoutPrefixSeperatedUsing(pcSep)
-			return This.ToHexWithoutPrefixSeparatedUsing(pcSep)
-
+		def ToHexWithoutPrefixSeperatedBy(pxSep)
+			return this.ToHexWithoutPrefixSeparatedBy(pxSep)
+		end
+		def ToHexWithoutPrefixSeperatedWith(pxSep)
+			return this.ToHexWithoutPrefixSeparatedWith(pxSep)
+		end
+		def ToHexWithoutPrefixSeperatedUsing(pxSep)
+			return this.ToHexWithoutPrefixSeparatedUsing(pxSep)
+		end
 	# Returns the bytes as two-digit hexadecimal texts separated by one space.
 	#
 	#   returns    a text such as "48 69"
 	#   see        ToHexWithoutPrefixSeparated, ToHexSpacified
 		#>
-	def ToHexWithoutPrefixSpacified()
-		return This.ToHexWithoutPrefixSeparatedBy(" ")
-
+	def ToHexWithoutPrefixSpacified
+		return this.ToHexWithoutPrefixSeparatedBy(" ")
+	end
 	# Returns the bytes as two-digit hexadecimal texts, each behind a backslash-x, separated by a space.
 	#
 	#   returns    a text such as "\x48 \x69"
 	#   see        ToHexWithoutPrefixSeparated, ToHex
-	def ToHexUTF8()
-		_cResult_ = "\x" + This.ToHexWithoutPrefixSeparatedBy(" \x")
-		return _cResult_
-
+	def ToHexUTF8
+		tResult = "\x" + this.ToHexWithoutPrefixSeparatedBy(" \x")
+		return tResult
+	end
 	# Replaces the content by a text.
 	#
-	#   pcStr      the new content
+	#   pxStr      the new content
 	#   returns    nothing; use UpdateQ to chain
 	#   note       UpdateWith, UpdateBy and UpdateUsing are the same call
 	#   see        Updated, FromHex
 	#@ aka  --
-	def Update(pcStr)
-		if CheckingParams() = 1
-			if isList(pcStr) and Q(pcStr).IsWithOrByOrUsingNamedParam()
-				pcStr = pcStr[2]
-			ok
-		ok
+	def Update(pxStr)
+		if CheckingParams()
+			if IsList(pxStr) and StzIsTrue(Q(pxStr).IsWithOrByOrUsingNamedParam())
+				pxStr = pxStr[2]
+			end
+		end
 
-		@cData = pcStr
+		@tData = pxStr
 
-		if KeepingHisto() = 1
-			This.AddHistoricValue(This.Content())
-		ok
-
+		if StzIsTrue(KeepingHisto())
+			this.AddHistoricValue(this.Content())
+		end
+	end
 		# Replaces the content by a text, as Update does.
 		#
-		#   pcStr      the new content
+		#   pxStr      the new content
 		#   returns    nothing
 		#   see        Update
 		#< @FunctionAlternativeForms
-		def UpdateWith(pcStr)
-			This.Update(pcStr)
-
-			def UpdateWithQ(pcStr)
-				return This.UpdateQ(pcStr)
-
+		def UpdateWith(pxStr)
+			this.Update(pxStr)
+		end
+			def UpdateWithQ(pxStr)
+				return this.UpdateQ(pxStr)
+			end
 		# Replaces the content by a text, as Update does.
 		#
-		#   pcStr      the new content
+		#   pxStr      the new content
 		#   returns    nothing
 		#   see        Update
-		def UpdateBy(pcStr)
-			This.Update(pcStr)
-
-			def UpdateByQ(pcStr)
-				return This.UpdateQ(pcStr)
-
+		def UpdateBy(pxStr)
+			this.Update(pxStr)
+		end
+			def UpdateByQ(pxStr)
+				return this.UpdateQ(pxStr)
+			end
 		# Replaces the content by a text, as Update does.
 		#
-		#   pcStr      the new content
+		#   pxStr      the new content
 		#   returns    nothing
 		#   see        Update
-		def UpdateUsing(pcStr)
-			This.Update(pcStr)
-
-			def UpdateUsingQ(pcStr)
-				return This.UpdateQ(pcStr)
-
+		def UpdateUsing(pxStr)
+			this.Update(pxStr)
+		end
+			def UpdateUsingQ(pxStr)
+				return this.UpdateQ(pxStr)
+			end
 	# Returns the text it is given, unchanged, and leaves the bytes of the object as they were.
 	#
-	#   pcStr      the text to give back
+	#   pxStr      the text to give back
 	#   returns    the text given
 	#   note       UpdatedWith, UpdatedBy and UpdatedUsing are the same call
 	#   warning    it does not return an updated copy as the name suggests: the object stayed abc
 	#              and x with the arguments QQ and ZZZ
 	#   see        Update
 		#>
-	def Updated(pcStr)
-		return pcStr
-
+	def Updated(pxStr)
+		return pxStr
+	end
 		#< @FunctionAlternativeForms
 
-		def UpdatedWith(pcStr)
-			return This.Updated(pcStr)
-
-		def UpdatedBy(pcStr)
-			return This.Updated(pcStr)
-
-		def UpdatedUsing(pcStr)
-			return This.Updated(pcStr)
-
+		def UpdatedWith(pxStr)
+			return this.Updated(pxStr)
+		end
+		def UpdatedBy(pxStr)
+			return this.Updated(pxStr)
+		end
+		def UpdatedUsing(pxStr)
+			return this.Updated(pxStr)
+		end
 		#>
 	#---
 	# Does nothing yet: the bits of the content wait for a list of bits class, which does not exist.
@@ -1161,87 +1165,87 @@ class stzListOfBytes from stzList
 	#   warning    a placeholder: no list of bits class exists in the library, so no shape for the
 	#              bits is fixed yet; Bytecodes answers the byte values meanwhile
 	#   see        ToStzListOfBits, Bytecodes
-	def Bits()
-
+	def Bits
+	end
 	# Does nothing yet: the content as a list of bits waits for a list of bits class, which does not exist.
 	#
 	#   returns    an empty text, because the body is empty
 	#   warning    a placeholder: no list of bits class exists in the library to build and return
 	#   see        Bits, Bytecodes
-	def ToStzListOfBits()
-
+	def ToStzListOfBits
+	end
 	# Returns the bytes with the ASCII capital letters changed to small ones, leaving the object as it is.
 	#
 	#   returns    a text
 	#   note       a character beyond ASCII, such as É, is not changed; ToLowercase is the same call
 	#   see        ApplyLowercase, Uppercased
-	def Lowercase()
-		pHandle = StzEngineBytesFrom(@cData)
-		if pHandle = "" return @cData ok
-		_cResult_ = StzEngineBytesToLower(pHandle)
-		StzEngineBytesFree(pHandle)
-		return _cResult_
-
-		def ToLowercase()
-			return This.Lowercase()
-
+	def Lowercase
+		xHandle = StzEngineBytesFrom(@tData)
+		if StzIsTrue(StzIsNullValue(xHandle)) return @tData end
+		tResult = StzEngineBytesToLower(xHandle)
+		StzEngineBytesFree(xHandle)
+		return tResult
+	end
+		def ToLowercase
+			return this.Lowercase()
+		end
 	# Changes the ASCII capital letters of the content to small ones.
 	#
 	#   returns    nothing; use ApplyLowercaseQ to chain
 	#   note       a character beyond ASCII is not changed
 	#   see        Lowercase, Uppercase
-	def ApplyLowercase()
-		@cData = This.Lowercase()
-
-		def ApplyLowercaseQ()
-			This.ApplyLowercase()
-			return This
-
+	def ApplyLowercase
+		@tData = this.Lowercase()
+	end
+		def ApplyLowercaseQ
+			this.ApplyLowercase()
+			return this
+		end
 	# Returns the bytes with the ASCII small letters changed to capitals, leaving the object as it is.
 	#
 	#   returns    a text
 	#   note       a character beyond ASCII, such as é, is not changed; ToUppercase is the same call
 	#   see        Uppercase, Lowercase
-	def Uppercased()
-		pHandle = StzEngineBytesFrom(@cData)
-		if pHandle = "" return @cData ok
-		_cResult_ = StzEngineBytesToUpper(pHandle)
-		StzEngineBytesFree(pHandle)
-		return _cResult_
-
-		def ToUppercase()
-			return This.Uppercased()
-
+	def Uppercased
+		xHandle = StzEngineBytesFrom(@tData)
+		if StzIsTrue(StzIsNullValue(xHandle)) return @tData end
+		tResult = StzEngineBytesToUpper(xHandle)
+		StzEngineBytesFree(xHandle)
+		return tResult
+	end
+		def ToUppercase
+			return this.Uppercased()
+		end
 	# Changes the ASCII small letters of the content to capitals.
 	#
 	#   returns    nothing; use UppercaseQ to chain
 	#   note       a character beyond ASCII is not changed
 	#   see        Uppercased, ApplyLowercase
-	def Uppercase()
-		@cData = This.Uppercased()
-
-		def UppercaseQ()
-			This.Uppercase()
-			return This
-
+	def Uppercase
+		@tData = this.Uppercased()
+	end
+		def UppercaseQ
+			this.Uppercase()
+			return this
+		end
 		# Changes the ASCII small letters of the content to capitals, as Uppercase does.
 		#
 		#   returns    nothing; use ApplyUppercaseQ to chain
 		#   see        Uppercase, ApplyLowercase
-		def ApplyUppercase()
-			This.Uppercase()
-
-			def ApplyUppercaseQ()
-				This.ApplyUppercase()
-				return This
-
+		def ApplyUppercase
+			this.Uppercase()
+		end
+			def ApplyUppercaseQ
+				this.ApplyUppercase()
+				return this
+			end
 	# Returns the bytes without the spaces at both ends, leaving the object as it is.
 	#
 	#   returns    a text
 	#   see        Trim, Section
-	def Trimmed()
-		return @trim(@cData)
-
+	def Trimmed
+		return @trim(@tData)
+	end
 		# Returns a copy of the content without the white space at both ends; the object keeps its bytes.
 		#
 		#   returns    a text; empty when the content is empty or only white space
@@ -1252,43 +1256,45 @@ class stzListOfBytes from stzList
 		#              or 160, trims to an empty text whatever else it holds, because the trimming is
 		#              the string engine's
 		#   see        Trimmed, Strip
-		def Stripped()
-			_cResult_ = This.Trimmed()
-			return _cResult_
-
+		def Stripped
+			tResult = this.Trimmed()
+			return tResult
+		end
 	# Removes the spaces at both ends of the content.
 	#
 	#   returns    nothing; use TrimQ to chain
 	#   see        Trimmed, Strip
-	def Trim()
-		@cData = @trim(@cData)
-
-		def TrimQ()
-			This.Trim()
-			return This
-
+	def Trim
+		@tData = @trim(@tData)
+	end
+		def TrimQ
+			this.Trim()
+			return this
+		end
 		# Removes the spaces at both ends of the content, as Trim does.
 		#
 		#   returns    nothing; use StripQ to chain
 		#   see        Trim, Trimmed
-		def Strip()
-			This.Trim()
-
-			def StripQ()
-				return This.TrimQ()
-
-	def TruncatedAt(n)
-		return This._ByteLeft_(n)
-
+		def Strip
+			this.Trim()
+		end
+			def StripQ
+				return this.TrimQ()
+			end
+	def TruncatedAt(xN)
+		return this._ByteLeft_(xN)
+	end
 	# Keeps only the first n bytes.
 	#
-	#   n          how many bytes to keep
+	#   xN         how many bytes to keep
 	#   returns    nothing; use TruncateAtQ to chain
 	#   note       TruncatedAt answers the same bytes without changing the object
 	#   see        RemoveNBytesFromEnd, Resize
-	def TruncateAt(n)
-		@cData = This._ByteLeft_(n)
-
-		def TruncateAtQ(n)
-			This.TruncateAt(n)
+	def TruncateAt(xN)
+		@tData = this._ByteLeft_(xN)
+	end
+		def TruncateAtQ(xN)
+			this.TruncateAt(xN)
 			return this
+		end
+end

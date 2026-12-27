@@ -371,7 +371,8 @@ func StzIsTrue(xP)
 		return xP
 	end
 	if IsNumber(xP)
-		return xP != 0
+		# measured as a float, because an integer and a float are never compared to each other
+		return not (Float(xP) <= 0.0f and Float(xP) >= 0.0f)
 	end
 	if IsString(xP)
 		return xP != ""

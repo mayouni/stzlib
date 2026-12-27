@@ -17,27 +17,27 @@
 #=============#
 
 # Sequence modes (matching engine)
-$STZ_SEQ_STEP    = 0
-$STZ_SEQ_REPEAT  = 1
-$STZ_SEQ_BOUNCE  = 2
+$iSTZ_SEQ_STEP    = 0
+$iSTZ_SEQ_REPEAT  = 1
+$iSTZ_SEQ_BOUNCE  = 2
 
-func StzSequenceQ(cName, nStart, nStep, nMode)
-	return new stzSequence(cName, nStart, nStep, nMode)
-
-func IsStzSequence(pObj)
-	if isObject(pObj) and classname(pObj) = "stzsequence"
+func StzSequenceQ(tName, nStart, nStep, nMode)
+	return new stzSequence(tName, nStart, nStep, nMode)
+end
+func IsStzSequence(pxObj)
+	if IsObject(pxObj) and ClassName(pxObj) = "stzsequence"
 		return 1
 	else
 		return 0
-	ok
+	end
+end
+	func @IsStzSequence(pxObj)
+		return IsStzSequence(pxObj)
+	end
 
-	func @IsStzSequence(pObj)
-		return IsStzSequence(pObj)
-
-
-  /////////////////
- ///   CLASS   ///
-/////////////////
+  #///////////////
+ #/   CLASS   ///
+#///////////////
 
 # Generates numbers one by one from a start and a step, counting on, repeating between bounds or bouncing between them.
 #
@@ -69,10 +69,10 @@ class stzSequence from stzObject
 
 	# Creates a named number sequence in the engine, from a start value, a step and a mode: 0 counts on, 1 repeats, 2 bounces.
 	#
-	#   cName      the unique name of the sequence, a non-empty text
-	#   nStart     the first value
-	#   nStep      the amount added each time
-	#   nMode      0 for step, 1 for repeat, 2 for bounce
+	#   xName      the unique name of the sequence, a non-empty text
+	#   xStart     the first value
+	#   xStep      the amount added each time
+	#   xMode      0 for step, 1 for repeat, 2 for bounce
 	#   returns    nothing; the sequence now exists in the engine under its name
 	#   note       the engine keeps the sequence until Destroy; a second object built with a name
 	#              already in use shares that counter and its own start and step are ignored (start
@@ -81,30 +81,30 @@ class stzSequence from stzObject
 	#              2.5 gives 2, step 0.5 gives 0 so the value never moves, step 1.5 gives 1; a name
 	#              that is empty or a value that is not a number raises an error
 	#   see        SetBounds, NextValue, Destroy
-	def init(cName, nStart, nStep, nMode)
+	def init(xName, xStart, xStep, xMode)
 
 		if CheckingParams()
-			if NOT isString(cName) or cName = ""
+			if not IsString(xName) or StzIsTrue(StzIsNullValue(xName))
 				StzRaise("Can't create stzSequence! cName must be a non-empty string.")
-			ok
-			if NOT isNumber(nStart)
+			end
+			if not IsNumber(xStart)
 				StzRaise("Incorrect param! nStart must be a number.")
-			ok
-			if NOT isNumber(nStep)
+			end
+			if not IsNumber(xStep)
 				StzRaise("Incorrect param! nStep must be a number.")
-			ok
-			if NOT isNumber(nMode)
+			end
+			if not IsNumber(xMode)
 				StzRaise("Incorrect param! nMode must be 0 (step), 1 (repeat), or 2 (bounce).")
-			ok
-		ok
+			end
+		end
 
-		@tName = cName
-		_nResult_ = StzEngineSeqCreate(cName, nStart, nStep, nMode)
+		@tName = xName
+		nResult = StzEngineSeqCreate(xName, xStart, xStep, xMode)
 
-		if _nResult_ < 0
-			StzRaise("Can't create stzSequence! Engine returned error code: " + _nResult_)
-		ok
-
+		if nResult < 0
+			StzRaise("Can't create stzSequence! Engine returned error code: " + String(nResult))
+		end
+	end
 	  #--------------#
 	 #     NAME     #
 	#--------------#
@@ -113,9 +113,9 @@ class stzSequence from stzObject
 	#
 	#   returns    a text
 	#   see        init
-	def Name()
+	def Name
 		return @tName
-
+	end
 	  #-------------------------------#
 	 #     BOUNDS                    #
 	#-------------------------------#
@@ -131,20 +131,20 @@ class stzSequence from stzObject
 	#   see        init, NextValue
 	def SetBounds(nMin, nMax)
 		if CheckingParams()
-			if NOT isNumber(nMin) or NOT isNumber(nMax)
+			if not IsNumber(nMin) or not IsNumber(nMax)
 				StzRaise("Incorrect params! nMin and nMax must be numbers.")
-			ok
-		ok
+			end
+		end
 
-		_nResult_ = StzEngineSeqSetBounds(@tName, nMin, nMax)
-		if _nResult_ < 0
+		nResult = StzEngineSeqSetBounds(@tName, nMin, nMax)
+		if nResult < 0
 			StzRaise("Can't set bounds! Sequence not found.")
-		ok
-
+		end
+	end
 		def SetBoundsQ(nMin, nMax)
-			This.SetBounds(nMin, nMax)
-			return This
-
+			this.SetBounds(nMin, nMax)
+			return this
+		end
 	  #-------------------------------#
 	 #     ITERATION                 #
 	#-------------------------------#
@@ -154,53 +154,53 @@ class stzSequence from stzObject
 	#   returns    a number
 	#   note       Advance is the same method; Current shows the value the next call will return
 	#   see        Current, NextNValues
-	def NextValue()
+	def NextValue
 		return StzEngineSeqNext(@tName)
-
-		def Advance()
-			return This.NextValue()
-
+	end
+		def Advance
+			return this.NextValue()
+		end
 	# Returns the value the next NextValue will return, without moving the sequence.
 	#
 	#   returns    a number
 	#   note       Value is the same method; after Destroy it answers 0
 	#   see        NextValue, Iteration
-	def Current()
+	def Current
 		return StzEngineSeqCurrent(@tName)
-
-		def Value()
-			return This.Current()
-
+	end
+		def Value
+			return this.Current()
+		end
 	# Returns how many times the sequence has been moved since its creation or last Reset.
 	#
 	#   returns    a number
 	#   note       IterationNumber is the same method
 	#   see        Current, Reset
-	def Iteration()
+	def Iteration
 		return StzEngineSeqIteration(@tName)
-
-		def IterationNumber()
-			return This.Iteration()
-
+	end
+		def IterationNumber
+			return this.Iteration()
+		end
 	# Returns the next n values in order and moves the sequence n steps.
 	#
-	#   n          how many values to take, at least 1
+	#   xN         how many values to take, at least 1
 	#   returns    a list of n numbers
 	#   note       n below 1 raises "Incorrect param! n must be a positive number."
 	#   see        NextValue
-	def NextNValues(n)
+	def NextNValues(xN)
 		if CheckingParams()
-			if NOT isNumber(n) or n < 1
+			if not IsNumber(xN) or xN < 1
 				StzRaise("Incorrect param! n must be a positive number.")
-			ok
-		ok
+			end
+		end
 
-		_aResult_ = []
-		for i = 1 to n
-			_aResult_ + This.NextValue()
-		next
-		return _aResult_
-
+		xResult = []
+		for i = 1 to xN
+			xResult + this.NextValue()
+		end
+		return xResult
+	end
 	  #-------------------------------#
 	 #     RESET AND CLEANUP         #
 	#-------------------------------#
@@ -209,18 +209,20 @@ class stzSequence from stzObject
 	#
 	#   returns    nothing; use ResetQ to chain
 	#   see        NextValue, Destroy
-	def Reset()
+	def Reset
 		StzEngineSeqReset(@tName)
-
-		def ResetQ()
-			This.Reset()
-			return This
-
+	end
+		def ResetQ
+			this.Reset()
+			return this
+		end
 	# Removes the sequence from the engine, which Ring cannot do by itself.
 	#
 	#   returns    nothing
 	#   note       afterwards Current and NextValue answer 0 and SetBounds is silent: do not use the
 	#              object again
 	#   see        Reset
-	def Destroy()
+	def Destroy
 		StzEngineSeqDestroy(@tName)
+	end
+end

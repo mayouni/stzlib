@@ -1,6 +1,6 @@
 # similarity_guard.haro -- the frozen host guard of the similarity group, on haro.exe
 #
-# WHAT THIS IS. The 9 names a stz_similarity library registers, called as stzSimilarity.ring, stzKMeans.ring,
+# WHAT THIS IS. The 9 names a stz_similarity library registers, called as stzSimilarity.haro, stzKMeans.ring,
 # stzKnn.ring and stzNeuralModel.haro call them, and compared with values fixed BEFORE either library ran: read from
 # engine/src/similarity.zig and ring_bridge_similarity.zig at stzlib 9f08c4dec (its test blocks among them), and
 # computed by hand. Every expected value is exact -- an integer, or a half or a quarter -- so the comparison as text

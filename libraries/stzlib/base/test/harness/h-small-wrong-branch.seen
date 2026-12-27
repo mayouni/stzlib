@@ -1,0 +1,7 @@
+# What the cameras saw while H-SMALL was built: invented, for section 12 of ../HARNESS-MODEL.md.
+# It follows the board probe's "wrong branch" case: W1 is laid along S1 then S3, where the plan says S1 then S2.
+# The two steps before it conform. Points are in board millimetres, from the wire's first end.
+seen         harness=H-SMALL  model=0.2  board=B1  judge="board_judge 2026-12-23"  source=hand-written
+observation  step=1  wire=W3  at=2026-12-25T09:14:02Z  points=100,300;700,300;1020,60   colour=BK  width=2.1  covered=0  verdict=conforms  why="the expected wire lies along the expected path"
+observation  step=2  wire=W4  at=2026-12-25T09:14:41Z  points=100,300;700,300;1020,60   colour=YE  width=1.5  covered=0  verdict=conforms  why="the expected wire lies along the expected path"
+observation  step=3  wire=W1  at=2026-12-25T09:15:27Z  points=100,300;700,300;1020,60   colour=RD  width=1.5  covered=0  verdict=deviates  why="a wire appeared along S3, which is not on the route S1,S2"

@@ -234,3 +234,16 @@ keeps the old ones beside them.
 **HTTP-BODYLIMIT-01, open, to settle before stz_http switches (part 4b).** Asked by the security desk, 2026-12-27: the
 two libraries should refuse an answer at the same size. Today the Zig refuses any body past 4 MiB, compressed or not. The
 Rust refuses a decoded body past 64 MiB (`DECODED_CAP`, `http/src/client.rs`) and reads a plain one whole.
+
+**SECURITY-XMLCOST-01: stz_crypto to be built again, from d2caf47ae or later (2026-12-27).** The security desk's repair:
+an XML text made of "&#" cost the square of its size, before any signature is checked. This desk read it and built it:
+sha256 2da8fbb1f104b2fc423c935c05139e46ea389c89595947d4cd3086cad205166f, 1,116,160 bytes. On haro 0.97, against the
+shared 2fc68d6d:
+
+- `security/xml_cost_narrated`: 14 of 14, where the shared library fails 5. The slowest case falls from 8.0 s to 8 ms.
+- crypto_guard 309 of 309, crypto_es384 51 of 51.
+- 71 programs that load the library: none worse. `security/domain_manifest` passed the 120 s limit on both, so it proves
+  nothing; `system/payments_live_adapter` fails on both alike.
+
+A test engine folder needs `data` and `src/mtls_certs` beside `zig-out/bin`: without the certificates three programs
+fail, on either library. HARNESS-XMLSIZE-01, which adds calls to the same library, does not hold this up.

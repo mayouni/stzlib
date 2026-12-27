@@ -82,6 +82,43 @@ func StzTimes(pxA, pxB)
 	end
 end
 
+# Returns what is left of the first number after dividing it by the second, whatever their kinds.
+#
+#   pxA        the number divided
+#   pxB        the number it is divided by
+#   returns    a number, with the sign of the first
+#   note       two numbers of kinds that mix are handled exactly, as the operator does; when one is a
+#              float and the other is not, both are read as floats
+#   see        StzQuotient, StzMinus
+func StzRemainder(pxA, pxB)
+	try
+		return pxA % pxB
+	catch
+		return Float(pxA) % Float(pxB)
+	end
+end
+
+# Returns the first number divided by the second, whatever their kinds (integer, decimal or float).
+#
+#   pxA        the number divided
+#   pxB        the number it is divided by
+#   returns    a number
+#   note       exact when two exact numbers have a quotient that a decimal can hold, as 10 by 4;
+#              otherwise a float, as 1 by 3, so that 1 by 3 and then times 3 is 1
+#   warning    dividing by 0 raises an error
+#   see        StzQuotient, StzRemainder
+func StzDivide(pxA, pxB)
+	try
+		return pxA / pxB
+	catch
+	end
+	fB = Float(pxB)
+	if fB <= 0.0f and fB >= 0.0f
+		StzRaise("Can't divide by zero!")
+	end
+	return Float(pxA) / fB
+end
+
 # TRUE if the first number is below the second, whatever their kinds (integer, decimal or float).
 #
 #   pxA        the first number

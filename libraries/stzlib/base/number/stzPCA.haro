@@ -78,63 +78,63 @@
 #   see        stzEmbedding, stzNumBuffer, stzListOfNumbers
 class stzPCA from stzObject
 
-	@aData = []
+	@xData = []
 	@nRows = 0
 	@nCols = 0
-	@bStandardize = 0
-	@bChosen = 0
-	@bSample = 1
-	@bFitted = 0
+	@bStandardize = false
+	@bChosen = false
+	@bSample = true
+	@bFitted = false
 
 	@nK = 0
 	@nTotalVariance = 0
-	@anMeans = []
-	@anScales = []
-	@aLoadings = []
-	@anSingularValues = []
-	@anVariance = []
-	@aScores = []
+	@vMeans = []
+	@vScales = []
+	@vLoadings = []
+	@vSingularValues = []
+	@vVariance = []
+	@vScores = []
 
 	# Builds a principal component analysis over a table of samples, each a list of feature values.
 	#
-	#   paData     the list of samples (rows), each a list of the same number of numbers (columns
+	#   pxData     the list of samples (rows), each a list of the same number of numbers (columns
 	#              are features)
 	#   returns    nothing; the object is built
 	#   note       nothing is computed yet: choose Center or Standardize, then Fit
 	#   see        Center, Standardize, Fit
-	def init(paData)
-		if NOT isList(paData) or len(paData) = 0
-			stzraise("Give me a list of samples, each a list of feature values.")
-		ok
-		if NOT isList(paData[1]) or len(paData[1]) = 0
-			stzraise("Each sample must be a list of at least one feature value.")
-		ok
+	def init(pxData)
+		if not IsList(pxData) or Len(pxData) = 0
+			StzRaise("Give me a list of samples, each a list of feature values.")
+		end
+		if not IsList(pxData[1]) or Len(pxData[1]) = 0
+			StzRaise("Each sample must be a list of at least one feature value.")
+		end
 
-		@nRows = len(paData)
-		@nCols = len(paData[1])
-		for _i_ = 1 to @nRows
-			if NOT isList(paData[_i_]) or len(paData[_i_]) != @nCols
-				stzraise("Sample " + _i_ + " has " + len(paData[_i_]) +
-					" value(s) but the first has " + @nCols + ". " +
+		@nRows = Len(pxData)
+		@nCols = Len(pxData[1])
+		for i = 1 to @nRows
+			if not IsList(pxData[i]) or Len(pxData[i]) != @nCols
+				StzRaise("Sample " + String(i) + " has " + String(Len(pxData[i])) +
+					" value(s) but the first has " + String(@nCols) + ". " +
 					"Every sample must describe the same features.")
-			ok
-		next
-		@aData = paData
-
+			end
+		end
+		@xData = pxData
+	end
 	# Returns how many samples, rows, the data holds.
 	#
 	#   returns    a number
 	#   see        NumberOfFeatures, Fit
-	def NumberOfSamples()
+	def NumberOfSamples
 		return @nRows
-
+	end
 	# Returns how many features, columns, each sample holds.
 	#
 	#   returns    a number
 	#   see        NumberOfSamples, NumberOfComponents
-	def NumberOfFeatures()
+	def NumberOfFeatures
 		return @nCols
-
+	end
 	# Chooses to subtract each feature's mean and keep its units, which gives a covariance PCA.
 	#
 	#   returns    nothing; CenterQ returns the analysis for chaining
@@ -142,14 +142,14 @@ class stzPCA from stzObject
 	#              has been called
 	#   see        Standardize, Centered, Fit
 	#@ aka  ── the choice you must make ──
-	def Center()
-		@bStandardize = 0
-		@bChosen = 1
-
-		def CenterQ()
-			This.Center()
-			return This
-
+	def Center
+		@bStandardize = false
+		@bChosen = true
+	end
+		def CenterQ
+			this.Center()
+			return this
+		end
 	# Chooses to subtract each feature's mean and divide by its standard deviation, which gives a correlation PCA.
 	#
 	#   returns    nothing; StandardizeQ returns the analysis for chaining
@@ -157,23 +157,23 @@ class stzPCA from stzObject
 	#              break the fit
 	#   see        Center, Standardized, Fit
 	#@ aka  CENTER and then divide each feature by its standard deviation -- correlation PCA. Every feature counts equally, whatever it was measured in.
-	def Standardize()
-		@bStandardize = 1
-		@bChosen = 1
-
-		def StandardizeQ()
-			This.Standardize()
-			return This
-
+	def Standardize
+		@bStandardize = true
+		@bChosen = true
+	end
+		def StandardizeQ
+			this.Standardize()
+			return this
+		end
 	# Returns the data with every feature's mean subtracted, leaving the analysis unchanged.
 	#
 	#   returns    a list of rows
 	#   note       [[2,0],[-2,0],[0,1],[0,-1]] is already centered and comes back as it is
 	#   see        Standardized, Center
 	#@ aka  ── and the passive forms, which return the prepared DATA ──
-	def Centered()
-		return This._Prepared(0)
-
+	def Centered
+		return this._Prepared(false)
+	end
 	# Returns the data centered and divided by each feature's standard deviation, leaving the analysis unchanged.
 	#
 	#   returns    a list of rows
@@ -182,95 +182,95 @@ class stzPCA from stzObject
 	#              column becomes zeros
 	#   see        Centered, Standardize
 	#@ aka  The data centered AND divided by the column standard deviations. What a correlation PCA decomposes.
-	def Standardized()
-		return This._Prepared(1)
-
+	def Standardized
+		return this._Prepared(true)
+	end
 	# TRUE if Standardize was chosen, FALSE after Center or before any choice.
 	#
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   see        Standardize, Center
-	def IsStandardized()
+	def IsStandardized
 		return @bStandardize
-
+	end
 	# Chooses the sample convention, dividing by n minus 1, which is the default.
 	#
 	#   returns    nothing; UseSampleVarianceQ returns the analysis for chaining
 	#   note       call it before Fit
 	#   see        UsePopulationVariance, UsesSampleVariance
 	#@ aka  ── the variance convention, from the library's one authority ──
-	def UseSampleVariance()
-		@bSample = 1
-
-		def UseSampleVarianceQ()
-			This.UseSampleVariance()
-			return This
-
+	def UseSampleVariance
+		@bSample = true
+	end
+		def UseSampleVarianceQ
+			this.UseSampleVariance()
+			return this
+		end
 	# Chooses the population convention, dividing by n.
 	#
 	#   returns    nothing; UsePopulationVarianceQ returns the analysis for chaining
 	#   note       call it before Fit; it changes the variances, not the ratios
 	#   see        UseSampleVariance, UsesSampleVariance
-	def UsePopulationVariance()
-		@bSample = 0
-
-		def UsePopulationVarianceQ()
-			This.UsePopulationVariance()
-			return This
-
+	def UsePopulationVariance
+		@bSample = false
+	end
+		def UsePopulationVarianceQ
+			this.UsePopulationVariance()
+			return this
+		end
 	# TRUE if the sample convention, dividing by n minus 1, is in force.
 	#
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       1 on a new analysis
 	#   see        UseSampleVariance, UsePopulationVariance
-	def UsesSampleVariance()
+	def UsesSampleVariance
 		return @bSample
-
+	end
 	# the preparation the two passive forms above return -- done here rather than in
 	# the engine because it is a couple of passes and the point is to SEE it
 	def _Prepared(bScale)
-		_anMu_ = []
-		for _j_ = 1 to @nCols
-			_n_ = 0
-			for _i_ = 1 to @nRows
-				_n_ += @aData[_i_][_j_]
-			next
-			_anMu_ + (_n_ / @nRows)
-		next
+		xMu = []
+		for j = 1 to @nCols
+			nN = 0
+			for i = 1 to @nRows
+				nN = StzPlus(nN, @xData[i][j])
+			end
+			xMu + (StzDivide(nN, @nRows))
+		end
 
-		_anSd_ = []
-		for _j_ = 1 to @nCols
-			_anSd_ + 1
-		next
+		xSd = []
+		for j = 1 to @nCols
+			xSd + 1
+		end
 		if bScale
-			_nDiv_ = @nRows - 1
-			if NOT @bSample
-				_nDiv_ = @nRows
-			ok
-			for _j_ = 1 to @nCols
-				_nSs_ = 0
-				for _i_ = 1 to @nRows
-					_nD_ = @aData[_i_][_j_] - _anMu_[_j_]
-					_nSs_ += _nD_ * _nD_
-				next
-				_nS_ = sqrt(_nSs_ / _nDiv_)
+			nDiv = @nRows - 1
+			if not @bSample
+				nDiv = @nRows
+			end
+			for j = 1 to @nCols
+				nSs = 0
+				for i = 1 to @nRows
+					nD = StzMinus(@xData[i][j], xMu[j])
+					nSs = StzPlus(nSs, StzTimes(nD, nD))
+				end
+				nS = Sqrt(StzDivide(nSs, nDiv))
 				# a constant column has no spread to normalise, and dividing by its
 				# zero standard deviation would NaN the whole matrix
-				if _nS_ > 0
-					_anSd_[_j_] = _nS_
-				ok
-			next
-		ok
+				if StzIsLess(0, nS)
+					xSd[j] = nS
+				end
+			end
+		end
 
-		_aOut_ = []
-		for _i_ = 1 to @nRows
-			_aRow_ = []
-			for _j_ = 1 to @nCols
-				_aRow_ + ((@aData[_i_][_j_] - _anMu_[_j_]) / _anSd_[_j_])
-			next
-			_aOut_ + _aRow_
-		next
-		return _aOut_
-
+		xOut = []
+		for i = 1 to @nRows
+			xRow = []
+			for j = 1 to @nCols
+				xRow + (StzDivide(StzMinus(@xData[i][j], xMu[j]), xSd[j]))
+			end
+			xOut + xRow
+		end
+		return xOut
+	end
 	# Computes the analysis by singular value decomposition of the prepared data.
 	#
 	#   returns    nothing; FitQ returns the analysis for chaining
@@ -278,101 +278,101 @@ class stzPCA from stzObject
 	#   warning    raises an error until Center or Standardize has been called, and another with
 	#              fewer than two samples
 	#   see        IsFitted, Components, Scores
-	def Fit()
-		if NOT @bChosen
-			stzraise("Say how to prepare the data first -- Standardize() when the " +
+	def Fit
+		if not @bChosen
+			StzRaise("Say how to prepare the data first -- Standardize() when the " +
 				"features are in different units, Center() when they are " +
 				"comparable. There is no safe default: the choice changes which " +
 				"component comes first.")
-		ok
-		if @nRows < 2
-			stzraise("PCA needs at least two samples -- one sample has no spread " +
+		end
+		if StzIsLess(@nRows, 2)
+			StzRaise("PCA needs at least two samples -- one sample has no spread " +
 				"to decompose.")
-		ok
+		end
 
 		# THE FLATTENING TAX (2026-09-10): the rows go to the bridge as they
 		# are; it walks them (5,120,000 appends at 20,000 x 256 used to stand here)
-		_nStd_ = 0
+		nStd = 0
 		if @bStandardize
-			_nStd_ = 1
-		ok
-		_nSmp_ = 0
+			nStd = 1
+		end
+		nSmp = 0
 		if @bSample
-			_nSmp_ = 1
-		ok
+			nSmp = 1
+		end
 
-		_aRes_ = StzEnginePcaFit(@aData, @nRows, @nCols, _nStd_, _nSmp_)
-		if NOT isList(_aRes_) or len(_aRes_) < 2
-			stzraise("The engine refused the fit (" + @nRows + " x " + @nCols + ").")
-		ok
+		xRes = StzEnginePcaFit(@xData, @nRows, @nCols, nStd, nSmp)
+		if not IsList(xRes) or Len(xRes) < 2
+			StzRaise("The engine refused the fit (" + String(@nRows) + " x " + String(@nCols) + ").")
+		end
 
-		@nK = _aRes_[1]
-		@nTotalVariance = _aRes_[2]
-		_nAt_ = 2
+		@nK = xRes[1]
+		@nTotalVariance = xRes[2]
+		nAt = 2
 
-		@anMeans = []
-		for _i_ = 1 to @nCols
-			_nAt_++
-			@anMeans + _aRes_[_nAt_]
-		next
-		@anScales = []
-		for _i_ = 1 to @nCols
-			_nAt_++
-			@anScales + _aRes_[_nAt_]
-		next
-		@aLoadings = []
-		for _i_ = 1 to @nCols
-			_aRow_ = []
-			for _j_ = 1 to @nK
-				_nAt_++
-				_aRow_ + _aRes_[_nAt_]
-			next
-			@aLoadings + _aRow_
-		next
-		@anSingularValues = []
-		for _i_ = 1 to @nK
-			_nAt_++
-			@anSingularValues + _aRes_[_nAt_]
-		next
-		@anVariance = []
-		for _i_ = 1 to @nK
-			_nAt_++
-			@anVariance + _aRes_[_nAt_]
-		next
-		@aScores = []
-		for _i_ = 1 to @nRows
-			_aRow_ = []
-			for _j_ = 1 to @nK
-				_nAt_++
-				_aRow_ + _aRes_[_nAt_]
-			next
-			@aScores + _aRow_
-		next
+		@vMeans = []
+		for i = 1 to @nCols
+			nAt++
+			@vMeans + xRes[nAt]
+		end
+		@vScales = []
+		for i = 1 to @nCols
+			nAt++
+			@vScales + xRes[nAt]
+		end
+		@vLoadings = []
+		for i = 1 to @nCols
+			xRow = []
+			for j = 1 to @nK
+				nAt++
+				xRow + xRes[nAt]
+			end
+			@vLoadings + xRow
+		end
+		@vSingularValues = []
+		for i = 1 to @nK
+			nAt++
+			@vSingularValues + xRes[nAt]
+		end
+		@vVariance = []
+		for i = 1 to @nK
+			nAt++
+			@vVariance + xRes[nAt]
+		end
+		@vScores = []
+		for i = 1 to @nRows
+			xRow = []
+			for j = 1 to @nK
+				nAt++
+				xRow + xRes[nAt]
+			end
+			@vScores + xRow
+		end
 
-		@bFitted = 1
-
+		@bFitted = true
+	end
 		# the act returns nothing; the Q twin chains, which is what Q is FOR
-		def FitQ()
-			This.Fit()
-			return This
-
+		def FitQ
+			this.Fit()
+			return this
+		end
 	# TRUE if Fit has run.
 	#
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   see        Fit
-	def IsFitted()
+	def IsFitted
 		return @bFitted
-
+	end
 	# Returns how many components the analysis kept, the smaller of the samples and the features.
 	#
 	#   returns    a number
 	#   note       2 for two features
 	#   warning    raises Fit() me first before Fit
 	#   see        NumberOfComponentsFor, Components
-	def NumberOfComponents()
-		This._MustBeFitted()
+	def NumberOfComponents
+		this._MustBeFitted()
 		return @nK
-
+	end
 	# Returns the directions, one column per component, one row per feature.
 	#
 	#   returns    a list of rows: row i, column j is how much feature i contributes to component j
@@ -382,13 +382,13 @@ class stzPCA from stzObject
 	#   warning    raises Fit() me first before Fit
 	#   see        Scores, SingularValues
 	#@ aka  The DIRECTIONS: row i, column j is how much feature i contributes to component j. A component is a weighted blend of your features, not one of them.
-	def Components()
-		This._MustBeFitted()
-		return @aLoadings
-
-		def Loadings()
-			return This.Components()
-
+	def Components
+		this._MustBeFitted()
+		return @vLoadings
+	end
+		def Loadings
+			return this.Components()
+		end
 	# Returns the samples in component coordinates, one row per sample.
 	#
 	#   returns    a list of rows, one column per component
@@ -397,10 +397,10 @@ class stzPCA from stzObject
 	#   warning    raises Fit() me first before Fit
 	#   see        Components, Transform
 	#@ aka  The data in component coordinates: row i is sample i, column j its position along component j. Centered by construction, so each column averages zero.
-	def Scores()
-		This._MustBeFitted()
-		return @aScores
-
+	def Scores
+		this._MustBeFitted()
+		return @vScores
+	end
 	# Returns the singular value of each component, largest first.
 	#
 	#   returns    a list of numbers
@@ -408,10 +408,10 @@ class stzPCA from stzObject
 	#              1.41 for the sample above, whose hand computation is the square roots of 8 and 2
 	#   warning    raises Fit() me first before Fit
 	#   see        ExplainedVariance, Components
-	def SingularValues()
-		This._MustBeFitted()
-		return @anSingularValues
-
+	def SingularValues
+		this._MustBeFitted()
+		return @vSingularValues
+	end
 	# Returns the variance each component accounts for, largest first.
 	#
 	#   returns    a list of numbers that add up to TotalVariance
@@ -420,10 +420,10 @@ class stzPCA from stzObject
 	#   warning    raises Fit() me first before Fit
 	#   see        TotalVariance, ExplainedVarianceRatio
 	#@ aka  How much variance each component accounts for, in the units of the prepared data. These SUM to TotalVariance() -- the decomposition redistributes the variance and cannot create or destroy any.
-	def ExplainedVariance()
-		This._MustBeFitted()
-		return @anVariance
-
+	def ExplainedVariance
+		this._MustBeFitted()
+		return @vVariance
+	end
 	# Returns the total variance of the prepared data, the sum over the components.
 	#
 	#   returns    a number
@@ -431,10 +431,10 @@ class stzPCA from stzObject
 	#              features when standardized with the sample convention
 	#   warning    raises Fit() me first before Fit
 	#   see        ExplainedVariance, ExplainedVarianceRatio
-	def TotalVariance()
-		This._MustBeFitted()
+	def TotalVariance
+		this._MustBeFitted()
 		return @nTotalVariance
-
+	end
 	# Returns the fraction of the total variance each component accounts for.
 	#
 	#   returns    a list of numbers that add up to 1
@@ -443,34 +443,34 @@ class stzPCA from stzObject
 	#   warning    raises Fit() me first before Fit
 	#   see        CumulativeVarianceRatio, ExplainedVariance
 	#@ aka  The same, as fractions of the total. This is the number people quote.
-	def ExplainedVarianceRatio()
-		This._MustBeFitted()
-		_a_ = []
-		for _i_ = 1 to @nK
-			if @nTotalVariance > 0
-				_a_ + (@anVariance[_i_] / @nTotalVariance)
+	def ExplainedVarianceRatio
+		this._MustBeFitted()
+		xA = []
+		for i = 1 to @nK
+			if StzIsLess(0, @nTotalVariance)
+				xA + (StzDivide(@vVariance[i], @nTotalVariance))
 			else
-				_a_ + 0
-			ok
-		next
-		return _a_
-
+				xA + 0
+			end
+		end
+		return xA
+	end
 	# Returns the running total of the variance ratios, component by component.
 	#
 	#   returns    a list of numbers ending at 1
 	#   note       0.8 then 1 for the sample above
 	#   warning    raises Fit() me first before Fit
 	#   see        ExplainedVarianceRatio, NumberOfComponentsFor
-	def CumulativeVarianceRatio()
-		_aR_ = This.ExplainedVarianceRatio()
-		_a_ = []
-		_n_ = 0
-		for _i_ = 1 to len(_aR_)
-			_n_ += _aR_[_i_]
-			_a_ + _n_
-		next
-		return _a_
-
+	def CumulativeVarianceRatio
+		xR = this.ExplainedVarianceRatio()
+		xA = []
+		nN = 0
+		for i = 1 to Len(xR)
+			nN = StzPlus(nN, xR[i])
+			xA + nN
+		end
+		return xA
+	end
 	# Returns how many leading components are needed to keep a given fraction of the variance.
 	#
 	#   nWanted    the fraction to keep, above 0 and at most 1
@@ -480,19 +480,19 @@ class stzPCA from stzObject
 	#   see        CumulativeVarianceRatio, NumberOfComponents
 	#@ aka  How many components to keep to retain a given fraction of the variance -- the usual way the number of components is chosen.
 	def NumberOfComponentsFor(nWanted)
-		This._MustBeFitted()
-		if nWanted <= 0 or nWanted > 1
-			stzraise("Give me a fraction between 0 and 1 -- 0.95 for 95% of the " +
+		this._MustBeFitted()
+		if StzIsAtMost(nWanted, 0) or StzIsLess(1, nWanted)
+			StzRaise("Give me a fraction between 0 and 1 -- 0.95 for 95% of the " +
 				"variance.")
-		ok
-		_aC_ = This.CumulativeVarianceRatio()
-		for _i_ = 1 to len(_aC_)
-			if _aC_[_i_] >= nWanted
-				return _i_
-			ok
-		next
+		end
+		xC = this.CumulativeVarianceRatio()
+		for i = 1 to Len(xC)
+			if StzIsAtMost(nWanted, xC[i])
+				return i
+			end
+		end
 		return @nK
-
+	end
 	# Returns the mean of each feature that Fit subtracted.
 	#
 	#   returns    a list of numbers, one per feature
@@ -500,23 +500,23 @@ class stzPCA from stzObject
 	#   warning    raises Fit() me first before Fit
 	#   see        Scale, Transform
 	#@ aka  The centering that was applied, kept because projecting NEW data needs exactly the same one. Data centered on its own mean lands in a different space.
-	def Mean()
-		This._MustBeFitted()
-		return @anMeans
-
+	def Mean
+		this._MustBeFitted()
+		return @vMeans
+	end
 	# Returns the divisor of each feature that Fit applied: the standard deviations when standardized, 1 otherwise.
 	#
 	#   returns    a list of numbers, one per feature
 	#   note       1 and 1 under Center
 	#   warning    raises Fit() me first before Fit
 	#   see        Mean, Transform
-	def Scale()
-		This._MustBeFitted()
-		return @anScales
-
+	def Scale
+		this._MustBeFitted()
+		return @vScales
+	end
 	# Returns score rows sent back to feature space, undoing the projection, scale and mean.
 	#
-	#   paScores   the list of score rows to send back
+	#   pxScores   the list of score rows to send back
 	#   returns    a list of rows, one column per feature
 	#   note       scores 2, 0 come back as 2, 0 and a single score 2 as 2, 0; the error left is the
 	#              variance of the dropped components
@@ -524,58 +524,58 @@ class stzPCA from stzObject
 	#              error
 	#   see        Reconstructed, Transform
 	#@ aka  Project rows the fit has not seen into the component space, using the FIT's centering and scaling. -- THE INVERSE, AND IT IS THE TRANSPOSE --
-	def Inverse(paScores)
-		This._MustBeFitted()
-		if NOT isList(paScores) or len(paScores) = 0
-			stzraise("Give me a list of score rows to send back.")
-		ok
-		_nM_ = len(paScores)
-		_nK_ = len(paScores[1])
-		if _nK_ < 1 or _nK_ > @nK
-			stzraise("A score row has " + _nK_ + " value(s); this analysis kept " +
-				@nK + " component(s). Fewer is allowed -- reconstructing from the " +
+	def Inverse(pxScores)
+		this._MustBeFitted()
+		if not IsList(pxScores) or Len(pxScores) = 0
+			StzRaise("Give me a list of score rows to send back.")
+		end
+		nM = Len(pxScores)
+		nK = Len(pxScores[1])
+		if nK < 1 or StzIsLess(@nK, nK)
+			StzRaise("A score row has " + String(nK) + " value(s); this analysis kept " +
+				StzRoundText(@nK) + " component(s). Fewer is allowed -- reconstructing from the " +
 				"leading components is the usual question -- but more is not.")
-		ok
-		for _i_ = 1 to _nM_
-			if NOT isList(paScores[_i_]) or len(paScores[_i_]) != _nK_
-				stzraise("Score row " + _i_ + " has " + len(paScores[_i_]) +
-					" value(s); row 1 had " + _nK_ + ".")
-			ok
-		next
+		end
+		for i = 1 to nM
+			if not IsList(pxScores[i]) or Len(pxScores[i]) != nK
+				StzRaise("Score row " + String(i) + " has " + String(Len(pxScores[i])) +
+					" value(s); row 1 had " + String(nK) + ".")
+			end
+		end
 
 		# the loadings, truncated to the components the caller actually
 		# supplied -- cut as rows only when a cut is needed; the scores and the
 		# loadings go to the bridge as rows (THE FLATTENING TAX, 2026-09-10)
-		_aLoad_ = @aLoadings
-		if _nK_ < @nK
-			_aLoad_ = []
-			for _i_ = 1 to @nCols
-				_aRow_ = []
-				for _j_ = 1 to _nK_
-					_aRow_ + @aLoadings[_i_][_j_]
-				next
-				_aLoad_ + _aRow_
-			next
-		ok
+		xLoad = @vLoadings
+		if StzIsLess(nK, @nK)
+			xLoad = []
+			for i = 1 to @nCols
+				xRow = []
+				for j = 1 to nK
+					xRow + @vLoadings[i][j]
+				end
+				xLoad + xRow
+			end
+		end
 
-		_aOut_ = StzEnginePcaInverse(paScores, _nM_, @nCols, _nK_,
-			@anMeans, @anScales, _aLoad_)
-		if NOT isList(_aOut_) or len(_aOut_) != _nM_ * @nCols
-			stzraise("The engine refused the reconstruction.")
-		ok
+		xOut = StzEnginePcaInverse(pxScores, nM, @nCols, nK,
+			@vMeans, @vScales, xLoad)
+		if not IsList(xOut) or not StzNumbersAreEqual(Len(xOut), StzTimes(nM, @nCols))
+			StzRaise("The engine refused the reconstruction.")
+		end
 
-		_aRes_ = []
-		_nAt2_ = 0
-		for _i_ = 1 to _nM_
-			_aRow_ = []
-			for _j_ = 1 to @nCols
-				_nAt2_++
-				_aRow_ + _aOut_[_nAt2_]
-			next
-			_aRes_ + _aRow_
-		next
-		return _aRes_
-
+		xRes = []
+		nAt2 = 0
+		for i = 1 to nM
+			xRow = []
+			for j = 1 to @nCols
+				nAt2++
+				xRow + xOut[nAt2]
+			end
+			xRes + xRow
+		end
+		return xRes
+	end
 	# Returns the training samples rebuilt from their scores, which shows what the kept components retain.
 	#
 	#   returns    a list of rows
@@ -583,51 +583,51 @@ class stzPCA from stzObject
 	#   warning    raises Fit() me first before Fit
 	#   see        Inverse, Scores
 	#@ aka  the training rows put through Transform() and back again -- what the analysis retained of the data it was given, which is the picture worth looking at when deciding how many components are enough
-	def Reconstructed()
-		This._MustBeFitted()
-		return This.Inverse(This.Scores())
-
+	def Reconstructed
+		this._MustBeFitted()
+		return this.Inverse(this.Scores())
+	end
 	# Projects new rows into the component space with the mean and scale of the fit.
 	#
-	#   paRows     the list of rows to project, each as long as the fitted features
+	#   pxRows     the list of rows to project, each as long as the fitted features
 	#   returns    a list of rows, one column per component
 	#   note       rows unseen by the fit land in the same space as Scores; [[2,0],[0,1],[1,1]]
 	#              gives 2,0 and 0,1 and 1,1 for the sample above
 	#   warning    raises Fit() me first before Fit
 	#   see        Inverse, Scores
-	def Transform(paRows)
-		This._MustBeFitted()
-		if NOT isList(paRows) or len(paRows) = 0
-			stzraise("Give me a list of rows to project.")
-		ok
-		_nM_ = len(paRows)
-		for _i_ = 1 to _nM_
-			if NOT isList(paRows[_i_]) or len(paRows[_i_]) != @nCols
-				stzraise("Row " + _i_ + " has " + len(paRows[_i_]) +
-					" value(s); this analysis was fitted on " + @nCols + ".")
-			ok
-		next
+	def Transform(pxRows)
+		this._MustBeFitted()
+		if not IsList(pxRows) or Len(pxRows) = 0
+			StzRaise("Give me a list of rows to project.")
+		end
+		nM = Len(pxRows)
+		for i = 1 to nM
+			if not IsList(pxRows[i]) or not StzNumbersAreEqual(Len(pxRows[i]), @nCols)
+				StzRaise("Row " + String(i) + " has " + String(Len(pxRows[i])) +
+					" value(s); this analysis was fitted on " + String(@nCols) + ".")
+			end
+		end
 
 		# THE FLATTENING TAX (2026-09-10): the rows and the loadings go to the
 		# bridge as they are; it walks them
-		_aOut_ = StzEnginePcaTransform(paRows, _nM_, @nCols, @nK,
-			@anMeans, @anScales, @aLoadings)
-		if NOT isList(_aOut_) or len(_aOut_) != _nM_ * @nK
-			stzraise("The engine refused the projection.")
-		ok
+		xOut = StzEnginePcaTransform(pxRows, nM, @nCols, @nK,
+			@vMeans, @vScales, @vLoadings)
+		if not IsList(xOut) or not StzNumbersAreEqual(Len(xOut), StzTimes(nM, @nK))
+			StzRaise("The engine refused the projection.")
+		end
 
-		_aRes_ = []
-		_nAt_ = 0
-		for _i_ = 1 to _nM_
-			_aRow_ = []
-			for _j_ = 1 to @nK
-				_nAt_++
-				_aRow_ + _aOut_[_nAt_]
-			next
-			_aRes_ + _aRow_
-		next
-		return _aRes_
-
+		xRes = []
+		nAt = 0
+		for i = 1 to nM
+			xRow = []
+			for j = 1 to @nK
+				nAt++
+				xRow + xOut[nAt]
+			end
+			xRes + xRow
+		end
+		return xRes
+	end
 	# Returns one sentence naming the kind of analysis, its shape and the share the first component explains.
 	#
 	#   returns    a text
@@ -635,21 +635,23 @@ class stzPCA from stzObject
 	#              explaining 80% of the variance
 	#   warning    raises Fit() me first before Fit
 	#   see        ExplainedVarianceRatio, Fit
-	def Why()
-		This._MustBeFitted()
-		_aR_ = This.ExplainedVarianceRatio()
-		_c_ = "fitted "
+	def Why
+		this._MustBeFitted()
+		xR = this.ExplainedVarianceRatio()
+		tC = "fitted "
 		if @bStandardize
-			_c_ += "correlation"
+			tC += "correlation"
 		else
-			_c_ += "covariance"
-		ok
-		_c_ += " PCA on " + @nRows + " sample(s) x " + @nCols + " feature(s): " +
-			@nK + " component(s), the first explaining " +
-			ceil(_aR_[1] * 1000 - 0.5) / 10 + "% of the variance"
-		return _c_
-
-	def _MustBeFitted()
-		if NOT @bFitted
-			stzraise("Fit() me first.")
-		ok
+			tC += "covariance"
+		end
+		tC += " PCA on " + String(@nRows) + " sample(s) x " + String(@nCols) + " feature(s): " +
+			StzRoundText(@nK) + " component(s), the first explaining " +
+			StzRoundText(StzDivide(Ceil(StzMinus(StzTimes(xR[1], 1000), 0.5)), 10)) + "% of the variance"
+		return tC
+	end
+	def _MustBeFitted
+		if not @bFitted
+			StzRaise("Fit() me first.")
+		end
+	end
+end

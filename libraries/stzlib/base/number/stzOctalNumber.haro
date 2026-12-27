@@ -7,41 +7,41 @@ from octal to binary and vice-versa. It is easier to handle
 input and output in the octal form.
 */
 
-$_aOctalPrefixes = [ "o", "0o" ]
-$_cOctalNumberPrefix = "0o"
+$xOctalPrefixes = [ "o", "0o" ]
+$tOctalNumberPrefix = "0o"
 
-func OctalPrefixes()
-	return $_aOctalPrefixes
-
-func OctalPrefix()
-	return $_cOctalNumberPrefix
-
-	def OctalNumberPrefix()
+func OctalPrefixes
+	return $xOctalPrefixes
+end
+func OctalPrefix
+	return $tOctalNumberPrefix
+end
+	func OctalNumberPrefix
 		return OctalPrefix()
-
-func SetOctalPrefix(cPrefix)
-	_bFound_ = 0
-	_aOctalPrefixes1_ = OctalPrefixes()
-	_nOctalPrefixes1Len_ = len(_aOctalPrefixes1_)
-	for _iLoopOctalPrefixes1_ = 1 to _nOctalPrefixes1Len_
-		_item = _aOctalPrefixes1_[_iLoopOctalPrefixes1_]
-		if StzLower(_item) = StzLower(cPrefix)
-			_bFound_ = 1
+	end
+func SetOctalPrefix(tPrefix)
+	bFound = false
+	xOctalPrefixes1 = OctalPrefixes()
+	nOctalPrefixes1Len = Len(xOctalPrefixes1)
+	for iLoopOctalPrefixes1 = 1 to nOctalPrefixes1Len
+		xItem = xOctalPrefixes1[iLoopOctalPrefixes1]
+		if StzLower(xItem) = StzLower(tPrefix)
+			bFound = true
 			exit
-		ok
-	next
-	if _bFound_
-		_cOctalPrefix = cPrefix
+		end
+	end
+	if bFound
+		tOctalPrefix = tPrefix
 	else
 		StzRaise("Incorrect octal prefix!")
-	ok
-
-	def SetOctalNumberPrefix(cPrefix)
-		SetOctalPrefix(cPrefix)
-
-func StzOctalNumberQ(cNumber)
-	return new stzOctalNumber(cNumber)
-
+	end
+end
+	func SetOctalNumberPrefix(tPrefix)
+		SetOctalPrefix(tPrefix)
+	end
+func StzOctalNumberQ(tNumber)
+	return new stzOctalNumber(tNumber)
+end
 # Holds an octal number and writes it in decimal, binary and hexadecimal.
 #
 # Built from a text of the digits 0 to 7, with or without the 0o prefix, which is kept as given; the
@@ -69,11 +69,11 @@ func StzOctalNumberQ(cNumber)
 #              #--> 0o10
 #   see        stzNumber, stzHexNumber, stzBinaryNumber
 class stzOctalNumber from stzString
-	@cOctalNumber
+	@tOctalNumber
 
 	# Builds an octal number from a text of octal digits, with or without the 0o prefix.
 	#
-	#   pNumber    a text of the digits 0 to 7, optionally written 0o..
+	#   pxNumber   a text of the digits 0 to 7, optionally written 0o..
 	#   returns    nothing; the object is built
 	#   note       the class inherits from stzString; write the prefix in small letters: 0o377 and
 	#              755 are accepted
@@ -82,30 +82,30 @@ class stzOctalNumber from stzString
 	#              or 9, a sign, a point and a number (17 without quotes) are all refused; a capital
 	#              0O17 is accepted but then ToDecimalForm gives 0
 	#   see        Content, WithPrefix
-	def init(pNumber)
-		if isString(pNumber) and StringRepresentsNumberInOctalForm(pNumber)
-				@cOctalNumber = pNumber
+	def init(pxNumber)
+		if IsString(pxNumber) and StzIsTrue(StringRepresentsNumberInOctalForm(pxNumber))
+				@tOctalNumber = pxNumber
 
 		else
-			StzRaise(stzOctalNumberError(:CanNotCreateOctalNumber))
-		ok
-
+			StzRaise(stzOctalNumberError(:cannotcreateoctalnumber))
+		end
+	end
 	# Returns the text the number was built or last set with, prefix included if it had one.
 	#
 	#   returns    a text
 	#   note       17 gives 17 and 0o377 gives 0o377; FromDecimalForm, FromBinaryForm and
 	#              FromHexForm store the 0o prefix
 	#   see        WithPrefix, OctalNumber
-	def Content()
-		return @cOctalNumber
-
+	def Content
+		return @tOctalNumber
+	end
 		# Returns the text the number was built or last set with.
 		#
 		#   returns    a text
 		#   see        Content
-		def Value()
+		def Value
 			return Content()
-
+		end
 	# Returns the 0o prefix followed by the stored text.
 	#
 	#   returns    a text
@@ -113,24 +113,24 @@ class stzOctalNumber from stzString
 	#   warning    it adds the prefix to a text that may already have it, so 0o377 gives 0o0o377;
 	#              only a number built without the prefix, such as 17, gives 0o17
 	#   see        Content, ToDecimalForm
-	def WithPrefix()
-		return OctalPrefix() + This.Content()
-	
+	def WithPrefix
+		return OctalPrefix() + this.Content()
+	end
 	# Returns the value as a stzNumber.
 	#
 	#   returns    a stzNumber holding the decimal value
 	#   note       0o377 gives 255
 	#   see        ToDecimalForm, ToStzString
-	def ToStzNumber()
-		return new stzNumber(This.ToDecimalForm())
-
+	def ToStzNumber
+		return new stzNumber(this.ToDecimalForm())
+	end
 	# Returns the stored text as a stzString.
 	#
 	#   returns    a stzString
 	#   see        Content, ToStzNumber
-	def ToStzString()
-		return new stzString(This.OctalNumber())
-
+	def ToStzString
+		return new stzString(this.OctalNumber())
+	end
 	# Returns the value in decimal.
 	#
 	#   returns    a number; 0 for 0o1000000000000000000000 and above
@@ -140,84 +140,84 @@ class stzOctalNumber from stzString
 	#              0o777777777777777777777 (2 to the power 63 less 1) gives 9223372036854775808,
 	#              rounded by the double it goes through; confirmed with three values
 	#   see        ToBinaryForm, ToHexForm
-	def ToDecimalForm()
-		_cOctal_ = This.OctalNumber()
-		_cOctal_ = StzReplace(_cOctal_, "0o", "")
-		_cOctal_ = StzReplace(_cOctal_, "o", "")
+	def ToDecimalForm
+		tOctal = this.OctalNumber()
+		tOctal = StzReplace(tOctal, "0o", "")
+		tOctal = StzReplace(tOctal, "o", "")
 
-		return StzEngineNumberFromBase(_cOctal_, 8)
-
-		def ToDecimal()
-			return This.ToDecimalForm()
-
+		return StzEngineNumberFromBase(tOctal, 8)
+	end
+		def ToDecimal
+			return this.ToDecimalForm()
+		end
 	# Returns the stored text.
 	#
 	#   returns    a text
 	#   see        Content
-	def OctalNumber()
+	def OctalNumber
 		return Content()
-
+	end
 	# Returns the value in binary with the 0b prefix.
 	#
 	#   returns    a text
 	#   note       ToBinary is the same call; 0o377 gives 0b11111111; 17 gives 0b1111; 0 gives 0b0
 	#   see        ToBinaryFormWithoutPrefix, ToHexForm
-	def ToBinaryForm()
-		return This.ToStzNumber().ToBinaryForm()
-
-		def ToBinary()
-			return This.ToBinaryForm()
-
+	def ToBinaryForm
+		return this.ToStzNumber().ToBinaryForm()
+	end
+		def ToBinary
+			return this.ToBinaryForm()
+		end
 	# Returns the value in binary, without a prefix.
 	#
 	#   returns    a text
 	#   note       ToBinaryWithoutPrefix is the same call; 0o755 gives 111101101
 	#   see        ToBinaryForm
-	def ToBinaryFormWithoutPrefix()
-		return This.ToStzNumber().ToBinaryFormWithoutPrefix()
-
-		def ToBinaryWithoutPrefix()
-			return This.ToBinaryFormWithoutPrefix()
-
+	def ToBinaryFormWithoutPrefix
+		return this.ToStzNumber().ToBinaryFormWithoutPrefix()
+	end
+		def ToBinaryWithoutPrefix
+			return this.ToBinaryFormWithoutPrefix()
+		end
 	# Returns the value in hexadecimal with the 0x prefix, in capitals.
 	#
 	#   returns    a text
 	#   note       ToHex is the same call; 0o377 gives 0xFF; 17 gives 0xF; 0 gives 0x0
 	#   see        ToHexFormWithoutPrefix, ToBinaryForm
-	def ToHexForm()
-		_oNumber_ = new stzNumber(This.ToDecimalForm())
-		return _oNumber_.ToHexForm()
-
-		def ToHex()
-			return This.ToHexForm()
-
+	def ToHexForm
+		oNumber = new stzNumber(this.ToDecimalForm())
+		return oNumber.ToHexForm()
+	end
+		def ToHex
+			return this.ToHexForm()
+		end
 	# Returns the value as a U+ code point text, without padding to four digits.
 	#
 	#   returns    a text
 	#   note       ToUnicodeHexFor is the same call; 0o377 gives U+FF; 101 gives U+41, where the
 	#              usual written form is U+0041
 	#   see        ToHexForm
-	def ToUnicodeHexForm()
-		_oNumber_ = new stzNumber(This.ToDecimalForm())
-		return _oNumber_.ToUnicodeHexForm()
-
-		def ToUnicodeHexFor()
-			return This.ToUnicodeHexForm()
-
+	def ToUnicodeHexForm
+		oNumber = new stzNumber(this.ToDecimalForm())
+		return oNumber.ToUnicodeHexForm()
+	end
+		def ToUnicodeHexFor
+			return this.ToUnicodeHexForm()
+		end
 	# Returns the value in hexadecimal, without a prefix, in capitals.
 	#
 	#   returns    a text
 	#   note       ToHexmWithoutPrefix is the same call; 0o755 gives 1ED
 	#   see        ToHexForm
-	def ToHexFormWithoutPrefix()
-		return This.ToStzNumber().ToHexFormWithoutPrefix()
-
-		def ToHexmWithoutPrefix()
-			return This.ToHexFormWithoutPrefix()
-
+	def ToHexFormWithoutPrefix
+		return this.ToStzNumber().ToHexFormWithoutPrefix()
+	end
+		def ToHexmWithoutPrefix
+			return this.ToHexFormWithoutPrefix()
+		end
 	# Returns the number written in any base from 2 to 36, in lower case letters and without a prefix.
 	#
-	#   n          the base, a whole number from 2 to 36
+	#   xN         the base, a whole number from 2 to 36
 	#   returns    a text of digits in the base, the letters a to z standing for the digits 10 to 35
 	#   note       toBaseN is the same call; 0o377 (255) gives 11111111 in base 2, ff in base 16 and 73 in
 	#              base 36; 17 (15) gives f in base 16; 0o0 gives 0; the digits are those of
@@ -227,25 +227,25 @@ class stzOctalNumber from stzString
 	#   see        ToBinaryForm, ToHexForm
 	#   example    ? o1.ToBaseNForm(16)
 	#              #--> ff
-	def ToBaseNForm(n)
-		_bBaseOk_ = 0
-		if isNumber(n)
-			if n = floor(n)
-				if n >= 2 and n <= 36
-					_bBaseOk_ = 1
-				ok
-			ok
-		ok
+	def ToBaseNForm(xN)
+		bBaseOk = false
+		if IsNumber(xN)
+			if xN = Floor(xN)
+				if xN >= 2 and xN <= 36
+					bBaseOk = true
+				end
+			end
+		end
 
-		if NOT _bBaseOk_
-			StzRaise(stzNumberError(:CanNotConvertNumberToSpecifiedBase))
-		ok
+		if not bBaseOk
+			StzRaise(stzNumberError(:cannotconvertnumbertospecifiedbase))
+		end
 
-		return This.ToStzNumber().IntegerPartToBaseNForm(n)
-
-		def toBaseN(n)
-			return This.ToBaseNForm(n)
-
+		return this.ToStzNumber().IntegerPartToBaseNForm(xN)
+	end
+		def toBaseN(xN)
+			return this.ToBaseNForm(xN)
+		end
 	# Returns the value as one digit, a point, the other digits and a power of ten, such as 2.55e+02 for 0o377.
 	#
 	#   returns    a text: the mantissa, the letter e, the sign of the exponent and at least two exponent digits
@@ -254,80 +254,81 @@ class stzOctalNumber from stzString
 	#   see        ToDecimalForm, ToBaseNForm
 	#   example    ? o1.ToScientificNotationForm()
 	#              #--> 2.55e+02
-	def ToScientificNotationForm()
-		return This.ToStzNumber().ToScientificNotationForm()
-
-		def ToScientificNotation()
-			return This.ToScientificNotationForm()
-
+	def ToScientificNotationForm
+		return this.ToStzNumber().ToScientificNotationForm()
+	end
+		def ToScientificNotation
+			return this.ToScientificNotationForm()
+		end
 	# Returns eight raw bytes: the value stored as an IEEE 754 double, least significant byte first.
 	#
 	#   returns    a text of 8 bytes
 	#   note       these are not the bytes of the octal digits
 	#   see        ToStzNumber
-	def ToBytes() #TODO // Should also be turned as stzListOfBytes
-		return This.ToStzNumber().ToBytes()
-
+	def ToBytes #TODO // Should also be turned as stzListOfBytes
+		return this.ToStzNumber().ToBytes()
+	end
 	# Replaces the number with the octal form of a decimal value, in place.
 	#
-	#   n          the decimal value, an integer of 0 or more
+	#   xN         the decimal value, an integer of 0 or more
 	#   returns    nothing; the number changes
 	#   note       255 gives 0o377, 8 gives 0o10, 0 gives 0o0
 	#   warning    the stored text gets the 0o prefix, so WithPrefix doubles it afterwards; a
 	#              negative value stores 0o-10 and a fraction 8.5 stores 0o10.4, which init would
 	#              refuse
 	#   see        FromDecimal, FromBinaryForm
-	def FromDecimalForm(n)
-		@cOctalNumber = StzNumberQ(n).ToOctalForm()		
-
+	def FromDecimalForm(xN)
+		@tOctalNumber = StzNumberQ(xN).ToOctalForm()		
+	end
 		# Replaces the number with the octal form of a decimal value, in place.
 		#
-		#   n          the decimal value, an integer of 0 or more
+		#   xN         the decimal value, an integer of 0 or more
 		#   returns    nothing; the number changes
 		#   note       255 gives 0o377
 		#   warning    same limits as FromDecimalForm
 		#   see        FromDecimalForm
-		def FromDecimal(n)
-			This.FromDecimalForm(n)
-
+		def FromDecimal(xN)
+			this.FromDecimalForm(xN)
+		end
 	# Replaces the number with the octal form of a binary value, in place.
 	#
-	#   cBinary    the binary text, which must carry the 0b prefix
+	#   tBinary    the binary text, which must carry the 0b prefix
 	#   returns    nothing; the number changes
 	#   note       0b1010 gives 0o12; 0b11111111 gives 0o377
 	#   warning    a binary text without 0b raises Can't create binary number; the stored text gets
 	#              the 0o prefix
 	#   see        FromBinary, FromHexForm
-	def FromBinaryForm(cBinary)
-		@cOctalNumber = StzBinaryNumberQ(cBinary).ToOctalForm()		
-
+	def FromBinaryForm(tBinary)
+		@tOctalNumber = StzBinaryNumberQ(tBinary).ToOctalForm()		
+	end
 		# Replaces the number with the octal form of a binary value, in place.
 		#
-		#   cBinary    the binary text, which must carry the 0b prefix
+		#   tBinary    the binary text, which must carry the 0b prefix
 		#   returns    nothing; the number changes
 		#   note       0b1010 gives 0o12
 		#   warning    a binary text without 0b raises Can't create binary number
 		#   see        FromBinaryForm
-		def FromBinary(cBinary)
-			This.FromBinaryForm(cBinary)
-
+		def FromBinary(tBinary)
+			this.FromBinaryForm(tBinary)
+		end
 	# Replaces the number with the octal form of a hexadecimal value, in place.
 	#
-	#   cHex       the hex text, with or without the 0x prefix
+	#   tHex       the hex text, with or without the 0x prefix
 	#   returns    nothing; the number changes
 	#   note       0xFF and FF both give 0o377; 0x10 gives 0o20
 	#   warning    the stored text gets the 0o prefix
 	#   see        FromHex, FromBinaryForm
-	def FromHexForm(cHex)
-		@cOctalNumber = StzHexNumberQ(cHex).ToOctalForm()		
-
+	def FromHexForm(tHex)
+		@tOctalNumber = StzHexNumberQ(tHex).ToOctalForm()		
+	end
 		# Replaces the number with the octal form of a hexadecimal value, in place.
 		#
-		#   cHex       the hex text, with or without the 0x prefix
+		#   tHex       the hex text, with or without the 0x prefix
 		#   returns    nothing; the number changes
 		#   note       0x10 gives 0o20
 		#   warning    the stored text gets the 0o prefix
 		#   see        FromHexForm
-		def FromHex(cHex)
-			This.FromHexForm(cHex)
-
+		def FromHex(tHex)
+			this.FromHexForm(tHex)
+end
+		end

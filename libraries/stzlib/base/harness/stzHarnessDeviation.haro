@@ -163,12 +163,18 @@ class stzHarnessDeviation
 		return false
 	end
 
-	# Returns what the colour seen says: "same", "different", or "not given" when the observation gave none.
+	# Returns what the colour seen says: "same", "different", "unsure", or "not given" when the observation gave none.
+	#
+	# It is "unsure" when the colour was read and could not be named: the observation writes ambiguous when two
+	# names fit it, and none when no name does.
 	#
 	#   returns    a text
 	def ColourAnswer
 		if @tColourSeen = ""
 			return "not given"
+		end
+		if @tColourSeen = "ambiguous" or @tColourSeen = "none"
+			return "unsure"
 		end
 		if @tColourSeen = @tColourPlanned
 			return "same"

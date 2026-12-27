@@ -53,9 +53,9 @@
 	written: [1, -6, 11, -6] is x^3 - 6x^2 + 11x - 6.
 */
 
-func StzPolynomialQ(paCoefficients)
-	return new stzPolynomial(paCoefficients)
-
+func StzPolynomialQ(pxCoefficients)
+	return new stzPolynomial(pxCoefficients)
+end
 # Holds a polynomial in one variable, evaluates and differentiates it, adds and multiplies, and finds its real and complex roots.
 #
 # Coefficients are written highest degree first, the way the polynomial is written: [1, -6, 11, -6]
@@ -84,103 +84,103 @@ func StzPolynomialQ(paCoefficients)
 #   see        stzComplex, stzMatrix, stzFourier
 class stzPolynomial from stzObject
 
-	@aCoeffs = []		# highest degree first
+	@xCoeffs = []		# highest degree first
 
 	# Builds a polynomial in one variable from its coefficients, highest degree first, dropping leading zeros.
 	#
-	#   paCoefficients   the coefficient list, highest degree first, numbers or numbers written as
+	#   pxCoefficients   the coefficient list, highest degree first, numbers or numbers written as
 	#                    text
 	#   returns          nothing; the object is built
 	#   note             [1, -6, 11, -6] is x^3 - 6x^2 + 11x - 6; [0, 0, 1, -3] is x - 3; all zeros
 	#                    give the zero polynomial [ 0 ]; build one with StzPolynomialQ(list)
 	#   see              Coefficients, ValueAt
-	def init(paCoefficients)
-		if NOT isList(paCoefficients)
+	def init(pxCoefficients)
+		if not IsList(pxCoefficients)
 			StzRaise("stzPolynomial: I need a list of coefficients, highest degree first.")
-		ok
-		if len(paCoefficients) = 0
+		end
+		if Len(pxCoefficients) = 0
 			StzRaise("stzPolynomial: the coefficient list is empty.")
-		ok
+		end
 
-		_aC_ = []
-		_nL_ = len(paCoefficients)
-		for _i_ = 1 to _nL_
-			if NOT IsNumberInStringOrNumber(paCoefficients[_i_])
-				StzRaise("stzPolynomial: coefficient " + _i_ + " is not a number.")
-			ok
-			_aC_ + number("" + paCoefficients[_i_])
-		next
+		xC = []
+		nL = Len(pxCoefficients)
+		for i = 1 to nL
+			if not StzIsTrue(IsNumberInStringOrNumber(pxCoefficients[i]))
+				StzRaise("stzPolynomial: coefficient " + String(i) + " is not a number.")
+			end
+			xC + Number(StzRoundText(pxCoefficients[i]))
+		end
 
 		# Leading zeros are not part of the polynomial -- [0,0,1,-3] IS x - 3,
 		# a degree-1 polynomial, and its companion matrix must be 1x1 and not
 		# 3x3 with a singular leading coefficient.
-		_nFirst_ = 0
-		_nL2_ = len(_aC_)
-		for _i_ = 1 to _nL2_
-			if _nFirst_ = 0 and _aC_[_i_] != 0
-				_nFirst_ = _i_
-			ok
-		next
-		if _nFirst_ = 0
+		nFirst = 0
+		nL2 = Len(xC)
+		for i = 1 to nL2
+			if nFirst = 0 and not StzNumbersAreEqual(xC[i], 0)
+				nFirst = i
+			end
+		end
+		if nFirst = 0
 			# every coefficient is zero: the zero polynomial
-			@aCoeffs = [ 0 ]
+			@xCoeffs = [ 0 ]
 			return
-		ok
+		end
 
-		_aTrim_ = []
-		for _i_ = _nFirst_ to _nL2_
-			_aTrim_ + _aC_[_i_]
-		next
-		@aCoeffs = _aTrim_
-
+		xTrim = []
+		for i = nFirst to nL2
+			xTrim + xC[i]
+		end
+		@xCoeffs = xTrim
+	end
 	# Returns the coefficients, highest degree first, with leading zeros removed.
 	#
 	#   returns    a list of numbers
 	#   note       Coeffs is the same call; [0, 0, 1, -3] gives [ 1, -3 ]
 	#   see        Degree, LeadingCoefficient
 	#@ aka  -- READING THE POLYNOMIAL ------------------------------------------
-	def Coefficients()
-		return @aCoeffs
-
-		def Coeffs()
-			return This.Coefficients()
-
+	def Coefficients
+		return @xCoeffs
+	end
+		def Coeffs
+			return this.Coefficients()
+		end
 	# Returns the highest power of x with a non-zero coefficient.
 	#
 	#   returns    a number; 0 for a constant and for the zero polynomial
 	#   note       x^3 - 6x^2 + 11x - 6 gives 3; the constant 5 gives 0
 	#   see        Coefficients, IsZeroPolynomial
 	#@ aka  The degree: 0 for a constant, n for x^n. The zero polynomial has no meaningful degree; it answers 0.
-	def Degree()
-		return len(@aCoeffs) - 1
-
+	def Degree
+		return Len(@xCoeffs) - 1
+	end
 	# Returns the coefficient of the highest power.
 	#
 	#   returns    a number
 	#   note       Leading is the same call; 2x^2 - 8x + 8 gives 2
 	#   see        IsMonic, Monic
-	def LeadingCoefficient()
-		return @aCoeffs[1]
-
-		def Leading()
-			return This.LeadingCoefficient()
-
+	def LeadingCoefficient
+		return @xCoeffs[1]
+	end
+		def Leading
+			return this.LeadingCoefficient()
+		end
 	# TRUE if the leading coefficient is exactly 1.
 	#
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       x^3 - 6x^2 + 11x - 6 gives 1; 2x^2 - 8x + 8 gives 0
 	#   see        Monic, LeadingCoefficient
-	def IsMonic()
-		return @aCoeffs[1] = 1
-
+	def IsMonic
+		return StzNumbersAreEqual(@xCoeffs[1], 1)
+	end
 	# TRUE if every coefficient is zero.
 	#
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       [0, 0] gives 1; the constant 5 gives 0
 	#   see        Degree
-	def IsZeroPolynomial()
-		return len(@aCoeffs) = 1 and @aCoeffs[1] = 0
-
+	def IsZeroPolynomial
+		return Len(@xCoeffs) = 1 and StzNumbersAreEqual(@xCoeffs[1], 0)
+	end
 	# Returns the coefficients divided by the leading one, so that the leading coefficient is 1.
 	#
 	#   returns    a list of numbers; the object is not changed
@@ -188,64 +188,64 @@ class stzPolynomial from stzObject
 	#   warning    the zero polynomial raises Monic: the zero polynomial cannot be made monic
 	#   see        IsMonic, CompanionMatrix
 	#@ aka  The same polynomial scaled to leading coefficient 1 -- the form the companion matrix needs.
-	def Monic()
-		if This.IsZeroPolynomial()
+	def Monic
+		if this.IsZeroPolynomial()
 			StzRaise("Monic: the zero polynomial cannot be made monic.")
-		ok
-		_nLead_ = @aCoeffs[1]
-		_aOut_ = []
-		_nL_ = len(@aCoeffs)
-		for _i_ = 1 to _nL_
-			_aOut_ + (@aCoeffs[_i_] / _nLead_)
-		next
-		return _aOut_
-
-		def MonicQ()
-			return new stzPolynomial(This.Monic())
-
+		end
+		nLead = @xCoeffs[1]
+		xOut = []
+		nL = Len(@xCoeffs)
+		for i = 1 to nL
+			xOut + (StzDivide(@xCoeffs[i], nLead))
+		end
+		return xOut
+	end
+		def MonicQ
+			return new stzPolynomial(this.Monic())
+		end
 	# Returns the value of the polynomial at a number, by Horner's rule.
 	#
-	#   pnX        the number to evaluate at
+	#   pxX        the number to evaluate at
 	#   returns    a number
 	#   note       At and Eval are the same call; x^3 - 6x^2 + 11x - 6 gives 6 at 4, 0 at 1 and -6
 	#              at 0
 	#   see        Derivative, RealRoots
 	#@ aka  -- EVALUATION ------------------------------------------------------
-	def ValueAt(pnX)
-		_nAcc_ = 0
-		_nL_ = len(@aCoeffs)
-		for _i_ = 1 to _nL_
-			_nAcc_ = _nAcc_ * pnX + @aCoeffs[_i_]
-		next
-		return _nAcc_
-
-		def At(pnX)
-			return This.ValueAt(pnX)
-
-		def Eval(pnX)
-			return This.ValueAt(pnX)
-
+	def ValueAt(pxX)
+		nAcc = 0
+		nL = Len(@xCoeffs)
+		for i = 1 to nL
+			nAcc = StzPlus(StzTimes(nAcc, pxX), @xCoeffs[i])
+		end
+		return nAcc
+	end
+		def At(pxX)
+			return this.ValueAt(pxX)
+		end
+		def Eval(pxX)
+			return this.ValueAt(pxX)
+		end
 	# Returns the coefficients of the derivative, by the power rule.
 	#
 	#   returns    a list of numbers; [ 0 ] for a constant
 	#   note       DerivativeQ returns a stzPolynomial; x^3 - 6x^2 + 11x - 6 gives [ 3, -12, 11 ]
 	#   see        ValueAt, Degree
 	#@ aka  p'(x)'s coefficients: the power rule, term by term.
-	def Derivative()
-		_nDeg_ = This.Degree()
-		if _nDeg_ < 1
+	def Derivative
+		nDeg = this.Degree()
+		if StzIsLess(nDeg, 1)
 			return [ 0 ]
-		ok
-		_aOut_ = []
-		_nL_ = len(@aCoeffs)
-		for _i_ = 1 to _nL_ - 1
-			_aOut_ + (@aCoeffs[_i_] * (_nDeg_ - _i_ + 1))
-		next
-		return _aOut_
-
-		def DerivativeQ()
-			return new stzPolynomial(This.Derivative())
-
+		end
+		xOut = []
+		nL = Len(@xCoeffs)
+		for i = 1 to nL - 1
+			xOut + (StzTimes(@xCoeffs[i], StzPlus(StzMinus(nDeg, i), 1)))
+		end
+		return xOut
+	end
+		def DerivativeQ
+			return new stzPolynomial(this.Derivative())
+		end
 	# Returns the companion matrix of the monic form, whose eigenvalues are the roots.
 	#
 	#   returns    a list of rows, each a list of numbers
@@ -255,25 +255,25 @@ class stzPolynomial from stzObject
 	#              degree 1 or more
 	#   see        ComplexRoots, Monic
 	#@ aka  -- THE ROOTS -------------------------------------------------------
-	def CompanionMatrix()
-		_aR_ = StzEnginePolyCompanion(@aCoeffs)
-		if NOT isList(_aR_) or len(_aR_) < 1
+	def CompanionMatrix
+		xR = StzEnginePolyCompanion(@xCoeffs)
+		if not IsList(xR) or Len(xR) < 1
 			StzRaise("CompanionMatrix: this needs a polynomial of degree 1 or more.")
-		ok
-		_n_ = _aR_[1]
-		_aM_ = []
-		for _i_ = 1 to _n_
-			_aRow_ = []
-			for _j_ = 1 to _n_
-				_aRow_ + _aR_[1 + (_i_ - 1) * _n_ + _j_]
-			next
-			_aM_ + _aRow_
-		next
-		return _aM_
-
-		def CompanionMatrixQ()
-			return new stzMatrix(This.CompanionMatrix())
-
+		end
+		xN = xR[1]
+		xM = []
+		for i = 1 to xN
+			xRow = []
+			for j = 1 to xN
+				xRow + xR[StzPlus(StzPlus(1, StzTimes(i - 1, xN)), j)]
+			end
+			xM + xRow
+		end
+		return xM
+	end
+		def CompanionMatrixQ
+			return new stzMatrix(this.CompanionMatrix())
+		end
 	# Returns every root, real or complex, as a list of stzComplex, found as the eigenvalues of the companion matrix.
 	#
 	#   returns    a list of stzComplex, one per degree; [ ] for a constant or the zero polynomial
@@ -283,21 +283,21 @@ class stzPolynomial from stzObject
 	#              (x-2)^3 gives 2.00001 plus or minus 0.0000166i and 1.99998
 	#   see        RealRoots, CompanionMatrix
 	#@ aka  EVERY ROOT, complex ones included, as a list of stzComplex.
-	def ComplexRoots()
-		_aR_ = StzEnginePolyRoots(@aCoeffs)
-		if NOT isList(_aR_)
+	def ComplexRoots
+		xR = StzEnginePolyRoots(@xCoeffs)
+		if not IsList(xR)
 			StzRaise("Roots: the QR iteration did not converge on this polynomial.")
-		ok
-		_aOut_ = []
-		_n_ = len(_aR_) / 2
-		for _i_ = 1 to _n_
-			_aOut_ + new stzComplex(_aR_[(_i_ - 1) * 2 + 1], _aR_[(_i_ - 1) * 2 + 2])
-		next
-		return _aOut_
-
-		def Roots()
-			return This.ComplexRoots()
-
+		end
+		xOut = []
+		nN = StzDivide(Len(xR), 2)
+		for i = 1 to nN
+			xOut + new stzComplex(xR[(i - 1) * 2 + 1], xR[(i - 1) * 2 + 2])
+		end
+		return xOut
+	end
+		def Roots
+			return this.ComplexRoots()
+		end
 	# Returns the real roots in ascending order, counting a root as real when its imaginary part is at most a tolerance.
 	#
 	#   pnTolerance   the largest absolute imaginary part still counted as real
@@ -307,16 +307,16 @@ class stzPolynomial from stzObject
 	#                 2, 2 with 0.001 and a single 2 with 0
 	#   see           RealRoots, HasComplexRoot
 	def RealRootsWithin(pnTolerance)
-		_aZ_ = This.ComplexRoots()
-		_aOut_ = []
-		_nL_ = len(_aZ_)
-		for _i_ = 1 to _nL_
-			if fabs(_aZ_[_i_].ImaginaryPart()) <= pnTolerance
-				_aOut_ + _aZ_[_i_].RealPart()
-			ok
-		next
-		return sort(_aOut_)
-
+		xZ = this.ComplexRoots()
+		xOut = []
+		nL = Len(xZ)
+		for i = 1 to nL
+			if StzIsAtMost(Abs(xZ[i].ImaginaryPart()), pnTolerance)
+				xOut + xZ[i].RealPart()
+			end
+		end
+		return Sort(xOut)
+	end
 	# Returns the real roots in ascending order, with a tolerance of 0.000001.
 	#
 	#   returns    a list of numbers; [ ] when all roots are complex
@@ -325,25 +325,25 @@ class stzPolynomial from stzObject
 	#   warning    a root repeated three times loses two of its copies, since their imaginary parts
 	#              exceed the tolerance: (x-2)^3 gives a single 2
 	#   see        RealRootsWithin, NumberOfRealRoots
-	def RealRoots()
-		return This.RealRootsWithin(0.000001)
-
+	def RealRoots
+		return this.RealRootsWithin(0.000001)
+	end
 	# Returns how many real roots there are, counted with the tolerance of RealRoots.
 	#
 	#   returns    a number
 	#   note       x^3 - 6x^2 + 11x - 6 gives 3; x^2 + 1 gives 0
 	#   see        RealRoots, HasRealRoot
-	def NumberOfRealRoots()
-		return len(This.RealRoots())
-
+	def NumberOfRealRoots
+		return Len(this.RealRoots())
+	end
 	# TRUE if the polynomial has at least one real root.
 	#
 	#   returns    TRUE or FALSE, as 1 or 0
 	#   note       x^2 + 1 gives 0; the constant 5 gives 0
 	#   see        RealRoots
-	def HasRealRoot()
-		return len(This.RealRoots()) > 0
-
+	def HasRealRoot
+		return Len(this.RealRoots()) > 0
+	end
 	# TRUE if the polynomial has more roots than real ones, so some root has a non-negligible imaginary part.
 	#
 	#   returns    TRUE or FALSE, as 1 or 0
@@ -351,12 +351,12 @@ class stzPolynomial from stzObject
 	#   warning    a real polynomial with a repeated real root can answer TRUE: (x-2)^3 gives 1
 	#   see        ComplexRoots, HasRealRoot
 	#@ aka  TRUE when any root is genuinely complex (beyond the tolerance).
-	def HasComplexRoot()
-		return len(This.ComplexRoots()) > len(This.RealRoots())
-
+	def HasComplexRoot
+		return Len(this.ComplexRoots()) > Len(this.RealRoots())
+	end
 	# Returns the coefficients of the sum with another polynomial, aligned at the lowest degree.
 	#
-	#   paOther    a stzPolynomial or a coefficient list
+	#   pxOther    a stzPolynomial or a coefficient list
 	#   returns    a list of numbers; the object is not changed
 	#   note       PlusQ returns a stzPolynomial and trims; adding [1, 1] gives [ 1, -6, 12, -5 ];
 	#              adding x^2 + 1 gives [ 1, -5, 11, -5 ]
@@ -365,174 +365,176 @@ class stzPolynomial from stzObject
 	#              coefficient list
 	#   see        Minus, Times
 	#@ aka  -- ARITHMETIC ------------------------------------------------------
-	def Plus(paOther)
-		_aB_ = This._CoeffsOf(paOther)
-		return This._AddPadded(@aCoeffs, _aB_, 1)
-
-		def PlusQ(paOther)
-			return new stzPolynomial(This.Plus(paOther))
-
+	def Plus(pxOther)
+		xB = this._CoeffsOf(pxOther)
+		return this._AddPadded(@xCoeffs, xB, 1)
+	end
+		def PlusQ(pxOther)
+			return new stzPolynomial(this.Plus(pxOther))
+		end
 	# Returns the coefficients of the difference with another polynomial, aligned at the lowest degree.
 	#
-	#   paOther    a stzPolynomial or a coefficient list
+	#   pxOther    a stzPolynomial or a coefficient list
 	#   returns    a list of numbers; the object is not changed
 	#   note       MinusQ returns a stzPolynomial and trims; subtracting [1, 0, 0, 0] gives [ 0, -6,
 	#              11, -6 ], written -6x^2 + 11x - 6 by MinusQ
 	#   warning    the result keeps leading zeros, as Plus does
 	#   see        Plus, Times
-	def Minus(paOther)
-		_aB_ = This._CoeffsOf(paOther)
-		return This._AddPadded(@aCoeffs, _aB_, -1)
-
-		def MinusQ(paOther)
-			return new stzPolynomial(This.Minus(paOther))
-
+	def Minus(pxOther)
+		xB = this._CoeffsOf(pxOther)
+		return this._AddPadded(@xCoeffs, xB, -1)
+	end
+		def MinusQ(pxOther)
+			return new stzPolynomial(this.Minus(pxOther))
+		end
 	# Returns the coefficients of the product with another polynomial, by convolution.
 	#
-	#   paOther    a stzPolynomial or a coefficient list
+	#   pxOther    a stzPolynomial or a coefficient list
 	#   returns    a list of numbers; the object is not changed
 	#   note       TimesQ returns a stzPolynomial; exact for whole coefficients; x^3 - 6x^2 + 11x -
 	#              6 times x - 1 gives [ 1, -7, 17, -17, 6 ] and times x^2 + 1 gives [ 1, -6, 12,
 	#              -12, 11, -6 ]; above 4096 coefficient pairs it switches to the transform
 	#   see        TimesViaTransform, Plus
 	#@ aka  Convolution of the coefficient lists -- the definition of a product of polynomials. MULTIPLICATION IS A CONVOLUTION, which is why this has two paths.
-	def Times(paOther)
-		_aB_ = This._CoeffsOf(paOther)
-		_nA_ = len(@aCoeffs)
-		_nB_ = len(_aB_)
+	def Times(pxOther)
+		xB = this._CoeffsOf(pxOther)
+		nA = Len(@xCoeffs)
+		nB = Len(xB)
 
 		# the crossover: below this the double loop is ~n*m cheap multiplies with no
 		# transform overhead at all, and exact besides
-		if _nA_ * _nB_ > 4096
-			return This._TimesViaTransform(_aB_)
-		ok
+		if nA * nB > 4096
+			return this._TimesViaTransform(xB)
+		end
 
-		_aOut_ = []
-		for _i_ = 1 to _nA_ + _nB_ - 1
-			_aOut_ + 0
-		next
-		for _i_ = 1 to _nA_
-			for _j_ = 1 to _nB_
-				_aOut_[_i_ + _j_ - 1] += @aCoeffs[_i_] * _aB_[_j_]
-			next
-		next
-		return _aOut_
-
-		def TimesQ(paOther)
-			return new stzPolynomial(This.Times(paOther))
-
+		xOut = []
+		for i = 1 to nA + nB - 1
+			xOut + 0
+		end
+		for i = 1 to nA
+			for j = 1 to nB
+				xOut[i + j - 1] = StzPlus(xOut[i + j - 1], StzTimes(@xCoeffs[i], xB[j]))
+			end
+		end
+		return xOut
+	end
+		def TimesQ(pxOther)
+			return new stzPolynomial(this.Times(pxOther))
+		end
 	# Returns the same product by the frequency domain, so the two routes can be compared.
 	#
-	#   paOther    a stzPolynomial or a coefficient list
+	#   pxOther    a stzPolynomial or a coefficient list
 	#   returns    a list of numbers, which may carry rounding errors
 	#   note       TimesViaTransformQ returns a stzPolynomial; x + 1 times 1, 2, 3 gives [ 1, 3, 5,
 	#              3 ]
 	#   see        Times
 	#@ aka  The same product through the frequency domain -- exposed so the guard can compare the two routes on the SAME polynomials rather than having to grow one past the crossover to reach this code.
-	def TimesViaTransform(paOther)
-		return This._TimesViaTransform(This._CoeffsOf(paOther))
-
-		def TimesViaTransformQ(paOther)
-			return new stzPolynomial(This.TimesViaTransform(paOther))
-
-	def _TimesViaTransform(paB)
-		_oF_ = new stzFourier(@aCoeffs)
-		return _oF_.ConvolvedWith(paB)
-
+	def TimesViaTransform(pxOther)
+		return this._TimesViaTransform(this._CoeffsOf(pxOther))
+	end
+		def TimesViaTransformQ(pxOther)
+			return new stzPolynomial(this.TimesViaTransform(pxOther))
+		end
+	def _TimesViaTransform(pxB)
+		oF = new stzFourier(@xCoeffs)
+		return oF.ConvolvedWith(pxB)
+	end
 	#-- INTERNALS -------------------------------------------------------
 
-	def _CoeffsOf(paOther)
-		if isObject(paOther)
-			return paOther.Coefficients()
-		ok
-		if isList(paOther)
-			return paOther
-		ok
+	def _CoeffsOf(pxOther)
+		if IsObject(pxOther)
+			return pxOther.Coefficients()
+		end
+		if IsList(pxOther)
+			return pxOther
+		end
 		StzRaise("stzPolynomial: I need a polynomial or a coefficient list.")
-
+	end
 	# Add two highest-degree-first lists of different lengths, with the second
 	# scaled by nSign. Padding happens on the LEFT, since the lists are aligned
 	# at their lowest-degree end.
-	def _AddPadded(paA, paB, pnSign)
-		_nA_ = len(paA)
-		_nB_ = len(paB)
-		_nN_ = _nA_
-		if _nB_ > _nN_
-			_nN_ = _nB_
-		ok
-		_aOut_ = []
-		for _i_ = 1 to _nN_
-			_nAv_ = 0
-			_nBv_ = 0
-			_iA_ = _i_ - (_nN_ - _nA_)
-			_iB_ = _i_ - (_nN_ - _nB_)
-			if _iA_ >= 1
-				_nAv_ = paA[_iA_]
-			ok
-			if _iB_ >= 1
-				_nBv_ = paB[_iB_]
-			ok
-			_aOut_ + (_nAv_ + pnSign * _nBv_)
-		next
-		return _aOut_
-
+	def _AddPadded(pxA, pxB, pnSign)
+		nA = Len(pxA)
+		nB = Len(pxB)
+		nN = nA
+		if nB > nN
+			nN = nB
+		end
+		xOut = []
+		for i = 1 to nN
+			nAv = 0
+			nBv = 0
+			iA = i - (nN - nA)
+			iB = i - (nN - nB)
+			if iA >= 1
+				nAv = pxA[iA]
+			end
+			if iB >= 1
+				nBv = pxB[iB]
+			end
+			xOut + (StzPlus(nAv, StzTimes(pnSign, nBv)))
+		end
+		return xOut
+	end
 	# Returns the coefficients, highest degree first.
 	#
 	#   returns    a list of numbers
 	#   see        Coefficients, ToString
 	#@ aka  -- DISPLAY ---------------------------------------------------------
-	def Content()
-		return @aCoeffs
-
+	def Content
+		return @xCoeffs
+	end
 	# Prints the polynomial as text on the console.
 	#
 	#   returns    nothing; one line is printed
 	#   note       x^3 - 6x^2 + 11x - 6 prints as that line
 	#   see        ToString
-	def Show()
-		? This.ToString()
-
+	def Show
+		? this.ToString()
+	end
 	# Returns the polynomial written in the usual form, such as x^2 - 3x + 2.
 	#
 	#   returns    a text; 0 for the zero polynomial
 	#   note       zero terms are left out, a coefficient of 1 is not written, and signs sit between
 	#              terms: -x^2 + 4, 0.50x^2 - 1.50x + 1 and x - 3
 	#   see        Show, Coefficients
-	def ToString()
-		_nDeg_ = This.Degree()
-		_cOut_ = ""
-		_nL_ = len(@aCoeffs)
-		for _i_ = 1 to _nL_
-			_nC_ = @aCoeffs[_i_]
-			if _nC_ = 0 and _nL_ > 1
+	def ToString
+		nDeg = this.Degree()
+		tOut = ""
+		nL = Len(@xCoeffs)
+		for i = 1 to nL
+			nC = @xCoeffs[i]
+			if StzNumbersAreEqual(nC, 0) and nL > 1
 				loop
-			ok
-			_nP_ = _nDeg_ - _i_ + 1
-			if _cOut_ != "" and _nC_ > 0
-				_cOut_ += " + "
-			but _cOut_ != "" and _nC_ < 0
-				_cOut_ += " - "
-			but _nC_ < 0
-				_cOut_ += "-"
-			ok
-			_nAbs_ = fabs(_nC_)
-			if _nP_ = 0
-				_cOut_ += ("" + _nAbs_)
-			but _nP_ = 1
-				if _nAbs_ = 1
-					_cOut_ += "x"
+			end
+			nP = StzPlus(StzMinus(nDeg, i), 1)
+			if tOut != "" and StzIsLess(0, nC)
+				tOut += " + "
+			elseif tOut != "" and StzIsLess(nC, 0)
+				tOut += " - "
+			elseif StzIsLess(nC, 0)
+				tOut += "-"
+			end
+			nAbs = Abs(nC)
+			if StzNumbersAreEqual(nP, 0)
+				tOut += (StzRoundText(nAbs))
+			elseif StzNumbersAreEqual(nP, 1)
+				if StzNumbersAreEqual(nAbs, 1)
+					tOut += "x"
 				else
-					_cOut_ += ("" + _nAbs_ + "x")
-				ok
+					tOut += (StzRoundText(nAbs) + "x")
+				end
 			else
-				if _nAbs_ = 1
-					_cOut_ += ("x^" + _nP_)
+				if StzNumbersAreEqual(nAbs, 1)
+					tOut += ("x^" + String(nP))
 				else
-					_cOut_ += ("" + _nAbs_ + "x^" + _nP_)
-				ok
-			ok
-		next
-		if _cOut_ = ""
+					tOut += (StzRoundText(nAbs) + "x^" + String(nP))
+				end
+			end
+		end
+		if tOut = ""
 			return "0"
-		ok
-		return _cOut_
+		end
+		return tOut
+	end
+end

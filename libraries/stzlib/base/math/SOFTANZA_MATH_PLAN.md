@@ -24,10 +24,10 @@ names and the caps, not the ratings.
 | what | where | facts a consumer relies on |
 |---|---|---|
 | big integers | `engine/src/number.zig:17, 36-293` | `big.int.Managed`; `stz_bigint_*`; factorial at `:331` |
-| scaled decimals | `base/number/stzNumber.ring` | strings, arithmetic on scaled integers through the engine (foundation `:895-902`) |
-| rationals | `stzNumber.ring:2127, 2192` | `"p/q"` strings, reduced by `stz_bigint_gcd`; `Same()` cross-multiplies big integers (`:4755`) |
-| complex | `engine/src/complex.zig`, `base/number/stzComplex.ring:26` | f64 `re`/`im`; `RealPart, ImaginaryPart, Modulus, Argument, Conjugate, Plus, Minus, Times, DividedBy, Equals`; **the Ring face has no `Sqrt` or `Exp`, though `complex.zig:99, 108` have them**; log and inverse trig deliberately absent pending a branch-cut policy (`stzComplex.ring:21-24`, foundation `:1581-1583`) |
-| regimes | `stzNumber.ring:173, 182, 191` | `StzMoneyQ` (money, 2 places), `StzExactQ` (raises rather than rounds, `:4631-4636`), `StzMeasuredQ(v, places)`; plain numbers are `:machine`; money and measured round half-even always (`:4618-4627`); the receiver's regime governs the result (`:169`) |
+| scaled decimals | `base/number/stzNumber.haro` | strings, arithmetic on scaled integers through the engine (foundation `:895-902`) |
+| rationals | `stzNumber.haro:2127, 2192` | `"p/q"` strings, reduced by `stz_bigint_gcd`; `Same()` cross-multiplies big integers (`:4755`) |
+| complex | `engine/src/complex.zig`, `base/number/stzComplex.haro:26` | f64 `re`/`im`; `RealPart, ImaginaryPart, Modulus, Argument, Conjugate, Plus, Minus, Times, DividedBy, Equals`; **the Ring face has no `Sqrt` or `Exp`, though `complex.zig:99, 108` have them**; log and inverse trig deliberately absent pending a branch-cut policy (`stzComplex.haro:21-24`, foundation `:1581-1583`) |
+| regimes | `stzNumber.haro:173, 182, 191` | `StzMoneyQ` (money, 2 places), `StzExactQ` (raises rather than rounds, `:4631-4636`), `StzMeasuredQ(v, places)`; plain numbers are `:machine`; money and measured round half-even always (`:4618-4627`); the receiver's regime governs the result (`:169`) |
 | exactness | `:4734, 4743, 4746, 4701` | `IsExact`, `WhyNotExact` ("" when exact; the reason strings at `:8421-8434`), `Why`, `Representation` -> `:rational`, `:decimal`, `:bigInteger`, `:integer` |
 | observation | `:4712` | `:bigInteger` means more than 15 digits, so a 16-digit value below 2^53 is reported `:bigInteger`; the lesson "a number that explains itself" must show the ladder as it is |
 
@@ -58,8 +58,8 @@ Two facts that shape M1 and M5:
 | what | where | facts |
 |---|---|---|
 | autodiff | `engine/src/autodiff.zig:38-59`, `base/number/stzMathFunction.ring:34, 85` | reverse-mode tape; 16 ops (add sub mul div neg pow exp log sqrt sin cos tan tanh abs min max); **`MAX_VARS = 256`**; `ValueAt, GradientAt, ValueAndGradientAt, DerivativeAt` |
-| L-BFGS | `base/number/stzObjective.ring:33`, `engine/src/lbfgs.zig` | `MinimizeFrom, MaximizeFrom, SetMaxIterations, SetGradientTolerance` |
-| polynomials | `base/number/stzPolynomial.ring:59, 215` | roots by companion-matrix eigenvalues (2.0e-15 against `numpy.roots`); **the header at `:49` promises `RootMultiplicity()`, which is not defined** |
+| L-BFGS | `base/number/stzObjective.haro:33`, `engine/src/lbfgs.zig` | `MinimizeFrom, MaximizeFrom, SetMaxIterations, SetGradientTolerance` |
+| polynomials | `base/number/stzPolynomial.haro:59, 215` | roots by companion-matrix eigenvalues (2.0e-15 against `numpy.roots`); **the header at `:49` promises `RootMultiplicity()`, which is not defined** |
 | LP / MIP | `base/optim/stzOptimModel.ring:60`, `engine/src/optim.zig` | `Vars, Maximize, Minimize, SubjectTo, SolveWith, Solution, Why, AST`; `:highs` refused (`:30-35`); `.zopt` through `stzOptimFile.ring:55` (no sample `.zopt` file exists in the tree); `stzOptimSentence.ring:48`; NSGA-II in `stzMultiObjectiveSolver.ring:9, 139` |
 | the stats-side solver | `base/stats/stzLinearSolver.ring:475-478, 813` | **still raises "Branch-and-bound needs the simplex relaxation, which is not implemented yet" and keeps a placeholder tableau**, while the engine's `optim.zig` has both; routed |
 | quadrature, RK4 | `engine/src/geo_furniture.zig:341-414`, `base/geo/stzGeoMap.ring:2785` | RK4 exists for streamlines only; Gauss-Legendre for geodesy only; no general ODE solver, no interpolation family |
@@ -300,11 +300,11 @@ the owner Central routes it to. Filed in `mailbox/stzlib-math.md` as
 | id | where | observed | checked / inferred | owner |
 |---|---|---|---|---|
 | F01 | `base/doc/design/SOFTANZA_INTELLIGENCE_ARCHITECTURE.md:925, 933-935, 939-943` | section 5.3 still says stzMatrix is 2.4k lines, simplex is a stub, "no Ax=b solve, no LU/QR/Cholesky/SVD/eigen", "no random DISTRIBUTIONS"; also `:1027-1031, 1043-1044`; its own re-audit marks the stub row closed at `:478` | checked by reading | the document's owner, via Central |
-| F02 | `base/number/stzNumber.ring:4696-4698` | the comment says `:rational` and `:complex` are not built; `:4701-4705` returns `:rational`, pinned by `numeric_rationals_narrated.ring:34` | checked | number |
+| F02 | `base/number/stzNumber.haro:4696-4698` | the comment says `:rational` and `:complex` are not built; `:4701-4705` returns `:rational`, pinned by `numeric_rationals_narrated.ring:34` | checked | number |
 | F03 | `base/doc/design/stzextertool-design-article.md:165` | roots of `3x^2 + 2x - 8` given as 1 and -8/3; the roots are 4/3 and -2 (3*(16/9) + 8/3 - 8 = 0; 12 - 4 - 8 = 0) | checked by arithmetic | the document's owner |
 | F04 | `SOFTANZA_NUMERIC_FOUNDATION.md:4, 83, 939, 1118 vs 1396, 1566, 3152` | the foundation contradicts itself: "ALL PHASES 0-7 COMPLETE" beside "Phases 5-7 are design"; P4 "STARTED" beside "PHASE 4 IS COMPLETE"; `:rational` "not built"; FFT "not built" while `fft.zig` and `stzFourier` exist; "No GPU" while GPU guards exist; `numtheory.zig` credited with factorial and digit predicates it lacks | checked | number |
-| F05 | `base/number/stzPolynomial.ring:49` | the header promises `RootMultiplicity()`; no such method is defined | checked | number |
-| F06 | `base/number/stzComplex.ring` | no `Sqrt` or `Exp` on the face while `complex.zig:99, 108` implement them | checked | number |
+| F05 | `base/number/stzPolynomial.haro:49` | the header promises `RootMultiplicity()`; no such method is defined | checked | number |
+| F06 | `base/number/stzComplex.haro` | no `Sqrt` or `Exp` on the face while `complex.zig:99, 108` implement them | checked | number |
 | F07 | `base/stats/stzHypothesis.ring:116-226`, `base/number/stzRandom.ring` | the eight tests and the random module are naked globals; LAW 1 asks for an instantiable entry object with a global form as sugar | checked; whether this is a defect or a ruled exception is for the owner | stats, number |
 | F08 | `base/stats/stzLinearSolver.ring:475-478, 813` | raises "Branch-and-bound needs the simplex relaxation, which is not implemented yet"; `BuildSimplexTableau` is a placeholder; the engine's `optim.zig` has both | checked | stats |
 | F09 | `base/stats/stzDataSet.ring:2423` | the comment names `stzBoxPlot`, which does not exist | checked | stats |
@@ -334,7 +334,7 @@ plane if it moved. Every row is a request Central can route when it changes.
 | window loop | `stzWindow.ring:173-515`; `PLAN:1338` | Ring owns the loop; state changes are made by Ring inside the loop body; no callback from the engine |
 | capture | `stzCanvas.ToPixels :541`, `stzScene.ToPixels :372`, `PLAN:3533` | a frame is the same display list rendered offscreen |
 | storyboard and narration | `stzStoryboard.ring:171, 204, 403`; `.narration` v0 | a motion exports through `Act` and `ToNarration`; the frame-reality guard is this plane's |
-| number tower | `stzNumber.ring:173-191, 4595-4755` | regimes, `IsExact`, `WhyNotExact`, `Representation`, `Same` |
+| number tower | `stzNumber.haro:173-191, 4595-4755` | regimes, `IsExact`, `WhyNotExact`, `Representation`, `Same` |
 | oracle | `base/test/number/_gen_numpy_reference.py`, `_numpy_reference.ring`, `numeric_reference_oracle_narrated.ring` | a claim at L2 is judged the way these judge: derived tolerance, exact rationals for the truth |
 | course loader and formats | `stzProgram.ring:440-447, 564-603, 678-683`; `stzExercise.ring:188-226`; `stzEducation.ring:22-28, 154-166` | course by folder; chapter and exercise shapes; matcher rules; same promises cell for cell |
 | overlay court | `stzOverlay.ring:108-302` | an overlay adds to `courses/math/` and never creates it; every world in an overlay needs an `is-a` and two `requested` facts |
