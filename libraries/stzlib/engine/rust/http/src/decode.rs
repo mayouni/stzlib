@@ -240,11 +240,6 @@ impl Decoder {
         Ok(Decoder { stages, end })
     }
 
-    /// Whether the body can come out longer than it arrived.
-    pub fn grows(&self) -> bool {
-        self.stages.iter().any(|s| matches!(s, Stage::Inflate(_)))
-    }
-
     pub fn feed(&mut self, data: &[u8], sink: &mut dyn FnMut(&[u8]) -> bool) -> Result<(), Bad> {
         feed(&mut self.stages, data, self.end, sink)
     }

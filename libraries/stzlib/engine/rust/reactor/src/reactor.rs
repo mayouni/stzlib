@@ -657,6 +657,9 @@ fn kill(c: &mut Child) -> i32 {
 
 // ---- HTTP requests --------------------------------------------------------------------------------------------------------------
 
+/// reactor.zig's CURL_OUT_CAP: the most bytes a request's answer may hold.
+const CURL_OUT_CAP: usize = 4 * 1024 * 1024;
+
 /// reactor_submit_curl: method 0 GET, 1 POST, 2 PUT, 3 DELETE, 4 HEAD, 5 OPTIONS, 6 PATCH.
 pub fn submit_curl(r: Option<&Reactor>, method: i32, url: &[u8], body: &[u8]) -> i64 {
     let Some(r) = r else { return -1 };
@@ -673,6 +676,7 @@ pub fn submit_curl(r: Option<&Reactor>, method: i32, url: &[u8], body: &[u8]) ->
             connect_ms: 0,
             request_ms: 0,
             opts: b"",
+            most: CURL_OUT_CAP,
             download: false,
         };
         let mut sink = |piece: &[u8]| {
@@ -680,12 +684,13 @@ pub fn submit_curl(r: Option<&Reactor>, method: i32, url: &[u8], body: &[u8]) ->
             true
         };
         let r = client::perform(&call, &mut sink);
-        // the status is the HTTP code, or -1 for a request that got no answer (curl_request's -1)
+        // the status is the HTTP code, -2 for an answer past the limit, or -1 for a request that got none, as curl_request
         let (status, resp) = match r {
             Ok(code) => {
                 let s = clamp_i32(code);
                 if s > 0 { (s, out) } else { (s, Vec::new()) }
             }
+            Err(client::Fail::TooLarge) => (-2, Vec::new()),
             Err(_) => (-1, Vec::new()),
         };
         inner.finish(id, status, resp);
