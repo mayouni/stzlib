@@ -25,8 +25,13 @@
 # (-pi, pi]; log and the square root cut along the negative real axis, the sign of
 # zero naming the side of a point on the cut (log(-1 + 0i) = i pi, log(-1 - 0i) =
 # -i pi); exp has no cut; z ** w as Python computes it. They are computed in the
-# engine (engine/rust/stats/src/complexfn.rs). The inverse trigonometric functions
-# are still absent: their cuts are a policy of their own, to be written the same way.
+# engine (engine/rust/stats/src/complexfn.rs). Where a whole power's product leaves
+# the floats, the polar form answers ((1e200 + 1e200 i) ** -2 is 0). A LIMIT: every
+# answer crosses the engine's list seam, where a whole-number part loses the sign of
+# its zero -- (-1 - 0i) ** 1 comes back as -1 + 0i, whose log is +i pi -- so a point
+# on the cut is written by hand, as new stzComplex(-1, -0.0f). The inverse
+# trigonometric functions are still absent: their cuts are a policy of their own,
+# to be written the same way.
 
 # Builds a complex number from its real and imaginary parts, ready to chain on.
 #

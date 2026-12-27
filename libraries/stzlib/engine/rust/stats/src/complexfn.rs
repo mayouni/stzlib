@@ -13,6 +13,9 @@
 //! * z ** w is Python's complex power: a whole exponent of size at most 100 by repeated products (it meets no cut, and
 //!   a Gaussian integer stays exact), otherwise |z|^Re w / exp(arg z Im w) at the angle arg z Re w + Im w ln|z|, which
 //!   inherits log's cut; 0 ** 0 = 1, 0 ** w = 0 for a real w > 0, and every other power of 0 is refused.
+//!   Where a whole power's product leaves the floats, the polar form answers (the stzlib-rust desk's read,
+//!   2026-12-27; guard base/test/math/complex_cut_limits_narrated.haro): (1e200 + 1e200 i) ** -2 is 0, where Python
+//!   answers nan+nanj, and 1e-200 ** -2 is refused as past the largest float, not as a power of 0.
 //!
 //! Each function is CPython's, line for line (Modules/cmathmodule.c c_log, c_sqrt, c_exp; Objects/complexobject.c
 //! complex_pow, c_powi, _Py_c_pow, _Py_c_prod, _Py_c_quot), over the engine's own elementary functions (zmath, the
@@ -127,35 +130,44 @@ fn powu(x: (f64, f64), n: i64) -> (f64, f64) {
 
 const ZERO_POWER: &str = "0 to a negative or complex power has no value";
 
-/// complexpow(re, im, wre, wim) -> [re, im] of z ** w, as Python computes it
+/// _Py_c_pow: z ** w through |z| and arg z, for z not 0
+fn polar(re: f64, im: f64, wre: f64, wim: f64) -> (f64, f64) {
+    let vabs = zmath::hypot(re, im);
+    let mut len = zmath::pow(vabs, wre);
+    let at = zmath::atan2(im, re);
+    let mut phase = at * wre;
+    if wim != 0.0 {
+        len /= zmath::exp(at * wim);
+        phase += wim * zmath::log(vabs);
+    }
+    (len * zmath::cos(phase), len * zmath::sin(phase))
+}
+
+/// complexpow(re, im, wre, wim) -> [re, im] of z ** w, as Python computes it -- except where a whole power's product
+/// leaves the floats: there the polar form answers (Python answers nan+nanj, or refuses with the sentence meant for
+/// a power of 0, though z is not 0), so (1e200 + 1e200 i) ** -2 is 0 and 1e-200 ** -2 is past the largest float
 pub fn pow(re: f64, im: f64, wre: f64, wim: f64) -> Result<Vec<f64>, String> {
     let z = (re, im);
+    let zero = re == 0.0 && im == 0.0;
     let r = if wim == 0.0 && wre == wre.floor() && wre.abs() <= 100.0 {
         // exact: a whole number of size at most 100
         #[allow(clippy::cast_possible_truncation)]
         let n = wre as i64;
-        if n >= 0 {
-            powu(z, n)
-        } else {
-            quot((1.0, 0.0), powu(z, -n)).ok_or_else(|| String::from(ZERO_POWER))?
+        let p = if n >= 0 { Some(powu(z, n)) } else { quot((1.0, 0.0), powu(z, -n)) };
+        match p {
+            Some(v) if v.0.is_finite() && v.1.is_finite() => v,
+            _ if zero => return Err(String::from(ZERO_POWER)),
+            _ => polar(re, im, wre, wim),
         }
     } else if wre == 0.0 && wim == 0.0 {
         (1.0, 0.0)
-    } else if re == 0.0 && im == 0.0 {
+    } else if zero {
         if wim != 0.0 || wre < 0.0 {
             return Err(String::from(ZERO_POWER));
         }
         (0.0, 0.0)
     } else {
-        let vabs = zmath::hypot(re, im);
-        let mut len = zmath::pow(vabs, wre);
-        let at = zmath::atan2(im, re);
-        let mut phase = at * wre;
-        if wim != 0.0 {
-            len /= zmath::exp(at * wim);
-            phase += wim * zmath::log(vabs);
-        }
-        (len * zmath::cos(phase), len * zmath::sin(phase))
+        polar(re, im, wre, wim)
     };
     finite(r.0, r.1, "z ** w")
 }
