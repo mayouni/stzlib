@@ -1,5 +1,5 @@
 func stzListOfBytesError(pcError)
-	_cErrorMsg_ = "in file stzListOfBytes.ring:" + char(10)
+	_cErrorMsg_ = "in file stzListOfBytes.haro:" + char(10)
 
 	switch pcError
 	on :CanNotCreateListOfBytes

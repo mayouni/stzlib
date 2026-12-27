@@ -1,0 +1,161 @@
+# stzHarnessSeen -- the `.seen` file of a harness being built (HARNESS-MODEL.md section 12, spec 0.2).
+#
+# Needs no engine and no library: it loads the harness files and the path alone.
+#     cd libraries/stzlib/base/test/harness
+#     haro stzHarnessSeen_session.haro
+#
+# h-small-wrong-branch.seen is harness-vision's own example (593b075): W3 and W4 conform, and W1 is laid along S1
+# then S3 where the plan says S1 then S2. The stretches expected of W1 are the ones that desk computed apart, in
+# Python: off the band from 610 mm over 390 mm, at most 384 mm out, and 290 mm of the plan not seen.
+load "../../harness/stzHarness.haro"
+load "../../harness/stzHarnessPlan.haro"
+load "../../math/stzPlanePath.haro"
+load "../../harness/stzHarnessDeviation.haro"
+load "../../harness/stzHarnessDrawing.haro"
+load "../../harness/stzHarnessSeen.haro"
+
+$nOk = 0
+$nFail = 0
+
+func StzRaise(ptText)
+	Raise(ptText)
+end
+
+func Check(ptName, pbCond)
+	if pbCond
+		$nOk = $nOk + 1
+	else
+		$nFail = $nFail + 1
+		? "  FAIL  " + ptName
+	end
+end
+
+func Has(ptText, ptPart)
+	return SubStr(ptText, ptPart) > 0
+end
+
+# the rules raised by a text, in order, separated by spaces
+func RulesOf(pvFindings)
+	tOut = ""
+	for i = 1 to Len(pvFindings)
+		if i > 1
+			tOut = tOut + " "
+		end
+		tOut = tOut + pvFindings[i][1][2]
+	end
+	return tOut
+end
+
+func SeenRules(ptText)
+	return RulesOf(new stzHarnessSeen(ptText, "t.seen").Findings())
+end
+
+# one good file of one observation, with a field added or changed
+func FileWith(ptObservation)
+	return "seen harness=H-SMALL board=B1" + Char(10) + "observation " + ptObservation + Char(10)
+end
+
+oH = new stzHarness(SubStr(Read("h-small.harness"), Char(13), ""), "h-small.harness")
+tSeen = Read("h-small-wrong-branch.seen")
+
+? "SCENARIO: the example is read"
+oS = new stzHarnessSeen(tSeen, "h-small-wrong-branch.seen")
+Check("the file keeps its definition", oS.IsSound())
+Check("it names its harness", StzHarnessField(oS.Header(), "harness") = "H-SMALL")
+Check("a value in quotes keeps its space", StzHarnessField(oS.Header(), "judge") = "board_judge 2026-12-23")
+Check("three observations", Len(oS.Observations()) = 3)
+vW1 = oS.ObservationOf("W1")
+Check("W1 deviates, as the operator was told", StzHarnessField(vW1, "verdict") = "deviates" and Has(StzHarnessField(vW1, "why"), "appeared along S3, which"))
+vP = StzHarnessField(vW1, "points")
+Check("its points are numbers", Len(vP) = 3 and Abs(vP[3][1] - 1020.0f) < 0.001f and Abs(vP[3][2] - 60.0f) < 0.001f)
+Check("a wire not observed gives an empty list", Len(oS.ObservationOf("W5")) = 0)
+Check("the file and its harness belong together", Len(oS.MismatchesWith(oH)) = 0)
+
+? "SCENARIO: the session measured again"
+oDev = oS.DeviationOf(oH, "W1")
+vOff = oDev.OffBand()
+vNot = oDev.NotSeen()
+Check("one stretch off the band, from 610 mm over 390 mm", Len(vOff) = 1 and Abs(StzHarnessField(vOff[1], "from") - 610.0f) < 0.01f and Abs(StzHarnessField(vOff[1], "length") - 390.0f) < 0.01f)
+Check("at most 384 mm out", Abs(StzHarnessField(vOff[1], "farthest") - 384.0f) < 0.5f)
+Check("290 mm of the plan not seen", Len(vNot) = 1 and Abs(StzHarnessField(vNot[1], "length") - 290.0f) < 0.01f)
+Check("its colour is the planned one", oDev.ColourAnswer() = "same")
+Check("W3 lies in its band", oS.DeviationOf(oH, "W3").IsWithinBand())
+
+? "SCENARIO: a colour that was not settled is not called another colour"
+vUnsure = [ [ "wire", "W3" ], [ "points", [ [ 100, 300 ], [ 700, 300 ], [ 1020, 60 ] ] ], [ "colour", "ambiguous" ] ]
+oU = new stzHarnessDeviation(oH, vUnsure)
+Check("ambiguous is unsure", oU.ColourAnswer() = "unsure" and not Has(oU.Summary(), "is planned"))
+vUnsure[3][2] = "none"
+Check("none is unsure", new stzHarnessDeviation(oH, vUnsure).ColourAnswer() = "unsure")
+vUnsure[3][2] = "BU"
+Check("another name is still different", new stzHarnessDeviation(oH, vUnsure).ColourAnswer() = "different")
+
+? "SCENARIO: written and read again"
+tBack = "seen harness=H-SMALL" + Char(10)
+for i = 1 to 3
+	tBack = tBack + StzHarnessObservationLine(oS.Observations()[i]) + Char(10)
+end
+oBack = new stzHarnessSeen(tBack, "back.seen")
+Check("the written file keeps the definition", oBack.IsSound())
+nSame = 0
+for i = 1 to 3
+	if StzHarnessObservationLine(oBack.Observations()[i]) = StzHarnessObservationLine(oS.Observations()[i]) and Len(oBack.Observations()[i]) = Len(oS.Observations()[i])
+		nSame = nSame + 1
+	end
+end
+Check("every observation comes back as it went", nSame = 3)
+Check("a line reads as the definition writes it", StzHarnessObservationLine([ [ "verdict", "unseen" ], [ "wire", "W5" ], [ "step", 5 ] ]) = "observation step=5 wire=W5 verdict=unseen")
+bRefused = false
+try
+	tLine = StzHarnessObservationLine([ [ "wire", "W5" ], [ "operator", "12" ] ])
+catch
+	bRefused = true
+end
+Check("a field naming a person is not written", bRefused)
+
+? "SCENARIO: a wire laid twice"
+oTwice = new stzHarnessSeen(FileWith("step=3 wire=W1 verdict=deviates") + "observation step=3 wire=W1 verdict=conforms" + Char(10), "t.seen")
+Check("the last observation counts, and both are kept", StzHarnessField(oTwice.ObservationOf("W1"), "verdict") = "conforms" and Len(oTwice.Observations()) = 2)
+
+? "SCENARIO: a file that breaks its definition"
+Check("a good line raises nothing", SeenRules(FileWith("step=1 wire=W3 verdict=unseen covered=100")) = "")
+Check("no `seen` line", SeenRules("observation step=1 wire=W3 verdict=unseen") = "required_field")
+Check("the `seen` line not first", SeenRules("observation step=1 wire=W3 verdict=unseen" + Char(10) + "seen harness=H") = "seen_first")
+Check("two `seen` lines", SeenRules("seen harness=H" + Char(10) + "seen harness=K") = "seen_once")
+Check("another kind", SeenRules(FileWith("step=1 wire=W3 verdict=unseen") + "photo id=1") = "unknown_kind")
+Check("a field naming a person", SeenRules(FileWith("step=1 wire=W3 verdict=unseen operator=12")) = "unknown_field")
+Check("a field twice", SeenRules(FileWith("step=1 wire=W3 wire=W4 verdict=unseen")) = "field_once")
+Check("no verdict", SeenRules(FileWith("step=1 wire=W3")) = "required_field")
+Check("a verdict of another name", SeenRules(FileWith("step=1 wire=W3 verdict=good")) = "unknown_verdict")
+Check("a step that is no number", SeenRules(FileWith("step=one wire=W3 verdict=unseen")) = "bad_number")
+Check("more covered than the whole", SeenRules(FileWith("step=1 wire=W3 verdict=unseen covered=101")) = "bad_number")
+Check("a point of one number", SeenRules(FileWith("step=1 wire=W3 verdict=conforms points=100,300;700")) = "bad_point")
+Check("a route of one point", SeenRules(FileWith("step=1 wire=W3 verdict=conforms points=100,300")) = "bad_point")
+Check("a local time", SeenRules(FileWith("step=1 wire=W3 verdict=unseen at=2026-12-25T09:14:02")) = "bad_time")
+Check("a time of letters", SeenRules(FileWith("step=1 wire=W3 verdict=unseen at=2026-12-25T09:14:o2Z")) = "bad_time")
+Check("a finding names its line", Has(new stzHarnessSeen(FileWith("step=1 wire=W3 verdict=good"), "t.seen").Findings()[1][3][2], "t.seen:2 "))
+
+? "SCENARIO: a file and a harness that do not belong together"
+oOther = new stzHarnessSeen("seen harness=H-BIG board=B2" + Char(10) + "observation step=1 wire=W9 verdict=unseen" + Char(10) + "observation step=2 wire=W1 verdict=unseen" + Char(10) + "observation step=6 wire=F1 verdict=unseen", "other.seen")
+Check("the file itself is good", oOther.IsSound())
+Check("another harness, another board, two wires it has not, a step moved", RulesOf(oOther.MismatchesWith(oH)) = "harness_agrees board_agrees wire_in_plan step_agrees wire_in_plan")
+Check("asking does not make the file unsound", oOther.IsSound())
+
+? "SCENARIO: nothing to measure is said"
+tSaid = ""
+try
+	oNone = oOther.DeviationOf(oH, "W1")
+catch e
+	tSaid = String(e)
+end
+Check("an observation with no points", Has(tSaid, "gives no points"))
+tSaid = ""
+try
+	oNone = oOther.DeviationOf(oH, "W2")
+catch e
+	tSaid = String(e)
+end
+Check("a wire not observed", Has(tSaid, "no observation of W2"))
+
+? ""
+? "stzHarnessSeen guard (haro.exe): " + String($nOk) + " ok, " + String($nFail) + " failed"

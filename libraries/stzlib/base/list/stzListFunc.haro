@@ -5671,6 +5671,50 @@ func StzPlainNumber(pxN)
 	return Decimal(pxN, nPlaces)
 end
 
+# Returns a float as the exact number of the same value, when there is one.
+#
+#   pxN        the number as given: an integer, a decimal or a float
+#   returns    an integer when the value is whole, a decimal when one reads back as the same float; otherwise
+#              the number as it is
+#   example    ? StzExactOf(13.5f) = 13.5
+#              #--> 1
+#   note       the engine answers in floats, and a float mixes with no other number. A sum that comes back as
+#              13.5f passes here, so it compares with 13.5. 1 by 3 stays a float: no decimal holds it. An
+#              infinity or a NaN comes back unchanged
+#   see        StzPlainNumber
+func StzExactOf(pxN)
+	if Type(pxN) != "NUMBER"
+		return pxN
+	end
+	fEx = Float(pxN)
+	if not (Abs(fEx) < 9000000000000000000.0f)
+		return pxN
+	end
+	if Near(fEx % 1.0f, 0.0f, 0.0f)
+		return Integer(pxN)
+	end
+	try
+		nEx = Decimal(String(pxN))
+		if Near(Float(nEx), fEx, 0.0f)
+			return nEx
+		end
+	catch
+	end
+	return pxN
+end
+
+# Returns the numbers from one to another, both ends included, going up or down by 1.
+#
+#   pxA        the first number
+#   pxB        the last number
+#   returns    a list of numbers
+#   example    ? @@( StzNumbersFromTo(4, 1) )
+#              #--> [ 4, 3, 2, 1 ]
+#   see        StzPlainNumber
+func StzNumbersFromTo(pxA, pxB)
+	return StzPlainNumber(pxA) to StzPlainNumber(pxB)
+end
+
 func AreBothEqualCS(xP1, xP2, pxCaseSensitive)
 
 	# a whole number and a decimal of one value are equal: numbers are compared below whatever their kind

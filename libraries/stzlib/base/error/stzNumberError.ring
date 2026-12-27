@@ -1,5 +1,5 @@
 func stzNumberError(pcError)
-	_cErrorMsg_ = "in file stzNumber.ring:" + char(10)
+	_cErrorMsg_ = "in file stzNumber.haro:" + char(10)
 
 	switch pcError
 

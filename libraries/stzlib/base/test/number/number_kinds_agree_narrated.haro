@@ -1,0 +1,135 @@
+# A NUMBER CLASS ANSWERS THE SAME WHATEVER THE KIND OF THE NUMBER IT IS GIVEN. Run from inside test/number:
+#   STZ_ENGINE_DIR=<engine> haro number_kinds_agree_narrated.haro
+#
+# Haro keeps whole numbers (4), exact decimals (2.5) and floats (2.5f) apart. stzNumber, stzListOfNumbers and their
+# neighbours are given one value as each kind here and must answer the same. The last scenarios hold the functions
+# that stopped, or answered wrongly, before these classes became .haro files.
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+$bNkFloat = false
+
+# One number as the round asks for it: as written, or as a float
+func Nk(pxV)
+	if $bNkFloat  return Float(pxV)  end
+	return pxV
+end
+
+# What stzNumber answers for one value
+func NkNumberSaid(pxV)
+	oNum = new stzNumber(Nk(pxV))
+	xSaid = [ oNum.Content(), oNum.IsInteger(), oNum.IsPositive(), oNum.IntegerPart(), oNum.Round() ]
+	xSaid + new stzNumber(Nk(pxV)).Add(Nk(2.5))
+	xSaid + new stzNumber(Nk(pxV)).MultiplyBy(Nk(3))
+	xSaid + new stzNumber(Nk(pxV)).DivideBy(Nk(4))
+	xSaid + new stzNumber(Nk(pxV)).Subtract(Nk(10))
+	return @@(xSaid)
+end
+
+# What stzListOfNumbers answers for one list
+func NkListSaid
+	xL = [ Nk(4), Nk(2.5), Nk(7), Nk(12), Nk(2.5) ]
+	oL = new stzListOfNumbers(xL)
+	xSaid = [ oL.Sum(), oL.Product(), oL.Min(), oL.Max(), oL.Mean(), oL.Cumulate() ]
+	xSaid + oL.NumbersGreaterThan(Nk(3))
+	xSaid + oL.NumbersLessThan(Nk(7))
+	xSaid + oL.NumbersBetween(Nk(2), Nk(7))
+	xSaid + oL.NumbersOtherThan(Nk(2.5))
+	return @@(xSaid)
+end
+
+# Whether dividing by zero is refused
+func NkDivideByZeroIsRefused
+	try
+		nNever = StzDivide(4, 0)
+	catch
+		return Len(cCatchError) > 0
+	end
+	return false
+end
+
+Scenario("A number answers the same as a decimal and as a float")
+vValue = [ 7, 2.5, -4, 0, 12.25 ]
+for i = 1 to 5
+	$bNkFloat = false  tExact = NkNumberSaid(vValue[i])
+	$bNkFloat = true   tFloat = NkNumberSaid(vValue[i])
+	Then("stzNumber of " + @@(vValue[i]), tFloat, tExact)
+end
+EndScenario()
+
+Scenario("A list of numbers answers the same as decimals and as floats")
+$bNkFloat = false  tExact = NkListSaid()
+$bNkFloat = true   tFloat = NkListSaid()
+Then("stzListOfNumbers", tFloat, tExact)
+$bNkFloat = false
+Then("its sum", new stzListOfNumbers([ 4, 2.5, 7 ]).Sum(), 13.5)
+EndScenario()
+
+Scenario("A text becomes the number it says, exactly")
+Then("0.1 and 0.2 are 0.3", StzValueOf("0.1") + StzValueOf("0.2") = 0.3, true)
+Then("every digit is kept", @@(StzValueOf("12500.125") * 1000), @@(12500125))
+Then("a whole number", StzValueOf("42") + 1, 43)
+EndScenario()
+
+Scenario("Remainder and division take any kinds")
+Then("7 by 4 leaves 3", StzRemainder(7, 4), 3)
+Then("7 as a float by 4 leaves 3", StzNumbersAreEqual(StzRemainder(7.0f, 4), 3), true)
+Then("10 by 4", StzDivide(10, 4), 2.5)
+Then("1 by 3 and back is 1", StzNumbersAreEqual(StzTimes(StzDivide(1, 3), 3), 1), true)
+Then("dividing by zero is refused", NkDivideByZeroIsRefused(), true)
+EndScenario()
+
+Scenario("A float is a yes or a no as any number is")
+Then("1.0f is yes", StzIsTrue(1.0f), true)
+Then("0.0f is no", StzIsTrue(0.0f), false)
+Then("0 is no", StzIsTrue(0), false)
+EndScenario()
+
+Scenario("Ranges go up and go down")
+Then("4 to 1", @@(StzNumbersFromTo(4, 1)), "[ 4, 3, 2, 1 ]")
+Then("floats", @@(StzNumbersFromTo(1.0f, 3.0f)), "[ 1, 2, 3 ]")
+EndScenario()
+
+Scenario("Functions that stopped before")
+oL = new stzListOfNumbers([ 5, -3, 8, 5, -1 ])
+Then("numbers other than one, with positions", @@(oL.NumbersOtherThanZ(5)), "[ [ -3, 2 ], [ 8, 3 ], [ -1, 5 ] ]")
+Then("numbers other than several", @@(oL.NumbersOtherThanMany([ 5, 8 ])), "[ -3, -1 ]")
+Then("the same as a list object", @@(oL.NumbersOtherThanQ(5).Content()), "[ -3, 8, -1 ]")
+Then("the next prime after 7", NextPrime(7), 11)
+Then("the largest number the classes compute with", MaxCalculableRealNumber(), 9999999999999.9)
+Then("the greatest common divisor of a pair", new stzPairOfNumbers([ 12, 18 ]).GreatestCommonDividor(), 6)
+Then("the least common multiple of a pair", new stzPairOfNumbers([ 4, 6 ]).LeastCommonMuliple(), 12)
+Then("the whole part of 5.5 in base 2", new stzNumber("5.5").IntegerPartToBaseNForm("2"), "101")
+Then("prime numbers in a list of floats", @@(PrimeNumbersIn([ 4.0f, 7.0f, 11.0f ])), "[ 7, 11 ]")
+EndScenario()
+
+Scenario("A number written as text keeps its places whatever the program shows")
+nBefore = StzCurrentRound()
+StzDecimals(4)
+tFour = new stzNumber("2.5000").Content()
+StzDecimals(nBefore)
+Then("four places in, four places out", tFour, "2.5000")
+Then("and the program's places are back", StzCurrentRound(), nBefore)
+EndScenario()
+
+Scenario("A count of bytes or a wait in seconds takes a number of any kind")
+xCounts = [ 2, 2.0, 2.0f ]
+xFilled = []
+xPut = []
+for i = 1 to Len(xCounts)
+	oBytes = new stzListOfBytes("abc")
+	oBytes.FillWithAsciiCharUpToNBytes("x", xCounts[i])
+	xFilled + oBytes.ToString()
+	oBytes = new stzListOfBytes("abcdef")
+	oBytes.InsertNBytesOfSubstringAt(2, xCounts[i], "XYZ")
+	xPut + oBytes.ToString()
+end
+Then("filling with two bytes", @@(xFilled), '[ "xx", "xx", "xx" ]')
+Then("inserting two bytes", @@(xPut), '[ "aXYbcdef", "aXYbcdef", "aXYbcdef" ]')
+Sleep(0.01)
+Sleep(0.01f)
+Then("a program waits a hundredth of a second and goes on", 1, 1)
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)

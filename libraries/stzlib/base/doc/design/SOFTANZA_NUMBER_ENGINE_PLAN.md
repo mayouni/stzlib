@@ -73,7 +73,7 @@ and `StzEngineBigIntFree` releases the handle. So `StzFactorial(50)` is already 
 
 ### 1b. The Ring `stzNumber` is native doubles — lossy past 2^53
 
-`base/number/stzNumber.ring` is 7106 lines, ~720 public methods, and its underlying
+`base/number/stzNumber.haro` is 7106 lines, ~720 public methods, and its underlying
 value is a **Ring native number (IEEE-754 double)**. Beyond 2^53 it silently loses
 precision:
 

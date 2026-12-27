@@ -1,6 +1,6 @@
 # sequence_guard.haro -- the frozen host guard of the sequence group, on haro.exe
 #
-# WHAT THIS IS. The 10 names a stz_sequence library registers, called as stzSequence.ring and stzCounter call them,
+# WHAT THIS IS. The 10 names a stz_sequence library registers, called as stzSequence.haro and stzCounter call them,
 # and compared with values fixed BEFORE either library ran: read from engine/src/sequence.zig and
 # ring_bridge_sequence.zig at stzlib 9f08c4dec (its test blocks among them), and computed by hand.
 #

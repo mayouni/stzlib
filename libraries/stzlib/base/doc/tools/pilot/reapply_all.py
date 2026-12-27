@@ -13,7 +13,7 @@ examples) and w1_docs_<class>.json (wave 1, no examples). Run from anywhere insi
 import json, subprocess, sys, pathlib
 
 PRISTINE = "40e2288ea"
-FILES = {"stzNumber": "number/stzNumber.ring", "stzList": "list/stzList.ring",
+FILES = {"stzNumber": "number/stzNumber.haro", "stzList": "list/stzList.ring",
          "stzHashList": "list/stzHashList.ring", "stzString": "string/stzString.ring"}
 HERE = pathlib.Path(__file__).resolve().parent
 TOOLS = HERE.parent

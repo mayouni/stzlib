@@ -1693,7 +1693,7 @@ what it refused.
 - **NONLINEAR EMBEDDING ON TOP OF PCA (`39ff9341a`, `e1ef15fb6`, `97aedc125`)**,
   guard `numeric_embedding_narrated` (108) — t-SNE and UMAP, both taking PCA as an
   optional pre-step, in `tsne.zig` / `umap.zig` / `ptsne.zig` with `stzTSNE` and
-  `stzUMAP` in `stzEmbedding.ring`.
+  `stzUMAP` in `stzEmbedding.haro`.
 
   PCA answers *"what are the dominant directions"*; these answer *"what sits near
   what"*, which is a different question and needs a different guarantee. **Neither

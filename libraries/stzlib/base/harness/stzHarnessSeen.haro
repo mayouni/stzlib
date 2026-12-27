@@ -1,0 +1,347 @@
+#--------------------------------------------------------------#
+#      SOFTANZA LIBRARY - STZHARNESSSEEN                        #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : stzHarnessSeen -- the `.seen` file: what    #
+#                  was seen while one harness was built, one   #
+#                  observation for each wire laid, as section  #
+#                  12 of HARNESS-MODEL.md (spec 0.2) defines   #
+#                  it.                                         #
+#                                                              #
+#                  Each observation comes out in the form      #
+#                  stzHarnessDeviation takes, so a recorded    #
+#                  session can be measured and drawn again.    #
+#                  Written in Haro.                            #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+# Returns the fields the definition gives a line of the `.seen` file, in the order it writes them.
+#
+#   ptKind     seen or observation
+#   returns    a list of names, empty for another kind
+func StzHarnessSeenFields(ptKind)
+	if ptKind = "seen"
+		return [ "harness", "model", "board", "judge", "source" ]
+	elseif ptKind = "observation"
+		return [ "step", "wire", "at", "points", "colour", "stripe", "width", "covered", "verdict", "why" ]
+	end
+	return []
+end
+
+# Returns a stzHarnessSeen on a `.seen` file.
+#
+#   ptPath     the path of the file
+#   returns    a stzHarnessSeen
+func StzHarnessSeenFromFile(ptPath)
+	return new stzHarnessSeen(Read(ptPath), ptPath)
+end
+
+# Returns one observation written as a line of the `.seen` file.
+#
+#   pvObservation   a list of [ name, value ] pairs, as stzHarnessSeen.Observations gives and stzHarnessDeviation takes
+#   returns         a text such as "observation step=3 wire=W1 points=100,300;700,300 verdict=conforms"
+#   warning         a field the definition does not name is refused by name, so no line can carry a person's name
+func StzHarnessObservationLine(pvObservation)
+	vNames = StzHarnessSeenFields("observation")
+	for i = 1 to Len(pvObservation)
+		bKnown = false
+		for j = 1 to Len(vNames)
+			if vNames[j] = pvObservation[i][1]
+				bKnown = true
+			end
+		end
+		if not bKnown
+			StzRaise("An observation has no field " + pvObservation[i][1] + ".")
+		end
+	end
+	tLine = "observation"
+	for i = 1 to Len(vNames)
+		if StzHarnessHas(pvObservation, vNames[i])
+			xValue = StzHarnessField(pvObservation, vNames[i])
+			tValue = ""
+			if IsList(xValue)
+				for k = 1 to Len(xValue)
+					if k > 1
+						tValue = tValue + ";"
+					end
+					tValue = tValue + String(xValue[k][1]) + "," + String(xValue[k][2])
+				end
+			else
+				tValue = String(xValue)
+			end
+			if SubStr(tValue, Char(34)) > 0 or SubStr(tValue, Char(10)) > 0
+				StzRaise("The field " + vNames[i] + " holds a double quote or a line end, which a line of the file cannot carry.")
+			end
+			if SubStr(tValue, " ") > 0
+				tValue = Char(34) + tValue + Char(34)
+			end
+			tLine = tLine + " " + vNames[i] + "=" + tValue
+		end
+	end
+	return tLine
+end
+
+# Holds what was seen while one harness was built: the lines of a `.seen` file, judged as they are read.
+#
+# The file opens with one `seen` line, naming the harness and the board, and has one `observation` line for each
+# wire step. A line that breaks the definition is a finding of the house shape, with its line number: a kind or a
+# field the definition does not name, a missing step, wire or verdict, a number that is none, a point that is not
+# two numbers, a time that is not UTC, a verdict of another name.
+#
+# Observations gives each one as [ name, value ] pairs, its points already a list of [ x, y ]; DeviationOf measures
+# one against a harness. MismatchesWith says where the file and a harness do not belong together.
+#
+#   receiver   o1 = new stzHarnessSeen(tText, "session.seen")
+#   see        stzHarnessDeviation, stzHarness
+class stzHarnessSeen
+
+	@tSource = "seen"
+	@vHeader = []
+	@vObs = []
+	@vLineOf = []
+	@vFindings = []
+
+	# Reads the text of a `.seen` file and judges its form.
+	#
+	#   ptText     the text of the file
+	#   ptSource   the name to show in each finding's place, such as the file's name
+	#   returns    nothing; the object is built
+	def init(ptText, ptSource)
+		@tSource = ptSource
+		nSeen = 0
+		nKinds = 0
+		vLines = StzHarnessSplit(SubStr(ptText, Char(13), ""), Char(10))
+		for i = 1 to Len(vLines)
+			vWords = StzHarnessWords(vLines[i])
+			if Len(vWords) > 0
+				if vWords[1][1] != "#"
+					nKinds = nKinds + 1
+					tKind = vWords[1]
+					if tKind = "seen"
+						nSeen = nSeen + 1
+						if nSeen > 1
+							this._Raise("seen_once", i, tKind, "a second `seen` line; a file observes one harness")
+						elseif nKinds > 1
+							this._Raise("seen_first", i, tKind, "the `seen` line is not the first of the file")
+						end
+						@vHeader = this._Fields(vWords, i)
+					elseif tKind = "observation"
+						Add(@vObs, this._Fields(vWords, i))
+						Add(@vLineOf, i)
+					else
+						this._Raise("unknown_kind", i, tKind, "`" + tKind + "` is no kind of the file")
+					end
+				end
+			end
+		end
+		if nSeen = 0
+			this._Raise("required_field", 0, "seen", "the file has no `seen` line, so it names no harness")
+		end
+	end
+
+	# Returns every finding on the file's form, each in the house shape.
+	#
+	#   returns    a list of findings; empty when the file keeps its definition
+	def Findings
+		return @vFindings
+	end
+
+	# Returns TRUE if no finding was raised.
+	#
+	#   returns    a boolean
+	def IsSound
+		return Len(@vFindings) = 0
+	end
+
+	# Returns the opening line's fields: harness, model, board, judge and source.
+	#
+	#   returns    a list of [ name, value ] pairs
+	def Header
+		return @vHeader
+	end
+
+	# Returns the observations, in the order they were judged.
+	#
+	#   returns    a list, each a list of [ name, value ] pairs whose "points" is a list of [ x, y ] board millimetres
+	def Observations
+		return @vObs
+	end
+
+	# Returns the last observation of a wire, or an empty list when it was not observed.
+	#
+	#   ptWire     the wire's identifier
+	#   returns    a list of [ name, value ] pairs; the last one, because a wire laid again is judged again
+	def ObservationOf(ptWire)
+		vOut = []
+		for i = 1 to Len(@vObs)
+			if StzHarnessField(@vObs[i], "wire") = ptWire
+				vOut = @vObs[i]
+			end
+		end
+		return vOut
+	end
+
+	# Returns the last observation of a wire measured against its planned route.
+	#
+	#   poHarness  a stzHarness with no finding
+	#   ptWire     the wire's identifier
+	#   returns    a stzHarnessDeviation
+	#   warning    a wire not observed, or observed with no route, has nothing to measure and is refused by name
+	def DeviationOf(poHarness, ptWire)
+		vO = this.ObservationOf(ptWire)
+		if Len(vO) = 0
+			StzRaise("The file holds no observation of " + ptWire + ".")
+		end
+		if not StzHarnessHas(vO, "points")
+			StzRaise("The observation of " + ptWire + " gives no points, so there is no route to measure.")
+		end
+		return new stzHarnessDeviation(poHarness, vO)
+	end
+
+	# Returns where the file and a harness do not belong together.
+	#
+	#   poHarness  a stzHarness with no finding
+	#   returns    a list of findings: another harness's name, another board's, a wire the harness has not, or a step
+	#              number that is not the wire's in the plan; empty when they agree
+	def MismatchesWith(poHarness)
+		vKept = @vFindings
+		@vFindings = []
+		this._SameId(poHarness, "harness")
+		this._SameId(poHarness, "board")
+		oPlan = new stzHarnessPlan(poHarness)
+		for i = 1 to Len(@vObs)
+			tWire = StzHarnessField(@vObs[i], "wire")
+			vStep = oPlan.StepOf(tWire)
+			if Len(vStep) = 0 or Len(poHarness.Element("wire", tWire)) = 0
+				this._Raise("wire_in_plan", @vLineOf[i], "observation", "the harness has no wire `" + tWire + "`")
+			else
+				tStep = StzHarnessField(@vObs[i], "step")
+				if tStep != "" and tStep != String(StzHarnessField(vStep, "step"))
+					this._Raise("step_agrees", @vLineOf[i], "observation", "`" + tWire + "` is seen at step " + tStep + " and planned at step " + String(StzHarnessField(vStep, "step")))
+				end
+			end
+		end
+		vOut = @vFindings
+		@vFindings = vKept
+		return vOut
+	end
+
+	# ------------------------------------------------------------ reading
+
+	def _Raise(ptRule, pnLine, ptKind, ptMessage)
+		Add(@vFindings, StzHarnessFinding(ptRule, @tSource + ":" + String(pnLine) + " " + ptKind, ptMessage))
+	end
+
+	def _SameId(poHarness, ptKind)
+		vEls = poHarness.OfKind(ptKind)
+		tHere = StzHarnessField(@vHeader, ptKind)
+		if Len(vEls) > 0 and tHere != ""
+			if StzHarnessField(vEls[1], "id") != tHere
+				this._Raise(ptKind + "_agrees", 0, "seen", "the file observes the " + ptKind + " `" + tHere + "`, and this one is `" + StzHarnessField(vEls[1], "id") + "`")
+			end
+		end
+	end
+
+	# the fields of one line as [ name, value ] pairs, judged one by one
+	def _Fields(pvWords, pnLine)
+		tKind = pvWords[1]
+		vNames = StzHarnessSeenFields(tKind)
+		vOut = []
+		for i = 2 to Len(pvWords)
+			nEq = SubStr(pvWords[i], "=")
+			tName = pvWords[i]
+			tValue = ""
+			if nEq > 1
+				tName = Left(pvWords[i], nEq - 1)
+				tValue = Right(pvWords[i], Len(pvWords[i]) - nEq)
+			end
+			bKnown = false
+			for j = 1 to Len(vNames)
+				if vNames[j] = tName
+					bKnown = true
+				end
+			end
+			if not bKnown
+				this._Raise("unknown_field", pnLine, tKind, "the definition gives " + tKind + " no field `" + tName + "`")
+			elseif StzHarnessHas(vOut, tName)
+				this._Raise("field_once", pnLine, tKind, "field `" + tName + "` is given twice")
+			elseif tName = "points"
+				vOut + [ tName, this._Points(tValue, pnLine) ]
+			else
+				vOut + [ tName, tValue ]
+				this._Judge(tName, tValue, pnLine)
+			end
+		end
+		vNeed = [ "harness" ]
+		if tKind = "observation"
+			vNeed = [ "step", "wire", "verdict" ]
+		end
+		for i = 1 to Len(vNeed)
+			if StzHarnessField(vOut, vNeed[i]) = ""
+				this._Raise("required_field", pnLine, tKind, tKind + " has no field `" + vNeed[i] + "`")
+			end
+		end
+		return vOut
+	end
+
+	def _Points(ptValue, pnLine)
+		vOut = []
+		vParts = StzHarnessSplit(ptValue, ";")
+		for i = 1 to Len(vParts)
+			vXY = StzHarnessSplit(vParts[i], ",")
+			bGood = false
+			if Len(vXY) = 2
+				if StzHarnessIsNumber(vXY[1]) and StzHarnessIsNumber(vXY[2])
+					bGood = true
+					vOut + [ StzHarnessNum(vXY[1]), StzHarnessNum(vXY[2]) ]
+				end
+			end
+			if not bGood
+				this._Raise("bad_point", pnLine, "observation", "point " + String(i) + " is `" + vParts[i] + "`, not two numbers x,y")
+			end
+		end
+		if Len(vParts) < 2
+			this._Raise("bad_point", pnLine, "observation", "a route seen needs two points at least; a wire not seen gives no points")
+		end
+		return vOut
+	end
+
+	def _Judge(ptName, ptValue, pnLine)
+		if ptName = "step" or ptName = "width" or ptName = "covered"
+			if not StzHarnessIsNumber(ptValue)
+				this._Raise("bad_number", pnLine, "observation", "field `" + ptName + "` is `" + ptValue + "`, not a number")
+			elseif ptName = "covered"
+				if StzHarnessNum(ptValue) < 0.0f or StzHarnessNum(ptValue) > 100.0f
+					this._Raise("bad_number", pnLine, "observation", "covered is " + ptValue + ", outside 0 to 100 per cent")
+				end
+			end
+		elseif ptName = "verdict"
+			if ptValue != "conforms" and ptValue != "deviates" and ptValue != "unseen" and ptValue != "unsure"
+				this._Raise("unknown_verdict", pnLine, "observation", "verdict `" + ptValue + "` is none of conforms, deviates, unseen, unsure")
+			end
+		elseif ptName = "at"
+			if not this._IsUtc(ptValue)
+				this._Raise("bad_time", pnLine, "observation", "at is `" + ptValue + "`, not a UTC time such as 2026-12-25T21:30:05Z")
+			end
+		end
+	end
+
+	# the shape 2026-12-25T21:30:05Z, digit by digit
+	def _IsUtc(ptValue)
+		tShape = "0000-00-00T00:00:00Z"
+		if Len(ptValue) != Len(tShape)
+			return false
+		end
+		for i = 1 to Len(tShape)
+			if tShape[i] = "0"
+				if ptValue[i] < "0" or ptValue[i] > "9"
+					return false
+				end
+			elseif ptValue[i] != tShape[i]
+				return false
+			end
+		end
+		return true
+	end
+end
