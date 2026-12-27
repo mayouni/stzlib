@@ -22,6 +22,7 @@ mod vectors;
 pub mod webauthn;
 pub mod x509;
 pub mod xml;
+pub mod xmldoc;
 pub mod xmldsig;
 
 /// The natives and the table `NATIVES`, generated from seam.decl.

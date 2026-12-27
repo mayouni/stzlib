@@ -1,0 +1,160 @@
+# crypto_xmldoc.haro -- the host guard of the held XML document, on haro.exe (HARNESS-XMLSIZE-01)
+#
+# WHAT THIS IS. The thirteen names stz_crypto registers behind the Zig's 58: a document read ONCE and held, asked many
+# times by path or by element number, larger than the 4,096 elements the older calls stop at, and saying WHY it is
+# refused. They exist in the Rust library only (PORTING.md section 5), so this guard has no Zig side.
+#
+# Every expected value is written by hand from the documents below. Where an older call answers the same question on a
+# document it can read, scene 3 asks both and requires one answer.
+#
+# WHAT MUST NOT MOVE is in scene 5: the older calls, which the signature code shares a parser with, still stop at 4,096
+# elements, and a DOCTYPE or an ENTITY is refused by both.
+#
+# RUN, from this folder:   STZ_CRYPTO_DLL=<library under test> haro crypto_xmldoc.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 70
+
+$nPass = 0
+$nFail = 0
+$nExpected = 70
+$tDll = SysGet("STZ_CRYPTO_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_CRYPTO_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+? "held XML document guard -- library: " + $tDll
+
+func Chk(tWhat, xGot, tWant)
+	tGot = Shown(xGot)
+	if tGot = tWant
+		$nPass += 1
+	else
+		$nFail += 1
+		? "  FAIL " + tWhat + ": got [" + Left(tGot, 160) + "], expected [" + tWant + "]"
+	end
+end
+func Shown(xVal)
+	if IsList(xVal)
+		tOut = ""
+		nMany = Len(xVal)
+		for i = 1 to nMany
+			if i > 1
+				tOut += ","
+			end
+			tOut += String(xVal[i])
+		end
+		return tOut
+	end
+	return String(xVal)
+end
+$tLib = '<?xml version="1.0"?><!-- a note --><lib xmlns="urn:L" xmlns:x="urn:X" name="main">' +
+	'<book id="b1"><title>Dune &amp; co</title><tag>a</tag><tag>b</tag></book>' +
+	'<x:book id="b2" x:lang="fr"><title>Emma</title></x:book>' +
+	'<empty/><book id="b3"><title><![CDATA[raw <b>]]></title></book></lib>'
+
+? "scene 1: a small document, read once, asked by path and by number"
+$nDoc = StzEngineXmlDocRead($tLib)
+Chk("it is accepted", StzEngineXmlDocWhy($nDoc), "")
+Chk("its elements: lib, 3 book, 3 title, 2 tag, 1 empty", StzEngineXmlDocSize($nDoc), "10")
+Chk("the root is element 1", StzEngineXmlDocFind($nDoc, 0, "lib"), "1")
+Chk("an empty path is the root", StzEngineXmlDocFind($nDoc, 0, ""), "1")
+Chk("another root name finds nothing", StzEngineXmlDocFind($nDoc, 0, "library"), "0")
+Chk("the first book", StzEngineXmlDocFind($nDoc, 0, "lib/book"), "2")
+Chk("the second book, whose prefix is left out of the path", StzEngineXmlDocFind($nDoc, 0, "lib/book[2]"), "6")
+Chk("its title, from the root", StzEngineXmlDocFind($nDoc, 0, "lib/book[2]/title"), "7")
+Chk("its title, from the book itself", StzEngineXmlDocFind($nDoc, 6, "title"), "7")
+Chk("a fourth book is not there", StzEngineXmlDocFind($nDoc, 0, "lib/book[4]"), "0")
+Chk("the second title anywhere", StzEngineXmlDocFind($nDoc, 0, "//title[2]"), "7")
+Chk("every book", StzEngineXmlDocAll($nDoc, 0, "lib/book"), "2,6,9")
+Chk("every child of the root, with *", StzEngineXmlDocAll($nDoc, 1, "*"), "2,6,8,9")
+Chk("the tags of the first book, from the book", StzEngineXmlDocAll($nDoc, 2, "tag"), "4,5")
+Chk("every title anywhere", StzEngineXmlDocAll($nDoc, 0, "//title"), "3,7,10")
+Chk("titles below the second book only", StzEngineXmlDocAll($nDoc, 6, "//title"), "7")
+Chk("a name that is not there gives no element", Len(StzEngineXmlDocAll($nDoc, 0, "lib/pen")), "0")
+Chk("the second child of any name", StzEngineXmlDocFind($nDoc, 1, "*[2]"), "6")
+
+? "scene 2: what an element says"
+Chk("name, without its prefix", StzEngineXmlDocName($nDoc, 6), "book")
+Chk("text, decoded", StzEngineXmlDocText($nDoc, 3), "Dune & co")
+Chk("the text of an element holding elements is empty", StzEngineXmlDocText($nDoc, 2), "")
+Chk("attribute", StzEngineXmlDocAttr($nDoc, 9, "id"), "b3")
+Chk("attribute, its prefix left out", StzEngineXmlDocAttr($nDoc, 6, "lang"), "fr")
+Chk("an absent attribute", StzEngineXmlDocAttr($nDoc, 9, "lang"), "")
+Chk("the namespace of a prefixed element", StzEngineXmlDocNamespace($nDoc, 6), "urn:X")
+Chk("the default namespace, inherited", StzEngineXmlDocNamespace($nDoc, 3), "urn:L")
+Chk("element 0 has no name", StzEngineXmlDocName($nDoc, 0), "")
+Chk("element 11 has no text", StzEngineXmlDocText($nDoc, 11), "")
+Chk("element 11 has no children", Len(StzEngineXmlDocAll($nDoc, 11, "*")), "0")
+
+? "scene 3: the older calls, asked the same questions"
+Chk("text", StzEngineXmlDocText($nDoc, StzEngineXmlDocFind($nDoc, 0, "lib/book[2]/title")), StzEngineXmlText($tLib, "lib/book[2]/title"))
+Chk("CDATA, as the older call reads it", StzEngineXmlDocText($nDoc, 10), StzEngineXmlText($tLib, "lib/book[3]/title"))
+Chk("attribute", StzEngineXmlDocAttr($nDoc, 2, "id"), StzEngineXmlAttr($tLib, "lib/book", "id"))
+Chk("namespace", StzEngineXmlDocNamespace($nDoc, 6), StzEngineXmlNamespace($tLib, "lib/book[2]"))
+for tPath in [ "lib", "lib/book", "lib/book[2]", "lib/book[4]", "lib/book[1]/tag", "lib/book[2]/tag", "//title", "//title[2]", "lib/pen", "pen" ]
+	Chk("count of " + tPath, StzEngineXmlDocCount($nDoc, tPath), String(StzEngineXmlCount($tLib, tPath)))
+end
+Chk("children of the root", StzEngineXmlDocChildren($nDoc, "lib"), StzEngineXmlChildren($tLib, "lib"))
+Chk("children, no path", StzEngineXmlDocChildren($nDoc, ""), StzEngineXmlChildren($tLib, ""))
+Chk("pretty", StzEngineXmlDocPretty($nDoc), StzEngineXmlPretty($tLib))
+
+? "scene 4: a refused text says why, and answers nothing"
+$vBad = [
+	[ "text that is not XML", "hello", "malformed" ],
+	[ "the empty text", "", "malformed" ],
+	[ "an element left open", "<a><b></b>", "malformed" ],
+	[ "a DOCTYPE", "<!DOCTYPE a><a/>", "doctype" ],
+	[ "an ENTITY", '<a><!ENTITY x "y"></a>', "doctype" ],
+	[ "257 levels", Copy("<a>", 257) + Copy("</a>", 257), "too-deep" ],
+	[ "1,000,001 elements", "<r>" + Copy("<a/>", 1000000) + "</r>", "too-many-elements" ]
+]
+for vCase in $vBad
+	$nBadDoc = StzEngineXmlDocRead(vCase[2])
+	Chk("why: " + vCase[1], StzEngineXmlDocWhy($nBadDoc), vCase[3])
+	StzEngineXmlDocFree($nBadDoc)
+end
+$nBadDoc = StzEngineXmlDocRead("hello")
+Chk("a refused document has no element", StzEngineXmlDocSize($nBadDoc), "0")
+Chk("finds nothing", StzEngineXmlDocFind($nBadDoc, 0, ""), "0")
+Chk("counts -1, as the older call does", StzEngineXmlDocCount($nBadDoc, "a"), "-1")
+Chk("and has no text", StzEngineXmlDocText($nBadDoc, 1), "")
+$nDeepDoc = StzEngineXmlDocRead(Copy("<a>", 256) + Copy("</a>", 256))
+Chk("256 levels are accepted", StzEngineXmlDocWhy($nDeepDoc), "")
+
+? "scene 5: past 4,096 elements"
+$tBig = "<a>"
+for i = 1 to 2048
+	$tBig += "<b><c>v" + String(i) + "</c></b>"
+end
+$tBig += "</a>"
+$nBigDoc = StzEngineXmlDocRead($tBig)
+Chk("4,097 elements are accepted", StzEngineXmlDocWhy($nBigDoc), "")
+Chk("and counted", StzEngineXmlDocSize($nBigDoc), "4097")
+Chk("the last one is read", StzEngineXmlDocText($nBigDoc, StzEngineXmlDocFind($nBigDoc, 0, "a/b[2048]/c")), "v2048")
+Chk("every b is given", Len(StzEngineXmlDocAll($nBigDoc, 0, "a/b")), "2048")
+Chk("the OLDER call still refuses it", StzEngineXmlValid($tBig), "0")
+Chk("and still answers -1", StzEngineXmlCount($tBig, "a/b"), "-1")
+$nT = Clock()
+$nWideDoc = StzEngineXmlDocRead("<r>" + Copy("<a/>", 300000) + "<z>end</z></r>")
+Chk("300,000 siblings are read", StzEngineXmlDocSize($nWideDoc), "300002")
+Chk("and the one after them is found", StzEngineXmlDocText($nWideDoc, StzEngineXmlDocFind($nWideDoc, 0, "r/z")), "end")
+$nSpent = (Clock() - $nT) / ClocksPerSecond()
+Chk("in under 5 seconds: the cost follows the size, not its square", $nSpent < 5, "true")
+
+? "scene 6: the handle"
+Chk("a held document outlives the text it came from", StzEngineXmlDocName($nDoc, 1), "lib")
+StzEngineXmlDocFree($nBigDoc)
+tSaid = "answered"
+try
+	StzEngineXmlDocSize($nBigDoc)
+catch oErr
+	tSaid = "refused"
+end
+Chk("a released document is refused", tSaid, "refused")
+Chk("and the others still answer", StzEngineXmlDocSize($nDoc), "10")
+
+nMissing = $nExpected - $nPass - $nFail
+? String($nPass) + " passed, " + String($nFail) + " failed, " + String(nMissing) + " did not run, of " + String($nExpected)
+Shutdown($nFail + Abs(nMissing))

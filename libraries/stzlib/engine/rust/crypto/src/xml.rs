@@ -21,7 +21,20 @@ pub enum XmlError {
     Unsupported,
     TooDeep,
     TooMany,
+    TooManyAttrs,
 }
+
+/// The sizes a reader accepts.
+#[derive(Clone, Copy)]
+pub struct Limits {
+    pub nodes: usize,
+    pub attrs: usize,
+    pub depth: usize,
+}
+
+/// The sizes of every call here and of the signature code. They bound what a text from outside can cost: do not raise
+/// them for a large file, which a held document reads (xmldoc.rs).
+pub const FIXED: Limits = Limits { nodes: MAX_NODES, attrs: MAX_ATTRS, depth: MAX_DEPTH };
 
 #[derive(Clone, Copy)]
 pub struct Attr<'a> {
@@ -116,15 +129,22 @@ fn resolve_prefix<'a>(bindings: &[(&'a [u8], &'a [u8])], prefix: &[u8]) -> &'a [
 }
 
 impl<'a> Doc<'a> {
-    /// Parses a namespace-aware XML document; refuses DOCTYPE and ENTITY outright.
+    /// Parses a namespace-aware XML document within the FIXED sizes; refuses DOCTYPE and ENTITY outright.
     pub fn parse(src: &'a [u8]) -> Result<Doc<'a>, XmlError> {
+        Doc::parse_within(src, FIXED)
+    }
+
+    /// The one parser, within the sizes it is given.
+    pub fn parse_within(src: &'a [u8], max: Limits) -> Result<Doc<'a>, XmlError> {
         let mut doc = Doc { src, nodes: Vec::new(), attrs: Vec::new() };
         if contains(src, b"<!DOCTYPE") || contains(src, b"<!ENTITY") {
             return Err(XmlError::Unsupported);
         }
         let mut ns: Vec<(&'a [u8], &'a [u8])> = Vec::new();
-        let mut ns_marks = [0usize; MAX_DEPTH];
-        let mut open = [0usize; MAX_DEPTH];
+        let mut ns_marks = vec![0usize; max.depth];
+        let mut open = vec![0usize; max.depth];
+        // the last child of each open element so far, so that adding one does not walk its siblings
+        let mut last = vec![0usize; max.depth];
         let mut depth: usize = 0;
         let mut i: usize = 0;
         while i < src.len() {
@@ -175,10 +195,10 @@ impl<'a> Doc<'a> {
             }
 
             // an opening tag
-            if doc.nodes.len() >= MAX_NODES {
+            if doc.nodes.len() >= max.nodes {
                 return Err(XmlError::TooMany);
             }
-            if depth >= MAX_DEPTH {
+            if depth >= max.depth {
                 return Err(XmlError::TooDeep);
             }
             let tag_start = i;
@@ -265,8 +285,8 @@ impl<'a> Doc<'a> {
                 let val = &src[vs..j];
                 j += 1;
 
-                if doc.attrs.len() >= MAX_ATTRS {
-                    return Err(XmlError::TooMany);
+                if doc.attrs.len() >= max.attrs {
+                    return Err(XmlError::TooManyAttrs);
                 }
                 let (ap, al) = split_qname(aq);
                 doc.attrs.push(Attr { qname: aq, prefix: ap, local: al, value: val, uri: &XML_NS[..0] });
@@ -289,16 +309,12 @@ impl<'a> Doc<'a> {
             if depth > 0 {
                 let pidx = open[depth - 1];
                 node.parent = Some(pidx);
-                match doc.nodes[pidx].first_child {
-                    None => doc.nodes[pidx].first_child = Some(idx),
-                    Some(first) => {
-                        let mut s = first;
-                        while let Some(nx) = doc.nodes[s].next_sibling {
-                            s = nx;
-                        }
-                        doc.nodes[s].next_sibling = Some(idx);
-                    }
+                if doc.nodes[pidx].first_child.is_none() {
+                    doc.nodes[pidx].first_child = Some(idx);
+                } else {
+                    doc.nodes[last[depth - 1]].next_sibling = Some(idx);
                 }
+                last[depth - 1] = idx;
             }
             doc.nodes.push(node);
 
@@ -353,7 +369,7 @@ impl<'a> Doc<'a> {
         self.nodes.iter().filter(|n| n.local == local && (uri.is_empty() || n.uri == uri)).count()
     }
 
-    fn children(&self, n: usize) -> Vec<usize> {
+    pub(crate) fn children(&self, n: usize) -> Vec<usize> {
         let mut out = Vec::new();
         let mut c = self.nodes[n].first_child;
         while let Some(ci) = c {
@@ -611,7 +627,7 @@ fn parse_usize(s: &[u8]) -> Option<usize> {
 }
 
 /// "Item[2]" -> ("Item", 2); a bare name means index 1; an index that does not read, or 0, means 1.
-fn seg_parse(seg: &[u8]) -> (&[u8], usize) {
+pub(crate) fn seg_parse(seg: &[u8]) -> (&[u8], usize) {
     if let Some(b) = seg.iter().position(|c| *c == b'[') {
         if let Some(e) = seg.iter().position(|c| *c == b']') {
             if e > b + 1 {
@@ -665,7 +681,7 @@ fn resolve(doc: &Doc, path: &[u8]) -> Option<usize> {
 }
 
 /// A text or attribute value DECODED: "&amp;" becomes "&".
-fn decoded(v: &[u8]) -> Vec<u8> {
+pub(crate) fn decoded(v: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(v.len());
     let mut i = 0;
     while i < v.len() {
@@ -734,12 +750,19 @@ pub fn namespace(x: &[u8], path: &[u8]) -> Vec<u8> {
 /// How many elements match `path`: an explicit index on the last step asks about one element (1 or 0); "//Name" counts in the whole
 /// document; otherwise the last step's matching siblings under their parent. -1 when the document does not parse.
 pub fn count(x: &[u8], path: &[u8]) -> i64 {
-    let Ok(d) = Doc::parse(x) else { return -1 };
+    match Doc::parse(x) {
+        Ok(d) => count_in(&d, path),
+        Err(_) => -1,
+    }
+}
+
+/// `count` on a document already parsed.
+pub(crate) fn count_in(d: &Doc, path: &[u8]) -> i64 {
     // THE INDEX MUST BE ON THE LAST STEP (xml.zig at stzlib 9b860286e): an index on a PARENT step names which parent
     // to count under, which resolve() already reads, not the one element being counted.
     let last_step = path.iter().rposition(|c| *c == b'/').map_or(path, |ls| &path[ls + 1..]);
     if last_step.contains(&b'[') {
-        return if resolve(&d, path).is_some() { 1 } else { 0 };
+        return if resolve(d, path).is_some() { 1 } else { 0 };
     }
     if let Some(rest) = path.strip_prefix(b"//") {
         let (name, _) = seg_parse(rest);
@@ -750,7 +773,7 @@ pub fn count(x: &[u8], path: &[u8]) -> i64 {
         return if d.nodes[0].local == name { 1 } else { 0 };
     };
     let (name, _) = seg_parse(&path[last + 1..]);
-    let Some(pi) = resolve(&d, &path[..last]) else { return 0 };
+    let Some(pi) = resolve(d, &path[..last]) else { return 0 };
     to_i64(d.children(pi).into_iter().filter(|c| d.nodes[*c].local == name).count())
 }
 
@@ -760,11 +783,18 @@ fn to_i64(n: usize) -> i64 {
 
 /// The child elements' local names at `path`, one per line; an empty path is the root.
 pub fn children(x: &[u8], path: &[u8]) -> Vec<u8> {
-    let Ok(d) = Doc::parse(x) else { return Vec::new() };
+    match Doc::parse(x) {
+        Ok(d) => children_in(&d, path),
+        Err(_) => Vec::new(),
+    }
+}
+
+/// `children` on a document already parsed.
+pub(crate) fn children_in(d: &Doc, path: &[u8]) -> Vec<u8> {
     let i = if path.is_empty() {
         0
     } else {
-        match resolve(&d, path) {
+        match resolve(d, path) {
             Some(i) => i,
             None => return Vec::new(),
         }
@@ -781,7 +811,7 @@ pub fn pretty(x: &[u8]) -> Vec<u8> {
     out
 }
 
-fn pretty_emit(d: &Doc, n: usize, out: &mut Vec<u8>, depth: usize) {
+pub(crate) fn pretty_emit(d: &Doc, n: usize, out: &mut Vec<u8>, depth: usize) {
     let nd = d.nodes[n];
     for _ in 0..depth {
         out.extend_from_slice(b"  ");
