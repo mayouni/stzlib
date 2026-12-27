@@ -4842,8 +4842,6 @@ class stzNumber from stzObject
 			def DecimalPartStringValueQ
 				return this.FractionalPartQ()
 			end
-	# Returninig only the digits of the fractional part without the "0."
-
 	# Returns the digits after the dot, as text.
 	#
 	#   returns    a string; empty for an integer
@@ -7458,9 +7456,6 @@ class stzNumber from stzObject
 
 		return tResult
 	end
-	# Returns a string containing the equivalent of the interger part
-	# in the specified base n (between 2 and 36)
-
 	# Returns the integer part written in base n.
 	#
 	#   xN         the base, from 2 to 36

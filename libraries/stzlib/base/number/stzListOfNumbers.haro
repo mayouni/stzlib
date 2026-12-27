@@ -1620,16 +1620,15 @@ end
 class stzListOfNumbers from stzList
 	@vContent
 	
-	# TODO: Add the possibility to add a list of numbers in strings
-	# --> So we can manage numbers as stzNumbers (wich can be provided
-	# in strings to conserve their round.
-
 	# Builds the list from a list of numbers, or from text that spells one; anything else raises an error.
 	#
 	#   returns    nothing; the object is built
 	#   note       an empty list is accepted
 	#@ aka  Build the list from the given Ring list of numbers.
 	def init(pxList)
+		# TODO: Add the possibility to add a list of numbers in strings
+		# --> So we can manage numbers as stzNumbers (which can be provided
+		# in strings to conserve their round.
 		if IsList(pxList) and
 		   ( Len(pxList) = 0 or StzIsTrue(@IsListOfNumbers(pxList)) )
 	
