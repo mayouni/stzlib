@@ -39,3 +39,11 @@ Three things about how it was measured
 
 Verdict: the seven files may be shared, together. Nothing is worse on them, and three programs are better.
   stz_image is older than main: 2ccd67853 (curves) came after this build and wants a later one.
+
+Shared, and checked there, 2026-12-27 10:07 (RUST-D03; copied by the Haro desk 2026-12-27 10:00:04)
+  The seven files in the shared engine have the hashes above, and no other library differs from the folder checked.
+  On haro 0.97 every guard gives the staged result, line for line (image_guard as of aa6357013, 551 assertions).
+  image_guard of 2ccd67853, 558 assertions: 461 passed, 51 failed, 46 not run; it asks for the curves, which this build
+  has not.
+  untrusted_media 17 of 17, 72_http_features 13 of 13, image_lens 54 of 54.
+  The files of before are kept beside them.
