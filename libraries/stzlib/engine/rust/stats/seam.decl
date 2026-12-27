@@ -217,3 +217,15 @@ stzengineanova                       part_b::anova!
 stzenginecorrelationtest             part_b::correlation_test!
 stzenginesimplexrun                  part_c::simplex_run!
 stzengineoptimsolve                  part_c::optim_solve!
+
+# RUST-ODE-SEAM-01 -- calls the Zig never had (engine/rust/PORTING.md section 5), written by stzlib-math, the group's
+# owning desk: the mathematics plane's M7 row 5, a system of ordinary differential equations solved by Dormand-Prince
+# 5(4) on part (c)'s tapes (ode.rs). Going back to the kept Zig file loses these eight names.
+stzengineodesolve                    ode::solve!
+stzengineodewhy                      ode::why()                                                          -> bytes?
+stzengineodesteps                    ode::steps(handle<ode::OdeSolution>)                                -> usize?
+stzengineodetimes                    ode::times(handle<ode::OdeSolution>)                                -> list?
+stzengineodeat                       ode::at(handle<ode::OdeSolution>, finite)                           -> list?
+stzengineodederivativeat             ode::derivative_at(handle<ode::OdeSolution>, finite)                -> list?
+stzengineodelargestdefect            ode::largest_defect(handle<ode::OdeSolution>)                       -> f64?
+stzengineodefree                     ode::free(release<ode::OdeSolution>)                                -> i32?
