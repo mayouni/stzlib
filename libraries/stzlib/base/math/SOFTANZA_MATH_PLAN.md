@@ -1587,6 +1587,17 @@ scene, no GPU library named), line for line as on the shared library; the seam
 gate passes (205 names in the Zig's order, the 8 added after them); 0 compiler
 warnings; the release build takes 28-38 s with a peak of 412 MB.
 
+**The Rust desk's read found two defects at the edge of the floats, fixed the
+same day**: an interval whose length t1 - t0 is not finite (-1.7e308 to 1.7e308)
+looped forever, since its first step was infinite and no rejection shrinks an
+infinite step; and a solution that overflowed (y' = 1e300 to t = 1e10) was
+accepted with an end of inf, since an infinite y_new made the error's scale
+infinite and the error 0. The first is now refused at the start, the second
+rejects the step and ends the solve saying the SOLUTION left the range of floats.
+`base/test/math/ode_limits_narrated.haro`, frozen at c757b3169 before the fix
+(reproduced: a hang to the timeout, and 334 steps ending at inf), reads 8 of 8
+after it, with the step counts 53, 198,002 and 337 held EXACTLY.
+
 **What going back costs**: the kept Zig stats library has none of the eight
 calls. The face then refuses at `init`, in words ("The engine lacks the ODE
 solver ..."), tried with the shared engine of today, which is a Rust stats

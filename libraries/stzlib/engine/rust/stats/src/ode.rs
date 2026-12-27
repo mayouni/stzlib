@@ -20,13 +20,18 @@
 //! no reference answer (RADAR-PILNO-01).
 //!
 //! Where SciPy goes on with a NaN, a stage whose f is not finite here rejects the step, which shrinks by the smallest
-//! factor, 0.2, as SciPy's arithmetic does with a NaN norm; and a solve that ends on it says so.
+//! factor, 0.2, as SciPy's arithmetic does with a NaN norm; and a solve that ends on it says so. A y_new that is not
+//! finite rejects the step the same way (its infinite scale would make the error 0 and accept it), and a solve that
+//! ends on it says the solution, not the right-hand side, left the range of floats. An interval whose length t1 - t0
+//! is not finite is refused at the start: its first step would be infinite, and no rejection shrinks an infinite step
+//! (both found by the stzlib-rust desk's read, 2026-12-27; base/test/math/ode_limits_narrated.haro holds them).
 //!
 //! What cannot be solved: a dead handle, or one that names no tape, is refused by the seam, naming the item
 //! (`Args::handle_in_list`); every other case answers the null handle 0, and odewhy says why -- no right-hand side, a
 //! start of the wrong length, a tape over other variables than t and the unknowns, an interval that does not run
-//! forward, a tolerance not above 0, a start or a right-hand side that is not finite, the step limit reached, a step
-//! below the spacing of floats, or a solution past the size this machine is given.
+//! forward or is longer than a float can hold, a tolerance not above 0, a start or a right-hand side that is not
+//! finite, a solution that leaves the range of floats, the step limit reached, a step below the spacing of floats, or
+//! a solution past the size this machine is given.
 
 use crate::lists::{self, Reply};
 use crate::part_c::Grad;
@@ -114,6 +119,12 @@ impl Rhs<'_> {
     }
 }
 
+/// A number for a reason text: as Rust writes it, or with an exponent when it is very large or very small, so 1.7e308
+/// reads as 1.7e308 and not as its 309 digits.
+fn num(x: f64) -> String {
+    if x != 0.0 && x.is_finite() && (x.abs() >= 1e16 || x.abs() < 1e-4) { format!("{x:e}") } else { format!("{x}") }
+}
+
 /// The root mean square of `v`, as SciPy's `norm`: |v|_2 / sqrt(len).
 fn rms(v: &[f64]) -> f64 {
     let s: f64 = v.iter().map(|x| x * x).sum();
@@ -137,6 +148,16 @@ fn initial_step(rhs: &mut Rhs, t0: f64, y0: &[f64], f0: &[f64], span: f64, rtol:
     let d2 = rms(&(0..n).map(|i| (f1[i] - f0[i]) / scale[i]).collect::<Vec<_>>()) / h0;
     let h1 = if d1 <= 1e-15 && d2 <= 1e-15 { (h0 * 1e-3).max(1e-6) } else { (0.01 / d1.max(d2)).powf(1.0 / 5.0) };
     (100.0 * h0).min(h1).min(span)
+}
+
+/// Why the last attempt at a step was rejected, for the reason a solve that stops there gives.
+enum Rejection {
+    /// its error estimate was too large
+    Error,
+    /// a stage's f was not finite
+    RightHandSide,
+    /// a value of y_new was not finite: the solution left the range of floats
+    Solution,
 }
 
 /// Solves y' = f(t, y) from y(t0) = y0 to t1; Err is the reason odewhy gives.
@@ -168,13 +189,20 @@ fn integrate(
         }
     }
     if !(t1 > t0) {
-        return Err(format!("the interval does not run forward: from {t0} to {t1}"));
+        return Err(format!("the interval does not run forward: from {} to {}", num(t0), num(t1)));
+    }
+    if !(t1 - t0).is_finite() {
+        return Err(format!(
+            "the interval from {} to {} is longer than a float can hold: t1 - t0 is not finite",
+            num(t0),
+            num(t1)
+        ));
     }
     if !(rtol > 0.0) || !(atol > 0.0) {
-        return Err(format!("both tolerances are above 0: relative {rtol}, absolute {atol}"));
+        return Err(format!("both tolerances are above 0: relative {}, absolute {}", num(rtol), num(atol)));
     }
     if let Some(i) = y0.iter().position(|y| !y.is_finite()) {
-        return Err(format!("the start's value {} is {}", i + 1, y0[i]));
+        return Err(format!("the start's value {} is {}", i + 1, num(y0[i])));
     }
     if max_steps == 0 {
         return Err(String::from("a solve takes at least one step"));
@@ -186,7 +214,7 @@ fn integrate(
     let mut y = y0.to_vec();
     let mut f = vec![0.0; n];
     if !rhs.eval(t, &y, &mut f) {
-        return Err(format!("the right-hand side is not finite at the start, t = {t0}"));
+        return Err(format!("the right-hand side is not finite at the start, t = {}", num(t0)));
     }
     let mut h_abs = initial_step(&mut rhs, t0, &y, &f, t1 - t0, rtol, atol);
 
@@ -198,12 +226,13 @@ fn integrate(
     let mut steps = 0_usize;
     while t < t1 {
         if steps == max_steps {
-            return Err(format!("stopped after {max_steps} steps at t = {t}, before {t1}"));
+            return Err(format!("stopped after {max_steps} steps at t = {}, before {}", num(t), num(t1)));
         }
         if (steps + 2) * (1 + 5 * n) > MOST_KEPT {
             return Err(format!(
-                "the solution would keep more than {MOST_KEPT} numbers ({n} unknowns, {steps} steps by t = {t}); loosen \
-                 the tolerances or shorten the interval"
+                "the solution would keep more than {MOST_KEPT} numbers ({n} unknowns, {steps} steps by t = {}); loosen \
+                 the tolerances or shorten the interval",
+                num(t)
             ));
         }
         // ---- one step, SciPy's _step_impl ----
@@ -212,13 +241,23 @@ fn integrate(
             h_abs = min_step;
         }
         let mut rejected = false;
-        let mut not_finite = false;
+        let mut cause = Rejection::Error;
         let (h, t_new) = loop {
+            if !h_abs.is_finite() {
+                return Err(format!("the step is not finite at t = {}", num(t)));
+            }
             if h_abs < min_step {
-                return Err(if not_finite {
-                    format!("the right-hand side is not finite near t = {t}, and the step fell below the spacing of floats there")
-                } else {
-                    format!("the step fell below the spacing of floats at t = {t}")
+                return Err(match cause {
+                    Rejection::RightHandSide => format!(
+                        "the right-hand side is not finite near t = {}, and the step fell below the spacing of floats \
+                         there",
+                        num(t)
+                    ),
+                    Rejection::Solution => format!(
+                        "the solution left the range of floats near t = {}: no step from there keeps every value finite",
+                        num(t)
+                    ),
+                    Rejection::Error => format!("the step fell below the spacing of floats at t = {}", num(t)),
                 });
             }
             let mut t_new = t + h_abs;
@@ -250,8 +289,10 @@ fn integrate(
             }
             finite &= rhs.eval(t + h, &y_new, &mut f_new);
             k[6 * n..].copy_from_slice(&f_new);
+            // a y_new past the floats would make the error's scale infinite, and the error 0
+            let finite_y = y_new.iter().all(|v| v.is_finite());
             // the error norm
-            let norm = if finite {
+            let norm = if finite && finite_y {
                 for i in 0..n {
                     let mut e = 0.0;
                     for s in 0..7 {
@@ -272,7 +313,13 @@ fn integrate(
                 h_abs *= factor;
                 break (h, t_new);
             }
-            not_finite = !finite;
+            cause = if !finite {
+                Rejection::RightHandSide
+            } else if !finite_y {
+                Rejection::Solution
+            } else {
+                Rejection::Error
+            };
             h_abs *= MIN_FACTOR.max(SAFETY * norm.powf(ERROR_EXPONENT));
             rejected = true;
         };
@@ -323,7 +370,7 @@ impl OdeSolution {
         let last = self.times.len() - 1;
         let (t0, t1) = (self.times[0], self.times[last]);
         if !(t >= t0 && t <= t1) {
-            return Err(format!("the time {t} is outside the solved interval, {t0} to {t1}"));
+            return Err(format!("the time {} is outside the solved interval, {} to {}", num(t), num(t0), num(t1)));
         }
         let s = self.times.partition_point(|&x| x <= t).saturating_sub(1).min(last - 1);
         let h = self.times[s + 1] - self.times[s];
