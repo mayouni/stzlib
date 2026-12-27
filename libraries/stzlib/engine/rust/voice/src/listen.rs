@@ -32,6 +32,8 @@ pub const CTR_STALE_HITS: usize = 4;
 const CTR_COUNT: usize = 5;
 
 const SPCAT_RECOGNIZERS: &str = "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech\\Recognizers";
+/// The listener's own speech profile, in Softanza's part of the registry -- see own_profile.
+const PROFILE_ID: &str = "HKEY_CURRENT_USER\\Software\\Softanza\\Speech\\RecoProfiles\\Tokens\\listener";
 const SPRAF_TOP_LEVEL: u32 = 0x01;
 const SPRAF_ACTIVE: u32 = 0x02;
 const SPRS_ACTIVE: c_int = 1;
@@ -203,6 +205,30 @@ fn primary_lang_id() -> u32 {
 
 // ---- lifecycle -----------------------------------------------------------------------------------------------------------
 
+/// Give the recognizer a speech profile of this library's own, so that the person's Windows profile is neither read nor
+/// changed (listen.zig holds the measure). When it cannot be made, the Windows profile is used, and still not changed.
+fn own_profile(rec: *mut c_void) {
+    let mut tok: *mut c_void = std::ptr::null_mut();
+    // SAFETY: the ids are SAPI's; tok receives an ISpObjectToken.
+    let hr = unsafe {
+        com::CoCreateInstance(&com::CLSID_SP_OBJECT_TOKEN, std::ptr::null_mut(), com::CLSCTX_ALL, &com::IID_ISP_OBJECT_TOKEN, &mut tok)
+    };
+    if hr < 0 || tok.is_null() {
+        return;
+    }
+    let id = com::wide(PROFILE_ID);
+    // SAFETY: tok is a live ISpObjectToken; SetId(This, LPCWSTR category, LPCWSTR token, WINBOOL create); id outlives the
+    // call. rec is a live ISpRecognizer; SetRecoProfile(This, ISpObjectToken*) takes its own reference.
+    unsafe {
+        let f: unsafe extern "system" fn(*mut c_void, *const u16, *const u16, c_int) -> Hresult = com::method(tok, com::isptoken::SET_ID);
+        if f(tok, std::ptr::null(), id.as_ptr(), 1) >= 0 {
+            let g: unsafe extern "system" fn(*mut c_void, *mut c_void) -> Hresult = com::method(rec, com::isprecognizer::SET_RECO_PROFILE);
+            g(rec, tok);
+        }
+    }
+    com::release(tok);
+}
+
 /// stzenginelistenopen: a listener (recognizer, context, grammar); its number, or 0 with a counted refusal.
 pub fn open() -> i64 {
     let mut st = state();
@@ -218,6 +244,18 @@ pub fn open() -> i64 {
     if hr < 0 || rec.is_null() {
         refuse(&mut st, format!("listen: no in-process recognizer -> 0x{}", com::hex(hr)));
         return 0;
+    }
+    own_profile(rec);
+    // what it hears, it does not keep: without this the recognizer adapts to the speech it hears and writes what it
+    // learned into the Windows speech profile, which outlives the program (listen.zig holds the measure)
+    for name in ["AdaptationOn", "PersistedBackgroundAdaptation", "PersistedLanguageModelAdaptation"] {
+        let w = com::wide(name);
+        // SAFETY: rec is a live ISpRecognizer; SetPropertyNum(This, LPCWSTR, LONG); w outlives the call. An answer
+        // other than S_OK is a recognizer without that property, which then has nothing to turn off.
+        unsafe {
+            let f: unsafe extern "system" fn(*mut c_void, *const u16, i32) -> Hresult = com::method(rec, com::isprecognizer::SET_PROPERTY_NUM);
+            f(rec, w.as_ptr(), 0);
+        }
     }
     let mut ctx: *mut c_void = std::ptr::null_mut();
     // SAFETY: rec is a live ISpRecognizer; CreateRecoContext(This, ISpRecoContext**).
