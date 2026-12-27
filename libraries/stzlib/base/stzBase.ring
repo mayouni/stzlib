@@ -1075,6 +1075,8 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     # diagram system -- one domain file per figure kind, loaded after
     # graph/stzMathDiagram.ring, and one entry object, stzMathFigure
     load "math/stzPlanePath.haro"
+    load "math/stzOdeSolver.haro"     # a system of ODEs, Dormand-Prince 5(4) in the engine (M7 row 5, RUST-ODE-SEAM-01)
+    load "math/stzEstimator.haro"     # a linear estimator that can say it is lost (RADAR-ESTIMATOR-01)
     load "math/stzMathNotation.haro"
     load "math/stzFunctionFigure.ring"
     load "math/stzNumberLineFigure.ring"
