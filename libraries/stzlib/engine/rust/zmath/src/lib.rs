@@ -1452,11 +1452,6 @@ pub fn cbrt(x: f64) -> f64 {
     t + t * q
 }
 
-/// The spacing between x and its neighbour one bit away (std.math.floatEpsAt).
-fn eps_at(x: f64) -> f64 {
-    (x - f64::from_bits(x.to_bits() ^ 1)).abs()
-}
-
 /// hypotFused of hypot.zig: the f64 form, with fused multiply-adds.
 fn hypot_fused(x: f64, y: f64) -> f64 {
     let r = x.mul_add(x, y * y).sqrt();
@@ -1468,11 +1463,16 @@ fn hypot_fused(x: f64, y: f64) -> f64 {
 
 /// std.math.hypot on two f64 (hypot.zig), added 2026-12-25 for image's corner fit: sqrt(x^2 + y^2) without needless
 /// overflow or underflow. Rust's `f64::hypot` is the C runtime's, which may differ in the last bit.
+///
+/// ONE REPAIR (ZMATH-HYPOT-01, 2026-12-27): hypot.zig scales by floatEpsAt(incre), about 2^-79, too little for numbers
+/// past about 1e176 or below about 1e-179, whose squares still overflow or vanish: it answers NaN for (3e300, 4e300)
+/// and for (3e-200, 4e-200), and loses digits just before. The scale here is 2^-600, a power of two too. Over 60 million
+/// pairs of every size, the answers are the Zig's bits wherever the Zig's were right.
 pub fn hypot(x: f64, y: f64) -> f64 {
     let lower = f64::MIN_POSITIVE.sqrt();
     let upper = (f64::MAX / 2.0).sqrt();
     let incre = (f64::EPSILON / 2.0).sqrt();
-    let scale = eps_at(incre);
+    let scale = f64::from_bits((1023 - 600) << 52);
     if x.is_infinite() || y.is_infinite() {
         return f64::INFINITY;
     }
@@ -1619,6 +1619,16 @@ mod tests {
     use super::vectors;
     use super::*;
 
+    /// ZMATH-HYPOT-01: sizes whose squares leave f64's range, where hypot.zig answers NaN.
+    #[test]
+    fn hypot_at_the_ends_of_the_range() {
+        for (k, want) in [(1e300, 5e300), (1e200, 5e200), (1e-200, 5e-200), (1e-300, 5e-300), (1e-320, 5e-320)] {
+            let got = hypot(3.0 * k, -4.0 * k);
+            assert!((got - want).abs() <= want * 1e-3 * f64::from(u8::from(want < 1e-307)) + want * 4e-16, "{got:e}");
+        }
+        assert_eq!(hypot(1.7e308, 1.7e308), f64::INFINITY);
+    }
+
     /// Whether Rust's std answers other bits than the Zig, and whether it is only a NaN's sign or payload.
     fn tally(std_bits: u64, want: u64, differs: &mut usize, nan_only: &mut usize) {
         if std_bits != want {
@@ -1685,7 +1695,12 @@ mod tests {
         check1("acos", acos, Some(f64::acos), vectors::ACOS);
         check1("log10", log10, Some(f64::log10), vectors::LOG10);
         check1("cbrt", cbrt, Some(f64::cbrt), vectors::CBRT);
-        check2("hypot", hypot, f64::hypot, vectors::HYPOT);
+        // the Zig's NaN for two finite numbers is the defect ZMATH-HYPOT-01 repairs, and no reference
+        let (wrong, right): (Vec<_>, Vec<_>) = vectors::HYPOT.iter().partition(|&&(a, b, want)| {
+            f64::from_bits(a).is_finite() && f64::from_bits(b).is_finite() && f64::from_bits(want).is_nan()
+        });
+        assert_eq!(wrong.len(), 8);
+        check2("hypot", hypot, f64::hypot, &right);
     }
 
     #[test]
