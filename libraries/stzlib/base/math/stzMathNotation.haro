@@ -1,0 +1,501 @@
+#=====================================================================#
+#  STZMATHNOTATION -- the notation of a label, $...$ (DN10), moved     #
+#  from base/graph/stzMathDiagram.ring on 2026-09-26 (decision 6 of   #
+#  base/math/CHARTER.md: notation is mathematics, the draw path is not) #
+#=====================================================================#
+#
+# THE CUT, AND NOTHING ELSE. This file is lines 1230-1473 of
+# stzMathDiagram.ring as they stood at edae36a05, moved whole: the same
+# table, the same reader, the same refusals, the same run list
+# [ cText, nDx, nDy, nSize ] that _DrawShape's text branch and
+# _MeasureTextAt in the diagram still consume. A probe over sixteen labels
+# and the DN10 section of gg_adversarial ran before and after the move and
+# answered the same bytes. Functions resolve at call time in Ring, so this
+# file loads after the diagram and the diagram's two callers find them.
+#
+# WHAT GROWS HERE NEXT (M1's last step): fractions, roots, sums with their
+# limits, and matrices -- as stacked runs within the same contract. A run
+# KIND (a rule line for a fraction bar) would change the contract, and is
+# routed to graphics (MATH-NOTATION-RULE-01) rather than cut.
+
+#---------------------------------------------------------------------#
+#  NOTATION IN A LABEL (DN10)                                          #
+#---------------------------------------------------------------------#
+
+# A LABEL MAY CARRY MATHEMATICAL NOTATION, written between dollar signs
+# as TeX has written it for forty years: "the area is $a^2$" or
+# "$\\alpha \\le \\beta$". Text outside the dollars is prose and is left
+# exactly alone.
+#
+# WHAT THIS IS NOT. It is not TeX, and calling it TeX would be the kind
+# of overclaim this project refuses. TeX is a typesetting system; this
+# is a reader for the notation the pictures in this library actually
+# need -- superscripts, subscripts, Greek letters and the common
+# operators -- laid out with the font that is already measuring every
+# other label. Everything outside that is REFUSED BY NAME, so an author
+# who writes \\frac is told it is not here rather than shown a label
+# with a stray word in it.
+#
+# WHY IT NEEDED NOTHING FROM THE SOLVER. A label reaches the solver as a
+# BOX, and it always has. Notation changes what is inside the box and how
+# tall it is; a superscript raises the ascent and a subscript lowers the
+# descent, and the constraint machinery goes on holding a rectangle off
+# the ink exactly as before. That is why this arrives as a slice of the
+# text layer and not as a feature of the plane.
+#
+# A LABEL BECOMES RUNS: [ cText, nDx, nDy, nSize ], a piece of string at
+# an offset from the label's own left edge and baseline, at its own size.
+# The renderer draws each run; the measurer takes their union. One list,
+# two consumers, no second description of the same thing.
+
+# The symbols this reader knows, by their TeX names. A closed table: an
+# unknown command is an error and never a guess, because a label that
+# silently drops a word is worse than one that refuses to be drawn.
+func StzNotationSymbol(ptName)
+	tC = "" + ptName
+	vA = [
+		[ "alpha", "α" ], [ "beta", "β" ], [ "gamma", "γ" ], [ "delta", "δ" ],
+		[ "epsilon", "ε" ], [ "zeta", "ζ" ], [ "eta", "η" ], [ "theta", "θ" ],
+		[ "iota", "ι" ], [ "kappa", "κ" ], [ "lambda", "λ" ], [ "mu", "μ" ],
+		[ "nu", "ν" ], [ "xi", "ξ" ], [ "pi", "π" ], [ "rho", "ρ" ],
+		[ "sigma", "σ" ], [ "tau", "τ" ], [ "phi", "φ" ], [ "chi", "χ" ],
+		[ "psi", "ψ" ], [ "omega", "ω" ],
+		[ "Gamma", "Γ" ], [ "Delta", "Δ" ], [ "Theta", "Θ" ], [ "Lambda", "Λ" ],
+		[ "Xi", "Ξ" ], [ "Pi", "Π" ], [ "Sigma", "Σ" ], [ "Phi", "Φ" ],
+		[ "Psi", "Ψ" ], [ "Omega", "Ω" ],
+		[ "le", "≤" ], [ "ge", "≥" ], [ "ne", "≠" ], [ "approx", "≈" ],
+		[ "equiv", "≡" ], [ "pm", "±" ], [ "mp", "∓" ], [ "times", "×" ],
+		[ "div", "÷" ], [ "cdot", "·" ], [ "to", "→" ], [ "gets", "←" ],
+		[ "mapsto", "↦" ], [ "infty", "∞" ], [ "deg", "°" ], [ "sqrt", "√" ],
+		[ "angle", "∠" ], [ "perp", "⊥" ], [ "parallel", "∥" ],
+		[ "in", "∈" ], [ "notin", "∉" ], [ "subset", "⊂" ], [ "subseteq", "⊆" ],
+		[ "cup", "∪" ], [ "cap", "∩" ], [ "emptyset", "∅" ],
+		[ "sum", "∑" ], [ "prod", "∏" ], [ "int", "∫" ], [ "partial", "∂" ],
+		[ "nabla", "∇" ], [ "forall", "∀" ], [ "exists", "∃" ],
+		[ "prime", "′" ], [ "ldots", "…" ], [ "cong", "≅" ], [ "sim", "∼" ],
+		[ "propto", "∝" ], [ "therefore", "∴" ], [ "circ", "∘" ] ]
+	for i = 1 to Len(vA)
+		if vA[i][1] = tC  return vA[i][2]  end
+	end
+	return ""
+end
+# Does this label carry notation at all? A label with no dollar sign is
+# prose, and takes the path it has always taken.
+func StzHasNotation(ptText)
+	return StzFindFirst("$", "" + ptText) > 0
+end
+# A LABEL AS RUNS, plus the box they occupy:
+#   [ aRuns, nWidth, nAscent, nDescent ]
+# The font is asked for every piece, so the box is measured and never
+# estimated -- which is what lets a name with a superscript keep its
+# clearances honestly.
+func StzNotationRuns(ptText, pnSize, poFont)
+	vOut = []
+	tC = "" + ptText
+	nN = Len(tC)
+	xI = 1
+	xX = 0
+	# outside the dollars is prose; inside is notation
+	while xI <= nN
+		xD = _NtFindFrom(tC, "$", xI)
+		if xD = 0
+			xX = _NtRun(vOut, StzStringSection(tC, xI, nN), xX, 0, pnSize, poFont)
+			xI = nN + 1
+			loop
+		end
+		if xD > xI
+			xX = _NtRun(vOut, StzStringSection(tC, xI, xD - 1), xX, 0, pnSize, poFont)
+		end
+		xE = _NtFindFrom(tC, "$", xD + 1)
+		if xE = 0
+			StzRaise("StzNotationRuns: a dollar sign opens notation and nothing closes " +
+				"it in '" + ptText + "' -- notation is written between two of them.")
+		end
+		if xE > xD + 1
+			xX = _NtMath(vOut, StzStringSection(tC, xD + 1, xE - 1), xX, 0, pnSize, poFont, 1)
+		end
+		xI = xE + 1
+	end
+	nA = 0
+	nD = 0
+	for xI = 1 to Len(vOut)
+		xM = poFont.MetricsOf(vOut[xI][1], vOut[xI][4])
+		xM = [ _NtDec(xM[1]), _NtDec(xM[2]) ]
+		if xM[1] - vOut[xI][3] > nA  nA = xM[1] - vOut[xI][3]  end
+		if xM[2] + vOut[xI][3] > nD  nD = xM[2] + vOut[xI][3]  end
+	end
+	return [ vOut, xX, nA, nD ]
+end
+# one piece of literal text, placed and measured
+func _NtRun(pxRuns, ptText, pnX, pnDy, pnSize, poFont)
+	if ptText = ""  return pnX  end
+	pxRuns + [ ptText, pnX, pnDy, pnSize ]
+	return pnX + _NtDec(poFont.WidthOf(ptText, pnSize))
+end
+# NOTATION, READ ONE PIECE AT A TIME. A backslash names a symbol, a caret
+# raises what follows and an underscore lowers it, braces group, and
+# anything else is itself. Three levels of script are allowed and a
+# fourth is refused: a label is a label.
+func _NtMath(pxRuns, ptSrc, pnX, pnDy, pnSize, poFont, pnDepth)
+	if pnDepth > 3
+		StzRaise("StzNotationRuns: '" + ptSrc + "' stacks scripts more than three " +
+			"deep -- that is an equation rather than a label.")
+	end
+	tC = "" + ptSrc
+	nN = Len(tC)
+	xI = 1
+	xX = pnX
+	tLit = ""
+	while xI <= nN
+		xCh = tC[xI]
+		# Char(92), NEVER a backslash literal. Ring collapses \ inside a
+		# longer string but leaves "\\" ON ITS OWN as TWO bytes, so comparing
+		# a single character to it can never be true -- the same hazard as the
+		# NL and TAB constants, and the same cure.
+		if xCh = Char(92)
+			xX = _NtRun(pxRuns, tLit, xX, pnDy, pnSize, poFont)
+			tLit = ""
+			xJ = xI + 1
+			tName = ""
+			while xJ <= nN and _NtIsAlpha(tC[xJ])
+				tName += tC[xJ]
+				xJ++
+			end
+			if tName = ""
+				StzRaise("StzNotationRuns: a backslash names a symbol, and '" + ptSrc +
+					"' has one naming nothing.")
+			end
+			# STRUCTURES (M1's last step, 2026-09-26): a fraction, a root
+			# over a braced argument and a matrix take braced arguments and
+			# are laid out as STACKED RUNS -- more pieces of text at their own
+			# offsets and sizes, within the contract the diagram draws. This
+			# is still not TeX: a closed set of four structures with a fixed
+			# number of arguments each, no macro, no environment, refused by
+			# name past that.
+			if tName = "frac"
+				xR = _NtFrac(pxRuns, tC, xJ, xX, pnDy, pnSize, poFont, pnDepth)
+				xX = xR[1]
+				xI = xR[2]
+				loop
+			elseif tName = "sqrt" and xJ <= nN and tC[xJ] = "{"
+				xR = _NtRoot(pxRuns, tC, xJ, xX, pnDy, pnSize, poFont, pnDepth)
+				xX = xR[1]
+				xI = xR[2]
+				loop
+			elseif tName = "matrix"
+				xR = _NtMatrix(pxRuns, tC, xJ, xX, pnDy, pnSize, poFont, pnDepth)
+				xX = xR[1]
+				xI = xR[2]
+				loop
+			end
+			xSym = StzNotationSymbol(tName)
+			if xSym = ""
+				StzRaise("StzNotationRuns: this reader does not know '" + Char(92) + tName +
+					"'. It reads superscripts, subscripts, Greek letters, the " +
+					"common operators, \\frac, \\sqrt{}, \\matrix{} and stacked limits " +
+					"on a big operator, and refuses everything else by name rather " +
+					"than guessing -- see StzNotationSymbol for the whole table.")
+			end
+			# AND THE FONT MUST BE ABLE TO DRAW IT. A shaper answers glyph
+			# id 0 for a character it has no glyph for, and drawing that
+			# puts a hollow box in the picture -- which is the one outcome
+			# worse than a refusal, because it looks like a decision. The
+			# table maps a name to a character and is the same everywhere;
+			# whether the character can be drawn belongs to the font, and
+			# is checked against the font actually in use.
+			if not _NtFontHas(poFont, xSym, pnSize)
+				StzRaise("StzNotationRuns: this font has no glyph for '" + Char(92) +
+					tName + "', so drawing it would put a hollow box in the " +
+					"picture. Choose a font that carries it, or write it another way.")
+			end
+			xSign = xX
+			xX = _NtRun(pxRuns, xSym, xX, pnDy, pnSize, poFont)
+			xI = xJ
+			# A BIG OPERATOR TAKES ITS LIMITS STACKED: under and over the
+			# sign, centred on it, rather than as scripts to its right
+			if (tName = "sum" or tName = "prod" or tName = "int") and xI <= nN and
+			   (tC[xI] = "_" or tC[xI] = "^")
+				xR = _NtLimits(pxRuns, tC, xI, xSign, xX, pnDy, pnSize, poFont, pnDepth)
+				xX = xR[1]
+				xI = xR[2]
+			end
+		elseif xCh = "^" or xCh = "_"
+			xX = _NtRun(pxRuns, tLit, xX, pnDy, pnSize, poFont)
+			tLit = ""
+			xA = _NtArg(tC, xI + 1)
+			if xA[1] = ""
+				StzRaise("StzNotationRuns: '" + xCh + "' raises or lowers what comes " +
+					"after it, and nothing comes after it in '" + ptSrc + "'.")
+			end
+			xSz = pnSize * 0.72
+			xDy = pnDy - pnSize * 0.40
+			if xCh = "_"  xDy = pnDy + pnSize * 0.20  end
+			xX = _NtMath(pxRuns, xA[1], xX, xDy, xSz, poFont, pnDepth + 1)
+			xI = xA[2]
+		elseif xCh = "{" or xCh = "}"
+			StzRaise("StzNotationRuns: braces group what a script raises or lowers, " +
+				"and '" + ptSrc + "' has one standing on its own.")
+		else
+			tLit += xCh
+			xI++
+		end
+	end
+	xX = _NtRun(pxRuns, tLit, xX, pnDy, pnSize, poFont)
+	return xX
+end
+# A SUB-EXPRESSION LAID OUT ON ITS OWN, so it can be measured before it
+# is placed: its runs start at x = 0 and dy = 0, and the caller shifts
+# them. Answers [ aRuns, nWidth ].
+func _NtSub(ptSrc, pnSize, poFont, pnDepth)
+	vA = []
+	xW = _NtMath(vA, ptSrc, 0, 0, pnSize, poFont, pnDepth)
+	return [ vA, xW ]
+end
+# the runs of a sub-expression, appended at an offset
+func _NtPlace(pxRuns, pxSub, pnX, pnDy)
+	for k = 1 to Len(pxSub)
+		pxRuns + [ pxSub[k][1], pxSub[k][2] + pnX, pxSub[k][3] + pnDy, pxSub[k][4] ]
+	end
+end
+# A BAR as a run of text: box-drawing horizontals join edge to edge and
+# make one line; an em dash is the fallback; a font with neither refuses,
+# because a bar that is a row of hyphens is the hollow box's cousin.
+# Answers [ cText, nWidth ].
+func _NtBar(poFont, pnWidth, pnSize)
+	vtTry = [ "─", "—" ]
+	for t = 1 to 2
+		xC = vtTry[t]
+		if not _NtFontHas(poFont, xC, pnSize)  loop  end
+		xW1 = _NtDec(poFont.WidthOf(xC, pnSize))
+		if xW1 <= 0  loop  end
+		nK = Ceil(Float(pnWidth) / Float(xW1))
+		if nK < 1  nK = 1  end
+		tBar = ""
+		for i = 1 to nK  tBar += xC  end
+		return [ tBar, _NtDec(poFont.WidthOf(tBar, pnSize)) ]
+	end
+	StzRaise("StzNotationRuns: this font has no glyph for a bar (a box-drawing line " +
+		"or an em dash), so a fraction or a root cannot be drawn with it.")
+end
+# a braced argument, or a refusal that names the structure
+func _NtBraced(ptSrc, pnFrom, ptWhat, ptWhich)
+	if pnFrom > Len(ptSrc) or ptSrc[pnFrom] != "{"
+		StzRaise("StzNotationRuns: " + Char(92) + ptWhat + " takes " + ptWhich +
+			" in braces, and '" + ptSrc + "' does not give it.")
+	end
+	return _NtArg(ptSrc, pnFrom)
+end
+# \frac{numerator}{denominator}: the two stacked at 0.85 of the size on
+# either side of a bar drawn at the axis, the whole as wide as the wider
+func _NtFrac(pxRuns, ptSrc, pnFrom, pnX, pnDy, pnSize, poFont, pnDepth)
+	xA1 = _NtBraced(ptSrc, pnFrom, "frac", "a numerator and a denominator")
+	xA2 = _NtBraced(ptSrc, xA1[2], "frac", "a denominator after the numerator")
+	xS = pnSize * 0.85
+	xN = _NtSub(xA1[1], xS, poFont, pnDepth + 1)
+	xD = _NtSub(xA2[1], xS, poFont, pnDepth + 1)
+	nW = _NtMax(xN[2], xD[2]) + xS * 0.3
+	xB = _NtBar(poFont, nW, xS)
+	if xB[2] > nW  nW = xB[2]  end
+	_NtPlace(pxRuns, xN[1], pnX + (nW - xN[2]) / 2, pnDy - pnSize * 0.72)
+	pxRuns + [ xB[1], pnX + (nW - xB[2]) / 2, pnDy - pnSize * 0.30, xS ]
+	_NtPlace(pxRuns, xD[1], pnX + (nW - xD[2]) / 2, pnDy + pnSize * 0.55)
+	return [ pnX + nW + pnSize * 0.1, xA2[2] ]
+end
+# \sqrt{argument}: the radical sign, the argument, and a bar over it
+func _NtRoot(pxRuns, ptSrc, pnFrom, pnX, pnDy, pnSize, poFont, pnDepth)
+	xA = _NtBraced(ptSrc, pnFrom, "sqrt", "what is under the root")
+	xSym = StzNotationSymbol("sqrt")
+	if not _NtFontHas(poFont, xSym, pnSize)
+		StzRaise("StzNotationRuns: this font has no glyph for the radical sign.")
+	end
+	xX = _NtRun(pxRuns, xSym, pnX, pnDy, pnSize, poFont)
+	xU = _NtSub(xA[1], pnSize, poFont, pnDepth + 1)
+	xB = _NtBar(poFont, xU[2] + pnSize * 0.1, pnSize * 0.85)
+	pxRuns + [ xB[1], xX, pnDy - pnSize * 0.86, pnSize * 0.85 ]
+	_NtPlace(pxRuns, xU[1], xX + pnSize * 0.05, pnDy)
+	return [ xX + _NtMax(xU[2] + pnSize * 0.1, xB[2]), xA[2] ]
+end
+# the limits of a big operator: _{lower} and ^{upper} in either order,
+# each centred on the sign at 0.6 of the size, under and over it
+func _NtLimits(pxRuns, ptSrc, pnFrom, pnXSign, pnXAfter, pnDy, pnSize, poFont, pnDepth)
+	xI = pnFrom
+	tLo = ""  tHi = ""
+	bLo = false  bHi = false
+	for k = 1 to 2
+		if xI > Len(ptSrc)  exit  end
+		if ptSrc[xI] = "_" and not bLo
+			xA = _NtArg(ptSrc, xI + 1)
+			tLo = xA[1]  bLo = true  xI = xA[2]
+		elseif ptSrc[xI] = "^" and not bHi
+			xA = _NtArg(ptSrc, xI + 1)
+			tHi = xA[1]  bHi = true  xI = xA[2]
+		else
+			exit
+		end
+	end
+	xS = pnSize * 0.6
+	wSign = pnXAfter - pnXSign
+	xCx = pnXSign + wSign / 2
+	xW = wSign
+	if bLo
+		xLo = _NtSub(tLo, xS, poFont, pnDepth + 1)
+		_NtPlace(pxRuns, xLo[1], xCx - xLo[2] / 2, pnDy + pnSize * 0.78)
+		if xLo[2] > xW  xW = xLo[2]  end
+	end
+	if bHi
+		xHi = _NtSub(tHi, xS, poFont, pnDepth + 1)
+		_NtPlace(pxRuns, xHi[1], xCx - xHi[2] / 2, pnDy - pnSize * 0.92)
+		if xHi[2] > xW  xW = xHi[2]  end
+	end
+	return [ xCx + xW / 2 + pnSize * 0.1, xI ]
+end
+# \matrix{a, b; c, d}: rows parted by semicolons, cells by commas, each
+# cell notation; columns as wide as their widest cell, rows a line
+# apart, the whole centred on the axis between brackets scaled to it
+func _NtMatrix(pxRuns, ptSrc, pnFrom, pnX, pnDy, pnSize, poFont, pnDepth)
+	xA = _NtBraced(ptSrc, pnFrom, "matrix", "its rows, cells parted by commas and rows by semicolons")
+	vRows = _NtSplit(xA[1], ";")
+	nR = Len(vRows)
+	vCells = []
+	nC = 0
+	for r = 1 to nR
+		vC = _NtSplit(vRows[r], ",")
+		if r = 1  nC = Len(vC)  end
+		if Len(vC) != nC
+			StzRaise("StzNotationRuns: row " + StzTextOf(r) + " of the matrix has " + StzTextOf(Len(vC)) +
+				" cell(s) where row 1 has " + StzTextOf(nC) + " -- a matrix is rectangular.")
+		end
+		vCells + vC
+	end
+	if nR > 6 or nC > 6
+		StzRaise("StzNotationRuns: a " + StzTextOf(nR) + " x " + StzTextOf(nC) + " matrix is a picture, not a label -- " +
+			"six a side is the most a label holds.")
+	end
+	xS = pnSize * 0.9
+	vSub = []
+	vnW = []
+	for c = 1 to nC  vnW + 0  end
+	for r = 1 to nR
+		vRow = []
+		for c = 1 to nC
+			xCell = ring_trim(vCells[r][c])
+			if xCell = ""
+				StzRaise("StzNotationRuns: cell (" + StzTextOf(r) + ", " + StzTextOf(c) + ") of the matrix is empty.")
+			end
+			xU = _NtSub(xCell, xS, poFont, pnDepth + 1)
+			vRow + xU
+			if xU[2] > vnW[c]  vnW[c] = xU[2]  end
+		end
+		vSub + vRow
+	end
+	nGap = xS * 0.6
+	nPitch = xS * 1.3
+	nH = nR * nPitch
+	nBs = nH * 0.78
+	if nBs < pnSize  nBs = pnSize  end
+	xX = pnX
+	nBw = _NtDec(poFont.WidthOf("[", nBs))
+	pxRuns + [ "[", xX, pnDy + nH / 2 - nPitch * 0.55 - nBs * 0.05, nBs ]
+	xX += nBw + xS * 0.15
+	for c = 1 to nC
+		for r = 1 to nR
+			# rows centred on the axis; a single row sits on the baseline
+			xDyr = pnDy + (r - (nR + 1) / 2) * nPitch
+			if nR > 1  xDyr += xS * 0.3  end
+			_NtPlace(pxRuns, vSub[r][c][1], xX + (vnW[c] - vSub[r][c][2]) / 2, xDyr)
+		end
+		xX += vnW[c]
+		if c < nC  xX += nGap  end
+	end
+	xX += xS * 0.15
+	pxRuns + [ "]", xX, pnDy + nH / 2 - nPitch * 0.55 - nBs * 0.05, nBs ]
+	xX += _NtDec(poFont.WidthOf("]", nBs))
+	return [ xX, xA[2] ]
+end
+# split at a separator outside braces
+func _NtSplit(ptSrc, ptSep)
+	vA = []
+	nD = 0
+	tCur = ""
+	for i = 1 to Len(ptSrc)
+		xCh = ptSrc[i]
+		if xCh = "{"  nD++  end
+		if xCh = "}"  nD--  end
+		if xCh = ptSep and nD = 0
+			vA + tCur
+			tCur = ""
+		else
+			tCur += xCh
+		end
+	end
+	vA + tCur
+	return vA
+end
+# what a script applies to: a braced group, or the single character
+# after it -- TeX's own rule, and the one an author expects
+func _NtArg(ptSrc, pnFrom)
+	nN = Len(ptSrc)
+	if pnFrom > nN  return [ "", pnFrom ]  end
+	if ptSrc[pnFrom] != "{"
+		return [ ptSrc[pnFrom], pnFrom + 1 ]
+	end
+	nD = 0
+	xI = pnFrom
+	while xI <= nN
+		if ptSrc[xI] = "{"  nD++  end
+		if ptSrc[xI] = "}"
+			nD--
+			if nD = 0
+				return [ StzStringSection(ptSrc, pnFrom + 1, xI - 1), xI + 1 ]
+			end
+		end
+		xI++
+	end
+	StzRaise("StzNotationRuns: a brace opens a group and nothing closes it in '" +
+		ptSrc + "'.")
+end
+# a shaper answers glyph id 0 -- .notdef -- for a character the font
+# does not carry
+func _NtFontHas(poFont, ptSym, pnSize)
+	xG = poFont.GlyphsOf(ptSym, pnSize)
+	for i = 1 to Len(xG)
+		if xG[i][1] = 0  return false  end
+	end
+	return Len(xG) > 0
+end
+func _NtIsAlpha(xPc)
+	nA = Ascii(xPc)
+	return (nA >= 65 and nA <= 90) or (nA >= 97 and nA <= 122)
+end
+# the next occurrence at or after a position. Ring's own find has no
+# from-position form, and slicing the tail to search it is the engine's
+# recorded O(position) trap -- so the scan is done here, one byte at a
+# time, over a label rather than over a buffer.
+func _NtFindFrom(ptHay, ptNeedle, pnFrom)
+	nN = Len(ptHay)
+	nM = Len(ptNeedle)
+	if nM = 0 or pnFrom > nN  return 0  end
+	for i = pnFrom to nN - nM + 1
+		xB = true
+		for k = 1 to nM
+			if ptHay[i + k - 1] != ptNeedle[k]  xB = false  exit  end
+		end
+		if xB  return i  end
+	end
+	return 0
+end
+
+# the larger of two numbers: the library's own Max takes one list, Haro's built-in two numbers, and a call
+# with two arguments meets the library's
+func _NtMax(pnA, pnB)
+	if pnA >= pnB
+		return pnA
+	end
+	return pnB
+end
+
+# a number the font answers -- a float, or an integer when it is whole -- as a decimal, the kind this file computes
+# in and its callers read, since a float mixes with no other number
+func _NtDec(pnX)
+	return Decimal(Float(pnX), 12)
+end
