@@ -328,6 +328,12 @@ same check and the same client certificate, as libcurl's does. The library was n
   601 ms, where the Zig takes 192 to 320. The second is the encryption, Mbed TLS where the Zig has
   Windows' own: over HTTP/1.1 the same pages take the same time (560 to 624 ms against 205 to 225).
 
+**stz_reactor compiles the same client**, so it has HTTP/2 too, as the Zig's does. a7bac61d9 left it unable to build; the
+commit after it repairs that: reactor_guard 208 of 208, 34 library programs none worse, sha256
+be4bf93ed1ce901428a6055f0e0bd5f47434389a86b2202c8691d34da3076c33. The one asked for in part 4a (from 6a6e00b0a) speaks
+HTTP/1.1 and is right as it is: it never turns the certificate check off, so the fault above could not reach it. stz_ws
+is byte for byte the one of 6a6e00b0a.
+
 **What differs from the Zig**, by choice: pages asked together open a connection each, where HTTP/2 could carry them on
 one; and the receive windows are 10 and 16 MiB from the first frame.
 
