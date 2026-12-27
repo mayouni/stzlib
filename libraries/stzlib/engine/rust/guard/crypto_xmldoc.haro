@@ -13,11 +13,11 @@
 # RUN, from this folder:   STZ_CRYPTO_DLL=<library under test> haro crypto_xmldoc.haro
 # The exit code is the number of assertions that failed or did not run.
 #
-# ASSERTION COUNT: 99
+# ASSERTION COUNT: 102
 
 $nPass = 0
 $nFail = 0
-$nExpected = 99
+$nExpected = 102
 $tDll = SysGet("STZ_CRYPTO_DLL")
 if $tDll = "" or not FExists($tDll)
 	? "GUARD CANNOT RUN: STZ_CRYPTO_DLL does not name a library"
@@ -243,6 +243,14 @@ Chk("and the first of them is still told apart: the same attribute by two such p
 	StzEngineXmlDocWhy(StzEngineXmlDocRead("<r xmlns:a='" + $tLong + "' xmlns:b='" + $tLong + "'><x a:k='1' b:k='2'/></r>")), "malformed")
 Chk("an undeclared prefix twice", StzEngineXmlDocWhy(StzEngineXmlDocRead("<x z:k='1' z:k='2'/>")), "malformed")
 Chk("a namespace declared twice on one element", StzEngineXmlDocWhy(StzEngineXmlDocRead("<x xmlns:a='1' xmlns:a='2'/>")), "malformed")
+
+# three lines asked by stzlib-security
+Chk("40 elements of 255 attributes under an address of 256 KB",
+	Quick("<r xmlns:p='" + Copy("u", 256 * 1024) + "'>" + Copy("<a" + Prefixed(255) + "/>", 40) + "</r>"), "quick")
+Chk("one attribute by two prefixes of one address, declared on two levels",
+	StzEngineXmlDocWhy(StzEngineXmlDocRead("<r xmlns:a='u'><x xmlns:b='u' a:k='1' b:k='2'/></r>")), "malformed")
+Chk("one local name under two addresses is two attributes",
+	StzEngineXmlDocWhy(StzEngineXmlDocRead("<r xmlns:a='u' xmlns:b='v'><x a:k='1' b:k='2'/></r>")), "")
 
 ? "scene 6: an indented document has a size it stops at"
 $nIndentDoc = StzEngineXmlDocRead(Copy("<a>", 127) + Copy("<b/>", 600000) + Copy("</a>", 127))
