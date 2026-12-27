@@ -20,6 +20,8 @@ Every item was confirmed with a second, different call unless marked otherwise.
 
 ## stzStochasticSolver (stats/stzStochasticSolver.haro)
 
+FIXED 2026-12-28, all but SetVariableNames: the four solver types build an exact linear problem and hand it to stzLinearSolver; the status is the real one; the integer and binary marks are kept; evaluateExpression reads any arithmetic; the operator and the expression are checked everywhere. Guard: test/stats/stochastic_solver_narrated.haro. The table below describes the class as it was.
+
 | method | symptom | cause | evidence |
 |---|---|---|---|
 | solveExpectedValue, solveRobust, solveChanceConstrained (Solve with solver types expected, robust, chance) | every variable stays at its lower bound | the assignment loop does `_sol_ = _aSolution_[i]` and then `_sol_[2] = _nValue_`: Ring copies a list on assignment, so the stored pair is never updated | scenario problem with x + y <= d (x, y in 0..10): solution [ 0, 0 ]; one variable x in 0..3, x <= 2, maximize x: solution [ x, 0 ]; the same on the robust and chance types. A four-line Ring script confirms the copy: a = [["x",0]]; s = a[1]; s[2] = 5 leaves a[1][2] at 0 |

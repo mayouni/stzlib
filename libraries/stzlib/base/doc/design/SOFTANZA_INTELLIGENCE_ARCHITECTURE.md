@@ -1040,8 +1040,10 @@ WHAT EXISTS (verified -- the honest ledger):
 - stzMultiObjectiveSolver: NSGA-II GENUINELY IMPLEMENTED (non-dominated
   sorting, crowding distance, Pareto front, best-compromise) -- the most
   complete real optimizer in the Ring layer today.
-- stzStochasticSolver: scenarios + chance constraints; four modes real but
-  all reduce to greedy under scenario weighting.
+- stzStochasticSolver: scenarios + chance constraints; since 2026-12-28 the
+  four modes build an exact linear problem and hand it to stzLinearSolver
+  (simplex, or branch and bound). Before, they reduced to a greedy pass that
+  kept no constraint.
 - stzCoeffExtractor: the shared expression parser -- fragile substring
   parsing + a numerical-differentiation fallback over eval(); its own
   header warns about it; flagged #TODO for replacement.
