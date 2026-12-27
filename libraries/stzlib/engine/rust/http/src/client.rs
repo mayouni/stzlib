@@ -1,4 +1,5 @@
-//! The HTTP/1.1 transport: what curlcore.zig asks of libcurl, written on std::net.
+//! The HTTP transport: what curlcore.zig asks of libcurl, written on std::net. https offers HTTP/2 and speaks it when
+//! the server chooses it (h2.rs, RUST-HTTP2-01); what follows is the request itself, and HTTP/1.1.
 //!
 //! One request: the method by its code (GET 0, POST 1, PUT 2, DELETE 3, HEAD 4, OPTIONS 5, PATCH 6); the caller's
 //! headers, one per line, each replacing a header of the same name the client writes itself (Host, User-Agent
@@ -31,6 +32,7 @@
 
 use crate::cookies::Jar;
 use crate::decode::{self, Bad, Decoder};
+use crate::h2;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
@@ -40,6 +42,8 @@ use std::time::{Duration, Instant};
 pub const USER_AGENT: &str = "Softanza-HTTP/2.0";
 /// CURLOPT_MAXREDIRS as curlcore.zig sets it.
 const MAX_REDIRS: u32 = 10;
+/// How often a request the server refused unread is sent again (libcurl's CONN_MAX_RETRIES).
+const MAX_REFUSED: u32 = 5;
 /// How many idle connections the process keeps.
 const MAX_IDLE: usize = 8;
 /// A download gives up when a read waits this long for a byte (CURLOPT_LOW_SPEED_TIME, 60 s).
@@ -67,7 +71,12 @@ pub fn mask_headers(f: impl FnOnce(&mut [u8]) -> usize) -> usize {
     f(h.as_mut_slice())
 }
 
-/// 1 once a request over HTTP/1.x has succeeded; 0 before.
+/// Adds to the captured header block what an HTTP/2 answer says, written as HTTP/1's lines.
+pub fn last_headers_push(text: &[u8]) {
+    lock(&HEADERS).extend_from_slice(text);
+}
+
+/// The version of the last request that succeeded: 1 for HTTP/1.x, 2 for HTTP/2; 0 before any.
 pub fn last_http_version() -> i32 {
     LAST_HTTP_VERSION.load(Ordering::Relaxed)
 }
@@ -250,7 +259,7 @@ pub enum Fail {
     TooLarge,
 }
 
-fn curl(s: &str) -> Fail {
+pub fn curl(s: &str) -> Fail {
     Fail::Curl(s.to_string())
 }
 
@@ -365,27 +374,53 @@ enum Wire {
     Tls(Box<stz_tls::Session>),
 }
 
-struct Conn {
+pub struct Conn {
     s: Wire,
     buf: Vec<u8>,
     pos: usize,
+    /// HTTP/2, when the server chose it
+    h2: Option<Box<h2::State>>,
+}
+
+/// What a TLS connection was opened under: whether the certificate was checked, and this side's own certificate. A kept
+/// connection serves only a request that asks for the same, so one opened without the check never answers one with it.
+#[derive(Clone, PartialEq)]
+struct Trust {
+    verify: bool,
+    cert: Option<Vec<u8>>,
+    key: Option<Vec<u8>>,
+}
+
+impl Trust {
+    fn of(opts: &Options) -> Trust {
+        match (&opts.sslcert, &opts.sslkey) {
+            (Some(c), Some(k)) => Trust { verify: opts.verify, cert: Some(c.clone()), key: Some(k.clone()) },
+            _ => Trust { verify: opts.verify, cert: None, key: None },
+        }
+    }
 }
 
 struct Idle {
     host: String,
     port: u16,
-    secure: bool,
+    /// None for plain http
+    trust: Option<Trust>,
     conn: Conn,
 }
 
 /// When the request must be done (None: no total timeout), and how long one read may wait when there is none.
 #[derive(Clone, Copy)]
-struct Clock {
+pub struct Clock {
     deadline: Option<Instant>,
     stall: Option<Duration>,
 }
 
 impl Clock {
+    /// For a last word nobody waits for.
+    pub fn soon() -> Clock {
+        Clock { deadline: Instant::now().checked_add(Duration::from_millis(200)), stall: None }
+    }
+
     fn wait(&self) -> Result<Option<Duration>, Fail> {
         match self.deadline {
             Some(d) => {
@@ -409,12 +444,48 @@ fn io_fail(e: &std::io::Error, receiving: bool) -> Fail {
 }
 
 impl Conn {
-    /// Reads more bytes into the buffer; Ok(0) at the end of the stream.
-    fn fill(&mut self, clock: Clock) -> Result<usize, Fail> {
-        if self.pos > 0 && self.pos == self.buf.len() {
+    fn over(s: Wire) -> Conn {
+        Conn { s, buf: Vec::new(), pos: 0, h2: None }
+    }
+
+    /// Drops what was read from the buffer: all of it, or once there is much.
+    fn tidy(&mut self) {
+        if self.pos == self.buf.len() {
             self.buf.clear();
             self.pos = 0;
+        } else if self.pos > 64 * 1024 {
+            self.buf.drain(..self.pos);
+            self.pos = 0;
         }
+    }
+
+    /// The bytes received and not yet read, and how many of them are.
+    pub fn unread(&self) -> &[u8] {
+        &self.buf[self.pos..]
+    }
+    pub fn used(&mut self, n: usize) {
+        self.pos = (self.pos + n).min(self.buf.len());
+    }
+
+    /// What has already come over TLS, without waiting: None when nothing has, Some(0) at the end of the stream.
+    pub fn fill_now(&mut self) -> Result<Option<usize>, Fail> {
+        self.tidy();
+        let Wire::Tls(t) = &mut self.s else { return Ok(None) };
+        let mut chunk = [0u8; 16 * 1024];
+        match t.read(&mut chunk, Some(Instant::now())) {
+            Ok(n) => {
+                self.buf.extend_from_slice(&chunk[..n]);
+                Ok(Some(n))
+            }
+            Err(stz_tls::ReadError::Closed) => Ok(Some(0)),
+            Err(stz_tls::ReadError::Timeout) => Ok(None),
+            Err(stz_tls::ReadError::Failed) => Err(curl("Failure when receiving data from the peer")),
+        }
+    }
+
+    /// Reads more bytes into the buffer; Ok(0) at the end of the stream.
+    pub fn fill(&mut self, clock: Clock) -> Result<usize, Fail> {
+        self.tidy();
         let wait = clock.wait()?;
         let mut chunk = [0u8; 16 * 1024];
         let s = match &mut self.s {
@@ -475,7 +546,7 @@ impl Conn {
         Ok(out)
     }
 
-    fn send(&mut self, bytes: &[u8], clock: Clock) -> Result<(), Fail> {
+    pub fn send(&mut self, bytes: &[u8], clock: Clock) -> Result<(), Fail> {
         let wait = clock.wait()?;
         match &mut self.s {
             Wire::Plain(s) => {
@@ -511,7 +582,7 @@ fn connect(host: &str, port: u16, connect_ms: u32, clock: Clock, proxy: bool) ->
         match r {
             Ok(s) => {
                 let _ = s.set_nodelay(true);
-                return Ok(Conn { s: Wire::Plain(s), buf: Vec::new(), pos: 0 });
+                return Ok(Conn::over(Wire::Plain(s)));
             }
             Err(e) => {
                 if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) {
@@ -523,34 +594,33 @@ fn connect(host: &str, port: u16, connect_ms: u32, clock: Clock, proxy: bool) ->
     Err(curl(if timed_out { "Timeout was reached" } else { "Could not connect to server" }))
 }
 
-fn take_idle(host: &str, port: u16, secure: bool) -> Option<Conn> {
+/// A kept connection to this server; `old`: one that speaks HTTP/1.1.
+fn take_idle(host: &str, port: u16, trust: &Option<Trust>, old: bool) -> Option<Conn> {
     let mut p = lock(&POOL);
-    let i = p.iter().rposition(|c| c.port == port && c.secure == secure && c.host.eq_ignore_ascii_case(host))?;
+    let i = p.iter().rposition(|c| c.port == port && c.trust == *trust && !(old && c.conn.h2.is_some()) && c.host.eq_ignore_ascii_case(host))?;
     Some(p.remove(i).conn)
 }
 
-fn put_idle(host: &str, port: u16, secure: bool, conn: Conn) {
+fn put_idle(host: &str, port: u16, trust: Option<Trust>, conn: Conn) {
     let mut p = lock(&POOL);
     if p.len() >= MAX_IDLE {
         p.remove(0);
     }
-    p.push(Idle { host: host.to_string(), port, secure, conn });
+    p.push(Idle { host: host.to_string(), port, trust, conn });
 }
 
 // ---- https: a tunnel through a proxy, then TLS --------------------------------------------------------------------------
 
 /// The TLS configuration of a request's options, kept for the next request that asks the same (its trust store is
 /// read once, not per request).
-static TLS_CONF: Mutex<Option<(bool, Option<Vec<u8>>, Option<Vec<u8>>, stz_tls::Config)>> = Mutex::new(None);
+static TLS_CONF: Mutex<Option<(bool, Trust, stz_tls::Config)>> = Mutex::new(None);
 
-fn tls_config(opts: &Options) -> Result<stz_tls::Config, Fail> {
-    let own = match (&opts.sslcert, &opts.sslkey) {
-        (Some(c), Some(k)) => (Some(c.clone()), Some(k.clone())),
-        _ => (None, None),
-    };
+/// `old`: offer HTTP/1.1 only.
+fn tls_config(opts: &Options, old: bool) -> Result<stz_tls::Config, Fail> {
+    let trust = Trust::of(opts);
     let mut cache = lock(&TLS_CONF);
-    if let Some((v, c, k, conf)) = cache.as_ref() {
-        if *v == opts.verify && *c == own.0 && *k == own.1 {
+    if let Some((o, t, conf)) = cache.as_ref() {
+        if *o == old && *t == trust {
             return Ok(conf.clone());
         }
     }
@@ -560,12 +630,13 @@ fn tls_config(opts: &Options) -> Result<stz_tls::Config, Fail> {
         _ => curl("SSL connect error"),
     };
     let mut b = stz_tls::Builder::client(b"softanza-http").map_err(ssl)?;
-    if let (Some(c), Some(k)) = (&own.0, &own.1) {
+    if let (Some(c), Some(k)) = (&trust.cert, &trust.key) {
         b.own_files(c, k).map_err(ssl)?;
     }
     b.verify(if opts.verify { stz_tls::Verify::System } else { stz_tls::Verify::None }).map_err(ssl)?;
+    b.protocols(if old { &stz_tls::HTTP_1 } else { &stz_tls::HTTP_2_OR_1 }).map_err(ssl)?;
     let conf = b.done();
-    *cache = Some((opts.verify, own.0, own.1, conf.clone()));
+    *cache = Some((old, trust, conf.clone()));
     Ok(conf)
 }
 
@@ -590,9 +661,9 @@ fn tunnel(conn: &mut Conn, t: &Target, opts: &Options, clock: Clock, capture: bo
 
 /// The TLS handshake on a connected socket, within the connect timeout (libcurl's connect phase includes the
 /// handshake) and the request's own.
-fn tls_open(conn: Conn, t: &Target, opts: &Options, connect_ms: u32, clock: Clock) -> Result<Conn, Fail> {
+fn tls_open(conn: Conn, t: &Target, opts: &Options, old: bool, connect_ms: u32, clock: Clock) -> Result<Conn, Fail> {
     let Wire::Plain(sock) = conn.s else { return Ok(conn) };
-    let conf = tls_config(opts)?;
+    let conf = tls_config(opts, old)?;
     let mut deadline = clock.deadline;
     if connect_ms > 0 {
         let c = Instant::now().checked_add(Duration::from_millis(u64::from(connect_ms)));
@@ -602,7 +673,14 @@ fn tls_open(conn: Conn, t: &Target, opts: &Options, connect_ms: u32, clock: Cloc
         };
     }
     match conf.connect(sock, &t.host, deadline, &|| false) {
-        Ok(sess) => Ok(Conn { s: Wire::Tls(Box::new(sess)), buf: Vec::new(), pos: 0 }),
+        Ok(mut sess) => {
+            let two = sess.is_http2();
+            let mut c = Conn::over(Wire::Tls(Box::new(sess)));
+            if two {
+                c.h2 = Some(h2::open(&mut c, clock)?);
+            }
+            Ok(c)
+        }
         Err(stz_tls::TlsError::VerifyFailed) => Err(curl("SSL peer certificate or SSH remote key was not OK")),
         Err(stz_tls::TlsError::Timeout) => Err(curl("Timeout was reached")),
         Err(_) => Err(curl("SSL connect error")),
@@ -679,6 +757,8 @@ enum Framing {
     Length(u64),
     Chunked,
     UntilClose,
+    /// HTTP/2 says itself where a body ends
+    Stream,
 }
 
 fn framing(head: &Head, method: &str) -> Framing {
@@ -716,6 +796,12 @@ fn read_body(
 ) -> Result<bool, Fail> {
     match framing {
         Framing::None => Ok(true),
+        Framing::Stream => {
+            let Some(mut st) = conn.h2.take() else { return Ok(false) };
+            let r = h2::body(conn, &mut st, clock, capture, sink);
+            conn.h2 = Some(st);
+            r
+        }
         Framing::Length(n) => {
             let mut left = n;
             while left > 0 {
@@ -1002,12 +1088,13 @@ pub fn perform(call: &Call, sink: &mut dyn FnMut(&[u8]) -> bool) -> Result<i64, 
     };
     let custom = custom_lines(call.headers, call.ct);
     let mut connects: u64 = 0;
-    let r = run(call, method0, &opts, clock, &custom, &mut jar, &mut connects, capture, sink);
+    let mut version = 1;
+    let r = run(call, method0, &opts, clock, &custom, &mut jar, &mut connects, &mut version, capture, sink);
     if let (Some(j), Some(path)) = (&jar, &opts.cookiejar) {
         let _ = j.save(path);
     }
     if r.is_ok() && !call.download {
-        LAST_HTTP_VERSION.store(1, Ordering::Relaxed);
+        LAST_HTTP_VERSION.store(version, Ordering::Relaxed);
         if connects > 0 {
             OPENS.fetch_add(connects, Ordering::Relaxed);
         } else {
@@ -1026,6 +1113,7 @@ fn run(
     custom: &[Vec<u8>],
     jar: &mut Option<Jar>,
     connects: &mut u64,
+    version: &mut i32,
     capture: bool,
     sink: &mut dyn FnMut(&[u8]) -> bool,
 ) -> Result<i64, Fail> {
@@ -1038,6 +1126,7 @@ fn run(
         _ => (!call.body.is_empty()).then_some(call.body),
     };
     let mut redirects: u32 = 0;
+    let mut old = false;
     let mut first_host: Option<String> = None;
     loop {
         let t = parse_target(&url)?;
@@ -1057,11 +1146,13 @@ fn run(
         };
         // a kept connection first; if it turns out closed before any answer, once more on a fresh one
         let mut attempt = 0;
+        let mut refused = 0;
+        let trust = t.secure.then(|| Trust::of(opts));
         let (mut conn, head) = loop {
             attempt += 1;
             // a connection tunnelled through a proxy is never kept: it is bound to its target
             let tunnelled = via_proxy && t.secure;
-            let idle = if attempt == 1 && !tunnelled { take_idle(&conn_host, conn_port, t.secure) } else { None };
+            let idle = if attempt == 1 && !tunnelled { take_idle(&conn_host, conn_port, &trust, old) } else { None };
             let (mut conn, reused) = match idle {
                 Some(c) => (c, true),
                 None => {
@@ -1071,12 +1162,32 @@ fn run(
                         if tunnelled {
                             tunnel(&mut c, &t, opts, clock, capture)?;
                         }
-                        c = tls_open(c, &t, opts, call.connect_ms, clock)?;
+                        c = tls_open(c, &t, opts, old, call.connect_ms, clock)?;
                     }
                     (c, false)
                 }
             };
             let mark = if capture { lock(&HEADERS).len() } else { 0 };
+            if let Some(mut st) = conn.h2.take() {
+                let r = h2::exchange(&mut conn, &mut st, &req, method == "HEAD", reused, clock, capture);
+                conn.h2 = Some(st);
+                match r {
+                    Ok(h) => break (conn, Head { status: h.status, one_one: true, fields: h.fields }),
+                    Err(h2::Stop::Fail(e)) => return Err(e),
+                    // the server wants HTTP/1.1: the rest of this request is made in it
+                    Err(h2::Stop::Old) if !old => old = true,
+                    Err(_) => {
+                        refused += u32::from(!reused);
+                        if refused > MAX_REFUSED {
+                            return Err(curl("Failure when receiving data from the peer"));
+                        }
+                    }
+                }
+                if capture {
+                    lock(&HEADERS).truncate(mark);
+                }
+                continue;
+            }
             if let Err(e) = conn.send(&req, clock) {
                 if reused {
                     continue;
@@ -1118,6 +1229,8 @@ fn run(
         } else {
             None
         };
+        *version = if conn.h2.is_some() { 2 } else { 1 };
+        let fr = if conn.h2.is_some() { Framing::Stream } else { fr };
         let keep = keeps_alive(&head);
         let redirect = opts.follow
             && matches!(head.status, 300 | 301 | 302 | 303 | 307 | 308)
@@ -1135,7 +1248,7 @@ fn run(
                 _ => read_body(&mut conn, fr, clock, capture, &mut drop_body)?,
             };
             if at_boundary && keep && !(via_proxy && t.secure) {
-                put_idle(&conn_host, conn_port, t.secure, conn);
+                put_idle(&conn_host, conn_port, trust, conn);
             }
             if !custom_method && method == "POST" && matches!(head.status, 301 | 302 | 303) {
                 method = "GET";
@@ -1168,7 +1281,7 @@ fn run(
         }
         let at_boundary = at_boundary?;
         if at_boundary && keep && !(via_proxy && t.secure) {
-            put_idle(&conn_host, conn_port, t.secure, conn);
+            put_idle(&conn_host, conn_port, trust, conn);
         }
         return Ok(head.status);
     }

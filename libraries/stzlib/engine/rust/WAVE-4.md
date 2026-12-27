@@ -294,3 +294,43 @@ word to share them. Evidence: `guard/results/wave4-request.txt`.
 **ZMATH-HYPOT-01 (9c2fbb48f).** Zig's std.math.hypot answers NaN past about 1e176 and below about 1e-179, and the port had
 copied it. The shared crate stz_zmath now answers there, and keeps the Zig's bits wherever they were right. stz_image has
 it in this build; stz_matrix, shared already, gets it at its next one.
+
+## stz_http has HTTP/2: RUST-HTTP2-01 (2026-12-27)
+
+The Principal was asked in chat "Should I port HTTP/2 to the Rust web library?" and answered: **"Port HTTP/2"**. It is
+done, in the commit that adds this section, and it was the last thing the row of stz_http held open. An https server
+that has HTTP/2 is spoken to in it, as the Zig's libcurl does; the others in HTTP/1.1.
+
+**What was written.** `http/src/hpack.rs`, the header coding (RFC 7541), and `http/src/h2.rs`, the protocol (RFC 9113),
+as a core that touches no socket and a part that carries its bytes. No library was added. A server names HTTP/2 in the
+TLS handshake (ALPN), which stz_tls now offers when asked.
+
+**The guard came first.** `guard/http_h2.haro` was committed (bc3c4345f) with the Zig library's own answers before the
+Rust had any of it: 106 assertions, 107 since (below). Its servers are in `guard/http2_server.mjs`: Node's, which is
+nghttp2, and 45 that write frames byte by byte, one case to a port, 33 of them wrong on purpose. The Rust gives the
+Zig's status, body, headers and words in every one.
+
+**A fault found and repaired.** The Rust kept a connection opened with `verifyssl=0` and gave it to a later request that
+must check the certificate, over HTTP/1.1 as over HTTP/2. A kept connection now serves only a request that asks for the
+same check and the same client certificate, as libcurl's does. The library was never shared, so no one was exposed. The
+107th assertion holds it.
+
+**Checked**, on haro 0.97, sha256 c698f2debb7fc7fafb0af317a8e42614ef1a3454d8091588e5b642f1c61ad72d:
+
+- http_h2 107 of 107 and http_guard 283 of 283, on the Rust and, the first, on the shared Zig.
+- 23 unit tests: the RFC's own examples of headers, plain and coded; the windows; a flood of frames; and 400,000 damaged
+  conversations, with no panic and no memory past the window.
+- 10 real sites, certificates checked, on both libraries: the same status, version and size (Google's page changes from
+  one request to the next on either). 9 answer in HTTP/2, ziglang.org in HTTP/1.1.
+- 23 library programs that use the web client: none worse than on the Zig. `network/71_http2` asked for the words
+  "libcurl" and "nghttp2"; it now takes either library's text.
+- Speed, on the loopback: 500 small pages in 113 to 150 ms, where the Zig takes 182 to 272; 20 pages of 4 MB in 503 to
+  601 ms, where the Zig takes 192 to 320. The second is the encryption, Mbed TLS where the Zig has
+  Windows' own: over HTTP/1.1 the same pages take the same time (560 to 624 ms against 205 to 225).
+
+**What differs from the Zig**, by choice: pages asked together open a connection each, where HTTP/2 could carry them on
+one; and the receive windows are 10 and 16 MiB from the first frame.
+
+**Next**: stz_http is built and staged with the crypto and stats step that follows part 4a (from this commit or later);
+this desk checks the file; sharing waits on the Principal's word. Of wave 4, stz_neural alone stays open, for its speed.
+Evidence: `guard/results/http-h2.txt`.

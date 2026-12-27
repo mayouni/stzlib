@@ -8,11 +8,13 @@ load "../_narrated.ring"
 # reports the negotiated version (1 = HTTP/1.x, 2 = HTTP/2, 3 = HTTP/3).
 # Live requests to h2-capable hosts; runs OUTSIDE CI (network required).
 
-Scenario("The engine reports a libcurl + nghttp2 backend")
+Scenario("The engine names a transport that has HTTP/2")
     Given("the HTTP engine version string")
     cEng = StzEngineHttpEngineVersion()
-    Then("it is libcurl", StzFindFirst("libcurl", cEng) > 0, TRUE)
-    Then("HTTP/2 (nghttp2) is built in", StzFindFirst("nghttp2", cEng) > 0, TRUE)
+    Then("it names its transport: libcurl, or the Rust one",
+        StzFindFirst("libcurl", cEng) > 0 or StzFindFirst("stz_http: Rust", cEng) > 0, TRUE)
+    Then("HTTP/2 is built in: nghttp2, or the Rust one",
+        StzFindFirst("nghttp2", cEng) > 0 or StzFindFirst("HTTP/2 over TCP", cEng) > 0, TRUE)
 EndScenario()
 
 Scenario("An https request to an h2 host negotiates HTTP/2")

@@ -9,15 +9,19 @@
 # scenes 1 to 3, and servers that write frames byte by byte for the scenes 4 and 5. A failed request counts against its
 # host, and ten in a row make the library refuse the host, so scene 5 asks a good page between two bad ones.
 #
+# REVISION 2 (2026-12-27). WHAT CHANGED: one assertion is added at the end of scene 3; the 106 are untouched. WHY: the Rust
+# gave a connection opened without the certificate check to a request that asks for it, over HTTP/1.1 too. The Zig, whose
+# answer is the expected value, never did.
+#
 # RUN, from this folder:
 #   STZ_HTTP_DLL=<library under test> STZ_OPENSSL=<openssl> node http2_server.mjs <haro.exe> http_h2.haro
 # The exit code is the number of assertions that failed or did not run.
 #
-# ASSERTION COUNT: 106
+# ASSERTION COUNT: 107
 
 $nPass = 0
 $nFail = 0
-$nExpected = 106
+$nExpected = 107
 $tDll = SysGet("STZ_HTTP_DLL")
 $tPorts = SysGet("STZ_H2_PORTS") + ","
 $tLf = Char(10)
@@ -95,6 +99,7 @@ Chk("...the version says so", stzenginehttplastversion(), 1)
 Chk("a server of HTTP/1.1 only", Page("one", "/version"), "200 1.1")
 Chk("a server that names no protocol", Page("none", "/"), "200 plain")
 Chk("the certificate is still checked", stzenginehttpget("https://127.0.0.1:" + Port("good") + "/") + stzenginehttplasterror(), "GET failed: SSL peer certificate or SSH remote key was not OK")
+Chk("...over HTTP/1.1 too, after a page asked without the check", Page("one", "/") + stzenginehttpget("https://127.0.0.1:" + Port("one") + "/") + stzenginehttplasterror(), "200 okGET failed: SSL peer certificate or SSH remote key was not OK")
 
 ? "scene 4: right in unusual ways"
 Good("padded", "padding and a priority", "padded")

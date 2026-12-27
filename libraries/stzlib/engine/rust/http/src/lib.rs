@@ -2,7 +2,7 @@
 //! part of `resilience.zig`, `cred_broker.zig`, `seclog_door.zig`, `ring_bridge_http.zig`, `stz_http_entry.zig`), behind
 //! the seam Haro loads the Zig library through.
 //!
-//! The Zig group is a wrapper of the vendored libcurl; this twin is an HTTP/1.1 client on std::net (client.rs) with
+//! The Zig group is a wrapper of the vendored libcurl; this twin is an HTTP client on std::net (client.rs, and h2.rs for HTTP/2) with
 //! the same verbs, options and answers, https over the vendored Mbed TLS (stz_tls, HTTP-HTTPS-01). Its 36 names are
 //! generated from `seam.decl` by stz_bridgegen; the parallel GET, which takes one to five arguments, is written by hand
 //! (native.rs).
@@ -12,6 +12,8 @@ mod client;
 mod cookies;
 mod decode;
 mod dns;
+mod h2;
+mod hpack;
 mod loopback;
 pub mod http;
 pub mod native;
