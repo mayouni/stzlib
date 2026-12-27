@@ -26,8 +26,8 @@
 # THE ENGINE. The calls this face makes (StzEngineEstimator*) are in the Rust
 # matrix library (engine/rust/matrix/src/estimator.rs), calls the Zig library
 # never had: on a matrix library built before them, or from the Zig, they are
-# absent, and init says so in words. Until the shared engine carries them this
-# file is loaded on purpose (load "math/stzEstimator.haro"), not by stzBase.
+# absent, and init says so in words. The shared engine carries them since
+# 2026-12-27 (stzlib 729d85b9a), and stzBase loads this file.
 
 # Joins a drifting measure with occasional corrections, refuses those that do not fit, and says when it is lost.
 #
