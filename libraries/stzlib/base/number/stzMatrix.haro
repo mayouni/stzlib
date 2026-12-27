@@ -3120,6 +3120,79 @@ class stzMatrix from stzListOfLists
 		def BestFitFor(pxB)
 			return this.LeastSquaresFor(pxB)
 		end
+	# Returns the x that minimises |A x - b|^2 + s |D x|^2, this matrix being A and D the differences of x.
+	#
+	#   pvB          the observations, one number per row
+	#   pxSmoothing  s, 0 or above; unless given, it is chosen from the data by cross-validation,
+	#                as SmoothingFor chooses it
+	#   pnOrder      the order of the differences: 0 (x itself, called ridge), 1 (the slope), or 2
+	#                (the curvature); 2 unless given
+	#   returns      a list of floats, one per column
+	#   note         least squares made smooth, to find a hidden cause from its noisy effects: solved in
+	#                the engine as the stacked system [A; sqrt(s) D] by QR, so no matrix is squared;
+	#                s = 0 is the plain least squares; the matrix is not changed
+	#   warning      observations of the wrong length, an order other than 0, 1 or 2, a negative
+	#                smoothing, or columns that stay dependent are refused by name
+	#   example      ? new stzMatrix([ [ 1, 0, 0 ], [ 0, 1, 0 ], [ 0, 0, 1 ] ]).SmoothedLeastSquaresFor([ 0, 3, 0 ], Smoothing: 1, Order: 1)
+	#                #--> [ 0.75, 1.5, 0.75 ]
+	#   see          SmoothingFor, LeastSquaresFor
+	def SmoothedLeastSquaresFor(pvB, pxSmoothing = "", pnOrder = 2)
+		vfB = this._SmoothObservations(pvB, "SmoothedLeastSquaresFor")
+		if IsString(pxSmoothing) and pxSmoothing = ""
+			fS = this.SmoothingFor(vfB, Order: pnOrder)
+		else
+			fS = Float(pxSmoothing)
+		end
+		this._EnsureEngineMatrix()
+		vxX = []
+		try
+			vxX = StzEngineMatrixSmoothedLeastSquares(@nEngineMatrix, vfB, fS, Integer(pnOrder))
+		catch oErr
+			_StzMatrixSmoothRefusal("SmoothedLeastSquaresFor", oErr.Message())
+		end
+		vfX = []
+		nX = Len(vxX)
+		for iX = 1 to nX
+			vfX + Float(vxX[iX])
+		end
+		return vfX
+	end
+
+	# Returns the smoothing s that SmoothedLeastSquaresFor uses when none is given: the one with the least generalised cross-validation score.
+	#
+	#   pvB        the observations, one number per row
+	#   pnOrder    the order of the differences: 0, 1 or 2; 2 unless given
+	#   returns    a float above 0
+	#   note       GCV(s) = m |A x_s - b|^2 / (m - trace(H_s))^2 (Golub, Heath and Wahba), over a
+	#              grid of s relative to |A|^2 / |D|^2 refined by golden section, so the choice does
+	#              not move when A and b are given in other units; about 170 QR solves in the engine
+	#   see        SmoothedLeastSquaresFor
+	def SmoothingFor(pvB, pnOrder = 2)
+		vfB = this._SmoothObservations(pvB, "SmoothingFor")
+		this._EnsureEngineMatrix()
+		fS = 0.0f
+		try
+			fS = Float(StzEngineMatrixChooseSmoothing(@nEngineMatrix, vfB, Integer(pnOrder)))
+		catch oErr
+			_StzMatrixSmoothRefusal("SmoothingFor", oErr.Message())
+		end
+		return fS
+	end
+
+	def _SmoothObservations(pvB, tWho)
+		if not IsList(pvB) or Len(pvB) != @nRows
+			nGot = 0
+			if IsList(pvB)
+				nGot = Len(pvB)
+			end
+			StzRaise(tWho + ": give me one observation per row (" + StzTextOf(@nRows) + " expected, got " + StzTextOf(nGot) + ").")
+		end
+		vfB = []
+		for iB = 1 to @nRows
+			vfB + Float(pvB[iB])
+		end
+		return vfB
+	end
 	# Returns a real square root of any square matrix, symmetric or not, built from its Schur form.
 	#
 	#   returns    a list of rows, the root
@@ -5347,4 +5420,14 @@ class stzMatrix from stzListOfLists
 
 		return tNum
 	end
+end
+
+# Raises a smoothed least squares refusal in words: the engine's reason, or that the engine lacks the call.
+func _StzMatrixSmoothRefusal(tWho, tMsg)
+	if StkFindFirst("without definition", tMsg) > 0
+		StzRaise(tWho + ": the engine lacks smoothed least squares (StzEngineMatrixSmoothedLeastSquares and StzEngineMatrixChooseSmoothing, RADAR-SMOOTHLSQ-01): they are in the Rust matrix library built since that task, and a matrix library built before it, or from the Zig, does not have them.")
+	end
+	tMsg = StzReplace(tMsg, "stzenginematrixsmoothedleastsquares: ", "")
+	tMsg = StzReplace(tMsg, "stzenginematrixchoosesmoothing: ", "")
+	StzRaise(tWho + ": " + tMsg)
 end
