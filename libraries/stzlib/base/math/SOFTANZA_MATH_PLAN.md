@@ -1564,6 +1564,38 @@ substance, so the engine computes it, and a refused solve says why):
   floats at t, a right-hand side that is not finite, a start of the wrong length,
   an interval that does not run forward, a program that is not a tape.
 
+**Built 2026-12-27, in Rust, by this desk (RUST-ODE-SEAM-01 answered yes)**: the
+stzlib-rust desk ruled that the owning desk writes a call the Zig never had in
+its group's crate (`engine/rust/PORTING.md` section 5, stzlib 1d4ab8853). Three
+commits, each read by that desk before main: the seam (`Args::handle_in_list`,
+1aea57bfb, which lends a tape handle named inside the list of right-hand sides
+and refuses a dead, fractional, foreign or wrong-kind one by its item), then
+the stats crate: `engine/rust/stats/src/ode.rs`, eight names at the END of
+`seam.decl`, and three crate-wide reads of a tape in `part_c` (its variable
+count, its node count, its value); nothing of the ported code changes. One
+difference from the contract above: a dead handle, or one that names no tape,
+is RAISED by the seam, naming the item, as every handle refusal of the seam is;
+everything that depends on the data answers 0 and a reason.
+
+**Proved, on haro.exe 0.97 with this desk's stats library in a private engine
+folder** (the shared one untouched): `ode_narrated.haro` reads **23 of 23** on
+its first run, and the step counts are SciPy's own -- 53 for the decay, 198,002
+for the oscillator, 337 for Robertson -- with the decay's largest defect
+7.39e-8 against SciPy's 7.4e-8, so the port follows RK45 step for step. The
+group's frozen stats guard reads 1,237 passed, 0 failed, 25 not run (the device
+scene, no GPU library named), line for line as on the shared library; the seam
+gate passes (205 names in the Zig's order, the 8 added after them); 0 compiler
+warnings; the release build takes 28-38 s with a peak of 412 MB.
+
+**What going back costs**: the kept Zig stats library has none of the eight
+calls. The face then refuses at `init`, in words ("The engine lacks the ODE
+solver ..."), tried with the shared engine of today, which is a Rust stats
+library built before these calls. A whole number in an engine list crosses
+into `.haro` as an integer, which does not mix with a float, so the face turns
+every answer into floats. The face stays loaded on purpose, not by `stzBase`,
+until the shared engine carries the calls: the Haro desk stages the library,
+the stzlib-rust desk checks it, and sharing waits on the Principal's word.
+
 ### M8 -- A check of a composed formula (RADAR-TYPEDCOMPOSE-01, adapted 2026-12-15)
 
 **Where it comes from**: Marom and Buehler (MIT, FormalGen, arXiv 2611.41809)
