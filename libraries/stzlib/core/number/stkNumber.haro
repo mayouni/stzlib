@@ -344,10 +344,10 @@ class stkNumber
 	end
 	def Substruct(pxNumber)
 		if IsNumber(pxNumber)
-			@xContent -= pxNumber
+			@xContent = @xContent - pxNumber
 
 		elseif IsString(pxNumber)
-			@xContent -= @Val(pxNumber)
+			@xContent = @xContent - @Val(pxNumber)
 
 		else
 			Raise("ERR-" + String(StkError(:incorrectparamtype)))
