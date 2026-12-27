@@ -13,11 +13,11 @@
 # RUN, from this folder:   STZ_CRYPTO_DLL=<library under test> haro crypto_xmldoc.haro
 # The exit code is the number of assertions that failed or did not run.
 #
-# ASSERTION COUNT: 70
+# ASSERTION COUNT: 74
 
 $nPass = 0
 $nFail = 0
-$nExpected = 70
+$nExpected = 74
 $tDll = SysGet("STZ_CRYPTO_DLL")
 if $tDll = "" or not FExists($tDll)
 	? "GUARD CANNOT RUN: STZ_CRYPTO_DLL does not name a library"
@@ -106,6 +106,9 @@ $vBad = [
 	[ "the empty text", "", "malformed" ],
 	[ "an element left open", "<a><b></b>", "malformed" ],
 	[ "a DOCTYPE", "<!DOCTYPE a><a/>", "doctype" ],
+	[ "a closing tag of another name", "<a><b></a></b>", "malformed" ],
+	[ "a second root", "<a/><b/>", "malformed" ],
+	[ "text after the root", "<a>x</a>more", "malformed" ],
 	[ "an ENTITY", '<a><!ENTITY x "y"></a>', "doctype" ],
 	[ "257 levels", Copy("<a>", 257) + Copy("</a>", 257), "too-deep" ],
 	[ "1,000,001 elements", "<r>" + Copy("<a/>", 1000000) + "</r>", "too-many-elements" ]
@@ -120,6 +123,8 @@ Chk("a refused document has no element", StzEngineXmlDocSize($nBadDoc), "0")
 Chk("finds nothing", StzEngineXmlDocFind($nBadDoc, 0, ""), "0")
 Chk("counts -1, as the older call does", StzEngineXmlDocCount($nBadDoc, "a"), "-1")
 Chk("and has no text", StzEngineXmlDocText($nBadDoc, 1), "")
+Chk("a mark, blanks and comments around the root are accepted",
+	StzEngineXmlDocWhy(StzEngineXmlDocRead(Char(239) + Char(187) + Char(191) + "<?xml version='1.0'?> <!-- a --> <a></a > <!-- b --> ")), "")
 $nDeepDoc = StzEngineXmlDocRead(Copy("<a>", 256) + Copy("</a>", 256))
 Chk("256 levels are accepted", StzEngineXmlDocWhy($nDeepDoc), "")
 

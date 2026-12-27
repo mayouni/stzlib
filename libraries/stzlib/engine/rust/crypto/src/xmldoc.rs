@@ -2,7 +2,8 @@
 //!
 //! The calls of xml.rs parse the whole text at every question and stop at 4,096 elements, where they answer as they do
 //! for a text that is not XML. A held document is parsed once, by the same parser and under the same rules -- a
-//! DOCTYPE or an ENTITY is refused -- within larger sizes, and a refused one says why.
+//! DOCTYPE or an ENTITY is refused -- within larger sizes, and a refused one says why. A closing tag must
+//! carry the name it closes, and there is one root, with no text outside it.
 //!
 //! An element is asked for by its NUMBER: 1 is the root, in the order the elements open; 0 is none, and as a place to
 //! start from it is the document itself. A path is xml.rs's ("a/b[2]/c", "//c"), with "*" for any name.
@@ -11,7 +12,7 @@ use crate::xml::{Doc, Limits, XmlError, children_in, count_in, decoded, pretty_e
 
 /// The sizes of a held document. An element costs about 200 bytes and an attribute about 80, whatever its text: the
 /// ceiling is some 500 MB for a text built to reach both, and a harness file of 5,000 wires is near 150,000 elements.
-const HELD: Limits = Limits { nodes: 1_000_000, attrs: 4_000_000, depth: 256 };
+const HELD: Limits = Limits { nodes: 1_000_000, attrs: 4_000_000, depth: 256, strict: true };
 
 /// The text and what was read of it. `doc` borrows from `text`, which is never changed or moved while it does.
 pub struct Held {

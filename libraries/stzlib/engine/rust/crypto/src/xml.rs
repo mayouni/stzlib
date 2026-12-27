@@ -30,11 +30,13 @@ pub struct Limits {
     pub nodes: usize,
     pub attrs: usize,
     pub depth: usize,
+    /// refuse a closing tag of another name, a second root, and text outside the root
+    pub strict: bool,
 }
 
 /// The sizes of every call here and of the signature code. They bound what a text from outside can cost: do not raise
 /// them for a large file, which a held document reads (xmldoc.rs).
-pub const FIXED: Limits = Limits { nodes: MAX_NODES, attrs: MAX_ATTRS, depth: MAX_DEPTH };
+pub const FIXED: Limits = Limits { nodes: MAX_NODES, attrs: MAX_ATTRS, depth: MAX_DEPTH, strict: false };
 
 #[derive(Clone, Copy)]
 pub struct Attr<'a> {
@@ -128,6 +130,13 @@ fn resolve_prefix<'a>(bindings: &[(&'a [u8], &'a [u8])], prefix: &[u8]) -> &'a [
     &XML_NS[..0]
 }
 
+/// Whether what stands outside the root is only blanks, or the byte order mark that may open a file.
+fn is_outside_text(src: &[u8], from: usize, to: usize) -> bool {
+    let t = &src[from..to];
+    let t = if from == 0 { t.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(t) } else { t };
+    t.iter().all(|c| is_space(*c))
+}
+
 impl<'a> Doc<'a> {
     /// Parses a namespace-aware XML document within the FIXED sizes; refuses DOCTYPE and ENTITY outright.
     pub fn parse(src: &'a [u8]) -> Result<Doc<'a>, XmlError> {
@@ -149,8 +158,12 @@ impl<'a> Doc<'a> {
         let mut i: usize = 0;
         while i < src.len() {
             if src[i] != b'<' {
+                let from = i;
                 while i < src.len() && src[i] != b'<' {
                     i += 1;
+                }
+                if max.strict && depth == 0 && !is_outside_text(src, from, i) {
+                    return Err(XmlError::Malformed);
                 }
                 continue;
             }
@@ -182,6 +195,9 @@ impl<'a> Doc<'a> {
                     return Err(XmlError::Malformed);
                 }
                 let n = &mut doc.nodes[open[depth - 1]];
+                if max.strict && src[i + 2..e].trim_ascii_end() != n.qname {
+                    return Err(XmlError::Malformed);
+                }
                 n.end = e + 1;
                 n.content_end = i;
                 if n.first_child.is_none() {
@@ -195,6 +211,9 @@ impl<'a> Doc<'a> {
             }
 
             // an opening tag
+            if max.strict && depth == 0 && !doc.nodes.is_empty() {
+                return Err(XmlError::Malformed);
+            }
             if doc.nodes.len() >= max.nodes {
                 return Err(XmlError::TooMany);
             }
