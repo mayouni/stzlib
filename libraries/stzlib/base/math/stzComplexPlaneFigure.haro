@@ -1,0 +1,600 @@
+#=====================================================================#
+#  STZCOMPLEXPLANEFIGURE -- M1c: the complex plane is a FIGURE, and a  #
+#  root is checked where it is drawn                                   #
+#=====================================================================#
+/*
+	THE FIFTH VISUAL DOOR (base/math/CHARTER.md). A complex number is a
+	point; the roots of a polynomial are points that come in mirrored
+	pairs when the coefficients are real; a modulus is a length and an
+	argument is an angle. The figure draws them, and its rules check the
+	one claim the engine makes that a drawing cannot show false: that a
+	point named a root IS a root -- evaluated here in Ring by Horner's
+	rule, against roots the engine found by Francis QR on the companion
+	matrix (poly.zig), so the picture checks the engine and not itself.
+
+	WHAT A COMPLEX PLANE IS HERE:
+
+	    DOMAIN     Frame, Axis (Re and Im), Tick; Point, a complex number;
+	               Note, its name (a constructor over Point); Ray, the
+	               segment from 0 to a shown point; Arc, its argument; Unit,
+	               the unit circle. Root(Point), Given(Point), Shown(Point).
+
+	    SUBSTANCE  built from a declaration:
+	                 [ :points = [ [ 1, 2 ], [ -1, 0.5, "w" ] ],
+	                   :roots = [ 1, 0, 0, -1 ],          the coefficients
+	                   :unit = TRUE, :show = [ 1, 2 ], :label = "..." ]
+	               The window is SQUARE in scale -- one unit is the same
+	               number of pixels along both axes, or the unit circle is
+	               not a circle -- and symmetric about 0.
+
+	    STYLE      the frame, the axes arrowed with Re and Im, ticks at
+	               the frame edges; a point as a dot, hollow when a root;
+	               a note SOLVED beside its point on the side away from the
+	               real axis; the unit circle faint; the ray and the arc of
+	               a shown point in the info colour with |z| and arg z
+	               written on them.
+
+	WHAT THE DOMAIN OWES THE GATE:
+
+	    root_is_a_root          p(z) is small at every point named a root
+	    conjugates_pair         a root off the real axis has its mirror
+	    note_reads_near_its_point
+
+	WHAT IS SAID PLAINLY: coefficients are given as stzPolynomial takes
+	them; a polynomial of degree under one has no roots to draw and is
+	refused; the branch cut of log is not drawn, because complex log is
+	not in the library yet (a routed question of M5).
+*/
+
+StzRegisterMathRuleSet("complexplane", StzComplexPlaneRuleSet())
+
+#---------------------------------------------------------------------#
+#  THE DOMAIN                                                          #
+#---------------------------------------------------------------------#
+
+func StzComplexPlaneDomain
+	oO = new stzMathDomain("complexplane")
+	oO.AddType("Frame")
+	oO.AddType("Axis")
+	oO.AddType("Tick")
+	oO.AddType("Point")
+	oO.AddType("Note")
+	oO.AddType("Ray")
+	oO.AddType("Arc")
+	oO.AddType("Unit")
+	oO.AddConstructor("Note", [ "Point" ])
+	oO.AddConstructor("Ray", [ "Point" ])
+	oO.AddConstructor("Arc", [ "Point" ])
+	oO.AddPredicate("Root", [ "Point" ])
+	oO.AddPredicate("Given", [ "Point" ])
+	oO.AddPredicate("Shown", [ "Point" ])
+	oO.AddPredicate("OnY", [ "Tick" ])
+	return oO
+end
+func StzComplexPlaneFigureWidth
+	return 900
+end
+func StzComplexPlaneFigureHeight
+	return 620
+end
+func StzComplexPlaneFigureTypeSize
+	return 15
+end
+func StzComplexPlaneFigureTitleSize
+	return 20
+end
+func StzComplexPlaneFigureLeash
+	return 40
+end
+#---------------------------------------------------------------------#
+#  THE SUBSTANCE, FROM A DECLARATION                                   #
+#---------------------------------------------------------------------#
+
+func StzComplexPlaneFigureKeys
+	return [ "points", "roots", "unit", "show", "label", "range" ]
+end
+func StzComplexPlaneFigureFrom(pxSpec)
+	return StzComplexPlaneFigureFromXT("", pxSpec)
+end
+func StzComplexPlaneFigureBuildXT(poFont, pxSpec)
+	oS = StzComplexPlaneFigureFromXT(poFont, pxSpec)
+	oO = new stzMathDiagram(oS.DomainQ(), oS, StzComplexPlaneStyle())
+	if IsObject(poFont)  oO.SetFont(poFont, StzComplexPlaneFigureTypeSize())  end
+	oO.SetVariation("complexplane")
+	return oO
+end
+func StzComplexPlaneFigureFromXT(poFont, pxSpec)
+	xD = _CpDeclaration(pxSpec)
+	vP = []           # [ re, im, name, kind ]
+	for i = 1 to Len(xD[:points])
+		vP + [ Float(xD[:points][i][1]), Float(xD[:points][i][2]), xD[:points][i][3], "given" ]
+	end
+	vCo = xD[:roots]
+	if Len(vCo) > 0
+		oPoly = new stzPolynomial(vCo)
+		vR = oPoly.ComplexRoots()
+		for i = 1 to Len(vR)
+			vP + [ Float(vR[i].RealPart()), Float(vR[i].ImaginaryPart()), "", "root" ]
+		end
+	end
+
+	# THE WINDOW: square in scale, symmetric about 0, holding every point
+	# with air, and the unit circle when asked
+	nMax = 0.0f
+	for i = 1 to Len(vP)
+		if Abs(vP[i][1]) > nMax  nMax = Abs(vP[i][1])  end
+		if Abs(vP[i][2]) > nMax  nMax = Abs(vP[i][2])  end
+	end
+	if xD[:unit] and nMax < 1.0f  nMax = 1.0f  end
+	if nMax <= 0.0f  nMax = 1.0f  end
+	nExtY = nMax * 1.25f
+	if Len(xD[:range]) = 1  nExtY = Float(xD[:range][1])  end
+	nL = 78.0f  nT = 48.0f
+	nPw = Float(StzComplexPlaneFigureWidth()) - nL - 54.0f
+	nPh = Float(StzComplexPlaneFigureHeight()) - nT - 56.0f
+	# one scale for both axes: the smaller of the two the frame allows
+	nK = nPh / (2.0f * nExtY)
+	nExtX = nPw / (2.0f * nK)
+	nCx = nL + nPw / 2.0f
+	nCy = nT + nPh / 2.0f
+
+	oS = new stzMathSubstance(StzComplexPlaneDomain())
+	oS.Declare("Frame", "fr")
+	oS.Label("fr", xD[:label])
+	oS.SetData("fr", "x0", nL)  oS.SetData("fr", "y0", nT)
+	oS.SetData("fr", "x1", nL + nPw)  oS.SetData("fr", "y1", nT + nPh)
+	oS.SetData("fr", "cx", nCx)  oS.SetData("fr", "cy", nCy)
+	oS.SetData("fr", "k", nK)
+	oS.SetData("fr", "ext", nExtY)  oS.SetData("fr", "extx", nExtX)
+	oS.SetData("fr", "tx", nL + Float(_FfTextWidth(poFont, xD[:label], StzComplexPlaneFigureTitleSize())) / 2.0f)
+	oS.SetData("fr", "ty", nT / 2.0f)
+	oS.SetData("fr", "points", Len(vP))
+	oS.SetData("fr", "roots", Len(vCo))
+	oS.SetData("fr", "degree", 0)
+	if Len(vCo) > 0  oS.SetData("fr", "degree", Len(vCo) - 1)  end
+	for i = 1 to Len(vCo)
+		oS.SetData("fr", "c" + String(i), vCo[i])
+	end
+	oS.SetData("fr", "unit", xD[:unit])
+
+	# the axes through 0, named Re and Im
+	oS.Declare("Axis", "ax")
+	oS.Label("ax", "Re")
+	oS.SetData("ax", "x0", nL)  oS.SetData("ax", "y0", nCy)
+	oS.SetData("ax", "x1", nL + nPw + 14.0f)  oS.SetData("ax", "y1", nCy)
+	oS.SetData("ax", "lx", nL + nPw + 22.0f + Float(_FfTextWidth(poFont, "Re", StzComplexPlaneFigureTypeSize() + 2)) / 2.0f)
+	oS.SetData("ax", "ly", nCy)
+	oS.Declare("Axis", "ay")
+	oS.Label("ay", "Im")
+	oS.SetData("ay", "x0", nCx)  oS.SetData("ay", "y0", nT + nPh)
+	oS.SetData("ay", "x1", nCx)  oS.SetData("ay", "y1", nT - 2.0f)
+	oS.SetData("ay", "lx", nCx + 12.0f + Float(_FfTextWidth(poFont, "Im", StzComplexPlaneFigureTypeSize() + 2)) / 2.0f)
+	oS.SetData("ay", "ly", nT + 17.0f)
+
+	# the ticks at the frame edges, one nice step for both axes
+	nStep = Float(_FfNiceStep(2.0f * nExtY, 6))
+	nKt = 0
+	for j = Ceil(-nExtX / nStep) to Floor(nExtX / nStep)
+		xV = Float(j) * nStep
+		nKt++
+		oS.Declare("Tick", "tx" + String(nKt))
+		oS.Label("tx" + String(nKt), _FfNum(xV, 6))
+		oS.SetData("tx" + String(nKt), "v", xV)
+		oS.SetData("tx" + String(nKt), "x", nCx + xV * nK)
+		oS.SetData("tx" + String(nKt), "y", nT + nPh + 3.0f)
+		oS.SetData("tx" + String(nKt), "dx", 0)  oS.SetData("tx" + String(nKt), "dy", 3)
+		oS.SetData("tx" + String(nKt), "lx", nCx + xV * nK)
+		oS.SetData("tx" + String(nKt), "ly", nT + nPh + 19.0f)
+	end
+	nKt = 0
+	for j = Ceil(-nExtY / nStep) to Floor(nExtY / nStep)
+		xV = Float(j) * nStep
+		nKt++
+		xC = _FfNum(xV, 6)
+		if xV < 0.0f or xV > 0.0f  xC += "i"  end
+		oS.Declare("Tick", "ty" + String(nKt))
+		oS.Assert("OnY", [ "ty" + String(nKt) ])
+		oS.Label("ty" + String(nKt), xC)
+		oS.SetData("ty" + String(nKt), "v", xV)
+		oS.SetData("ty" + String(nKt), "x", nL - 3.0f)
+		oS.SetData("ty" + String(nKt), "y", nCy - xV * nK)
+		oS.SetData("ty" + String(nKt), "dx", 3)  oS.SetData("ty" + String(nKt), "dy", 0)
+		oS.SetData("ty" + String(nKt), "lx", nL - 13.0f - Float(_FfTextWidth(poFont, xC, StzComplexPlaneFigureTypeSize())) / 2.0f)
+		oS.SetData("ty" + String(nKt), "ly", nCy - xV * nK)
+	end
+
+	# the unit circle
+	if xD[:unit]
+		oS.Declare("Unit", "unit")
+		oS.Label("unit", "")
+		oS.SetData("unit", "x", nCx)  oS.SetData("unit", "y", nCy)
+		oS.SetData("unit", "r", nK)
+	end
+
+	# the points and their notes; a root is hollow, a given point filled
+	for i = 1 to Len(vP)
+		xRe = vP[i][1]
+		xIm = vP[i][2]
+		tP = "p" + String(i)
+		oS.Declare("Point", tP)
+		oS.Label(tP, "")
+		oS.SetData(tP, "re", xRe)  oS.SetData(tP, "im", xIm)
+		oS.SetData(tP, "x", nCx + xRe * nK)
+		oS.SetData(tP, "y", nCy - xIm * nK)
+		# a note stands away from the real axis: above a point on or over
+		# it, below a point under it
+		nSide = -1
+		if xIm < 0.0f  nSide = 1  end
+		oS.SetData(tP, "side", nSide)
+		if vP[i][4] = "root"
+			oS.Assert("Root", [ tP ])
+		else
+			oS.Assert("Given", [ tP ])
+		end
+		tText = _CpText(xRe, xIm)
+		if vP[i][3] != ""  tText = vP[i][3] + " = " + tText  end
+		oS.Define("n" + String(i), "Note", [ tP ])
+		oS.Label("n" + String(i), tText)
+	end
+
+	# the shown point: its ray from 0 with |z| on it, its argument arc
+	if Len(xD[:show]) = 2
+		xRe = Float(xD[:show][1])
+		xIm = Float(xD[:show][2])
+		# the index of the point to show: the old file's _k_, which the converter had merged into the scale nK
+		nShown = 0
+		for i = 1 to Len(vP)
+			if Abs(vP[i][1] - xRe) < 0.000000001f and Abs(vP[i][2] - xIm) < 0.000000001f  nShown = i  end
+		end
+		if nShown = 0
+			StzRaise("StzComplexPlaneFigure: the point to show, " + _CpText(xRe, xIm) +
+				", is not one of the figure's points.")
+		end
+		tP = "p" + String(nShown)
+		oS.Assert("Shown", [ tP ])
+		nMod = Sqrt(xRe * xRe + xIm * xIm)
+		nArg = ATan2(xIm, xRe)
+		oS.Define("ray", "Ray", [ tP ])
+		oS.Label("ray", "|z| = " + _FfNum(nMod, 3))
+		oS.SetData("ray", "mod", nMod)
+		oS.SetData("ray", "x1", nCx)  oS.SetData("ray", "y1", nCy)
+		oS.SetData("ray", "x2", nCx + xRe * nK)  oS.SetData("ray", "y2", nCy - xIm * nK)
+		# the name of the length stands beside the ray's middle, on the
+		# side away from the argument arc
+		nNx = -Sin(nArg)  nNy = -Cos(nArg)
+		oS.SetData("ray", "lx", nCx + xRe * nK / 2.0f + nNx * 22.0f * Float(nSide))
+		oS.SetData("ray", "ly", nCy - xIm * nK / 2.0f + nNy * 22.0f * Float(nSide))
+		oS.Define("arc", "Arc", [ tP ])
+		oS.Label("arc", "arg z = " + _FfNum(nArg * 180.0f / 3.14159265358979f, 1) + " deg")
+		oS.SetData("arc", "arg", nArg)
+		nRa = 46.0f
+		if nMod * nK < 70.0f  nRa = nMod * nK * 0.6f  end
+		for q = 0 to 6
+			xT = nArg * Float(q) / 6.0f
+			oS.SetData("arc", "x" + String(q + 1), nCx + nRa * Cos(xT))
+			oS.SetData("arc", "y" + String(q + 1), nCy - nRa * Sin(xT))
+		end
+		oS.SetData("arc", "lx", nCx + (nRa + 34.0f + Float(_FfTextWidth(poFont, "arg z = 000.0 deg", StzComplexPlaneFigureTypeSize())) / 2.0f) * Cos(nArg / 2.0f))
+		oS.SetData("arc", "ly", nCy - (nRa + 22.0f) * Sin(nArg / 2.0f))
+	end
+	return oS
+end
+# a complex number as it reads: "1 + 2i", "-0.5 - 0.866i", "1", "2i"
+func _CpText(pnRe, pnIm)
+	tRe = _FfNum(pnRe, 3)
+	tIm = _FfNum(Abs(pnIm), 3)
+	if Abs(Float(pnIm)) < 0.0005f  return tRe  end
+	tSign = " + "
+	if Float(pnIm) < 0.0f  tSign = " - "  end
+	if Abs(Float(pnRe)) < 0.0005f
+		if Float(pnIm) < 0.0f  return "-" + tIm + "i"  end
+		return tIm + "i"
+	end
+	return tRe + tSign + tIm + "i"
+end
+func StzComplexPlaneFigureWhy(poSubstance)
+	tC = "a complex plane: " + StzTextOf(poSubstance.DataOf("fr", "points")) + " point(s)"
+	if poSubstance.DataOf("fr", "degree") > 0
+		tC += ", among them the " + StzTextOf(poSubstance.DataOf("fr", "degree")) + " root(s) of a polynomial of degree " +
+			StzTextOf(poSubstance.DataOf("fr", "degree"))
+	end
+	if poSubstance.DataOf("fr", "unit") = 1  tC += ", the unit circle"  end
+	return tC
+end
+#-- the declaration, read and refused by name -------------------------
+
+func _CpDeclaration(pxSpec)
+	if not IsList(pxSpec) or Len(pxSpec) = 0
+		StzRaise("StzComplexPlaneFigure: a complex plane is declared as keys, like [ :points = [ [ 1, 2 ] ] ].")
+	end
+	vtKeys = StzComplexPlaneFigureKeys()
+	for i = 1 to Len(pxSpec)
+		xE = pxSpec[i]
+		if not IsList(xE) or Len(xE) != 2 or not IsString(xE[1])
+			StzRaise("StzComplexPlaneFigure: entry " + i + " of the declaration is not a key and a value.")
+		end
+		if not _FfIn(vtKeys, StzLower(xE[1]))
+			StzRaise("StzComplexPlaneFigure: ':" + xE[1] + "' is not a key of a complex plane -- " +
+				"the keys are " + @@(vtKeys) + ".")
+		end
+	end
+	vD = [ [:points, []], [:roots, []], [:unit, false], [:show, []], [:label, ""], [:range, []] ]
+	vP = _FfGet(pxSpec, "points", [])
+	if not IsList(vP)
+		StzRaise("StzComplexPlaneFigure: :points is a list of [ re, im ] or [ re, im, name ].")
+	end
+	for i = 1 to Len(vP)
+		xE = vP[i]
+		if IsList(xE) and Len(xE) = 2 and IsNumber(xE[1]) and IsNumber(xE[2])
+			vD[:points] + [ xE[1], xE[2], "" ]
+		elseif IsList(xE) and Len(xE) = 3 and IsNumber(xE[1]) and IsNumber(xE[2]) and IsString(xE[3])
+			vD[:points] + [ xE[1], xE[2], xE[3] ]
+		else
+			StzRaise("StzComplexPlaneFigure: point " + i + " is not [ re, im ] or [ re, im, name ].")
+		end
+	end
+	vR = _FfGet(pxSpec, "roots", [])
+	if not IsList(vR)
+		StzRaise("StzComplexPlaneFigure: :roots is the list of a polynomial's coefficients.")
+	end
+	if Len(vR) > 0
+		if Len(vR) < 2
+			StzRaise("StzComplexPlaneFigure: a polynomial of degree under one has no root to draw.")
+		end
+		for i = 1 to Len(vR)
+			if not IsNumber(vR[i])
+				StzRaise("StzComplexPlaneFigure: coefficient " + i + " is not a number.")
+			end
+		end
+		if vR[1] = 0
+			StzRaise("StzComplexPlaneFigure: the leading coefficient is zero -- say the polynomial's true degree.")
+		end
+		if Len(vR) > 13
+			StzRaise("StzComplexPlaneFigure: a polynomial of degree over twelve has more roots than a picture names.")
+		end
+		vD[:roots] = vR
+	end
+	if Len(vD[:points]) = 0 and Len(vD[:roots]) = 0
+		StzRaise("StzComplexPlaneFigure: say what to draw -- :points, or :roots of a polynomial.")
+	end
+	# the default is the number 0, as the old file's FALSE was; the converter had written Haro's boolean false
+	xU = _FfGet(pxSpec, "unit", 0)
+	if not IsNumber(xU)
+		StzRaise("StzComplexPlaneFigure: :unit is TRUE or FALSE.")
+	end
+	vD[:unit] = (xU != 0)
+	vSh = _FfGet(pxSpec, "show", [])
+	if IsList(vSh) and Len(vSh) > 0
+		if Len(vSh) != 2 or not IsNumber(vSh[1]) or not IsNumber(vSh[2])
+			StzRaise("StzComplexPlaneFigure: :show is [ re, im ], one of the figure's points.")
+		end
+		vD[:show] = [ vSh[1], vSh[2] ]
+	end
+	nR = _FfGet(pxSpec, "range", "")
+	if IsNumber(nR)
+		if nR <= 0
+			StzRaise("StzComplexPlaneFigure: :range is the half-width of the window, a positive number.")
+		end
+		vD[:range] = [ nR ]
+	end
+	tL = _FfGet(pxSpec, "label", "")
+	if not IsString(tL)
+		StzRaise("StzComplexPlaneFigure: :label is text.")
+	end
+	vD[:label] = tL
+	return vD
+end
+#---------------------------------------------------------------------#
+#  THE STYLE                                                           #
+#---------------------------------------------------------------------#
+
+func StzComplexPlaneStyle
+	oO = new stzMathStyle()
+	oO.SetCanvas(StzComplexPlaneFigureWidth(), StzComplexPlaneFigureHeight())
+	oO.SetMargin(6)
+	nT = StzComplexPlaneFigureTypeSize()
+	oO.ForAll("Frame f", [
+		[ :shape, "f.box", :rect, [ [:cx, "(f.x0 + f.x1) / 2"], [:cy, "(f.y0 + f.y1) / 2"],
+		                            [:w, "f.x1 - f.x0"], [:h, "f.y1 - f.y0"],
+		                            [:fill, [ :alpha, "primary", 0.05 ]], [:stroke, "muted"], [:strokeWidth, 1] ] ],
+		[ :shape, "f.text", :text, [ [:cx, "f.tx"], [:cy, "f.ty"], [:size, StzComplexPlaneFigureTitleSize()],
+		                             [:fill, [ :on, "paper" ]] ] ] ])
+	oO.ForAll("Axis a", [
+		[ :shape, "a.icon", :line, [ [:x1, "a.x0"], [:y1, "a.y0"], [:x2, "a.x1"], [:y2, "a.y1"],
+		                             [:stroke, "neutral"], [:strokeWidth, 1.5], [:arrow, "end"] ] ],
+		[ :shape, "a.text", :text, [ [:cx, "a.lx"], [:cy, "a.ly"], [:size, nT + 2], [:fill, "neutral"] ] ] ])
+	oO.ForAll("Tick k", [
+		[ :shape, "k.icon", :line, [ [:x1, "k.x - k.dx"], [:y1, "k.y - k.dy"], [:x2, "k.x + k.dx"], [:y2, "k.y + k.dy"],
+		                             [:stroke, "neutral"], [:strokeWidth, 1] ] ],
+		[ :shape, "k.text", :text, [ [:cx, "k.lx"], [:cy, "k.ly"], [:size, nT], [:fill, "neutral"] ] ] ])
+	oO.ForAll("Unit u", [
+		[ :shape, "u.icon", :circle, [ [:cx, "u.x"], [:cy, "u.y"], [:r, "u.r"],
+		                               [:stroke, [ :alpha, "primary", 0.45 ]], [:strokeWidth, 1.5] ] ] ])
+	oO.ForAll("Point p", [
+		[ :shape, "p.icon", :circle, [ [:cx, "p.x"], [:cy, "p.y"], [:r, 5.5],
+		                               [:fill, "info"], [:stroke, "background"], [:strokeWidth, 1.5] ] ] ])
+	oO.ForAllWhere("Point p", "Root(p)", [
+		[ :delete, "p.icon" ],
+		[ :shape, "p.icon", :circle, [ [:cx, "p.x"], [:cy, "p.y"], [:r, 5.5],
+		                               [:fill, "background"], [:stroke, "primary"], [:strokeWidth, 2.2] ] ] ])
+	# A NOTE STARTS WHERE IT CAN END: an offset from its point, away from
+	# the real axis, and settles off the axes, the ticks, the ray, the arc,
+	# the other points and the other notes
+	oO.ForAllWhere("Note n; Point p", "n := Note(p)", [
+		[ :unknown, "n.ox", -40, 40 ],
+		[ :unknown, "n.oy", 18, 40 ],
+		[ :shape, "n.text", :text, [ [:cx, "p.x + n.ox"], [:cy, "p.y + p.side * n.oy"],
+		                             [:size, nT], [:fill, [ :on, "paper" ]] ] ],
+		[ :encourage, "near", [ "n.text", "p.icon", 22 ] ],
+		[ :ensure, "lessThan", [ "dist(n.text, p.icon)", StzTextOf(StzComplexPlaneFigureLeash()) + " + n.text.w / 2" ] ],
+		[ :ensure, "disjoint", [ "n.text", "p.icon", 4 ] ],
+		[ :layer, "n.text", :above, "p.icon" ] ])
+	oO.ForAll("Note n; Axis a", [
+		[ :ensure, "disjoint", [ "n.text", "a.icon", 5 ] ],
+		[ :ensure, "disjoint", [ "n.text", "a.text", 4 ] ] ])
+	oO.ForAll("Note n; Tick k", [
+		[ :ensure, "disjoint", [ "n.text", "k.text", 4 ] ] ])
+	oO.ForAll("Note n; Note m", [
+		[ :ensure, "disjoint", [ "n.text", "m.text", 4 ] ] ])
+	oO.ForAll("Note n; Point q", [
+		[ :ensure, "disjoint", [ "n.text", "q.icon", 4 ] ] ])
+	oO.ForAll("Note n; Frame f", [
+		[ :ensure, "contains", [ "f.box", "n.text", 5 ] ],
+		[ :ensure, "disjoint", [ "n.text", "f.text", 6 ] ] ])
+	oO.ForAll("Note n; Unit u", [
+		[ :ensure, "disjoint", [ "n.text", "u.icon", 3 ] ] ])
+	# THE SHOWN POINT: its ray with |z| written beside it, its argument
+	# arc with arg z written past it
+	oO.ForAllWhere("Ray r; Point p", "r := Ray(p)", [
+		[ :shape, "r.icon", :line, [ [:x1, "r.x1"], [:y1, "r.y1"], [:x2, "r.x2"], [:y2, "r.y2"],
+		                             [:stroke, "info"], [:strokeWidth, 2] ] ],
+		[ :shape, "r.text", :text, [ [:cx, "r.lx"], [:cy, "r.ly"], [:size, nT], [:fill, [ :on, "paper" ]] ] ],
+		[ :layer, "p.icon", :above, "r.icon" ] ])
+	oO.ForAllWhere("Arc c; Point p", "c := Arc(p)", [
+		[ :shape, "c.icon", :spline, [ [:n, 7], [:samples, 5],
+		    [:x1, "c.x1"], [:y1, "c.y1"], [:x2, "c.x2"], [:y2, "c.y2"], [:x3, "c.x3"], [:y3, "c.y3"],
+		    [:x4, "c.x4"], [:y4, "c.y4"], [:x5, "c.x5"], [:y5, "c.y5"], [:x6, "c.x6"], [:y6, "c.y6"],
+		    [:x7, "c.x7"], [:y7, "c.y7"], [:stroke, "info"], [:strokeWidth, 1.5] ] ],
+		[ :shape, "c.text", :text, [ [:cx, "c.lx"], [:cy, "c.ly"], [:size, nT], [:fill, [ :on, "paper" ]] ] ] ])
+	oO.ForAll("Note n; Ray r", [
+		[ :ensure, "disjoint", [ "n.text", "r.icon", 4 ] ],
+		[ :ensure, "disjoint", [ "n.text", "r.text", 4 ] ] ])
+	oO.ForAll("Note n; Arc c", [
+		[ :ensure, "disjoint", [ "n.text", "c.text", 4 ] ] ])
+	return oO
+end
+#---------------------------------------------------------------------#
+#  THE RULES, INTO THE ONE GATE                                        #
+#---------------------------------------------------------------------#
+
+func _CpIsComplexPlane(poDg)
+	if not IsObject(poDg)  return false  end
+	if StzLower(ClassName(poDg)) != "stzmathdiagram"  return false  end
+	return StzLower("" + poDg.Substance().DomainQ().Name_()) = "complexplane"
+end
+func _CpRoots(poDg, ptPrefix)
+	vR = []
+	if not _CpIsComplexPlane(poDg)  return vR  end
+	oS = poDg.Substance()
+	xAc = oS.ObjectsOfType("Point")
+	for i = 1 to Len(xAc)
+		if oS.Holds("Root", [ xAc[i] ])  vR + (ptPrefix + xAc[i])  end
+	end
+	return vR
+end
+func _CpNotes(poDg, ptPrefix)
+	vR = []
+	if not _CpIsComplexPlane(poDg)  return vR  end
+	xAc = poDg.Substance().ObjectsOfType("Note")
+	for i = 1 to Len(xAc)  vR + (ptPrefix + xAc[i])  end
+	return vR
+end
+func _CpCounter(poDg, ptPrefix)
+	vR = []
+	if not IsObject(poDg) or _CpIsComplexPlane(poDg)  return vR  end
+	if StzLower(ClassName(poDg)) != "stzmathdiagram"  return vR  end
+	xAc = poDg.Substance().ObjectNames()
+	for i = 1 to Len(xAc)  vR + (ptPrefix + xAc[i])  end
+	return vR
+end
+# p(z) by Horner's rule in Ring, on the coefficients the frame carries --
+# a computation the engine's root finder never made
+func _CpHorner(poSubstance, pnRe, pnIm)
+	xN = poSubstance.DataOf("fr", "degree") + 1
+	xRe = 0.0f  xIm = 0.0f
+	fRe = Float(pnRe)  fIm = Float(pnIm)
+	for i = 1 to xN
+		xC = Float(poSubstance.DataOf("fr", "c" + String(i)))
+		xT = xRe * fRe - xIm * fIm + xC
+		xIm = xRe * fIm + xIm * fRe
+		xRe = xT
+	end
+	return Sqrt(xRe * xRe + xIm * xIm)
+end
+func _CpCoeffScale(poSubstance)
+	xN = poSubstance.DataOf("fr", "degree") + 1
+	nM = 0.0f
+	for i = 1 to xN
+		if Abs(Float(poSubstance.DataOf("fr", "c" + String(i)))) > nM  nM = Abs(Float(poSubstance.DataOf("fr", "c" + String(i))))  end
+	end
+	return nM
+end
+func StzComplexPlaneRuleSet
+	vAo = []
+
+	xO1 = StzPlasticRule("root_is_a_root")
+	xO1.SetClaim("the polynomial is small at every point named a root")
+	xO1.SetOrder(82)
+	xO1.SetReads([ "substance" ])
+	xO1.SetScope(func(oDg) { return _CpRoots(oDg, "root:") })
+	xO1.SetCounter(func(oDg) { return _CpCounter(oDg, "root:") })
+	xO1.SetClaimCheck(func(oDg, tSub) {
+		tP = StzStringSection(tSub, 6, Len(tSub))
+		oS = oDg.Substance()
+		xRe = Float(oS.DataOf(tP, "re"))
+		xIm = Float(oS.DataOf(tP, "im"))
+		nV = _CpHorner(oS, xRe, xIm)
+		nTol = 0.000001f * (1.0f + _CpCoeffScale(oS)) * (1.0f + Pow(Sqrt(xRe * xRe + xIm * xIm), Float(oS.DataOf("fr", "degree"))))
+		if nV > nTol
+			return [ false, "at " + _CpText(xRe, xIm) + " the polynomial is " + _FfNum(nV, 6) +
+				" in modulus, not a root" ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO1
+
+	xO2 = StzPlasticRule("conjugates_pair")
+	xO2.SetClaim("a root off the real axis has its mirror among the roots")
+	xO2.SetOrder(83)
+	xO2.SetReads([ "substance" ])
+	xO2.SetScope(func(oDg) { return _CpRoots(oDg, "root:") })
+	xO2.SetCounter(func(oDg) { return _CpCounter(oDg, "root:") })
+	xO2.SetClaimCheck(func(oDg, tSub) {
+		tP = StzStringSection(tSub, 6, Len(tSub))
+		oS = oDg.Substance()
+		xRe = Float(oS.DataOf(tP, "re"))
+		xIm = Float(oS.DataOf(tP, "im"))
+		if Abs(xIm) < 0.000001f  return [ true, "" ]  end
+		xAc = oS.ObjectsOfType("Point")
+		for i = 1 to Len(xAc)
+			if not oS.Holds("Root", [ xAc[i] ])  loop  end
+			if Abs(Float(oS.DataOf(xAc[i], "re")) - xRe) < 0.000001f and
+			   Abs(Float(oS.DataOf(xAc[i], "im")) + xIm) < 0.000001f
+				return [ true, "" ]
+			end
+		end
+		return [ false, "the root " + _CpText(xRe, xIm) + " has no mirror " + _CpText(xRe, -xIm) +
+			" among the roots" ]
+	})
+	vAo + xO2
+
+	xO3 = StzPlasticRule("note_reads_near_its_number")
+	xO3.SetClaim("a note stands within reach of the number it names")
+	xO3.SetOrder(84)
+	xO3.SetReads([ "picture" ])
+	xO3.SetScope(func(oDg) { return _CpNotes(oDg, "note:") })
+	xO3.SetCounter(func(oDg) { return _CpCounter(oDg, "note:") })
+	xO3.SetClaimCheck(func(oDg, tSub) {
+		tN = StzStringSection(tSub, 6, Len(tSub))
+		oS = oDg.Substance()
+		vD = oS.Definitions()
+		tP = ""
+		for i = 1 to Len(vD)
+			if vD[i][1] = tN  tP = "" + vD[i][3][1]  end
+		end
+		if tP = ""  return [ true, "" ]  end
+		vT = oDg.ShapeOf(tN + ".text")
+		vP = oDg.ShapeOf(tP + ".icon")
+		if Len(vT) = 0 or Len(vP) = 0  return [ true, "" ]  end
+		nD = Sqrt(Pow(Float(vT[:cx]) - Float(vP[:cx]), 2.0f) + Pow(Float(vT[:cy]) - Float(vP[:cy]), 2.0f))
+		nR = Float(StzComplexPlaneFigureLeash()) + Float(vT[:w]) / 2.0f + 1.0f
+		if nD > nR
+			return [ false, "the note '" + oS.LabelOf(tN) + "' stands " + _FfNum(nD, 1) +
+				" px from its number, past its leash of " + _FfNum(nR, 1) ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO3
+
+	return vAo
+end
