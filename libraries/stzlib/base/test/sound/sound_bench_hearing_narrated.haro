@@ -1,0 +1,3 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+load "bench_hearing_scenes.haro"

@@ -133,6 +133,10 @@ ok
     load "sound/stzListener.ring"
     # :transcribe and :spoken-language -- Whisper small on the engine (WHISPER-CATALOG-01)
     load "sound/stzHearing.haro"
+    # HARNESS-REQS-01: recorded words joined into messages, and spoken instructions with "none of them"
+    load "sound/stzSpokenPart.haro"
+    load "sound/stzPhrasePlayer.haro"
+    load "sound/stzInstructionListener.haro"
     load "sound/stzEarcons.ring"
     # MU1: one note of any of twenty instruments, as a stzSound
     load "sound/stzSoundInstrument.ring"
