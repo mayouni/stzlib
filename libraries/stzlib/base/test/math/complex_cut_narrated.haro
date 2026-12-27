@@ -1,0 +1,137 @@
+# THE ROW 6 GUARD OF THE MATHEMATICS PLANE -- MATH-BRANCH-CUT-01: stzComplex's
+# logarithm, exponential, square root and powers, under a written branch-cut policy.
+#
+# FROZEN BEFORE THE ENGINE CODE IT JUDGES. The policy is C99 Annex G's and Python's
+# cmath's, so the library never guesses one: the argument in (-pi, pi]; log and the
+# square root cut along the negative real axis, the SIGN OF ZERO saying which side
+# a point on the cut lies on; exp has no cut; z ** w as Python computes it.
+# _gen_complex_cut_reference.py beside this file gives the expected values from
+# cmath (SAMENESS); the closed forms -- i pi, 2i, e^(-pi/2), the jump of 2 pi --
+# are worked by hand (RIGHTNESS).
+#
+#   cd libraries/stzlib/base/test/math
+#   haro complex_cut_narrated.haro          (STZ_ENGINE_DIR names the engine root)
+load "../../stzBase.ring"
+
+$nPass = 0
+$nFail = 0
+$fPi = 3.141592653589793f
+
+? "-- 1. THE LOGARITHM, AND THE SIDE OF THE CUT THE SIGN OF ZERO NAMES"
+chk("log(3+4i) = ln 5 + i atan2(4, 3), cmath's (1.6094379124341003, 0.9272952180016122) to 1e-15", _Is(_Log(3.0f, 4.0f), 1.6094379124341003f, 0.9272952180016122f, 0.000000000000001f))
+chk("log(-1 + 0i) = i pi: on the cut, approached from above", _Is(_Log(-1.0f, 0.0f), 0.0f, $fPi, 0.000000000000001f))
+chk("log(-1 - 0i) = -i pi: the same point, approached from below -- the sign of zero decides", _Is(_Log(-1.0f, -0.0f), 0.0f, -$fPi, 0.000000000000001f))
+chk("log(i) = i pi / 2", _Is(_Log(0.0f, 1.0f), 0.0f, $fPi / 2.0f, 0.000000000000001f))
+chk("the argument stays in (-pi, pi]: log(-2 + 1e-12 i) has an imaginary part just below pi, cmath's 3.141592653589293", _Is(_Log(-2.0f, 0.000000000001f), 0.6931471805599453f, 3.141592653589293f, 0.000000000000001f))
+
+? "-- 2. exp(log z) = z ON BOTH SIDES OF THE CUT"
+vfZs = [ [ -2.0f, 0.000000000001f ], [ -2.0f, -0.000000000001f ], [ -2.0f, 0.0f ], [ -2.0f, -0.0f ], [ 3.0f, 4.0f ], [ -0.5f, 7.0f ] ]
+bAll = true
+bSides = true
+nZ = Len(vfZs)
+for i = 1 to nZ
+	vfR = new stzComplex(vfZs[i][1], vfZs[i][2]).LogarithmQ().Exponential()
+	if _Dist(vfR, vfZs[i]) > 0.000000000000001f * _Mod(vfZs[i])
+		bAll = false
+	end
+	if (vfZs[i][2] > 0.0f and not (Float(vfR[2]) > 0.0f)) or (vfZs[i][2] < 0.0f and not (Float(vfR[2]) < 0.0f))
+		bSides = false
+	end
+end
+chk("exp(log z) = z to 1e-15 of |z|, above the cut, below it, on it from either side, and off it", bAll)
+chk("and it comes back on the SAME side: the sign of the imaginary part is kept", bSides)
+fJump = Float(_Log(-2.0f, 0.000000000001f)[2]) - Float(_Log(-2.0f, -0.000000000001f)[2])
+chk("NEGATIVE: crossing the cut is not continuous -- log jumps by 2 pi between -2 + 1e-12 i and -2 - 1e-12 i  [" + StzTextOf(fJump) + "]", _Near(fJump, 2.0f * $fPi, 0.000000001f))
+
+? "-- 3. THE SQUARE ROOT: ITS REAL PART AT LEAST 0, THE SAME CUT"
+chk("sqrt(-4 + 0i) = 2i", _Is(_Sqrt(-4.0f, 0.0f), 0.0f, 2.0f, 0.0f))
+chk("sqrt(-4 - 0i) = -2i, from below", _Is(_Sqrt(-4.0f, -0.0f), 0.0f, -2.0f, 0.0f))
+chk("sqrt(i) = (1 + i) / sqrt 2, cmath's (0.7071067811865476, 0.7071067811865475) to 1e-16", _Is(_Sqrt(0.0f, 1.0f), 0.7071067811865476f, 0.7071067811865475f, 0.0000000000000001f))
+chk("sqrt(3+4i) = 2 + i and sqrt(-3-4i) = 1 - 2i, exactly", _Is(_Sqrt(3.0f, 4.0f), 2.0f, 1.0f, 0.0f) and _Is(_Sqrt(-3.0f, -4.0f), 1.0f, -2.0f, 0.0f))
+
+? "-- 4. THE EXPONENTIAL AND THE POWERS"
+chk("exp(i pi) = -1, with cmath's 1.2246467991473532e-16 for its imaginary part, to 1e-16", _Is(new stzComplex(0.0f, $fPi).Exponential(), -1.0f, 0.00000000000000012246467991473532f, 0.0000000000000001f))
+chk("exp(1+2i) is cmath's (-1.1312043837568135, 2.4717266720048188) to 1e-15", _Is(new stzComplex(1.0f, 2.0f).Exponential(), -1.1312043837568135f, 2.4717266720048188f, 0.000000000000001f))
+chk("(-1) ** 0.5 = i, as Python computes it (6.123233995736766e-17, 1) to 1e-16", _Is(new stzComplex(-1.0f, 0.0f).Power(0.5f), 0.00000000000000006123233995736766f, 1.0f, 0.0000000000000001f))
+chk("i ** i = e^(-pi/2) = 0.20787957635076193, a real number", _Is(new stzComplex(0.0f, 1.0f).Power([ 0.0f, 1.0f ]), 0.20787957635076193f, 0.0f, 0.000000000000001f))
+chk("(1+i) ** 2 = 2i and (1+2i) ** 7 = 29 + 278i, exactly: a whole power is a product, and meets no cut", _Is(new stzComplex(1.0f, 1.0f).Power(2), 0.0f, 2.0f, 0.0f) and _Is(new stzComplex(1.0f, 2.0f).Power(7), 29.0f, 278.0f, 0.0f))
+chk("(1+i) ** -3 = -1/4 - i/4, exactly", _Is(new stzComplex(1.0f, 1.0f).Power(-3), -0.25f, -0.25f, 0.0f))
+chk("(3+4i) ** (0.5+0.25i) is Python's (1.1489345350508247, 1.3508794375556883) to 1e-15", _Is(new stzComplex(3.0f, 4.0f).Power([ 0.5f, 0.25f ]), 1.1489345350508247f, 1.3508794375556883f, 0.000000000000001f))
+chk("0 ** 2 = 0, 0 ** 0 = 1, 0 ** 2.5 = 0", _Is(new stzComplex(0.0f, 0.0f).Power(2), 0.0f, 0.0f, 0.0f) and _Is(new stzComplex(0.0f, 0.0f).Power(0), 1.0f, 0.0f, 0.0f) and _Is(new stzComplex(0.0f, 0.0f).Power(2.5f), 0.0f, 0.0f, 0.0f))
+chk("the Q forms answer a stzComplex: sqrt(-4 + 0i) then squared is -4", _Is(new stzComplex(-4.0f, 0.0f).SquareRootQ().Power(2), -4.0f, 0.0f, 0.0f))
+
+? "-- 5. WHAT HAS NO VALUE IS REFUSED BY NAME"
+chk("log 0 is refused", _Refuses("log0", "logarithm of 0"))
+chk("0 to a negative power is refused", _Refuses("zeroneg", "0 to a negative"))
+chk("0 to a complex power is refused", _Refuses("zerocomplex", "0 to a negative or complex"))
+chk("an exponential past the largest float is refused", _Refuses("expbig", "past the largest float"))
+
+? "=============================================================="
+? " " + String($nPass) + " ok, " + String($nFail) + " failed"
+? "=============================================================="
+if $nFail > 0
+	Shutdown(1)
+end
+
+func chk(tLabel, bCond)
+	if bCond
+		$nPass++
+		? "   ok   " + tLabel
+	else
+		$nFail++
+		? "  FAIL  " + tLabel
+	end
+end
+
+func _Abs(pnX)
+	fX = Float(pnX)
+	if fX < 0.0f
+		return -fX
+	end
+	return fX
+end
+
+func _Near(pnA, pnB, pnTol)
+	return _Abs(Float(pnA) - Float(pnB)) <= Float(pnTol)
+end
+
+# a pair [ re, im ] near (re, im), each part within the tolerance
+func _Is(vxZ, pnRe, pnIm, pnTol)
+	return _Near(vxZ[1], pnRe, pnTol) and _Near(vxZ[2], pnIm, pnTol)
+end
+
+func _Log(pnRe, pnIm)
+	return new stzComplex(pnRe, pnIm).Logarithm()
+end
+
+func _Sqrt(pnRe, pnIm)
+	return new stzComplex(pnRe, pnIm).SquareRoot()
+end
+
+func _Mod(vxZ)
+	return Sqrt(Float(vxZ[1]) * Float(vxZ[1]) + Float(vxZ[2]) * Float(vxZ[2]))
+end
+
+func _Dist(vxA, vxB)
+	fDr = Float(vxA[1]) - Float(vxB[1])
+	fDi = Float(vxA[2]) - Float(vxB[2])
+	return Sqrt(fDr * fDr + fDi * fDi)
+end
+
+func _Refuses(tCase, tWords)
+	tMsg = ""
+	try
+		if tCase = "log0"
+			new stzComplex(0.0f, 0.0f).Logarithm()
+		elseif tCase = "zeroneg"
+			new stzComplex(0.0f, 0.0f).Power(-1)
+		elseif tCase = "zerocomplex"
+			new stzComplex(0.0f, 0.0f).Power([ 0.0f, 1.0f ])
+		else
+			new stzComplex(1000.0f, 0.0f).Exponential()
+		end
+	catch oErr
+		tMsg = oErr.Message()
+	end
+	return StkFindFirst(tWords, tMsg) > 0
+end
