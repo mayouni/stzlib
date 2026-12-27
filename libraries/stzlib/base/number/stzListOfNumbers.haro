@@ -1623,6 +1623,7 @@ class stzListOfNumbers from stzList
 	# TODO: Add the possibility to add a list of numbers in strings
 	# --> So we can manage numbers as stzNumbers (wich can be provided
 	# in strings to conserve their round.
+
 	# Builds the list from a list of numbers, or from text that spells one; anything else raises an error.
 	#
 	#   returns    nothing; the object is built

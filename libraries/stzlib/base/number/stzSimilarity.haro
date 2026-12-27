@@ -88,12 +88,12 @@ class stzSimilarity from stzObject
 
 	# Returns the cosine of the angle between two 3-component vectors given as six numbers, from -1 for opposite to 1 for the same direction.
 	#
-	#   a1         the first component of the first vector
-	#   a2         its second
-	#   a3         its third
-	#   b1         the first component of the second vector
-	#   b2         its second
-	#   b3         its third
+	#   xA1        the first component of the first vector
+	#   xA2        its second
+	#   xA3        its third
+	#   xB1        the first component of the second vector
+	#   xB2        its second
+	#   xB3        its third
 	#   returns    a number from -1 to 1; 0 when a vector is all zeros
 	#   note       CosineSimilarity is the same method; a component that is not a number is read as
 	#              0 without a message
@@ -106,12 +106,12 @@ class stzSimilarity from stzObject
 		end
 	# Returns the straight-line distance between two points of 3 components given as six numbers.
 	#
-	#   a1         the first component of the first point
-	#   a2         its second
-	#   a3         its third
-	#   b1         the first component of the second point
-	#   b2         its second
-	#   b3         its third
+	#   xA1        the first component of the first point
+	#   xA2        its second
+	#   xA3        its third
+	#   xB1        the first component of the second point
+	#   xB2        its second
+	#   xB3        its third
 	#   returns    a number, 0 or more
 	#   note       EuclideanDistance is the same method; (0,0,0) to (3,4,0) is 5
 	#   see        EuclideanFromLists, Manhattan3
@@ -123,12 +123,12 @@ class stzSimilarity from stzObject
 		end
 	# Returns the distance between two points of 3 components counted along the axes, the sum of the absolute differences.
 	#
-	#   a1         the first component of the first point
-	#   a2         its second
-	#   a3         its third
-	#   b1         the first component of the second point
-	#   b2         its second
-	#   b3         its third
+	#   xA1        the first component of the first point
+	#   xA2        its second
+	#   xA3        its third
+	#   xB1        the first component of the second point
+	#   xB2        its second
+	#   xB3        its third
 	#   returns    a number, 0 or more
 	#   note       ManhattanDistance is the same method; (0,0,0) to (3,4,0) is 7
 	#   see        ManhattanFromLists, Euclidean3
@@ -140,12 +140,12 @@ class stzSimilarity from stzObject
 		end
 	# Returns the dot product of two 3-component vectors given as six numbers, the sum of the products of matching components.
 	#
-	#   a1         the first component of the first vector
-	#   a2         its second
-	#   a3         its third
-	#   b1         the first component of the second vector
-	#   b2         its second
-	#   b3         its third
+	#   xA1        the first component of the first vector
+	#   xA2        its second
+	#   xA3        its third
+	#   xB1        the first component of the second vector
+	#   xB2        its second
+	#   xB3        its third
 	#   returns    a number
 	#   note       (1,2,3) with (4,5,6) is 32
 	#   see        DotProductFromLists, Cosine3

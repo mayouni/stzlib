@@ -23,6 +23,16 @@
 # powers. Each needs a branch-cut policy, nothing asks for one yet, and a guessed
 # branch cut is a wrong answer a library cannot take back later.
 
+# Builds a complex number from its real and imaginary parts, ready to chain on.
+#
+#   pxRe       the real part
+#   pxIm       the imaginary part
+#   returns    a stzComplex
+#   see        stzComplex
+func StzComplexQ(pxRe, pxIm)
+	return new stzComplex(pxRe, pxIm)
+end
+
 # Holds a complex number, a real part plus an imaginary part, and does its arithmetic: sum, product, quotient, modulus, argument, conjugate.
 #
 # Build one with new stzComplex(re, im). It follows the Softanza forms: an active verb (Conjugate,
@@ -30,8 +40,8 @@
 # returns the result as a [ re, im ] pair and leaves the number alone; the Q twin (ConjugatedQ,
 # PlusQ ...) returns a new stzComplex to chain on. The other operand of Plus, Minus, Times,
 # DividedBy and Equals may be a number, a pair or another stzComplex. Log, inverse trigonometry and
-# general powers are absent on purpose. The factory function StzComplexQ(re, im) written at the end
-# of the file is not reachable as a function today (error R3).
+# general powers are absent on purpose. StzComplexQ(re, im) is the function that builds one,
+# to chain on.
 #
 #   receiver   o1 = new stzComplex(3, 4)
 #   example    ? o1.Content()
@@ -315,7 +325,4 @@ class stzComplex from stzObject
 		end
 		StzRaise("Give me a number, a [re, im] pair, or another stzComplex.")
 	end
-def StzComplexQ(pnRe, pnIm)
-	return new stzComplex(pnRe, pnIm)
-end
 end

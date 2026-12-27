@@ -189,3 +189,4 @@ pxClass	A class name, as text.
 pxLabel	A label, as text.
 pxVal	A value.
 pxId	An identifier.
+pxOtherNumber	The other number, to compare with or to combine with.
