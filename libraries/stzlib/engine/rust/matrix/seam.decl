@@ -106,3 +106,17 @@ stzenginematrixnewfromlist           native::new_from_list!
 # generalised cross-validation (smooth.rs). Going back to the kept Zig file loses these two names.
 stzenginematrixsmoothedleastsquares  smooth::solve(handle<matrix::Matrix>, list<finite>, finite, usize)    -> list?
 stzenginematrixchoosesmoothing       smooth::choose(handle<matrix::Matrix>, list<finite>, usize)           -> f64?
+
+# RADAR-ESTIMATOR-01 -- calls the Zig never had (engine/rust/PORTING.md section 5), written by stzlib-math, the group's
+# owning desk: a linear estimator (a Kalman filter) with a gate, a journal and a lost state (estimator.rs). Going back
+# to the kept Zig file loses these ten names.
+stzengineestimatornew                estimator::new(list<finite>, list<finite>, list<finite>, list<finite>, list<finite>, list<finite>) -> handle<estimator::Estimator>?
+stzengineestimatorsetinput           estimator::set_input(handle<estimator::Estimator>, list<finite>)      -> zero?
+stzengineestimatorsetgate            estimator::set_gate(handle<estimator::Estimator>, finite, finite, usize, finite) -> zero?
+stzengineestimatorpredict            estimator::predict(handle<estimator::Estimator>, list<finite>)        -> zero?
+stzengineestimatorcorrect            estimator::correct(handle<estimator::Estimator>, list<finite>)        -> list?
+stzengineestimatorstate              estimator::state(handle<estimator::Estimator>)                        -> list?
+stzengineestimatorcertainty          estimator::certainty(handle<estimator::Estimator>)                    -> list?
+stzengineestimatorislost             estimator::is_lost(handle<estimator::Estimator>)                      -> i32?
+stzengineestimatorjournal            estimator::journal(handle<estimator::Estimator>)                      -> list?
+stzengineestimatorfree               estimator::free(release<estimator::Estimator>)                        -> i32?

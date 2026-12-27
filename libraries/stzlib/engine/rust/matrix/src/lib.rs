@@ -9,10 +9,14 @@
 //! Since ggml is C++, this crate builds for x86_64-pc-windows-gnullvm, linked by zig (engine/rust/CPP-TARGET.md,
 //! RUSTPORT-CPP-01); stz_ggml's build script refuses any other target before a compiler runs.
 //!
-//! And one module the Zig never had (engine/rust/PORTING.md section 5): `smooth`, least squares with a smoothing term
+//! And modules the Zig never had (engine/rust/PORTING.md section 5): `smooth`, least squares with a smoothing term
 //! and the choice of its amount by cross-validation (2 names, RADAR-SMOOTHLSQ-01, by stzlib-math).
+//! And `estimator`, a linear estimator (a Kalman filter) with a gate, a journal and a lost state (10 names,
+//! RADAR-ESTIMATOR-01, by stzlib-math).
 
 pub mod eigen;
+/// RADAR-ESTIMATOR-01: calls the Zig never had, written by the group's owning desk (PORTING.md section 5).
+pub mod estimator;
 pub mod ggml;
 pub mod linalg;
 pub mod matrix;

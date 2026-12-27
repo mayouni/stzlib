@@ -1648,6 +1648,48 @@ words ("the engine lacks smoothed least squares ..."), tried on the shared
 engine of today. The choice costs about 170 QR solves: milliseconds at n = 40,
 about a minute at n = 500.
 
+### RADAR-ESTIMATOR-01 -- an estimator that can say it is lost (adopted 2026-12-27)
+
+**Where it comes from**: the Principal asked what Softanza can learn from a
+public report on finding a position without satellites; Radar found no
+estimator in the library that joins a drifting measure (a speed) with
+occasional corrections (a position), and probed one: a gate alone ends lost in
+about one run in a hundred, because one wrong correction accepted moves the
+estimate and every true one after it is refused. It asked for (a) a linear
+estimator, (b) a gate with a journal, (c) a state that says "lost", (d) plain
+names and daily examples. Adopted the same day.
+
+**The rule for "lost", chosen by a study before any code**
+(`base/test/math/_gen_estimator_reference.py`, Radar's case with Radar's own
+generator, so NumPy and the guard see the same draws). A chi-square test of the
+recent distances fails here: one correction in five is wrong BY DESIGN, so it
+fires on them (about 26,000 alarms in 4,000 runs). What the declared noise
+cannot explain is too many REFUSALS: the estimator reads its last 6 decisions
+and says lost when they hold more refusals than the declared share of wrong
+corrections makes likely (the binomial tail at 0.002; 5 of 6 for a share of
+0.2). Reopening on the next correction let a wrong one in after a false alarm
+(29 runs of 4,000 still lost); reopening only when TWO corrections in a row
+agree, widening the certainty by the evidence (P <- max(1, d2) P), with two
+corrections on probation, gives, on 4,000 runs: the gate alone 45 runs ending
+lost, reopening after 3 refusals 73, this rule 8, which says so in 5.
+
+**Built 2026-12-27**: the engine in the Rust matrix crate
+(`engine/rust/matrix/src/estimator.rs`, ten names at the end of its
+`seam.decl`, PORTING.md section 5); the face `base/math/stzEstimator.haro`
+(loaded on purpose until the shared engine carries the calls): `new
+stzEstimator(Start:, Certainty:, Motion:, MotionNoise:, Measure:,
+MeasureNoise:)`, a plain number standing for a 1 x 1 matrix; `SetInput`,
+`SetGate(Deviations:, WrongShare:, Window:, Alpha:)`, `Predict`, `Correct`
+(TRUE when accepted), `Estimate`, `Certainty`, `Deviations`, `IsLost`,
+`LastDistance`, `Journal`. **Proof**: `base/test/math/estimator_narrated.haro`,
+frozen at 1b010fdf4 before the code ran, reads **27 of 27** on its first run in
+2.4 s: the closed form of a constant measured five times, one run the same as
+NumPy's, 1,000 runs against the truth (the gate alone 12 ending lost, this rule
+2, which both say so; 5 good runs end saying lost), the journal and a
+reopening, a stock and its counts worked by hand, seven refusals. The matrix
+group's frozen guard reads 471 of 471; the seam gate passes, 88 names and 12
+added.
+
 ### M8 -- A check of a composed formula (RADAR-TYPEDCOMPOSE-01, adapted 2026-12-15)
 
 **Where it comes from**: Marom and Buehler (MIT, FormalGen, arXiv 2611.41809)
