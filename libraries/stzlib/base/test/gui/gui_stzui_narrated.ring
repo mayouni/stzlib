@@ -26,9 +26,9 @@ cQ = char(34)
 
 # a small clean document, reused all over
 cGood = 'DEFINE PANEL p ( SIZE [400, 300], FONT "app", CHILDREN [a, b] ) RATIONALE "A test screen."' + char(10) +
-	'DEFINE BOX a ( WIDTH 100, HEIGHT 40, BACKGROUND "#ff0000" ) RATIONALE "A fixed box."' + char(10) +
+	'DEFINE BOX a ( WIDTH 100, HEIGHT 40, BACKGROUND danger.solid ) RATIONALE "A fixed box."' + char(10) +
 	'DEFINE BOX b ( HEIGHT fill, CHILDREN [t] ) RATIONALE "The rest of the screen."' + char(10) +
-	'DEFINE TEXT t ( CONTENT "hello", SIZE 16, COLOR "#ffffff" ) RATIONALE "A word."'
+	'DEFINE TEXT t ( CONTENT "hello", SIZE 16, COLOR neutral.text ) RATIONALE "A word."'
 
 ? "-- Scene 1: a clean document parses, and the court agrees --"
 oU = new stzUiDocument(cGood)
@@ -221,16 +221,13 @@ chk("the showcase round-trips to a fixpoint", oS2.ToText() = cS1)
 oSP.Free()
 
 ? ""
-? "-- Scene 12: the court's first WARNING, not an error --"
+? "-- Scene 12: a colour code, warned about and then refused --"
 # StzZui's finding 1. A hex literal is a meaning that escaped the
 # semantic layer, and this project has watched that happen once already:
 # Rule 118, Rule 3 and the graphics engine derived the same five semantic
-# values independently and drifted into three spellings. Warn now, refuse
-# at G6 -- so the corpus grows with a marked trail instead of a silent
-# one.
-#
-# The showcase was the witness here until its colours became names
-# (2026-12-23), so the codes are written in the scene now.
+# values independently and drifted into three spellings. It was a WARNING
+# from August, so the corpus grew with a marked trail; G6 converted the
+# corpus and then refused (2026-12-25), in that order.
 oW = new stzUiDocument('
 DEFINE PANEL p ( SIZE [100, 80], FONT "app", BACKGROUND "#0f1419", CHILDREN [b] ) RATIONALE "Three codes."
 DEFINE BOX b ( HEIGHT 40, BACKGROUND "#243040", CHILDREN [t] ) RATIONALE "The second."
@@ -244,13 +241,17 @@ for i = 1 to nDg
 		nLit++
 	ok
 next
-? "  the document raises " + nLit + " literal-colour warnings"
+? "  the document raises " + nLit + " literal-colour errors"
 chk("three codes raise three", nLit = 3)
-# THE POINT OF A WARNING: it does not refuse. A check that made every
-# existing document unclean would have been reverted within a day.
-chk("...and the document is STILL CLEAN", oW.IsClean())
-chk("...because a warning is not an error", len(oW.Errors()) = 0)
-chk("...and it still projects", len(oW.ToRml()) > 100)
+chk("...and the document is NOT clean", NOT oW.IsClean())
+chk("...for those three and nothing else", len(oW.Errors()) = 3)
+bRaised = FALSE
+try
+	oW.ToRml()
+catch
+	bRaised = TRUE
+done
+chk("...so it does not project", bRaised)
 
 # The negative sibling: a document with no literal colour raises none.
 oNoLit = new stzUiDocument('
@@ -265,7 +266,7 @@ for i = 1 to nDg
 		nLit2++
 	ok
 next
-chk("a document naming no colour raises no warning", nLit2 = 0)
+chk("a document naming no colour raises none", nLit2 = 0)
 
 ? ""
 ? "-- Scene 13: the intent slot, parsed and NOT resolved --"

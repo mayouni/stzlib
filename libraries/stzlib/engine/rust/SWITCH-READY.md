@@ -21,14 +21,14 @@ at the level of programs: it does not say which group each program loads, so "re
 | Group | What stands | Whose move |
 |---|---|---|
 | stz_neural | Built at x86-64-v2, where the shared Zig is built above it. Same answers as a Zig at x86-64-v2; model programs took 2091 s against the shared Zig's 1195 s. The image and ocr model programs run through this library. | Substrate compass, through Central (SUBSTRATE-CPU-SPEED-01) |
-| stz_string, stk_string | `reflect/string_defects` and `string/stzStringInserter_defects` read a string handle that `stzStringLines.RemoveEmptyLines()` destroyed. The Zig answers ""; the Rust refuses (RUST-SWITCHREFUSAL-01). | Library desk (STZLIB-REFUSEDARGS-01 a) |
-| stz_number | `excursions/invariants` gives IsEven 2.5. The Rust refuses. | Library desk (STZLIB-REFUSEDARGS-01 b) |
+| stz_string, stk_string | `reflect/string_defects` and `string/stzStringInserter_defects` read a string handle that `stzStringLines.RemoveEmptyLines()` destroyed. The Zig answers ""; the Rust refuses (RUST-SWITCHREFUSAL-01). | SETTLED 2026-12-27: the library no longer frees the caller's string (`WAVE-3.md`) |
+| stz_number | `excursions/invariants` gives IsEven 2.5. The Rust refuses. | SETTLED by stzlib-math at a942a1df0 |
 | stz_timeline | `common/stzEngineTimeline_defects` gives AddEvent 2.5. The Rust refuses. | Library desk (STZLIB-REFUSEDARGS-01 c) |
 | stz_locale, stz_resilience | Both engines refuse; two tests look for the Zig's words ("must be a text", "circuit breaker was destroyed"). The Rust's refusal names the function and the argument. | Library desk changes the two tests (RUST-SWITCHWORDS-01, ruled: the Rust keeps its words) |
 | stz_reactor | The version text differs ("stz_reactor 1 (Rust standard library...)" against libuv's "1.52.1"), pinned by `55_reactor` and `57_reactor_async_tcp`. A kill before the child starts answers -4, as reactor.zig documents; the Zig answers -4083 because it hands libuv a process record that was never started (a Zig defect, not copied). | Library desk for the two tests |
 | stz_http | By design: HTTP/1.1 over the standard library, where the Zig is libcurl with HTTP/2 (`71_http2`); a body past 4 MiB is read where the Zig answers -2 (`73_http_loopback`). A gzip body is returned as it came with status 200, where the Zig's libcurl (built without zlib) fails with -1 (`72_http_features`): neither engine kept the library's promise of a decoded body. Corrected 2026-12-25: the -1 was a build fault of curl 8.24's zlib switch, repaired in stzlib 39e662415; the Zig now decodes, and since the same day the Rust does too (`guard/results/http-gzip.txt`). | Open: HTTP-GZIP-01, with the Haro desk for the shared libcurl |
 | stz_softanzuter | Renamed stz_agentslots, 2026-12-20 (SOFTANZUTER-NAME-01): the StzEngineAgentSlot* names after the Zig's 31, which stay as aliases for one release; the loader takes either library. | SETTLED by this desk (`WAVE-4.md`, part 4c) |
-| stz_list | `excursions/triples`: the Zig's classifier answers nothing for a list of numbers; the Rust classifies them. The Rust is the correct one. | Library desk decides whether a test pins the Zig's answer |
+| stz_list | `excursions/triples`: the Zig's classifier answers nothing for a list of numbers; the Rust classifies them. The Rust is the correct one. | SETTLED 2026-12-27: no test pins the Zig's answer (`WAVE-3.md`) |
 
 stz_matrix was measured on 2026-12-16 (`guard/results/matrix-bench.txt`): its native product ran on one thread where the Zig spreads rows over up to twelve; the Rust now follows the same rule and is level with the shared Zig (23 to 28 ms against 20 to 21 ms at 768 x 768; a Zig at x86-64-v2 reads 29 to 40 ms). Its LU had the same gap and has the Zig's eight workers now (493 to 557 ms before, 165 to 252 ms now, against 150 to 235 ms, at n = 1536). stz_stats computed its large sums chunk after chunk where the Zig uses one thread per chunk; it uses threads now (not benched; the crate's test of a 4,194,304-value sum and the guard, 1262 of 1262, are green). Every other place where the Zig starts threads for a computation (top-k, UMAP's neighbour search, the spectrogram) already had them in the Rust.
 
@@ -37,6 +37,12 @@ sample variances over a million integers against 0.10 s; the Zig takes 0.01 s an
 numbers now keeps its numbers as one array, computed on the first numeric pass and dropped at the first change, so the
 Rust takes 0.01 s and the program answers the same on both engines. The list and yielder guards (462 and 132) are green,
 and 105 list, number, stats and table programs differ only in live timings.
+
+Taking a list of numbers in, settled on 2026-12-27 (RUST-LISTMARSHAL-SPEED-01). The same program failed its 0.10 s again,
+4 runs of 4: taking the million numbers into the engine cost the Rust 45 to 55 ms more than the Zig, since it made one
+value node per number at once. Like the Zig, it now holds the numbers alone and makes the nodes when something first needs
+them. The first ten variances, which include taking the list in, take 44 and 45 ms against the Zig's 68 and 95 in the
+same alternated runs (81 and 103 before).
 
 Speed, ranked on 2026-12-17: of the 304 swept programs that ran 2 s or more, 38 were 1.3 times slower or more on the
 Rust. Outside the model programs they came from SHA-256: PBKDF2 for passwords and the digest of every model file ran

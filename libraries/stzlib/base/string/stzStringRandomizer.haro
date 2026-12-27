@@ -18,9 +18,9 @@
 # NRandomChars, RandomSection, RandomWord) only read; the in-place verbs (Shuffle, ShuffleWords,
 # RandomCase, RandomRemove) change the text held and have passive twins that return a changed copy
 # (Shuffled, WordsShuffled, RandomCased). The randomness is the engine's random integer, so no two
-# calls need agree; what stays fixed is what a result is made of, its length and its letters. Do not
-# pass a stzString object you still need: the first in-place edit empties it. RandomInsert empties
-# the text in most calls today.
+# calls need agree; what stays fixed is what a result is made of, its length and its letters. Given
+# a stzString, it edits a text of its own, and the stzString passed in keeps its text. RandomInsert
+# empties the text in most calls today.
 #
 #   receiver   o1 = new stzStringRandomizer("hello world")
 #   example    ? len(o1.Shuffled())
@@ -42,16 +42,17 @@ class stzStringRandomizer from stzObject
 	#   returns           nothing; the object is built
 	#   note              any other kind of value raises "Can't create stzStringRandomizer!
 	#                     Parameter must be a string or stzString object."
-	#   warning           Given a stzString object, the first in-place edit (Shuffle, ShuffleWords,
-	#                     RandomCase, RandomInsert, RandomRemove) leaves that stzString EMPTY while
-	#                     the randomizer holds the result; the drawing methods and the passive forms
-	#                     do not. Pass the text, os.Content(), to be safe
+	#   note              with a stzString argument, edits change a text of its own: the stzString
+	#                     you passed keeps its text
 	#   see               Shuffled, RandomChar
 	def init(pxStrOrStzStrObj)
 		if IsString(pxStrOrStzStrObj)
 			@oString = new stzString(pxStrOrStzStrObj)
 		elseif IsObject(pxStrOrStzStrObj)
 			@oString = pxStrOrStzStrObj
+			if IsAttribute(@oString, "@bEngineIsBorrowed")
+				@oString._BorrowEngine()
+			end
 		else
 			StzRaise("Can't create stzStringRandomizer! Parameter must be a string or stzString object.")
 		end

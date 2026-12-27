@@ -37,6 +37,33 @@ pub struct List {
     mode: Mutex<Mode>,
     /// The numbers of a dense list, read once and kept until the items or the mode change (see `dense_numbers`).
     numbers: Mutex<Option<Arc<Vec<f64>>>>,
+    /// The numbers of a list made by `dense`, until something needs its nodes: `items` is empty while this is set. Read
+    /// and taken only while the items are locked, so a list is never seen between the two.
+    waiting: Mutex<Option<Waiting>>,
+}
+
+/// Numbers whose nodes are not made yet.
+#[derive(Clone)]
+struct Waiting {
+    /// each number is a whole number an i64 holds, and its node an int; else each node is a float
+    ints: bool,
+    numbers: Arc<Vec<f64>>,
+}
+
+impl Waiting {
+    /// The int a number of an `ints` list stands for: exact, since `dense`'s caller kept only numbers an i64 holds.
+    #[allow(clippy::cast_possible_truncation)]
+    fn int(x: f64) -> i64 {
+        x as i64
+    }
+
+    fn node(&self, x: f64) -> Node {
+        Node::new(if self.ints { Value::Int(Waiting::int(x)) } else { Value::Float(x) })
+    }
+
+    fn plain(&self, x: f64) -> Plain {
+        if self.ints { Plain::Int(Waiting::int(x)) } else { Plain::Float(x) }
+    }
 }
 
 impl List {
@@ -45,7 +72,12 @@ impl List {
     }
 
     pub fn from_nodes(nodes: Vec<Node>) -> List {
-        List { items: Mutex::new(nodes), mode: Mutex::new(Mode::Boxed), numbers: Mutex::new(None) }
+        List {
+            items: Mutex::new(nodes),
+            mode: Mutex::new(Mode::Boxed),
+            numbers: Mutex::new(None),
+            waiting: Mutex::new(None),
+        }
     }
 
     fn numbers_slot(&self) -> MutexGuard<'_, Option<Arc<Vec<f64>>>> {
@@ -64,13 +96,18 @@ impl List {
         l
     }
 
-    /// A dense list of numbers made in one pass: its nodes, its storage (Ints or Floats), and the numbers
-    /// `dense_numbers` would read from those nodes, kept from the start. The caller gives the numbers each node holds
-    /// (an int as the nearest double), so the kept numbers are what a first `dense_numbers` would have computed.
-    pub fn dense(nodes: Vec<Node>, mode: Mode, numbers: Vec<f64>) -> List {
+    /// A dense list of numbers, stored as `mode`, Ints or Floats: for Ints the caller gives only whole numbers an i64
+    /// holds, and never -0. As in Zig, it holds the numbers alone and no node: a sum, a mean or a variance reads them,
+    /// and the nodes are made once, when something first needs them.
+    pub fn dense(mode: Mode, numbers: Vec<f64>) -> List {
         debug_assert!(mode == Mode::Ints || mode == Mode::Floats);
-        debug_assert_eq!(nodes.len(), numbers.len());
-        List { items: Mutex::new(nodes), mode: Mutex::new(mode), numbers: Mutex::new(Some(Arc::new(numbers))) }
+        let numbers = Arc::new(numbers);
+        List {
+            items: Mutex::new(Vec::new()),
+            mode: Mutex::new(mode),
+            numbers: Mutex::new(Some(Arc::clone(&numbers))),
+            waiting: Mutex::new(Some(Waiting { ints: mode == Mode::Ints, numbers })),
+        }
     }
 
     pub fn mode(&self) -> Mode {
@@ -82,8 +119,24 @@ impl List {
         *self.numbers_slot() = None;
     }
 
-    fn items_locked(&self) -> MutexGuard<'_, Vec<Node>> {
+    /// The items' lock alone, whether or not their nodes are made.
+    fn items_raw(&self) -> MutexGuard<'_, Vec<Node>> {
         self.items.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Lent only to a caller that holds the items' lock.
+    fn waiting_slot(&self, _held: &MutexGuard<'_, Vec<Node>>) -> MutexGuard<'_, Option<Waiting>> {
+        self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The items, locked, their nodes made first when they are not yet.
+    fn items_locked(&self) -> MutexGuard<'_, Vec<Node>> {
+        let mut items = self.items_raw();
+        let waiting = self.waiting_slot(&items).take();
+        if let Some(w) = waiting {
+            *items = w.numbers.iter().map(|&x| w.node(x)).collect();
+        }
+        items
     }
 
     /// The items, locked. A poisoned lock is taken back: no operation leaves the vector half-changed when it panics.
@@ -99,8 +152,14 @@ impl List {
         self.lock().clone()
     }
 
-    /// Every item copied whole.
+    /// Every item copied whole. A list whose nodes are not made yet is read from its numbers, and none is made.
     pub fn snaps(&self) -> Vec<Plain> {
+        let items = self.items_raw();
+        let waiting = self.waiting_slot(&items).clone();
+        drop(items);
+        if let Some(w) = waiting {
+            return w.numbers.iter().map(|&x| w.plain(x)).collect();
+        }
         self.nodes().iter().map(Node::snap).collect()
     }
 
@@ -114,10 +173,14 @@ impl List {
     /// list first (`boxed`, as Zig's getL does), which drops them; every other change goes through `lock`, which drops
     /// them too. Zig keeps a dense list as one array of numbers, which is what a second pass reads here.
     pub fn dense_numbers(&self) -> Arc<Vec<f64>> {
-        let items = self.items_locked();
+        let items = self.items_raw();
         let mut slot = self.numbers_slot();
         if let Some(kept) = slot.as_ref() {
             return Arc::clone(kept);
+        }
+        if let Some(w) = self.waiting_slot(&items).as_ref() {
+            *slot = Some(Arc::clone(&w.numbers));
+            return Arc::clone(&w.numbers);
         }
         let numbers: Arc<Vec<f64>> = Arc::new(
             items
@@ -133,12 +196,15 @@ impl List {
         numbers
     }
 
+    /// The number of items; a read, so it makes no node and drops nothing kept.
     pub fn len(&self) -> usize {
-        self.lock().len()
+        let items = self.items_raw();
+        let waiting = self.waiting_slot(&items).as_ref().map(|w| w.numbers.len());
+        waiting.unwrap_or(items.len())
     }
 
     pub fn is_empty(&self) -> bool {
-        self.lock().is_empty()
+        self.len() == 0
     }
 
     /// The item at `index` (from 0), shared.
@@ -173,6 +239,67 @@ mod tests {
     fn ints(v: &[i64]) -> List {
         let p: Vec<Plain> = v.iter().map(|&n| Plain::Int(n)).collect();
         List::with_mode(&p, Mode::Ints)
+    }
+
+    /// The items as text, so ints and floats are told apart.
+    fn read(p: &[Plain]) -> Vec<String> {
+        p.iter()
+            .map(|x| match x {
+                Plain::Int(i) => format!("int {i}"),
+                Plain::Float(f) => format!("float {f:?}"),
+                _ => String::from("other"),
+            })
+            .collect()
+    }
+
+    /// Whichever call comes first on a list whose nodes are not made yet, it answers as the list built node by node.
+    #[test]
+    fn a_dense_list_answers_as_one_built_of_nodes() {
+        let big = 9_007_199_254_740_992.0; // 2^53
+        for (mode, nums) in [
+            (Mode::Ints, vec![3.0, -1.0, 0.0, big, -9_223_372_036_854_775_808.0]),
+            (Mode::Floats, vec![2.5, 1.0, f64::NAN, f64::INFINITY, 1e300]),
+            (Mode::Ints, vec![]),
+        ] {
+            let plains: Vec<Plain> = nums
+                .iter()
+                .map(|&x| if mode == Mode::Ints { Plain::Int(Waiting::int(x)) } else { Plain::Float(x) })
+                .collect();
+            let made = || List::dense(mode, nums.clone());
+            let want = || List::with_mode(&plains, mode);
+            let bits = |l: &List| l.dense_numbers().iter().map(|x| x.to_bits()).collect::<Vec<u64>>();
+            assert_eq!(made().mode(), mode);
+            assert_eq!((made().len(), made().is_empty()), (want().len(), want().is_empty()));
+            assert_eq!(read(&made().snaps()), read(&want().snaps()));
+            assert_eq!(bits(&made()), bits(&want()));
+            assert_eq!(made().nodes().len(), nums.len());
+            for i in 0..=nums.len() {
+                let one = |l: &List| read(&l.get_snap(i).into_iter().collect::<Vec<Plain>>());
+                assert_eq!(one(&made()), one(&want()));
+            }
+            // the reads in turn on one list, before and after its nodes are made, and a change after them
+            let l = made();
+            for _ in 0..2 {
+                assert_eq!((l.len(), read(&l.snaps()), bits(&l)), (nums.len(), read(&want().snaps()), bits(&want())));
+                drop(l.lock());
+            }
+            // boxed before its nodes are made, its numbers dropped and read again
+            let l = made();
+            l.set_mode(Mode::Boxed);
+            assert_eq!((bits(&l), read(&l.snaps())), (bits(&want()), read(&want().snaps())));
+            l.lock().push(Node::new(Value::Int(7)));
+            assert_eq!((l.len(), l.dense_numbers().last().copied()), (nums.len() + 1, Some(7.0)));
+        }
+    }
+
+    /// An item reached through a handle is changed in the list, and stays the same node.
+    #[test]
+    fn a_node_made_late_is_the_items_own() {
+        let l = List::dense(Mode::Ints, vec![1.0, 2.0]);
+        let item = boxed(Some(&l)).and_then(|x| x.get(1)).expect("an item");
+        *item.lock() = Value::Int(20);
+        assert_eq!(read(&l.snaps()), ["int 1", "int 20"]);
+        assert_eq!(*l.dense_numbers(), vec![1.0, 20.0]);
     }
 
     #[test]

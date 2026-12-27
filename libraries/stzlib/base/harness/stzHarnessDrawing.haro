@@ -194,6 +194,30 @@ class stzHarnessDrawing
 		return [ "#1D4ED8", "#C2410C", "#DC2626", "#F7A8A8" ]
 	end
 
+	# Returns where each label on the board sits, in pixels of the picture.
+	#
+	# They are the connectors' names, the clips' names, the markers' codes, and with an observation the box of each
+	# deviation. No two of them overlap while the board has room.
+	#
+	#   returns    a list of [ text, left, top, width, height ]
+	def LabelBoxes
+		oF = new stzFont(@tFont)
+		vAll = this._Taken(oF)
+		vOut = []
+		for i = 1 to Len(vAll)
+			if vAll[i][1] != ""
+				vOut + vAll[i]
+			end
+		end
+		if @bObs
+			vPlaced = this._Placed(oF)
+			for i = 1 to Len(vPlaced)
+				vOut + vPlaced[i][8]
+			end
+		end
+		return vOut
+	end
+
 	# Sets the font file the labels and the table are written with.
 	#
 	#   ptPath     the path of a TrueType or OpenType font
@@ -451,7 +475,17 @@ class stzHarnessDrawing
 		fNy = vD[1]
 		poC.AddLine(this._X(vP[1] + fNx * fHalf), this._Y(vP[2] + fNy * fHalf), this._X(vP[1] - fNx * fHalf), this._Y(vP[2] - fNy * fHalf))
 		poC.Stroke("#8A6A2A", 4)
-		this._Text(poC, poF, StzHarnessField(pvStep, "id") + " clip", this._X(vP[1] + fNx * fHalf) + 6.0f, this._Y(vP[2] + fNy * fHalf) - 6.0f, 18, ptInk)
+		vBox = this._ClipLabel(poF, pvStep, pfCorridor)
+		this._Text(poC, poF, vBox[1], vBox[2], vBox[3] + 15.0f, 18, ptInk)
+	end
+
+	# where a clip's name sits, as [ text, left, top, width, height ] in pixels
+	def _ClipLabel(poF, pvStep, pfCorridor)
+		vP = StzHarnessField(pvStep, "point")
+		vD = StzHarnessField(pvStep, "direction")
+		fHalf = (pfCorridor / @fScale) / 2.0f + 4.0f
+		tName = StzHarnessField(pvStep, "id") + " clip"
+		return [ tName, this._X(vP[1] - vD[2] * fHalf) + 6.0f, this._Y(vP[2] + vD[1] * fHalf) - 21.0f, Float(poF.WidthOf(tName, 18)), 20.0f ]
 	end
 
 	# A marker: its printed square, its code in white on it.
@@ -473,18 +507,23 @@ class stzHarnessDrawing
 		fY = StzHarnessNum(StzHarnessField(pvH, "y"))
 		poC.AddRect(this._X(fX - 9.0f), this._Y(fY + 11.0f), 18.0f * @fScale, 22.0f * @fScale)
 		poC.Fill("#22344F")
+		vBox = this._HolderLabel(poF, pvH)
+		this._Text(poC, poF, vBox[1], vBox[2], vBox[3] + 18.0f, 22, ptInk)
+	end
+
+	# where a connector's name sits, as [ text, left, top, width, height ] in pixels
+	def _HolderLabel(poF, pvH)
 		fAng = 0.0f
 		if StzHarnessIsNumber(StzHarnessField(pvH, "angle"))
 			fAng = StzHarnessNum(StzHarnessField(pvH, "angle"))
 		end
 		fRad = (fAng + 180.0f) * 3.141592653589793f / 180.0f
-		fBx = fX + Cos(fRad) * 34.0f
-		fBy = fY + Sin(fRad) * 34.0f
+		fBx = StzHarnessNum(StzHarnessField(pvH, "x")) + Cos(fRad) * 34.0f
+		fBy = StzHarnessNum(StzHarnessField(pvH, "y")) + Sin(fRad) * 34.0f
 		tName = StzHarnessField(pvH, "connector")
 		fTw = Float(poF.WidthOf(tName, 22))
 		# the label's left edge moves left as the label sits more to the left of the holder
-		fLeft = this._X(fBx) - fTw / 2.0f + Cos(fRad) * fTw / 2.0f
-		this._Text(poC, poF, tName, fLeft, this._Y(fBy) + 8.0f, 22, ptInk)
+		return [ tName, this._X(fBx) - fTw / 2.0f + Cos(fRad) * fTw / 2.0f, this._Y(fBy) - 10.0f, fTw, 24.0f ]
 	end
 
 	# The wiring table under the board: one row a wire, in the order of the steps.
@@ -628,6 +667,26 @@ class stzHarnessDrawing
 
 	# each deviation named beside it: a ring where it is, a line out, and what it measures in a box
 	def _Callouts(poC, poF, ptInk)
+		vCol = this.ObservationColors()
+		vAll = this._Placed(poF)
+		for i = 1 to Len(vAll)
+			vC = vAll[i]
+			poC.AddCircle(vC[2], vC[3], 12.0f)
+			poC.Stroke(vCol[3], 3)
+			poC.AddLine(vC[2] + vC[4] * 12.0f, vC[3] - vC[5] * 12.0f, vC[6], vC[7])
+			poC.Stroke(vCol[3], 2)
+			vBox = vC[8]
+			poC.AddRect(vBox[2], vBox[3], vBox[4], vBox[5])
+			poC.Fill("#FFFFFF")
+			poC.AddRect(vBox[2], vBox[3], vBox[4], vBox[5])
+			poC.Stroke(vCol[3], 2)
+			this._Text(poC, poF, vC[1], vBox[2] + 10.0f, vBox[3] + 23.0f, 18, ptInk)
+		end
+	end
+
+	# what each deviation says, where it is, and the side its label would rather go to, as [ text, point, dx, dy ]
+	def _Marks
+		vOut = []
 		for i = 1 to Len(@vObsOff)
 			vR = @vObsOff[i]
 			vAt = StzHarnessField(vR, "at")
@@ -643,7 +702,7 @@ class stzHarnessDrawing
 				fDy = fDy / fL
 			end
 			tText = "Off the band: " + StzHarnessFixed(StzHarnessField(vR, "length"), 0) + " mm, up to " + StzHarnessFixed(StzHarnessField(vR, "farthest"), 0) + " mm out"
-			this._Callout(poC, poF, vAt, fDx, fDy, tText, ptInk)
+			vOut + [ tText, vAt, fDx, fDy ]
 		end
 		oPlanned = new stzPlanePath(@vObsPlanned)
 		oSeen = new stzPlanePath(@vObsSeen)
@@ -665,62 +724,149 @@ class stzHarnessDrawing
 				fNy = 0.0f - fNy
 			end
 			tText = "Not seen: " + StzHarnessFixed(StzHarnessField(vR, "length"), 0) + " mm of the planned route"
-			this._Callout(poC, poF, vP, fNx, fNy, tText, ptInk)
+			vOut + [ tText, vP, fNx, fNy ]
 		end
+		return vOut
 	end
 
-	def _Callout(poC, poF, pvAt, pfDx, pfDy, ptText, ptInk)
-		vCol = this.ObservationColors()
-		fPx = this._X(pvAt[1])
-		fPy = this._Y(pvAt[2])
-		poC.AddCircle(fPx, fPy, 12.0f)
-		poC.Stroke(vCol[3], 3)
-		fW = Float(poF.WidthOf(ptText, 18)) + 20.0f
+	# where each deviation's label goes, as [ text, x, y, dx, dy, end x, end y, box ], in pixels. Eight sides at three
+	# distances are tried, the wished side first, and the first that covers nothing is taken; covering a name, a holder,
+	# a marker or another label counts far more than lying over a route.
+	def _Placed(poF)
+		vMarks = this._Marks()
+		vTaken = this._Taken(poF)
+		vOut = []
+		vTurns = [ 0.0f, 180.0f, 45.0f, -45.0f, 90.0f, -90.0f, 135.0f, -135.0f ]
+		vFar = [ 64.0f, 110.0f, 170.0f ]
+		for i = 1 to Len(vMarks)
+			vM = vMarks[i]
+			fPx = this._X(vM[2][1])
+			fPy = this._Y(vM[2][2])
+			fW = Float(poF.WidthOf(vM[1], 18)) + 20.0f
+			fBest = -1.0f
+			vBest = []
+			for d = 1 to 3
+				for t = 1 to 8
+					fRad = vTurns[t] * 3.141592653589793f / 180.0f
+					fDx = vM[3] * Cos(fRad) - vM[4] * Sin(fRad)
+					fDy = vM[3] * Sin(fRad) + vM[4] * Cos(fRad)
+					fEx = fPx + fDx * vFar[d]
+					fEy = fPy - fDy * vFar[d]
+					vBox = this._Box(vM[1], fEx, fEy, fW, fDx, fDy)
+					fCost = this._Cost(vBox, fPx, fPy, fEx, fEy, vTaken)
+					if fBest < 0.0f or fCost < fBest
+						fBest = fCost
+						vBest = [ vM[1], fPx, fPy, fDx, fDy, fEx, fEy, vBox ]
+					end
+				end
+			end
+			vOut + vBest
+			vTaken + vBest[8]
+		end
+		return vOut
+	end
+
+	# a label's box at the end of its line, on the side the line points to, kept inside the page
+	def _Box(ptText, pfX, pfY, pfW, pfDx, pfDy)
 		fH = 32.0f
-		fDx = pfDx
-		fDy = pfDy
-		# a box that would be pushed back over the drawing by the page's edge goes to the other side instead
-		if not this._BoxFits(fPx + fDx * 64.0f, fW, fDx) and this._BoxFits(fPx - fDx * 64.0f, fW, 0.0f - fDx)
-			fDx = 0.0f - fDx
-			fDy = 0.0f - fDy
-		end
-		fAx = fPx + fDx * 64.0f
-		fAy = fPy - fDy * 64.0f
-		fLeft = this._BoxLeft(fAx, fW, fDx)
-		fTop = fAy - fH / 2.0f
-		if fDy > 0.2f
-			fTop = fAy - fH
-		elseif fDy < -0.2f
-			fTop = fAy
-		end
-		if fLeft < this._Margin()
-			fLeft = this._Margin()
-		end
-		if fLeft + fW > Float(this._PicW()) - this._Margin()
-			fLeft = Float(this._PicW()) - this._Margin() - fW
-		end
-		poC.AddLine(fPx + fDx * 12.0f, fPy - fDy * 12.0f, fAx, fAy)
-		poC.Stroke(vCol[3], 2)
-		poC.AddRect(fLeft, fTop, fW, fH)
-		poC.Fill("#FFFFFF")
-		poC.AddRect(fLeft, fTop, fW, fH)
-		poC.Stroke(vCol[3], 2)
-		this._Text(poC, poF, ptText, fLeft + 10.0f, fTop + 23.0f, 18, ptInk)
-	end
-
-	# where a label box of width pfW starts, its anchor at pfAx, on the side its direction points to
-	def _BoxLeft(pfAx, pfW, pfDx)
+		fLeft = pfX - pfW / 2.0f
 		if pfDx > 0.2f
-			return pfAx
+			fLeft = pfX
 		elseif pfDx < -0.2f
-			return pfAx - pfW
+			fLeft = pfX - pfW
 		end
-		return pfAx - pfW / 2.0f
+		fTop = pfY - fH / 2.0f
+		if pfDy > 0.2f
+			fTop = pfY - fH
+		elseif pfDy < -0.2f
+			fTop = pfY
+		end
+		return [ ptText, fLeft, fTop, pfW, fH ]
 	end
 
-	def _BoxFits(pfAx, pfW, pfDx)
-		fLeft = this._BoxLeft(pfAx, pfW, pfDx)
-		return fLeft >= this._Margin() and fLeft + pfW <= Float(this._PicW()) - this._Margin()
+	# what a label would cover: 1000 outside the board, 100 for each thing already there, 10 for a route
+	def _Cost(pvBox, pfPx, pfPy, pfEx, pfEy, pvTaken)
+		fCost = 0.0f
+		if pvBox[2] < this._X(0.0f) or pvBox[2] + pvBox[4] > this._X(@fBoardW) or pvBox[3] < this._Y(@fBoardH) or pvBox[3] + pvBox[5] > this._Y(0.0f)
+			fCost = 1000.0f
+		end
+		for i = 1 to Len(pvTaken)
+			vT = pvTaken[i]
+			if pvBox[2] < vT[2] + vT[4] + 4.0f and vT[2] < pvBox[2] + pvBox[4] + 4.0f and pvBox[3] < vT[3] + vT[5] + 4.0f and vT[3] < pvBox[3] + pvBox[5] + 4.0f
+				fCost = fCost + 100.0f
+			elseif not this._Inside(vT, pfPx, pfPy)
+				# the line out must not run through a name either; the thing the mark itself sits on is left aside
+				bCrossed = false
+				for k = 1 to 20
+					fT = Float(k) / 20.0f
+					if this._Inside(vT, pfPx + (pfEx - pfPx) * fT, pfPy + (pfEy - pfPy) * fT)
+						bCrossed = true
+					end
+				end
+				if bCrossed
+					fCost = fCost + 100.0f
+				end
+			end
+		end
+		if this._CoversRoute(pvBox)
+			fCost = fCost + 10.0f
+		end
+		return fCost
+	end
+
+	def _Inside(pvBox, pfX, pfY)
+		return pfX >= pvBox[2] and pfX <= pvBox[2] + pvBox[4] and pfY >= pvBox[3] and pfY <= pvBox[3] + pvBox[5]
+	end
+
+	def _CoversRoute(pvBox)
+		vRoutes = [ @vObsPlanned, @vObsSeen ]
+		for i = 1 to Len(@vPaths)
+			vRoutes + @vPaths[i]
+		end
+		for i = 1 to Len(vRoutes)
+			for k = 2 to Len(vRoutes[i])
+				fX1 = this._X(vRoutes[i][k - 1][1])
+				fY1 = this._Y(vRoutes[i][k - 1][2])
+				fX2 = this._X(vRoutes[i][k][1])
+				fY2 = this._Y(vRoutes[i][k][2])
+				# a box is 32 pixels high, so a step of about 8 along the piece cannot jump over one
+				nSteps = Integer(Floor((Abs(fX2 - fX1) + Abs(fY2 - fY1)) / 8.0f)) + 1
+				for n = 0 to nSteps
+					fT = Float(n) / Float(nSteps)
+					if this._Inside(pvBox, fX1 + (fX2 - fX1) * fT, fY1 + (fY2 - fY1) * fT)
+						return true
+					end
+				end
+			end
+		end
+		return false
+	end
+
+	# the names and the solid things on the board, each [ text, left, top, width, height ] in pixels
+	def _Taken(poF)
+		vOut = []
+		for i = 1 to Len(@vHolders)
+			vOut + this._HolderLabel(poF, @vHolders[i])
+			fX = StzHarnessNum(StzHarnessField(@vHolders[i], "x"))
+			fY = StzHarnessNum(StzHarnessField(@vHolders[i], "y"))
+			vOut + [ "", this._X(fX - 9.0f), this._Y(fY + 11.0f), 18.0f * @fScale, 22.0f * @fScale ]
+		end
+		fCorridor = (2.0f * @fBand) * @fScale
+		if fCorridor < 6.0f
+			fCorridor = 6.0f
+		end
+		for i = 1 to Len(@vSteps)
+			if StzHarnessField(@vSteps[i], "kind") = "fixing"
+				vOut + this._ClipLabel(poF, @vSteps[i], fCorridor)
+			end
+		end
+		for i = 1 to Len(@vMarkers)
+			fS = StzHarnessNum(StzHarnessField(@vMarkers[i], "size"))
+			fX = StzHarnessNum(StzHarnessField(@vMarkers[i], "x"))
+			fY = StzHarnessNum(StzHarnessField(@vMarkers[i], "y"))
+			vOut + [ StzHarnessField(@vMarkers[i], "code"), this._X(fX - fS / 2.0f), this._Y(fY + fS / 2.0f), fS * @fScale, fS * @fScale ]
+		end
+		return vOut
 	end
 
 	def _Wire(ptId)

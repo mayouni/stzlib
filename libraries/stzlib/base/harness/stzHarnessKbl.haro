@@ -1,0 +1,611 @@
+#--------------------------------------------------------------#
+#      SOFTANZA LIBRARY - STZHARNESSKBL                         #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : stzHarnessKbl -- a car maker's harness file #
+#                  (KBL 2.4, the XML exchange format of VDA    #
+#                  recommendation 4964) read into the lines of #
+#                  the harness model that stzHarness judges.   #
+#                                                              #
+#                  HARNESS-REQS-01, REQ-03 item 3. The probe   #
+#                  harness-vision/probes/kbl/kbl_probe.haro    #
+#                  was its seed. The XML is read by the engine,#
+#                  through stzXmlFuncs. Written in Haro.       #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+# Returns a stzHarnessKbl on the text of a KBL file.
+#
+#   ptPath     the path of the file
+#   returns    a stzHarnessKbl
+#   see        stzHarnessKbl
+func StzHarnessKblFromFile(ptPath)
+	return new stzHarnessKbl(Read(ptPath))
+end
+
+# Returns how many elements an XML text opens, counted from its text alone.
+#
+# It is used to say why a file was refused; the reading itself is the engine's.
+#
+#   ptXml      the text
+#   returns    an integer
+func StzHarnessXmlElements(ptXml)
+	nCount = 0
+	nLen = Len(ptXml)
+	bComment = false
+	for i = 1 to nLen - 1
+		if bComment
+			if ptXml[i] = ">" and i > 2
+				if ptXml[i - 1] = "-" and ptXml[i - 2] = "-"
+					bComment = false
+				end
+			end
+		elseif ptXml[i] = "<"
+			tNext = ptXml[i + 1]
+			if tNext = "!"
+				bComment = SubStr(ptXml, i, 4) = "<!--"
+			elseif tNext != "/" and tNext != "?"
+				nCount = nCount + 1
+			end
+		end
+	end
+	return nCount
+end
+
+# Reads a KBL 2.4 file into the lines of the harness model.
+#
+# KBL holds the harness and not the board it is built on, so the lines it gives are those of the model's parts,
+# links, nodes, segments, tolerances and dimensions. HarnessWith adds the board's lines and answers a stzHarness,
+# whose checks judge the two together.
+#
+# Every value is copied as the file writes it. A reference that names nothing keeps the file's own identifier,
+# so stzHarness finds it and names it. What the model has no place for is not dropped in silence: Notes says it,
+# such as a cable with several conductors, a module, or a wire with two lengths. A length that is not in
+# millimetres is refused by name.
+#
+#   receiver   o1 = new stzHarnessKbl(Read("h.kbl"))
+#   example    ? o1.Text()
+#   see        stzHarness, StzHarnessKblFromFile
+class stzHarnessKbl
+
+	@tKbl = ""
+	@bRead = false
+	@vLines = []
+	@vNotes = []
+	@vColors = []
+	@vTolerances = []
+	@tLengthType = ""
+	@vUnits = []
+
+	# Takes the text of a KBL file.
+	#
+	#   ptKbl      the text
+	#   returns    nothing; the file is read at the first question
+	#   warning    a text that is not readable XML, one too large for the XML reader, and one whose root is not
+	#              KBL_container are each refused by name
+	def init(ptKbl)
+		@tKbl = ptKbl
+		if not StzIsTrue(StzXmlIsValid(@tKbl))
+			nEls = StzHarnessXmlElements(@tKbl)
+			if nEls > 4096
+				StzRaise("This KBL file holds " + String(nEls) + " elements, and the library's XML reader takes 4096 at most, so nothing was read.")
+			end
+			StzRaise("This KBL file is not readable XML; a DOCTYPE or an ENTITY declaration is refused too.")
+		end
+		if StzXmlRoot(@tKbl) != "KBL_container"
+			StzRaise("The root of a KBL file is KBL_container; this one is " + StzXmlRoot(@tKbl) + ".")
+		end
+	end
+
+	# Sets the names a factory gives its colours, each with the model's name for it.
+	#
+	#   pvPairs    a list of [ the file's name, the model's name ]; a colour not listed is kept as written
+	#   returns    nothing
+	def SetColorNames(pvPairs)
+		@vColors = pvPairs
+		@bRead = false
+	end
+
+	# Sets the names a factory gives its kinds of tolerance, each with the model's name for it.
+	#
+	#   pvPairs    a list of [ the file's name, the model's name ], such as [ "Wire", "wire-length" ]
+	#   returns    nothing
+	def SetToleranceNames(pvPairs)
+		@vTolerances = pvPairs
+		@bRead = false
+	end
+
+	# Sets which of a wire's lengths is the one it is cut to, by the name the file gives that kind of length.
+	#
+	#   ptType     a Length_type of the file, such as production; with none set, the first length is taken
+	#   returns    nothing
+	def SetLengthType(ptType)
+		@tLengthType = ptType
+		@bRead = false
+	end
+
+	# Returns the lines of the harness model filled from the file.
+	#
+	#   returns    a list of texts, such as "node id=N1"
+	def Lines
+		this._Build()
+		return @vLines
+	end
+
+	# Returns the lines of the harness model as one text, one element a line.
+	#
+	#   returns    a text
+	#   see        stzHarness
+	def Text
+		this._Build()
+		tOut = ""
+		for i = 1 to Len(@vLines)
+			tOut = tOut + @vLines[i] + Char(10)
+		end
+		return tOut
+	end
+
+	# Returns what the file holds and the lines do not, one sentence each.
+	#
+	#   returns    a list of texts, empty when nothing was left out
+	def Notes
+		this._Build()
+		return @vNotes
+	end
+
+	# Returns the harness of the file as it is built on a board.
+	#
+	#   ptBoard    the lines of the board in the .harness form: board, place, path, holder, and the tolerances of
+	#              the board; an empty text gives a harness whose nodes and segments have no place, each a finding
+	#   ptSource   the name to show in each finding's place
+	#   returns    a stzHarness
+	#   see        stzHarness
+	def HarnessWith(ptBoard, ptSource)
+		return new stzHarness(this.Text() + ptBoard, ptSource)
+	end
+
+	# ------------------------------------------------------------ reading the XML
+
+	def _Get(ptPath)
+		return Trim(StzXmlGet(@tKbl, ptPath))
+	end
+
+	def _Id(ptPath)
+		return StzXmlAttr(@tKbl, ptPath, "id")
+	end
+
+	def _Count(ptPath)
+		return Integer(StzXmlCount(@tKbl, ptPath))
+	end
+
+	# a value with its unit, as the text the file writes; the model's lengths are millimetres and its sections
+	# square millimetres, so any other unit is refused
+	def _Value(ptPath)
+		if this._Count(ptPath) = 0
+			return ""
+		end
+		tUnit = this._Get(ptPath + "/Unit_component")
+		tName = this._Named(@vUnits, tUnit)
+		if tName != "mm"
+			StzRaise("The value at " + ptPath + " is in " + tName + ", and the harness model holds millimetres; nothing was read.")
+		end
+		return this._Get(ptPath + "/Value_component")
+	end
+
+	# the value paired with a key, or the key itself when it is unknown
+	def _Named(pvPairs, ptKey)
+		for i = 1 to Len(pvPairs)
+			if pvPairs[i][1] = ptKey
+				return pvPairs[i][2]
+			end
+		end
+		return ptKey
+	end
+
+	# a list of references separated by spaces, as names separated by commas
+	def _NamedAll(pvPairs, ptRefs)
+		vRefs = StzHarnessWords(ptRefs)
+		tOut = ""
+		for i = 1 to Len(vRefs)
+			if i > 1
+				tOut = tOut + ","
+			end
+			tOut = tOut + this._Named(pvPairs, vRefs[i])
+		end
+		return tOut
+	end
+
+	# ------------------------------------------------------------ writing a line
+
+	# one field, or nothing when the file does not state it, so the harness names the missing field itself
+	def _F(ptName, ptValue)
+		if ptValue = ""
+			return ""
+		end
+		tValue = SubStr(ptValue, Char(10), " ")
+		tValue = SubStr(tValue, Char(13), "")
+		tValue = SubStr(tValue, Char(34), "'")
+		if SubStr(tValue, " ") > 0 or SubStr(tValue, Char(9)) > 0
+			return " " + ptName + "=" + Char(34) + tValue + Char(34)
+		end
+		return " " + ptName + "=" + tValue
+	end
+
+	# an identifier that goes into a comma-separated list must not hold a comma
+	def _Name(ptValue, ptWhat)
+		if SubStr(ptValue, ",") > 0 or SubStr(ptValue, Char(34)) > 0
+			StzRaise("The " + ptWhat + " " + ptValue + " holds a comma or a double quote, which the harness model uses to separate names; nothing was read.")
+		end
+		return ptValue
+	end
+
+	def _Note(ptText)
+		Add(@vNotes, ptText)
+	end
+
+	# ------------------------------------------------------------ the file, part by part
+
+	def _Build
+		if @bRead
+			return
+		end
+		@vLines = []
+		@vNotes = []
+		tR = "KBL_container"
+		tH = tR + "/Harness"
+
+		@vUnits = []
+		for i = 1 to this._Count(tR + "/Unit")
+			tP = tR + "/Unit[" + String(i) + "]"
+			Add(@vUnits, [ this._Id(tP), this._UnitName(tP) ])
+		end
+		if this._Count(tH) > 0
+			Add(@vLines, "harness" + this._F("id", this._Get(tH + "/Part_number")) + this._F("title", this._Get(tH + "/Description")) + " model=0.1 source=KBL")
+		end
+
+		vCav = []
+		vHousing = this._Housings(tR, vCav)
+		vCav = vHousing[2]
+		vHousing = vHousing[1]
+		vType = this._WireTypes(tR)
+		vNodes = this._Nodes(tR)
+		vCon = this._Connectors(tH, vHousing, vCav, vNodes[2])
+		vOcc = vCon[1]
+		vPlaced = this._Occurrences(tH, tR, "Fixing_occurrence", "Fixing", "Fixing_type")
+		vCover = this._Occurrences(tH, tR, "Wire_protection_occurrence", "Wire_protection", "Protection_type")
+		for i = 1 to Len(vPlaced)
+			vOcc + [ vPlaced[i][1], vPlaced[i][2] ]
+		end
+		for i = 1 to Len(vCover)
+			vOcc + [ vCover[i][1], vCover[i][2] ]
+		end
+		vSeg = this._Segments(tR, vNodes[1])
+		this._Wires(tR, tH, vType, vCon[2], vSeg)
+		this._OnSegments(tR, vSeg, vPlaced, vCover)
+		this._Tolerances(tR, vOcc, vSeg)
+		this._LeftOut(tR, tH)
+		@bRead = true
+	end
+
+	def _UnitName(ptP)
+		tSi = this._Get(ptP + "/Si_unit_name")
+		tPrefix = this._Get(ptP + "/Si_prefix")
+		if tSi != ""
+			if tSi = "metre" and tPrefix = "milli"
+				return "mm"
+			end
+			return Trim(tPrefix + " " + tSi)
+		end
+		tName = this._Get(ptP + "/Unit_name")
+		if tName = "mm" or tName = "mm2"
+			return "mm"
+		end
+		return tName
+	end
+
+	# the housings; answers [ housing ids, cavity ids ], each a list of [ the file's id, its name ]
+	def _Housings(ptR, pvCav)
+		vIds = []
+		vCav = pvCav
+		for i = 1 to this._Count(ptR + "/Connector_housing")
+			tP = ptR + "/Connector_housing[" + String(i) + "]"
+			tPn = this._Get(tP + "/Part_number")
+			vIds + [ this._Id(tP), tPn ]
+			nSlots = this._Count(tP + "/Slots")
+			tCavs = ""
+			for s = 1 to nSlots
+				tS = tP + "/Slots[" + String(s) + "]"
+				# two slots of one housing may both number a cavity 1, so the slot's name goes before the number
+				tSlot = ""
+				if nSlots > 1
+					tSlot = this._Get(tS + "/Id") + "-"
+				end
+				for c = 1 to this._Count(tS + "/Cavities")
+					tC = tS + "/Cavities[" + String(c) + "]"
+					tNum = this._Name(tSlot + this._Get(tC + "/Cavity_number"), "cavity")
+					vCav + [ this._Id(tC), tNum ]
+					if tCavs != ""
+						tCavs = tCavs + ","
+					end
+					tCavs = tCavs + tNum
+				end
+			end
+			Add(@vLines, "housing" + this._F("id", tPn) + this._F("cavities", tCavs) + this._F("colour", this._Named(@vColors, this._Get(tP + "/Housing_colour"))) + this._F("type", this._Get(tP + "/Housing_type")))
+		end
+		return [ vIds, vCav ]
+	end
+
+	def _WireTypes(ptR)
+		vIds = []
+		for i = 1 to this._Count(ptR + "/General_wire")
+			tP = ptR + "/General_wire[" + String(i) + "]"
+			tPn = this._Get(tP + "/Part_number")
+			vIds + [ this._Id(tP), tPn ]
+			tLine = "wiretype" + this._F("id", tPn) + this._F("section", this._Value(tP + "/Cross_section_area")) + this._F("diameter", this._Value(tP + "/Outside_diameter"))
+			vKeys = [ "colour", "stripe", "stripe2" ]
+			nCols = this._Count(tP + "/Cover_colour")
+			for c = 1 to nCols
+				if c <= 3
+					tLine = tLine + this._F(vKeys[c], this._Named(@vColors, this._Get(tP + "/Cover_colour[" + String(c) + "]/Colour_value")))
+				end
+			end
+			if nCols > 3
+				this._Note("Wire type " + tPn + " has " + String(nCols) + " colours; the model holds three, and the first three were taken.")
+			end
+			Add(@vLines, tLine)
+		end
+		return vIds
+	end
+
+	# the nodes; answers [ node ids, the node each component sits on ]
+	def _Nodes(ptR)
+		vIds = []
+		vOn = []
+		for i = 1 to this._Count(ptR + "/Node")
+			tP = ptR + "/Node[" + String(i) + "]"
+			tId = this._Get(tP + "/Id")
+			vIds + [ this._Id(tP), tId ]
+			Add(@vLines, "node" + this._F("id", tId))
+			for r = 1 to this._Count(tP + "/Referenced_components")
+				vRefs = StzHarnessWords(this._Get(tP + "/Referenced_components[" + String(r) + "]"))
+				for k = 1 to Len(vRefs)
+					vOn + [ vRefs[k], tId ]
+				end
+			end
+			if this._Get(tP + "/Referenced_cavities") != ""
+				this._Note("Node " + tId + " names single cavities of a connector; the model places a whole connector on one node, so they were not read.")
+			end
+		end
+		return [ vIds, vOn ]
+	end
+
+	# the connectors; answers [ connector ids, contact points ], a contact point named connector.cavity
+	def _Connectors(ptH, pvHousing, pvCav, pvOn)
+		vIds = []
+		vContact = []
+		for i = 1 to this._Count(ptH + "/Connector_occurrence")
+			tP = ptH + "/Connector_occurrence[" + String(i) + "]"
+			tXml = this._Id(tP)
+			tId = this._Get(tP + "/Id")
+			vIds + [ tXml, tId ]
+			vHere = []
+			for s = 1 to this._Count(tP + "/Slots")
+				tS = tP + "/Slots[" + String(s) + "]"
+				for c = 1 to this._Count(tS + "/Cavities")
+					tC = tS + "/Cavities[" + String(c) + "]"
+					vHere + [ this._Id(tC), this._Named(pvCav, this._Get(tC + "/Part")) ]
+				end
+			end
+			for c = 1 to this._Count(tP + "/Contact_points")
+				tC = tP + "/Contact_points[" + String(c) + "]"
+				vContact + [ this._Id(tC), tId + "." + this._Named(vHere, this._Get(tC + "/Contacted_cavity")) ]
+			end
+			tNode = this._Named(pvOn, tXml)
+			if tNode = tXml
+				tNode = ""
+			end
+			Add(@vLines, "connector" + this._F("id", tId) + this._F("housing", this._Named(pvHousing, this._Get(tP + "/Part"))) + this._F("node", tNode) + this._F("usage", this._Get(tP + "/Usage")))
+		end
+		return [ vIds, vContact ]
+	end
+
+	# the fixings or the coverings of this harness, each [ the file's id, its name, its kind ]
+	def _Occurrences(ptH, ptR, ptOccurrence, ptPart, ptKindField)
+		vKinds = []
+		for i = 1 to this._Count(ptR + "/" + ptPart)
+			tP = ptR + "/" + ptPart + "[" + String(i) + "]"
+			vKinds + [ this._Id(tP), this._Get(tP + "/" + ptKindField) ]
+		end
+		vOut = []
+		for i = 1 to this._Count(ptH + "/" + ptOccurrence)
+			tP = ptH + "/" + ptOccurrence + "[" + String(i) + "]"
+			vOut + [ this._Id(tP), this._Get(tP + "/Id"), this._Named(vKinds, this._Get(tP + "/Part")) ]
+		end
+		return vOut
+	end
+
+	def _Segments(ptR, pvNodes)
+		vIds = []
+		for i = 1 to this._Count(ptR + "/Segment")
+			tP = ptR + "/Segment[" + String(i) + "]"
+			tId = this._Name(this._Get(tP + "/Id"), "segment")
+			vIds + [ this._Id(tP), tId ]
+			tLen = this._Value(tP + "/Physical_length")
+			if tLen = ""
+				tLen = this._Value(tP + "/Virtual_length")
+				if tLen != ""
+					this._Note("Segment " + tId + " states no physical length; its virtual length, " + tLen + " mm, was taken.")
+				end
+			end
+			Add(@vLines, "segment" + this._F("id", tId) + this._F("from", this._Named(pvNodes, this._Get(tP + "/Start_node"))) + this._F("to", this._Named(pvNodes, this._Get(tP + "/End_node"))) + this._F("length", tLen))
+		end
+		return vIds
+	end
+
+	# the wires, each with its two ends and its route, which KBL holds in a connection and a routing
+	def _Wires(ptR, ptH, pvType, pvContact, pvSeg)
+		vRoute = []
+		for i = 1 to this._Count(ptR + "/Routing")
+			tP = ptR + "/Routing[" + String(i) + "]"
+			vRoute + [ this._Get(tP + "/Routed_wire"), this._NamedAll(pvSeg, this._Get(tP + "/Segments")) ]
+		end
+		vLink = []
+		for i = 1 to this._Count(ptH + "/Connection")
+			tP = ptH + "/Connection[" + String(i) + "]"
+			nEnds = this._Count(tP + "/Extremities")
+			vEnds = []
+			for e = 1 to nEnds
+				tE = tP + "/Extremities[" + String(e) + "]"
+				vEnds + [ this._Get(tE + "/Position_on_wire"), this._Named(pvContact, this._Get(tE + "/Contact_point")) ]
+			end
+			tFrom = ""
+			tTo = ""
+			if nEnds >= 2
+				tFrom = vEnds[1][2]
+				tTo = vEnds[2][2]
+				# the end at position 0 is the first, in whichever order the file writes the two
+				if StzHarnessIsNumber(vEnds[1][1]) and StzHarnessIsNumber(vEnds[2][1])
+					if StzHarnessNum(vEnds[1][1]) > StzHarnessNum(vEnds[2][1])
+						tFrom = vEnds[2][2]
+						tTo = vEnds[1][2]
+					end
+				end
+			end
+			tXml = this._Id(tP)
+			tRoute = this._Named(vRoute, tXml)
+			if tRoute = tXml
+				tRoute = ""
+			end
+			vLink + [ this._Get(tP + "/Wire"), this._F("from", tFrom) + this._F("to", tTo) + this._F("route", tRoute) + this._F("signal", this._Get(tP + "/Signal_name")), nEnds ]
+		end
+		for i = 1 to this._Count(ptH + "/General_wire_occurrence")
+			tP = ptH + "/General_wire_occurrence[" + String(i) + "]"
+			tCable = this._Get(tP + "/Special_wire_id")
+			if tCable != ""
+				this._Note("Cable " + tCable + " has several conductors (" + String(this._Count(tP + "/Core_occurrence")) + "); the model holds single wires, so it was not read.")
+			else
+				tId = this._Name(this._Get(tP + "/Wire_number"), "wire")
+				tXml = this._Id(tP)
+				tEnds = ""
+				nLinks = 0
+				for k = 1 to Len(vLink)
+					if vLink[k][1] = tXml
+						nLinks = nLinks + 1
+						if nLinks = 1
+							tEnds = vLink[k][2]
+							if vLink[k][3] > 2
+								this._Note("Wire " + tId + " has " + String(vLink[k][3]) + " ends in the file; the first two were taken.")
+							end
+						end
+					end
+				end
+				if nLinks > 1
+					this._Note("Wire " + tId + " has " + String(nLinks) + " connections in the file; the first was taken.")
+				end
+				Add(@vLines, "wire" + this._F("id", tId) + this._F("type", this._Named(pvType, this._Get(tP + "/Part"))) + this._F("length", this._WireLength(tP, tId)) + tEnds)
+			end
+		end
+	end
+
+	# the length a wire is cut to: the one whose type was set, or the first
+	def _WireLength(ptP, ptId)
+		nL = this._Count(ptP + "/Length_information")
+		if nL = 0
+			return ""
+		end
+		if @tLengthType != ""
+			for i = 1 to nL
+				tL = ptP + "/Length_information[" + String(i) + "]"
+				if this._Get(tL + "/Length_type") = @tLengthType
+					return this._Value(tL + "/Length_value")
+				end
+			end
+			this._Note("Wire " + ptId + " states no length of type " + @tLengthType + ", so it has none here.")
+			return ""
+		end
+		if nL > 1
+			this._Note("Wire " + ptId + " states " + String(nL) + " lengths; the first, of type " + this._Get(ptP + "/Length_information[1]/Length_type") + ", was taken. SetLengthType chooses another.")
+		end
+		return this._Value(ptP + "/Length_information[1]/Length_value")
+	end
+
+	# the fixings and the coverings, placed on their segments
+	def _OnSegments(ptR, pvSeg, pvFixing, pvCover)
+		vUsed = []
+		for i = 1 to Len(pvSeg)
+			tP = ptR + "/Segment[" + String(i) + "]"
+			tSeg = pvSeg[i][2]
+			for f = 1 to this._Count(tP + "/Fixing_assignment")
+				tF = tP + "/Fixing_assignment[" + String(f) + "]"
+				vO = this._Occurrence(pvFixing, this._Get(tF + "/Fixing"))
+				vUsed + vO[1]
+				Add(@vLines, "fixing" + this._F("id", vO[2]) + this._F("kind", vO[3]) + this._F("segment", tSeg) + this._F("at", this._Get(tF + "/Location")) + this._F("abs", this._Value(tF + "/Absolute_location")))
+			end
+			for a = 1 to this._Count(tP + "/Protection_area")
+				tA = tP + "/Protection_area[" + String(a) + "]"
+				vO = this._Occurrence(pvCover, this._Get(tA + "/Associated_protection"))
+				vUsed + vO[1]
+				Add(@vLines, "covering" + this._F("id", vO[2]) + this._F("kind", vO[3]) + this._F("segment", tSeg) + this._F("start", this._Get(tA + "/Start_location")) + this._F("end", this._Get(tA + "/End_location")) + this._F("abs-start", this._Value(tA + "/Absolute_start_location")) + this._F("abs-end", this._Value(tA + "/Absolute_end_location")) + this._F("pitch", this._Value(tA + "/Gradient")))
+			end
+		end
+		this._Unplaced(pvFixing, vUsed, "Fixing")
+		this._Unplaced(pvCover, vUsed, "Covering")
+	end
+
+	def _Occurrence(pvOcc, ptRef)
+		for i = 1 to Len(pvOcc)
+			if pvOcc[i][1] = ptRef
+				return pvOcc[i]
+			end
+		end
+		return [ ptRef, ptRef, "" ]
+	end
+
+	def _Unplaced(pvOcc, pvUsed, ptWhat)
+		for i = 1 to Len(pvOcc)
+			bFound = false
+			for j = 1 to Len(pvUsed)
+				if pvUsed[j] = pvOcc[i][1]
+					bFound = true
+				end
+			end
+			if not bFound
+				this._Note(ptWhat + " " + pvOcc[i][2] + " is placed on no segment, so it was not read.")
+			end
+		end
+	end
+
+	def _Tolerances(ptR, pvOcc, pvSeg)
+		for i = 1 to this._Count(ptR + "/Default_dimension_specification")
+			tP = ptR + "/Default_dimension_specification[" + String(i) + "]"
+			tId = this._Id(tP)
+			Add(@vLines, "tolerance" + this._F("id", tId) + this._F("applies", this._Named(@vTolerances, this._Get(tP + "/Tolerance_type"))) + this._Limits(tP))
+			if this._Count(tP + "/Dimension_value_range") > 0
+				this._Note("Tolerance " + tId + " applies to a range of sizes; the range was not read, so it applies to all.")
+			end
+		end
+		for i = 1 to this._Count(ptR + "/Dimension_specification")
+			tP = ptR + "/Dimension_specification[" + String(i) + "]"
+			Add(@vLines, "dimension" + this._F("id", this._Get(tP + "/Id")) + this._F("origin", this._Named(pvOcc, this._Get(tP + "/Origin"))) + this._F("target", this._Named(pvOcc, this._Get(tP + "/Target"))) + this._F("along", this._NamedAll(pvSeg, this._Get(tP + "/Segments"))) + this._F("value", this._Value(tP + "/Dimension_value")) + this._Limits(tP))
+		end
+	end
+
+	def _Limits(ptP)
+		return this._F("lower", this._Value(ptP + "/Tolerance_indication/Lower_limit")) + this._F("upper", this._Value(ptP + "/Tolerance_indication/Upper_limit"))
+	end
+
+	# the classes of a KBL file the model leaves out (HARNESS-MODEL.md section 8), counted
+	def _LeftOut(ptR, ptH)
+		vOut = [ [ ptH + "/Module", "modules" ], [ ptH + "/Harness_configuration", "harness configurations" ],
+			 [ ptH + "/Component_box_occurrence", "component boxes" ], [ ptH + "/Component_occurrence", "components" ],
+			 [ ptH + "/Assembly_part_occurrence", "assembly parts" ], [ ptH + "/Accessory_occurrence", "accessories" ],
+			 [ ptH + "/Wiring_group", "wiring groups" ] ]
+		for i = 1 to Len(vOut)
+			nN = this._Count(vOut[i][1])
+			if nN > 0
+				this._Note("The file holds " + vOut[i][2] + " (" + String(nN) + "); the model has no place for them, so they were not read.")
+			end
+		end
+	end
+end

@@ -22,9 +22,9 @@
 # encryption: they only move the Latin letters or the ASCII range, so Hebrew, Arabic and emoji pass
 # through unchanged, while the digests, base64 and XOR work on UTF-8 bytes. A verb without an ending
 # (ROT13, Atbash) changes the held text and returns nothing, the form ending in -ed (ROT13ed,
-# Atbashed, CaesarEncrypted) returns the new text and leaves the helper alone. Pass a plain text,
-# not a stzString object: editing through the helper empties the stzString that was passed in.
-# IsEncrypted answers TRUE for almost any text today.
+# Atbashed, CaesarEncrypted) returns the new text and leaves the helper alone. Given a stzString, it
+# edits a text of its own, and the stzString passed in keeps its text. IsEncrypted answers TRUE for
+# almost any text today.
 #
 #   receiver   o1 = StzStringCryptoQ("abc")
 #   example    ? o1.Sha256()
@@ -43,18 +43,19 @@ class stzStringCrypto from stzObject
 	#
 	#   pxStrOrStzStrObj  the text to hash or encrypt, or a stzString to wrap
 	#   returns           nothing; the object is built
-	#   note              pass a plain text and read the result with Content; the helper is not made
+	#   note              read the result with Content; the helper is not made
 	#                     by stzString itself, you build it over the same text
-	#   warning           with a stzString argument, the first in-place edit (ROT13, CaesarEncrypt,
-	#                     Atbash, Obfuscate...) leaves the stzString you passed reading as an empty
-	#                     text, while the helper keeps the right one (ROT13 and Atbash on keep me,
-	#                     both times)
+	#   note              with a stzString argument, edits change a text of its own: the stzString
+	#                     you passed keeps its text
 	#   see               Content, Sha256
 	def init(pxStrOrStzStrObj)
 		if IsString(pxStrOrStzStrObj)
 			@oString = new stzString(pxStrOrStzStrObj)
 		elseif IsObject(pxStrOrStzStrObj)
 			@oString = pxStrOrStzStrObj
+			if IsAttribute(@oString, "@bEngineIsBorrowed")
+				@oString._BorrowEngine()
+			end
 		else
 			StzRaise("Can't create stzStringCrypto! Parameter must be a string or stzString object.")
 		end

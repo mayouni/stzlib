@@ -23,11 +23,10 @@
 # held text in place and returns nothing (the Q form returns the remover so calls chain), and the
 # form that ends in -Removed returns the new text and leaves the remover alone. Read the result with
 # Content. Positions count characters, not bytes, so Hebrew, Arabic and emoji text is cut where you
-# expect. Pass a plain text, not a stzString object: editing through a remover empties the stzString
-# that was passed in. The case-flag forms (CS) of the first, last, nth, from-left, from-right and
-# between removals ignore their flag today, and the nth rank starts at 0 here. An end position
-# before a start position, or a closing-bound removal (IB) that finds no pair, kills the Ring
-# process.
+# expect. Given a stzString, it edits a text of its own, and the stzString passed in keeps its text.
+# The case-flag forms (CS) of the first, last, nth, from-left, from-right and between removals
+# ignore their flag today, and the nth rank starts at 0 here. An end position before a start
+# position, or a closing-bound removal (IB) that finds no pair, kills the Ring process.
 #
 #   receiver   o1 = new stzStringRemover("banana split")
 #   example    o1.RemoveFirst("an")
@@ -49,18 +48,19 @@ class stzStringRemover from stzObject
 	#
 	#   pxStrOrStzStrObj  the text to edit, or a stzString whose content is edited
 	#   returns           nothing; the object is built
-	#   note              pass a plain text and read the result with Content; stzString does it
+	#   note              read the result with Content; stzString does it
 	#                     safely by writing the remover result back with Update
-	#   warning           with a stzString argument, the first edit made through the remover leaves
-	#                     the stzString you passed reading as an empty text (three datasets: keep
-	#                     me, abc xyz, and abc xyz again with RemoveSpaces); the remover itself
-	#                     keeps the right text
+	#   note              with a stzString argument, edits change a text of its own: the stzString
+	#                     you passed keeps its text
 	#   see               Content, NumberOfChars
 	def init(pxStrOrStzStrObj)
 		if IsString(pxStrOrStzStrObj)
 			@oString = new stzString(pxStrOrStzStrObj)
 		elseif IsObject(pxStrOrStzStrObj)
 			@oString = pxStrOrStzStrObj
+			if IsAttribute(@oString, "@bEngineIsBorrowed")
+				@oString._BorrowEngine()
+			end
 		else
 			StzRaise("Can't create stzStringRemover! Parameter must be a string or stzString object.")
 		end

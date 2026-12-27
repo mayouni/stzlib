@@ -1,0 +1,88 @@
+# AN XML TEXT THAT IS MADE TO BE SLOW -- narrated (engine: xml.rs, xmldsig.rs; the Zig twins xml.zig, xmldsig.zig)
+#
+#   Scene 1  a text full of "&#", read by path
+#   Scene 2  the same text in an unsigned sign-in answer (SAML), which reaches the reader before any signature is checked
+#   Scene 3  a sign-in answer whose list of prefixes is very long
+#   Scene 4  what is a character reference, and what is not, is what it was
+#
+# RUNS ON haro.exe with the library. The times are bounds many times larger than what the repaired reader takes.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+$tKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+
+Scenario("1. a text of 256 KB made of '&#'")
+tBad = Copy("&#", 131072)
+nT = StzEngineTimeNowMs()
+tGot = StzXmlGet("<a>" + tBad + "</a>", "a")
+nT = StzEngineTimeNowMs() - nT
+Then("it is read as it stands", StrCmp(tGot, tBad), 0)
+Then("in under a second (" + String(nT) + " ms)", nT < 1000, true)
+
+Scenario("2. the same text in an unsigned sign-in answer")
+nT = StzEngineTimeNowMs()
+tGot = StzEngineSamlVerify(Answer(tBad, "", ""), "EC", $tKey, $tKey)
+nT = StzEngineTimeNowMs() - nT
+Then("it is refused for its digest", Has("the digest does not match", tGot), true)
+Then("in under a second (" + String(nT) + " ms)", nT < 1000, true)
+
+Scenario("3. a very long list of prefixes")
+nT = StzEngineTimeNowMs()
+tGot = StzEngineSamlVerify(Answer("x", Copy("p ", 131072), Copy("<i/>", 4000)), "EC", $tKey, $tKey)
+nT = StzEngineTimeNowMs() - nT
+Then("it is refused, and says why", Has("list of prefixes is too long", tGot), true)
+Then("in under a second (" + String(nT) + " ms)", nT < 1000, true)
+tGot = StzEngineSamlVerify(Answer("x", Copy("p ", 2048), ""), "EC", $tKey, $tKey)
+Then("a list of 4,096 bytes is still read", Has("the digest does not match", tGot), true)
+tGot = StzEngineSamlVerify(Answer("x", Copy("p ", 2048) + "p", ""), "EC", $tKey, $tKey)
+Then("one byte more is refused", Has("list of prefixes is too long", tGot), true)
+
+Scenario("4. character references")
+Then("&#65;", StzXmlGet("<a>&#65;</a>", "a"), "A")
+Then("&#x41;", StzXmlGet("<a>&#x41;</a>", "a"), "A")
+Then("ten digits, the longest one read", StzXmlGet("<a>&#0000000065;</a>", "a"), "A")
+Then("eleven digits stay text", StzXmlGet("<a>&#00000000065;</a>", "a"), "&#00000000065;")
+Then("no ';' stays text", StzXmlGet("<a>&#65</a>", "a"), "&#65")
+Then("&amp;", StzXmlGet("<a>&amp;#65;</a>", "a"), "&#65;")
+
+? ""
+? "================================================"
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+? "================================================"
+if $nFail > 0
+    Shutdown(1)
+end
+
+# a sign-in answer with a signature that signs nothing: the digest and the signature are made up
+func Answer(tText, tPrefixes, tMore)
+    tDs = "http://www.w3.org/2000/09/xmldsig#"
+    tList = ""
+    if tPrefixes != ""
+        tList = "<ec:InclusiveNamespaces xmlns:ec='http://www.w3.org/2001/10/xml-exc-c14n#' PrefixList='" + tPrefixes + "'/>"
+    end
+    return "<Assertion ID='x1'><ds:Signature xmlns:ds='" + tDs + "'><ds:SignedInfo><ds:Reference URI='#x1'>" + tList +
+           "<ds:DigestValue>AAAA</ds:DigestValue></ds:Reference></ds:SignedInfo><ds:SignatureValue>AAAA</ds:SignatureValue></ds:Signature>" +
+           "<Name>" + tText + "</Name>" + tMore + "</Assertion>"
+end
+
+func Has(tPart, tText)
+    return Len(StzFindCS(tPart, tText, true)) > 0
+end
+
+func Scenario(tName)
+    ? ""
+    ? "SCENARIO: " + tName
+end
+
+func Then(tWhat, xGot, xExpected)
+    if StrCmp(String(xGot), String(xExpected)) = 0
+        $nPass = $nPass + 1
+        ? "  THEN  " + tWhat + "  [PASS]"
+    else
+        $nFail = $nFail + 1
+        ? "  THEN  " + tWhat + "  [FAIL]"
+        ? "    expected: " + String(xExpected)
+        ? "    got:      " + Left(String(xGot), 200)
+    end
+end

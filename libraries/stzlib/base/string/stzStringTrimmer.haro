@@ -20,8 +20,8 @@
 # one given character, whole letters, so Hebrew, Arabic and emoji work. Each in-place verb changes
 # the text held and has a passive twin that returns the trimmed text (Trimmed, TrimmedLeft,
 # CharTrimmed ...). The Left and Right forms of TrimChar are meant to follow the writing direction
-# and do not today. Do not pass a stzString object you still need: the first in-place trim empties
-# it.
+# and do not today. Given a stzString, it edits a text of its own, and the stzString passed in keeps
+# its text.
 #
 #   receiver   o1 = new stzStringTrimmer("  hello world  ")
 #   example    ? o1.Trimmed()
@@ -45,17 +45,17 @@ class stzStringTrimmer from stzObject
 	#   returns           nothing; the object is built
 	#   note              any other kind of value raises "Can't create stzStringTrimmer! Parameter
 	#                     must be a string or stzString object."
-	#   warning           Given a stzString object, the first in-place trim (Trim, TrimLeft,
-	#                     TrimRight, TrimStart, TrimEnd, TrimChar and the other TrimChar forms)
-	#                     leaves that stzString EMPTY while the trimmer holds the result; the
-	#                     passive forms (Trimmed ...) do not. Pass the text, os.Content(), to be
-	#                     safe
+	#   note              with a stzString argument, edits change a text of its own: the stzString
+	#                     you passed keeps its text
 	#   see               Trim, TrimChar
 	def init(pxStrOrStzStrObj)
 		if IsString(pxStrOrStzStrObj)
 			@oString = new stzString(pxStrOrStzStrObj)
 		elseif IsObject(pxStrOrStzStrObj)
 			@oString = pxStrOrStzStrObj
+			if IsAttribute(@oString, "@bEngineIsBorrowed")
+				@oString._BorrowEngine()
+			end
 		else
 			StzRaise("Can't create stzStringTrimmer! Parameter must be a string or stzString object.")
 		end

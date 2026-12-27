@@ -3,10 +3,10 @@
 Status: **PLAN OF RECORD**, written 2026-08-13 before any GUI code, and
 **reconciled 2026-12-23 against what was actually built.** G0 to G5 are
 DELIVERED, with a STATUS section each at the foot of this file, and so is
-section 3's browser fixture. G6 is built but for its last two steps (last STATUS):
+section 3's browser fixture. G6 is BUILT, and with it every phase of this plan (last STATUS):
 a colour field names a meaning, the theme answers, and no example screen
-holds a colour code. 507 assertions in
-thirteen guards in `base/test/gui/`.
+holds a colour code. 532 assertions in
+fourteen guards in `base/test/gui/`.
 
 **The phase list in §8 is the plan as WRITTEN; the STATUS sections are
 what HAPPENED.** Where they differ the STATUS section is right, and the
@@ -54,9 +54,9 @@ is that different product.
 | the law this plane obeys (never computes) | `D:\GitHub\stzzui\` — rules.json, `doc/THE-SECOND-FOUNDING.md` |
 | the emission doctrine (§12: CSS is emitted, never authored) | `D:\GitHub\stzzui\doc\STZSENSE.md` |
 | the plane below (READ its STATUS sections) | `base/graphics/SOFTANZA_GRAPHICS_PLAN.md` |
-| the painter this plane draws into | `base/graphics/stzCanvas.ring` |
-| the window and frame loop (GR5) | `base/graphics/stzWindow.ring` |
-| **the reversible text layout (§0, landed)** | `engine/src/gpu_text.zig`, face on `base/graphics/stzFont.ring` |
+| the painter this plane draws into | `base/graphics/stzCanvas.haro` |
+| the window and frame loop (GR5) | `base/graphics/stzWindow.haro` |
+| **the reversible text layout (§0, landed)** | `engine/src/gpu_text.zig`, face on `base/graphics/stzFont.haro` |
 | engine sources | `libraries/stzlib/engine/src/*.zig` |
 | vendored deps (the pattern to copy) | `engine/vendor/` — see `harfbuzz/VERSION.txt`, `wgpu/VERSION` |
 | build definition (domains + `addXxx` helpers) | `engine/build.zig` |
@@ -445,20 +445,20 @@ DEFINE PANEL main (
   SIZE [1000, 640],
   DIRECTION column,
   FONT "segoeui",
-  BACKGROUND "#0f1419",
+  BACKGROUND background,
   CHILDREN [bar, work]
 ) RATIONALE "The screen: a bar over a work area."
 
 DEFINE STYLE card (
-  WIDTH "30%", HEIGHT 92, MARGIN 9, BACKGROUND "#243040"
+  WIDTH "30%", HEIGHT 92, MARGIN 9, BACKGROUND primary.surface
 ) RATIONALE "One plane tile, reused by every card."
 
 DEFINE BOX bar (
-  DIRECTION row, HEIGHT 52, BACKGROUND "#2b6cb0", CHILDREN [t1]
+  DIRECTION row, HEIGHT 52, BACKGROUND primary.solid, CHILDREN [t1]
 ) RATIONALE "Top navigation."
 
 DEFINE TEXT t1 (
-  CONTENT "Softanza", SIZE 20, COLOR "#e8eef5", PADDING 14
+  CONTENT "Softanza", SIZE 20, COLOR on_primary, PADDING 14
 ) RATIONALE "The brand, top left."
 ```
 
@@ -1996,7 +1996,7 @@ gg5_materialgraph 36, gg4_framegraph 18, gg5_material_language 15,
 gg3_hierarchy and gg_visual_probes (narrative) all clean.
 
 New: `base/test/gui/gui_scene_window.ring`. Changed:
-`base/graphics/stzScene.ring`, `base/graphics/stzWindow.ring`,
+`base/graphics/stzScene.haro`, `base/graphics/stzWindow.haro`,
 `base/gui/stzScenePanel.ring`.
 
 ## What was actually blocking G4b, and it was one line
@@ -2559,3 +2559,61 @@ the graphics desk as GUI-DARKSURFACE-01.
 2. Refuse colour codes.
 
 507 assertions, 0 failed, on Haro 0.93.
+
+---
+
+# G6 STATUS — 2026-12-25. The theme of a living panel changes
+
+    oB = new stzUiBindings(oDoc, oPanel)
+    oB.UseTheme("dark")                                  the panel is not rebuilt
+    oB.SetStyle("verdict", "background-color", "danger.solid")
+
+- **It sits on the bindings**, beside `Set`, for the reason G5 gave: a rebuild
+  loses the user's place. Focus, bound values and layout are where they were.
+- **The program's own colours follow.** `SetStyle` takes a colour name and
+  keeps it as written, so the next theme is asked again; a code stays a code.
+  This closes what the court could not see in the last STATUS.
+- **`ClearStyle` gives back the declared colour in the theme worn now.** The
+  stylesheet still holds the theme the panel was built in, so lifting the
+  override alone would have brought the old theme back for one element.
+- **The panel's own background is reached without giving it an id.** The plan
+  said it needed one. RmlUi answers `#document` itself, and an id would have
+  changed what `ElementAt` says of empty space. The engine is unchanged.
+
+**The measure is the whole picture.** For seven screens, a panel changed while
+alive equals byte for byte one built in that theme, and changed back equals
+the first; for one screen, in all ten themes. The largest, 41 colours, takes
+8 ms a change. `gui_theme_live_narrated.haro`, 25 assertions;
+`gui_theme_live.png` is one living panel in the ten themes; key T in
+`gui_binding_window.ring` shows it live.
+
+**Not covered**: the web projection is a page written once, so it changes
+theme by being written again.
+
+**Still to do**: refuse colour codes.
+
+---
+
+# G6 STATUS — 2026-12-25, night. COMPLETE: a colour code is refused
+
+`BACKGROUND "#1b3a5c"` in a `.panel` is a LITERAL_COLOUR error. The message
+lists the names to write.
+
+**The order was the point.** It was a warning from August; then the names were
+built, the screens converted, the living theme made to follow; and only then
+the refusal. What was left to break was three test documents, one
+documentation example and the sample in this plan. No other repository on
+this machine holds a colour code in a `.panel`.
+
+**A code is still the program's to use**, through `SetStyle`: a brand's colour
+is no meaning of the theme's. The tier-agreement guard is the example: it
+declares meanings, then sets pure red, green and blue because it hunts pixels.
+
+**G0 to G6 are built.** What the plan still owes, none of it a phase:
+- the accessibility descriptions have not been heard on a real screen reader;
+- a live window has not been watched at camera speed;
+- the web projection changes theme by being written again;
+- with other desks: GUI-DARKSURFACE-01 (graphics) and GUI-A11YVALUE-01
+  (the engine bridge).
+
+532 assertions in fourteen guards, 0 failed.

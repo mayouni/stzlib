@@ -19,9 +19,10 @@
 # both included; a range is a start and a length. Positions count from 1 in characters, so Hebrew,
 # Arabic and emoji are cut by letter. The readers (Section, Range, Sections, AntiSections) raise for
 # positions outside the text, while the removals clip them. The in-place removals have passive twins
-# that return the text (SectionRemoved, SectionsRemoved, RangeRemoved). Do not pass a stzString
-# object you still need: the first in-place removal empties it. A length of 0 and SectionBetween for
-# close positions go wrong, and RemoveSections needs its pairs in ascending order; see the warnings.
+# that return the text (SectionRemoved, SectionsRemoved, RangeRemoved). Given a stzString, it edits
+# a text of its own, and the stzString passed in keeps its text. A length of 0 and SectionBetween
+# for close positions go wrong, and RemoveSections needs its pairs in ascending order; see the
+# warnings.
 #
 #   receiver   o1 = new stzStringSections("abcdefghij")
 #   example    ? o1.Section(2, 4)
@@ -43,16 +44,17 @@ class stzStringSections from stzObject
 	#   returns           nothing; the object is built
 	#   note              any other kind of value raises "Can't create stzStringSections! Parameter
 	#                     must be a string or stzString object."
-	#   warning           Given a stzString object, the first in-place removal (RemoveSection,
-	#                     RemoveSections, RemoveRange) leaves that stzString EMPTY while the reader
-	#                     holds the result; the readers and the passive forms do not. Pass the text,
-	#                     os.Content(), to be safe
+	#   note              with a stzString argument, edits change a text of its own: the stzString
+	#                     you passed keeps its text
 	#   see               Section, RemoveSection
 	def init(pxStrOrStzStrObj)
 		if IsString(pxStrOrStzStrObj)
 			@oString = new stzString(pxStrOrStzStrObj)
 		elseif IsObject(pxStrOrStzStrObj)
 			@oString = pxStrOrStzStrObj
+			if IsAttribute(@oString, "@bEngineIsBorrowed")
+				@oString._BorrowEngine()
+			end
 		else
 			StzRaise("Can't create stzStringSections! Parameter must be a string or stzString object.")
 		end

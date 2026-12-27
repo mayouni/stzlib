@@ -23,8 +23,8 @@
 # Content. Note what each form counts: ToHex gives the UTF-8 bytes, ToCharCodes and ToOctal give
 # Unicode code points, and ToBinary gives one group of eight digits per character, which is cut to
 # its low eight bits above code point 255, so it is exact for Latin-1 text only. FromHex does not
-# join UTF-8 bytes back into characters, so it round-trips ASCII only. Pass a plain text, not a
-# stzString object: an edit through an encoder empties the stzString that was passed in.
+# join UTF-8 bytes back into characters, so it round-trips ASCII only. Given a stzString, it edits a
+# text of its own, and the stzString passed in keeps its text.
 #
 #   receiver   o1 = new stzStringEncoder("Hi é")
 #   example    ? o1.ToHex()
@@ -53,17 +53,19 @@ class stzStringEncoder from stzObject
 	#   pxStrOrStzStrObj  the text to encode or decode, or a stzString whose content is used, any
 	#                     other value raises an error
 	#   returns           nothing; the object is built
-	#   note              pass a plain text and read the result with Content; stzString does it
+	#   note              read the result with Content; stzString does it
 	#                     safely by writing the encoder result back with Update
-	#   warning           with a stzString argument, the first in-place edit (UrlEncode, HtmlDecode,
-	#                     FromHex, Reverse, NormalizeNFC...) leaves the stzString you passed reading
-	#                     as an empty text; the encoder itself keeps the right text
+	#   note              with a stzString argument, edits change a text of its own: the stzString
+	#                     you passed keeps its text
 	#   see               Content, ToHex
 	def init(pxStrOrStzStrObj)
 		if IsString(pxStrOrStzStrObj)
 			@oString = new stzString(pxStrOrStzStrObj)
 		elseif IsObject(pxStrOrStzStrObj)
 			@oString = pxStrOrStzStrObj
+			if IsAttribute(@oString, "@bEngineIsBorrowed")
+				@oString._BorrowEngine()
+			end
 		else
 			StzRaise("Can't create stzStringEncoder! Parameter must be a string or stzString object.")
 		end

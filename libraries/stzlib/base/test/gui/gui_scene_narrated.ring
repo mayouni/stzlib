@@ -54,7 +54,7 @@ oDoc = new stzUiDocument('
 DEFINE PANEL console (
   SIZE [400, 300],
   DIRECTION column,
-  BACKGROUND "#101820",
+  BACKGROUND background,
   PADDING 40,
   CHILDREN [row]
 ) RATIONALE "A control surface meant to hang in a world, not in a window."
@@ -68,7 +68,7 @@ DEFINE BOX row (
 
 DEFINE BOX fire (
   WIDTH 140,
-  BACKGROUND "#b03030",
+  BACKGROUND danger.solid,
   FOCUSABLE yes,
   ROLE button,
   LABEL "Fire"
@@ -76,7 +76,7 @@ DEFINE BOX fire (
 
 DEFINE BOX abort (
   WIDTH 140,
-  BACKGROUND "#3a4450",
+  BACKGROUND neutral.solid,
   FOCUSABLE yes,
   ROLE button,
   LABEL "Abort"

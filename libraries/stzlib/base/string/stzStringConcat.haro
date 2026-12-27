@@ -19,8 +19,8 @@
 # ConcatMany, RepeatNTimes, JoinWith) changes the text it holds and has a passive twin that returns
 # the new text (Concatenated, Prepended, Appended, ConcatenatedWithMany, RepeatedNTimes,
 # JoinedWith). Characters are whole letters, so Hebrew, Arabic and emoji repeat and join without
-# being cut. JoinWith joins the characters of the text itself, not a list of texts. Do not pass a
-# stzString object you still need: the first in-place edit empties it.
+# being cut. JoinWith joins the characters of the text itself, not a list of texts. Given a
+# stzString, it edits a text of its own, and the stzString passed in keeps its text.
 #
 #   receiver   o1 = new stzStringConcat("abc")
 #   example    ? o1.Concatenated("def")
@@ -43,16 +43,17 @@ class stzStringConcat from stzObject
 	#   returns           nothing; the object is built
 	#   note              any other kind of value raises "Can't create stzStringConcat! Parameter
 	#                     must be a string or stzString object."
-	#   warning           Given a stzString object, the first in-place edit (Concat, Prepend,
-	#                     Append, ConcatMany, RepeatNTimes, JoinWith) leaves that stzString EMPTY
-	#                     while the helper holds the result; the passive forms (Concatenated ...) do
-	#                     not. Pass the text, os.Content(), to be safe
+	#   note              with a stzString argument, edits change a text of its own: the stzString
+	#                     you passed keeps its text
 	#   see               Concat, Repeat
 	def init(pxStrOrStzStrObj)
 		if IsString(pxStrOrStzStrObj)
 			@oString = new stzString(pxStrOrStzStrObj)
 		elseif IsObject(pxStrOrStzStrObj)
 			@oString = pxStrOrStzStrObj
+			if IsAttribute(@oString, "@bEngineIsBorrowed")
+				@oString._BorrowEngine()
+			end
 		else
 			StzRaise("Can't create stzStringConcat! Parameter must be a string or stzString object.")
 		end
