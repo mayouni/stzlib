@@ -90,6 +90,13 @@ end
 # estimated -- which is what lets a name with a superscript keep its
 # clearances honestly.
 func StzNotationRuns(ptText, pnSize, poFont)
+	# the label has prose when it is more than one $...$ that holds it whole: a fraction beside that text
+	# is lined up with it, and a fraction that is the whole label is not
+	bProse = true
+	tWhole = "" + ptText
+	if Len(tWhole) >= 2 and Left(tWhole, 1) = "$" and Right(tWhole, 1) = "$" and _NtFindFrom(tWhole, "$", 2) = Len(tWhole)
+		bProse = false
+	end
 	vOut = []
 	tC = "" + ptText
 	nN = Len(tC)
@@ -112,7 +119,7 @@ func StzNotationRuns(ptText, pnSize, poFont)
 				"it in '" + ptText + "' -- notation is written between two of them.")
 		end
 		if xE > xD + 1
-			xX = _NtMath(vOut, StzStringSection(tC, xD + 1, xE - 1), xX, 0, pnSize, poFont, 1)
+			xX = _NtMath(vOut, StzStringSection(tC, xD + 1, xE - 1), xX, 0, pnSize, poFont, 1, bProse)
 		end
 		xI = xE + 1
 	end
@@ -136,7 +143,7 @@ end
 # raises what follows and an underscore lowers it, braces group, and
 # anything else is itself. Three levels of script are allowed and a
 # fourth is refused: a label is a label.
-func _NtMath(pxRuns, ptSrc, pnX, pnDy, pnSize, poFont, pnDepth)
+func _NtMath(pxRuns, ptSrc, pnX, pnDy, pnSize, poFont, pnDepth, pbProse)
 	if pnDepth > 3
 		StzRaise("StzNotationRuns: '" + ptSrc + "' stacks scripts more than three " +
 			"deep -- that is an equation rather than a label.")
@@ -173,7 +180,9 @@ func _NtMath(pxRuns, ptSrc, pnX, pnDy, pnSize, poFont, pnDepth)
 			# number of arguments each, no macro, no environment, refused by
 			# name past that.
 			if tName = "frac"
-				xR = _NtFrac(pxRuns, tC, xJ, xX, pnDy, pnSize, poFont, pnDepth)
+				# a fraction that is the whole of its expression, with no text of the label around it, has
+				# nothing to line up with: it keeps the place the figures' centring was tuned on
+				xR = _NtFrac(pxRuns, tC, xJ, xX, pnDy, pnSize, poFont, pnDepth, xI = 1 and not pbProse)
 				xX = xR[1]
 				xI = xR[2]
 				loop
@@ -230,7 +239,7 @@ func _NtMath(pxRuns, ptSrc, pnX, pnDy, pnSize, poFont, pnDepth)
 			xSz = pnSize * 0.72
 			xDy = pnDy - pnSize * 0.40
 			if xCh = "_"  xDy = pnDy + pnSize * 0.20  end
-			xX = _NtMath(pxRuns, xA[1], xX, xDy, xSz, poFont, pnDepth + 1)
+			xX = _NtMath(pxRuns, xA[1], xX, xDy, xSz, poFont, pnDepth + 1, false)
 			xI = xA[2]
 		elseif xCh = "{" or xCh = "}"
 			StzRaise("StzNotationRuns: braces group what a script raises or lowers, " +
@@ -248,7 +257,7 @@ end
 # them. Answers [ aRuns, nWidth ].
 func _NtSub(ptSrc, pnSize, poFont, pnDepth)
 	vA = []
-	xW = _NtMath(vA, ptSrc, 0, 0, pnSize, poFont, pnDepth)
+	xW = _NtMath(vA, ptSrc, 0, 0, pnSize, poFont, pnDepth, false)
 	return [ vA, xW ]
 end
 # the runs of a sub-expression, appended at an offset
@@ -286,8 +295,17 @@ func _NtBraced(ptSrc, pnFrom, ptWhat, ptWhich)
 	return _NtArg(ptSrc, pnFrom)
 end
 # \frac{numerator}{denominator}: the two stacked at 0.85 of the size on
-# either side of a bar drawn at the axis, the whole as wide as the wider
-func _NtFrac(pxRuns, ptSrc, pnFrom, pnX, pnDy, pnSize, poFont, pnDepth)
+# either side of a bar, the whole as wide as the wider. THE BAR SITS AT THE
+# HEIGHT OF THE MINUS (2026-12-27): the stroke of a minus written before the
+# fraction, of an = or an arrow beside it, and of the bar are one line, as in a
+# printed formula. The font says where: the ink top of "-" at the label's size
+# against the ink top of the bar's glyph at its own. Until then the bar stood at
+# 0.30 of the size, its stroke above even an x's top, and the Principal saw a
+# minus left below it. A font that reports no ink keeps the old 0.30. A
+# fraction that is the whole of its expression, with no text of the label
+# around it, has nothing to line up with and keeps the old place: a matrix
+# cell or a point's name that is only a fraction looks as it did.
+func _NtFrac(pxRuns, ptSrc, pnFrom, pnX, pnDy, pnSize, poFont, pnDepth, pbFirst)
 	xA1 = _NtBraced(ptSrc, pnFrom, "frac", "a numerator and a denominator")
 	xA2 = _NtBraced(ptSrc, xA1[2], "frac", "a denominator after the numerator")
 	xS = pnSize * 0.85
@@ -296,10 +314,25 @@ func _NtFrac(pxRuns, ptSrc, pnFrom, pnX, pnDy, pnSize, poFont, pnDepth)
 	nW = _NtMax(xN[2], xD[2]) + xS * 0.3
 	xB = _NtBar(poFont, nW, xS)
 	if xB[2] > nW  nW = xB[2]  end
-	_NtPlace(pxRuns, xN[1], pnX + (nW - xN[2]) / 2, pnDy - pnSize * 0.72)
-	pxRuns + [ xB[1], pnX + (nW - xB[2]) / 2, pnDy - pnSize * 0.30, xS ]
-	_NtPlace(pxRuns, xD[1], pnX + (nW - xD[2]) / 2, pnDy + pnSize * 0.55)
+	nDown = 0
+	if not (pbFirst and xA2[2] > Len(ptSrc))
+		nDown = _NtAxisShift(poFont, pnSize, xB[1], xS)
+	end
+	_NtPlace(pxRuns, xN[1], pnX + (nW - xN[2]) / 2, pnDy - pnSize * 0.72 + nDown)
+	pxRuns + [ xB[1], pnX + (nW - xB[2]) / 2, pnDy - pnSize * 0.30 + nDown, xS ]
+	_NtPlace(pxRuns, xD[1], pnX + (nW - xD[2]) / 2, pnDy + pnSize * 0.55 + nDown)
 	return [ pnX + nW + pnSize * 0.1, xA2[2] ]
+end
+# How far down a fraction moves so that its bar's stroke is at the height of a
+# minus: the bar was placed at 0.30 of the size, and belongs at the minus's ink
+# top less the bar glyph's own ink top. 0 when the font reports no ink.
+func _NtAxisShift(poFont, pnSize, ptBar, pnBarSize)
+	dMinus = _NtDec(poFont.InkOf("-", pnSize)[1])
+	dBar = _NtDec(poFont.InkOf(ptBar, pnBarSize)[1])
+	if dMinus <= 0 or dBar <= 0
+		return 0
+	end
+	return pnSize * 0.30 - (dMinus - dBar)
 end
 # \sqrt{argument}: the radical sign, the argument, and a bar over it
 func _NtRoot(pxRuns, ptSrc, pnFrom, pnX, pnDy, pnSize, poFont, pnDepth)

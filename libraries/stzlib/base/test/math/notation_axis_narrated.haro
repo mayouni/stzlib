@@ -1,0 +1,74 @@
+# THE FRACTION'S BAR AT THE HEIGHT OF THE MINUS -- base/math/stzMathNotation.haro.
+#
+# The Principal looked at a picture and said "the minus is not aligned": a sign
+# written before a fraction sat on the text line while the bar stood 5 px above
+# it at size 20. A fraction set beside other text -- a minus, an =, an arrow,
+# prose -- now has its bar's stroke at the height of a minus's stroke, as in a
+# printed formula. A fraction that is the whole of its expression, with no text
+# of the label around it, has nothing to line up with and keeps its old place,
+# so a matrix cell or a point's name that is only a fraction looks as it did.
+#
+# Heights here are the font's own ink, read with InkOf: the top of the minus's
+# stroke at the label's size, the top of the bar glyph's stroke at its size.
+#
+#   cd libraries/stzlib/base/test/math
+#   haro notation_axis_narrated.haro          (STZ_ENGINE_DIR names the engine root)
+load "../../stzBase.ring"
+
+$nPass = 0
+$nFail = 0
+$oNtFont = StzMathFigureFont()
+fMinusTop = Float($oNtFont.InkOf("-", 20)[1])
+
+? "-- 1. A FRACTION BESIDE OTHER TEXT HAS ITS BAR AT THE MINUS'S HEIGHT"
+chk("x = -1/2: the bar's stroke and the minus's stroke have one top, to 0.01 px  [" + StzTextOf(_BarTop("$x = -\frac{1}{2}$")) + " and " + StzTextOf(fMinusTop) + "]", _Near(_BarTop("$x = -\frac{1}{2}$"), fMinusTop, 0.01f))
+chk("1/2 followed by prose, = 0.5: the same", _Near(_BarTop("$\frac{1}{2}$ = 0.5"), fMinusTop, 0.01f))
+chk("1/2 + x, notation after it: the same", _Near(_BarTop("$\frac{1}{2} + x$"), fMinusTop, 0.01f))
+chk("y = (a+b)/2 between two texts of the label: the same", _Near(_BarTop("y is $\frac{a+b}{2}$ here"), fMinusTop, 0.01f))
+chk("NEGATIVE: before 2026-12-27 the bar stood 0.30 of the size up, its stroke 5 px above the minus's; it no longer does", _BarTop("$x = -\frac{1}{2}$") < fMinusTop + 1.0f)
+
+? "-- 2. A FRACTION THAT IS THE WHOLE LABEL KEEPS ITS PLACE"
+vR = StzNotationRuns("$\frac{1}{2}$", 20, $oNtFont)[1]
+chk("1/2 alone: the numerator at -14.40, the bar at -6, the denominator at 11, as the committed bytes say", _Near(vR[1][3], -14.4f, 0.000001f) and _Near(vR[2][3], -6.0f, 0.000001f) and _Near(vR[3][3], 11.0f, 0.000001f))
+vR = StzNotationRuns("$\frac{-1}{4200}$", 20, $oNtFont)[1]
+chk("-1/4200 alone, a matrix cell's label: the bar at -6, so the approved picture is unchanged", _Near(vR[2][3], -6.0f, 0.000001f))
+vR = StzNotationRuns("$\frac{1}{\frac{1}{x}}$", 20, $oNtFont)[1]
+chk("a fraction that is the whole of a denominator keeps its place in it: the inner bar at 5.90 below the line", _Near(vR[4][3], 5.9f, 0.01f))
+
+? "=============================================================="
+? " " + String($nPass) + " ok, " + String($nFail) + " failed"
+? "=============================================================="
+if $nFail > 0
+	Shutdown(1)
+end
+
+func chk(tLabel, bCond)
+	if bCond
+		$nPass++
+		? "   ok   " + tLabel
+	else
+		$nFail++
+		? "  FAIL  " + tLabel
+	end
+end
+
+func _Near(pnA, pnB, pnTol)
+	fD = Float(pnA) - Float(pnB)
+	if fD < 0.0f
+		fD = -fD
+	end
+	return fD <= Float(pnTol)
+end
+
+# the top of the first bar's ink above the label's line, in px: its run's offset plus the bar glyph's own ink top
+func _BarTop(tLabel)
+	vR = StzNotationRuns(tLabel, 20, $oNtFont)[1]
+	nR = Len(vR)
+	for i = 1 to nR
+		tFirst = StzStringSection(vR[i][1], 1, 1)
+		if tFirst = "—" or tFirst = "─"
+			return Float($oNtFont.InkOf(vR[i][1], vR[i][4])[1]) - Float(vR[i][3])
+		end
+	end
+	return 1000.0f
+end
