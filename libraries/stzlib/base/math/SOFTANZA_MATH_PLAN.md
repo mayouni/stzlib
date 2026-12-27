@@ -1648,6 +1648,16 @@ words ("the engine lacks smoothed least squares ..."), tried on the shared
 engine of today. The choice costs about 170 QR solves: milliseconds at n = 40,
 about a minute at n = 500.
 
+### The notation moves to .haro (2026-12-27)
+
+`base/math/stzMathNotation.ring` became `stzMathNotation.haro` (stzBase loads it), by Haro's converter and ten
+fixes by hand: names lettered `a`, two `Max` and one `Divide` that met the library's own functions of one list,
+texts joined to numbers, one call spelled `stzraise`, one parameter lettered for a number that receives a text. It
+computes in DECIMALS, as the old file's numbers reached its callers, and every answer of the font -- a float, or an
+integer when whole -- enters through `_NtDec`. The math course test reads **282 of 282** after it, against 281 of 282
+before: the committed bytes of all twenty-six labels now match exactly, the halfway value -2.625 held exactly by the
+decimals and rounded as the expectation was written.
+
 ### RADAR-ESTIMATOR-01 -- an estimator that can say it is lost (adopted 2026-12-27)
 
 **Where it comes from**: the Principal asked what Softanza can learn from a
