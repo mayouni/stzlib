@@ -22,6 +22,7 @@ pub enum XmlError {
     TooDeep,
     TooMany,
     TooManyAttrs,
+    TooManyNames,
 }
 
 /// The sizes a reader accepts.
@@ -30,13 +31,15 @@ pub struct Limits {
     pub nodes: usize,
     pub attrs: usize,
     pub depth: usize,
+    /// namespace names in scope at once: each element and each prefixed attribute is looked up among them
+    pub names: usize,
     /// refuse a closing tag of another name, a second root, and text outside the root
     pub strict: bool,
 }
 
 /// The sizes of every call here and of the signature code. They bound what a text from outside can cost: do not raise
 /// them for a large file, which a held document reads (xmldoc.rs).
-pub const FIXED: Limits = Limits { nodes: MAX_NODES, attrs: MAX_ATTRS, depth: MAX_DEPTH, strict: false };
+pub const FIXED: Limits = Limits { nodes: MAX_NODES, attrs: MAX_ATTRS, depth: MAX_DEPTH, names: usize::MAX, strict: false };
 
 #[derive(Clone, Copy)]
 pub struct Attr<'a> {
@@ -315,6 +318,9 @@ impl<'a> Doc<'a> {
                 } else if ap == b"xmlns" {
                     ns.push((al, val));
                 }
+            }
+            if ns.len() > max.names {
+                return Err(XmlError::TooManyNames);
             }
             node.attr_len = doc.attrs.len() - node.attr_start;
             node.uri = resolve_prefix(&ns, node.prefix);
@@ -826,11 +832,15 @@ pub(crate) fn children_in(d: &Doc, path: &[u8]) -> Vec<u8> {
 pub fn pretty(x: &[u8]) -> Vec<u8> {
     let Ok(d) = Doc::parse(x) else { return Vec::new() };
     let mut out = Vec::new();
-    pretty_emit(&d, 0, &mut out, 0);
+    pretty_emit(&d, 0, &mut out, 0, usize::MAX);
     out
 }
 
-pub(crate) fn pretty_emit(d: &Doc, n: usize, out: &mut Vec<u8>, depth: usize) {
+/// Writes element `n` indented, and stops once `out` has passed `most` bytes.
+pub(crate) fn pretty_emit(d: &Doc, n: usize, out: &mut Vec<u8>, depth: usize, most: usize) {
+    if out.len() > most {
+        return;
+    }
     let nd = d.nodes[n];
     for _ in 0..depth {
         out.extend_from_slice(b"  ");
@@ -860,7 +870,7 @@ pub(crate) fn pretty_emit(d: &Doc, n: usize, out: &mut Vec<u8>, depth: usize) {
     }
     out.extend_from_slice(b">\n");
     for c in d.children(n) {
-        pretty_emit(d, c, out, depth + 1);
+        pretty_emit(d, c, out, depth + 1, most);
     }
     for _ in 0..depth {
         out.extend_from_slice(b"  ");

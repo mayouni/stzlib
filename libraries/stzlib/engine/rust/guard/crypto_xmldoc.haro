@@ -13,11 +13,11 @@
 # RUN, from this folder:   STZ_CRYPTO_DLL=<library under test> haro crypto_xmldoc.haro
 # The exit code is the number of assertions that failed or did not run.
 #
-# ASSERTION COUNT: 74
+# ASSERTION COUNT: 80
 
 $nPass = 0
 $nFail = 0
-$nExpected = 74
+$nExpected = 80
 $tDll = SysGet("STZ_CRYPTO_DLL")
 if $tDll = "" or not FExists($tDll)
 	? "GUARD CANNOT RUN: STZ_CRYPTO_DLL does not name a library"
@@ -49,6 +49,15 @@ func Shown(xVal)
 	end
 	return String(xVal)
 end
+# a root declaring nNames namespace names, holding nInside elements whose own prefix is declared nowhere
+func NamedRoot(nNames, nInside)
+	tOut = "<r"
+	for i = 1 to nNames
+		tOut += " xmlns:p" + String(i) + "='u'"
+	end
+	return tOut + ">" + Copy("<q:a/>", nInside) + "</r>"
+end
+
 $tLib = '<?xml version="1.0"?><!-- a note --><lib xmlns="urn:L" xmlns:x="urn:X" name="main">' +
 	'<book id="b1"><title>Dune &amp; co</title><tag>a</tag><tag>b</tag></book>' +
 	'<x:book id="b2" x:lang="fr"><title>Emma</title></x:book>' +
@@ -111,6 +120,7 @@ $vBad = [
 	[ "text after the root", "<a>x</a>more", "malformed" ],
 	[ "an ENTITY", '<a><!ENTITY x "y"></a>', "doctype" ],
 	[ "257 levels", Copy("<a>", 257) + Copy("</a>", 257), "too-deep" ],
+	[ "513 namespace names in scope at once", NamedRoot(513, 1), "too-many-names" ],
 	[ "1,000,001 elements", "<r>" + Copy("<a/>", 1000000) + "</r>", "too-many-elements" ]
 ]
 for vCase in $vBad
@@ -148,7 +158,27 @@ Chk("and the one after them is found", StzEngineXmlDocText($nWideDoc, StzEngineX
 $nSpent = (Clock() - $nT) / ClocksPerSecond()
 Chk("in under 5 seconds: the cost follows the size, not its square", $nSpent < 5, "true")
 
-? "scene 6: the handle"
+$nT = Clock()
+$nNamedDoc = StzEngineXmlDocRead(NamedRoot(512, 200000))
+Chk("512 names in scope are accepted", StzEngineXmlDocWhy($nNamedDoc), "")
+$nSpent = (Clock() - $nT) / ClocksPerSecond()
+Chk("and 200,000 elements looked up among them take under 5 seconds", $nSpent < 5, "true")
+$tSiblings = "<r>" + Copy("<a xmlns:p='u'/>", 600) + "</r>"
+Chk("names declared side by side are not in scope together", StzEngineXmlDocWhy(StzEngineXmlDocRead($tSiblings)), "")
+
+? "scene 6: an indented document has a size it stops at"
+$nIndentDoc = StzEngineXmlDocRead(Copy("<a>", 250) + Copy("<b/>", 600000) + Copy("</a>", 250))
+Chk("2.4 MB in, about 303 MB out", StzEngineXmlDocWhy($nIndentDoc), "")
+tSaid = "answered"
+try
+	StzEngineXmlDocPretty($nIndentDoc)
+catch oErr
+	tSaid = String(oErr)
+end
+Chk("is refused, and says so", String(SubStr(tSaid, "256 MB") > 0), "true")
+StzEngineXmlDocFree($nIndentDoc)
+
+? "scene 7: the handle"
 Chk("a held document outlives the text it came from", StzEngineXmlDocName($nDoc, 1), "lib")
 StzEngineXmlDocFree($nBigDoc)
 tSaid = "answered"

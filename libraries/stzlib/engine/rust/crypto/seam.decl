@@ -80,4 +80,4 @@ stzenginexmldocattr                  xmldoc::attr(nullable<xmldoc::Held>, usize,
 stzenginexmldocnamespace             xmldoc::namespace(nullable<xmldoc::Held>, usize)                           -> bytes
 stzenginexmldoccount                 xmldoc::count(nullable<xmldoc::Held>, bytes)                               -> i64
 stzenginexmldocchildren              xmldoc::children(nullable<xmldoc::Held>, bytes)                            -> bytes
-stzenginexmldocpretty                xmldoc::pretty(nullable<xmldoc::Held>)                                     -> bytes
+stzenginexmldocpretty                xmldoc::pretty(nullable<xmldoc::Held>)                                     -> bytes?

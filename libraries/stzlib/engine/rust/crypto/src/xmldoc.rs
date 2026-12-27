@@ -12,7 +12,10 @@ use crate::xml::{Doc, Limits, XmlError, children_in, count_in, decoded, pretty_e
 
 /// The sizes of a held document. An element costs about 200 bytes and an attribute about 80, whatever its text: the
 /// ceiling is some 500 MB for a text built to reach both, and a harness file of 5,000 wires is near 150,000 elements.
-const HELD: Limits = Limits { nodes: 1_000_000, attrs: 4_000_000, depth: 256, strict: true };
+const HELD: Limits = Limits { nodes: 1_000_000, attrs: 4_000_000, depth: 256, names: 512, strict: true };
+
+/// The longest indented document `pretty` answers. Indentation can make one a hundred times its text.
+const PRETTY_MOST: usize = 256 * 1024 * 1024;
 
 /// The text and what was read of it. `doc` borrows from `text`, which is never changed or moved while it does.
 pub struct Held {
@@ -63,6 +66,7 @@ pub fn why(h: Option<&Held>) -> Vec<u8> {
         Err(XmlError::TooDeep) => b"too-deep",
         Err(XmlError::TooMany) => b"too-many-elements",
         Err(XmlError::TooManyAttrs) => b"too-many-attributes",
+        Err(XmlError::TooManyNames) => b"too-many-names",
     };
     said.to_vec()
 }
@@ -189,11 +193,14 @@ pub fn children(h: Option<&Held>, path: &[u8]) -> Vec<u8> {
     h.and_then(Held::doc).map_or_else(Vec::new, |d| children_in(d, path))
 }
 
-/// xml::pretty, of the held document.
-pub fn pretty(h: Option<&Held>) -> Vec<u8> {
+/// xml::pretty, of the held document; refused when it would pass PRETTY_MOST.
+pub fn pretty(h: Option<&Held>) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     if let Some(d) = h.and_then(Held::doc) {
-        pretty_emit(d, 0, &mut out, 0);
+        pretty_emit(d, 0, &mut out, 0, PRETTY_MOST);
     }
-    out
+    if out.len() > PRETTY_MOST {
+        return Err("pretty: the indented document would be larger than 256 MB".to_string());
+    }
+    Ok(out)
 }
