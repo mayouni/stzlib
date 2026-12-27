@@ -8,6 +8,7 @@
 #
 #     TAB     move focus between FIRE and ABORT -- watch the ring
 #     SPACE   pause / resume the moving numbers
+#     T       the next theme: the colours change, focus and numbers stay
 #     R       REBUILD the screen the old way, as a reload would
 #     ESC     quit
 #
@@ -54,6 +55,7 @@ func main
 	? "declared bindings: " + ListJoin(oB.Names())
 	? ""
 	? "  TAB    move focus        SPACE  pause the numbers"
+	? "  T      the next theme, on the living screen"
 	? "  R      REBUILD (the old way -- watch the focus ring go)"
 	? "  ESC    quit"
 	? ""
@@ -77,6 +79,14 @@ func main
 	nHull = 98
 	nBinds = 0
 	nRebuilds = 0
+	aThemes = StzColorThemes()
+	nTheme = 1
+	nThemes = len(aThemes)
+	for i = 1 to nThemes
+		if strcmp("" + aThemes[i], oB.Theme()) = 0
+			nTheme = i
+		ok
+	next
 	bRun = TRUE
 	oP.FocusOn("fire")
 
@@ -92,11 +102,22 @@ func main
 			oP.FocusNext()
 		ok
 
+		# The panel is not rebuilt: watch the focus line while pressing it.
+		if oWin.KeyPressed("T")
+			nTheme++
+			if nTheme > nThemes
+				nTheme = 1
+			ok
+			oB.UseTheme(aThemes[nTheme])
+			? "  theme " + oB.Theme() + " -- focus is still [" + oP.Focused() + "]"
+		ok
+
 		# THE OLD WAY, on demand, so the two can be compared in one sitting.
 		if oWin.KeyPressed("R")
 			oP.Free()
 			oU = new stzUiDocument("bound.panel")
 			oU.UseFont(FontPath())
+			oU.UseTheme(aThemes[nTheme])
 			oP = oU.ToPanel()
 			oB = new stzUiBindings(oU, oP)
 			Fill(oB, nBearing, nRange, nHull)
@@ -124,7 +145,7 @@ func main
 		ok
 
 		oC.Clear()
-		oC.SetBackground("#05080c")
+		oC.SetBackground(StzUiColourOf("neutral.surface", oB.Theme()))
 		oP.DrawInto(oC)
 
 		# The status line is drawn by the graphics plane, deliberately
@@ -134,9 +155,9 @@ func main
 		if cF = ""
 			cF = "(nothing -- a rebuild took it)"
 		ok
-		oC.AddTextQ("focus: " + cF + "    bound updates: " + nBinds +
+		oC.AddTextQ("theme: " + oB.Theme() + "    focus: " + cF + "    bound updates: " + nBinds +
 			"    rebuilds: " + nRebuilds, 14, oWin.Height() - 14).
-			SetFontQ($oFont, 13).ColorQ("#7d93a8")
+			SetFontQ($oFont, 13).ColorQ(StzUiColourOf("neutral.text", oB.Theme()))
 
 		oWin.Draw(oC)
 
@@ -176,7 +197,7 @@ func Fill oB, nBearing, nRange, nHull
 	# turns amber as the hull falls. A colour re-shapes one string; the
 	# values above re-shape the document. Two verbs, two costs.
 	if nHull < 70
-		oB.SetStyle("line_two", "color", StzUiColourOf("warning.text", "light"))
+		oB.SetStyle("line_two", "color", "warning.text")
 	else
 		oB.ClearStyle("line_two", "color")
 	ok

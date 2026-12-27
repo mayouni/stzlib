@@ -40,19 +40,27 @@ ok
 # Colours chosen to be UNMISTAKABLE and mutually distant, so a pixel
 # belongs to exactly one box and no blend can be confused for another.
 cDoc = 'DEFINE PANEL p (
-  SIZE [400, 300], DIRECTION column, FONT "app", BACKGROUND "#000000",
+  SIZE [400, 300], DIRECTION column, FONT "app", BACKGROUND background,
   CHILDREN [top, mid, bot]
 ) RATIONALE "Three bands, three unmistakable colours."
 
-DEFINE BOX top ( HEIGHT 60, BACKGROUND "#ff0000" ) RATIONALE "pure red"
-DEFINE BOX mid ( HEIGHT 80, BACKGROUND "#00ff00", CHILDREN [word] ) RATIONALE "pure green, with text in it"
-DEFINE TEXT word ( CONTENT "AGREE", SIZE 28, COLOR "#000000" ) RATIONALE "ink to find on both tiers"
-DEFINE BOX bot ( HEIGHT 50, BACKGROUND "#0000ff" ) RATIONALE "pure blue"'
+DEFINE BOX top ( HEIGHT 60, BACKGROUND danger.solid ) RATIONALE "pure red"
+DEFINE BOX mid ( HEIGHT 80, BACKGROUND success.solid, CHILDREN [word] ) RATIONALE "pure green, with text in it"
+DEFINE TEXT word ( CONTENT "AGREE", SIZE 28, COLOR on_success ) RATIONALE "ink to find on both tiers"
+DEFINE BOX bot ( HEIGHT 50, BACKGROUND info.solid ) RATIONALE "pure blue"'
 
 oU = new stzUiDocument(cDoc)
 chk("the fixture document is clean", oU.IsClean())
 oU.UseFont("../gpu/fixtures/amiri_arabic_subset.ttf")
 oP = oU.ToPanel()
+
+# The pure colours are the INSTRUMENT'S and not the screen's: a document
+# names meanings, and a program sets a code where it needs that very code.
+oP.SetStyleOf("#document", "background-color", "#000000")
+oP.SetStyleOf("top", "background-color", "#ff0000")
+oP.SetStyleOf("mid", "background-color", "#00ff00")
+oP.SetStyleOf("word", "color", "#000000")
+oP.SetStyleOf("bot", "background-color", "#0000ff")
 
 oC = new stzCanvas(400, 300)
 oC.SetBackground("#000000")

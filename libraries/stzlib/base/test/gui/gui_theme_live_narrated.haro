@@ -1,0 +1,196 @@
+load "../../stzBase.ring"
+
+# G6, second step -- the theme of a LIVING panel changes, and nothing else does.
+#
+#     oB = new stzUiBindings(oDoc, oPanel)
+#     oB.UseTheme("dark")
+#
+# WHAT IS AT RISK. One colour left behind: a screen that is nearly dark. So the
+# measure is the whole picture -- a panel changed while alive must equal, byte
+# for byte, a panel BUILT in that theme. A count of what was sent would only
+# show that something was sent.
+
+$nPass = 0
+$nFail = 0
+$tFont = "C:/Windows/Fonts/segoeui.ttf"
+
+if not (StzIsTrue(StzGuiAvailable()) and StzIsTrue(StzGraphicsDevice()))
+	? "SKIPPED: no layout engine or no graphics device, so nothing was measured"
+	Shutdown(0)
+end
+if not StzIsTrue(FExists($tFont))
+	$tFont = "../gpu/fixtures/amiri_arabic_subset.ttf"
+end
+
+? "-- 1. Changed while alive = built in that theme, byte for byte --"
+vScreens = [ "alarm", "bound", "console", "form", "gallery", "showcase", "station" ]
+for i = 1 to Len(vScreens)
+	oDoc = LiveDoc(vScreens[i], "light")
+	oP = oDoc.ToPanel()
+	oB = new stzUiBindings(oDoc, oP)
+	xLight = LivePixels(oP)
+	bTook = StzIsTrue(oB.UseTheme("dark"))
+	xDark = LivePixels(oP)
+	bDark = xDark = LiveFresh(vScreens[i], "dark")
+	oB.UseTheme("light")
+	bBack = LivePixels(oP) = xLight
+	oP.Free()
+	LiveChk(vScreens[i] + ": the dark picture is the one built dark, and light comes back",
+		bTook and bDark and bBack and xDark != xLight)
+end
+
+? ""
+? "-- 2. Every theme there is, on one screen --"
+oDoc = LiveDoc("alarm", "light")
+oP = oDoc.ToPanel()
+oB = new stzUiBindings(oDoc, oP)
+vThemes = StzColorThemes()
+nSame = 0
+for i = 1 to Len(vThemes)
+	oB.UseTheme(vThemes[i])
+	if LivePixels(oP) = LiveFresh("alarm", vThemes[i])
+		nSame++
+	else
+		? "    differs: " + vThemes[i]
+	end
+end
+oP.Free()
+LiveChk(String(Len(vThemes)) + " themes in turn on one living panel, each equal to a fresh one", Len(vThemes) > 1 and nSame = Len(vThemes))
+
+? ""
+? "-- 3. What the user was doing is still there --"
+oDoc = LiveDoc("bound", "light")
+oP = oDoc.ToPanel()
+oB = new stzUiBindings(oDoc, oP)
+oB.SetMany([ [ "bearing", "042.9" ], [ "range", "3.10" ], [ "mode", "APPROACH" ], [ "drift", "high" ], [ "hull", "62" ] ])
+oP.FocusOn("abort")
+tBox = @@(oP.BoxOf("abort"))
+tLine = oB.RenderOf("line_one")
+oB.UseTheme("dark")
+LiveChk("focus is still on the button it was on", oP.Focused() = "abort")
+LiveChk("the bound value is still on the screen", LiveShows(oP, "042.9") and oB.RenderOf("line_one") = tLine)
+LiveChk("nothing moved", @@(oP.BoxOf("abort")) = tBox)
+LiveChk("empty space still answers as it did", oP.ElementAt(3, 3) = LiveEmpty("bound"))
+LiveChk("the bindings say which theme is worn", oB.Theme() = "dark")
+
+? ""
+? "-- 4. The colours the PROGRAM set --"
+tDanger = StzUiColourOf("danger.solid", "dark")
+LiveChk("a colour set by name is the theme's", StzIsTrue(oB.SetStyle("fire", "background-color", "warning.solid")) and
+	LiveAt(oP, "fire") = LiveHex(StzUiColourOf("warning.solid", "dark")))
+oB.UseTheme("light")
+LiveChk("...and follows the theme", LiveAt(oP, "fire") = LiveHex(StzUiColourOf("warning.solid", "light")) and
+	StzUiColourOf("warning.solid", "light") != StzUiColourOf("warning.solid", "dark"))
+oB.SetStyle("abort", "background", "#207020")
+oB.UseTheme("dark")
+LiveChk("a colour set by code stays the code it was", LiveAt(oP, "abort") = "#207020")
+oB.ClearStyle("fire", "background-color")
+LiveChk("given back, it is the declared colour of the theme worn NOW", LiveAt(oP, "fire") = LiveHex(tDanger))
+oB.ClearStyle("abort", "background-color")
+oB.UseTheme("light")
+LiveChk("...and follows again", LiveAt(oP, "fire") = LiveHex(StzUiColourOf("danger.solid", "light")) and
+	LiveAt(oP, "abort") = LiveHex(StzUiColourOf("neutral.solid", "light")))
+LiveChk("the panel itself is reached by its name", StzIsTrue(oB.SetStyle("console", "background-color", "info.surface")) and
+	LivePixel(oP, 3, 3) = LiveHex(StzUiColourOf("info.surface", "light")))
+oB.ClearStyle("console", "background-color")
+
+? ""
+? "-- 5. Refusals change nothing --"
+xBefore = LivePixels(oP)
+nBefore = oB.TimesApplied()
+LiveChk("a misspelled name is FALSE", not StzIsTrue(oB.SetStyle("fire", "background-color", "dangr.solid")))
+LiveChk("an unknown element is FALSE", not StzIsTrue(oB.SetStyle("nowhere", "background-color", "danger.solid")))
+bRaised = false
+try
+	oB.UseTheme("drak")
+catch
+	bRaised = true
+end
+LiveChk("a theme that does not exist raises, and the old one is kept", bRaised and oB.Theme() = "light")
+LiveChk("after the three, the picture and the counter are the same", LivePixels(oP) = xBefore and oB.TimesApplied() = nBefore)
+oB.UseTheme("dark")
+LiveChk("...and a refused colour does not come back with the next theme", LiveAt(oP, "fire") = LiveHex(tDanger))
+oP.Free()
+
+? ""
+? "-- 6. What it costs --"
+oDoc = LiveDoc("gallery", "light")
+oP = oDoc.ToPanel()
+oB = new stzUiBindings(oDoc, oP)
+nColours = Len(oDoc.ColoursIn("dark"))
+nStart = Clock()
+for i = 1 to 10
+	oB.UseTheme("dark")
+	oB.UseTheme("light")
+end
+nTook = Clock() - nStart
+? "  gallery.panel, " + String(nColours) + " colours: 20 changes in " + String(nTook) + " clock ticks of " + String(ClocksPerSecond())
+LiveChk("each colour is sent once in a change", oB.TimesApplied() = 20 * nColours)
+oP.Free()
+
+? ""
+? String($nPass) + " ok, " + String($nFail) + " failed"
+Shutdown($nFail)
+
+func LiveDoc(tName, tTheme)
+	oD = new stzUiDocument(tName + ".panel")
+	oD.UseFont($tFont)
+	oD.UseTheme(tTheme)
+	return oD
+end
+
+func LivePixels(oPnl)
+	oC = new stzCanvas(oPnl.Width(), oPnl.Height())
+	oPnl.DrawInto(oC)
+	return oC.ToPixels()
+end
+
+func LiveFresh(tName, tTheme)
+	oD = LiveDoc(tName, tTheme)
+	oQ = oD.ToPanel()
+	xOut = LivePixels(oQ)
+	oQ.Free()
+	return xOut
+end
+
+func LiveEmpty(tName)
+	oD = LiveDoc(tName, "light")
+	oQ = oD.ToPanel()
+	tOut = oQ.ElementAt(3, 3)
+	oQ.Free()
+	return tOut
+end
+
+func LiveShows(oPnl, tPart)
+	return StzFindFirst(tPart, @@(oPnl.Texts())) > 0
+end
+
+func LivePixel(oPnl, nX, nY)
+	xPix = LivePixels(oPnl)
+	nAt = (nY * oPnl.Width() + nX) * 4
+	tHex = "#"
+	for i = 1 to 3
+		tHex += Right("0" + Hex(Ascii(xPix[nAt + i])), 2)
+	end
+	return Upper(tHex)
+end
+
+# the colour of an element near its corner, where no text is
+func LiveAt(oPnl, tName)
+	vB = oPnl.BoxOf(tName)
+	return LivePixel(oPnl, Integer(vB[1]) + 4, Integer(vB[2]) + 4)
+end
+
+func LiveHex(tColour)
+	return Upper(tColour)
+end
+
+func LiveChk(tLabel, bOk)
+	if bOk
+		$nPass++
+		? "  [OK] " + tLabel
+	else
+		$nFail++
+		? "  [FAIL] " + tLabel
+	end
+end

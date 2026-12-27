@@ -68,12 +68,15 @@ end
 ColChk("a theme that does not exist is refused, and the choice is kept", nThemes = 1 and oDoc.Theme() = "dark")
 
 ? ""
-? "-- 3. A colour code still works, with a warning --"
+? "-- 3. A colour code is refused, and the program may still set one --"
 oLit = ColOne('BACKGROUND "#1b3a5c"')
-ColChk("a code is clean and warned about", StzIsTrue(oLit.IsClean()) and ColCount(oLit, "LITERAL_COLOUR") = 1)
-ColChk("...and goes through as written", ColHolds(oLit.ToRml(), "background: #1b3a5c"))
-ColChk("the short form and the form with transparency are codes too", StzIsTrue(ColOne('BACKGROUND "#fff"').IsClean()) and
-	StzIsTrue(ColOne('BACKGROUND "#11223344"').IsClean()))
+ColChk("a code is refused, once, and as a code", not StzIsTrue(oLit.IsClean()) and Len(oLit.Errors()) = 1 and
+	ColCount(oLit, "LITERAL_COLOUR") = 1)
+ColChk("...with the names to write, and where a brand's colour goes", ColHolds(oLit.Report(), "danger") and
+	ColHolds(oLit.Report(), "SetStyle"))
+ColChk("the short form and the form with transparency are codes too", ColCount(ColOne('BACKGROUND "#fff"'), "LITERAL_COLOUR") = 1 and
+	ColCount(ColOne('BACKGROUND "#11223344"'), "LITERAL_COLOUR") = 1)
+ColChk("a refused document can still be printed, code and all", ColHolds(oLit.ToText(), "#1b3a5c"))
 
 ? ""
 ? "-- 4. The document, printed and read again --"
@@ -102,9 +105,8 @@ ColChk("neutral.text on the panel is a warning, and names the dark theme", StzIs
 	ColCount(oHard, "HARD_TO_READ") = 1 and ColHolds(oHard.Report(), "dark ("))
 ColChk("...and the light theme, where it reads, is not named", not ColHolds(oHard.Report(), "light ("))
 ColChk("its sibling on_background raises nothing", Len(ColPair("background", "on_background", 14).Diagnostics()) = 0)
-ColChk("two codes are measured as well", ColCount(ColPair('"#ffffff"', '"#eeeeee"', 14), "HARD_TO_READ") = 1)
-ColChk("large text is held to 3, small text to 4.5", ColCount(ColPair('"#ffffff"', '"#808080"', 24), "HARD_TO_READ") = 0 and
-	ColCount(ColPair('"#ffffff"', '"#808080"', 23), "HARD_TO_READ") = 1)
+ColChk("large text is held to 3, small text to 4.5", ColCount(ColPair("background", "neutral.solid", 24), "HARD_TO_READ") = 0 and
+	ColCount(ColPair("background", "neutral.solid", 23), "HARD_TO_READ") = 1)
 ColChk("a text with nothing declared behind it is not judged", ColCount(new stzUiDocument(
 	'DEFINE PANEL p ( CHILDREN [t] ) RATIONALE "x"' + Char(10) +
 	'DEFINE TEXT t ( CONTENT "a", COLOR neutral.text ) RATIONALE "y"'), "HARD_TO_READ") = 0)

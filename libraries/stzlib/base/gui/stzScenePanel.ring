@@ -51,12 +51,12 @@ func StzScenePanelQ(poPanel, poScene, pnSize)
 # Refresh upload a texture and need one, but no window is opened.
 #
 #   receiver   oDoc = new stzUiDocument('DEFINE PANEL console ( SIZE [400, 300], DIRECTION column,
-#              BACKGROUND "#101820", PADDING 40, CHILDREN [row] ) RATIONALE "A control surface."' +
+#              BACKGROUND background, PADDING 40, CHILDREN [row] ) RATIONALE "A control surface."' +
 #              char(10) + 'DEFINE BOX row ( DIRECTION row, HEIGHT 90, GAP 20, CHILDREN [fire, abort]
 #              ) RATIONALE "The two commands."' + char(10) + 'DEFINE BOX fire ( WIDTH 140,
-#              BACKGROUND "#b03030", FOCUSABLE yes, ROLE button, LABEL "Fire" ) RATIONALE "The one
+#              BACKGROUND danger.solid, FOCUSABLE yes, ROLE button, LABEL "Fire" ) RATIONALE "The one
 #              that does the thing."' + char(10) + 'DEFINE BOX abort ( WIDTH 140, BACKGROUND
-#              "#3a4450", FOCUSABLE yes, ROLE button, LABEL "Abort" ) RATIONALE "The one that does
+#              neutral.solid, FOCUSABLE yes, ROLE button, LABEL "Abort" ) RATIONALE "The one that does
 #              not."') oPanel = oDoc.ToPanel() oScene = new stzScene(800, 600) oScene.SetCamera(0,
 #              3, 4, 0, 0, 0) oScene.SetLens(60, 0.1, 100) o1 = new stzScenePanel(oPanel, oScene,
 #              2.0)

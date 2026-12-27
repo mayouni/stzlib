@@ -156,9 +156,9 @@ class stzUiDocument from stzObject
 	#
 	#   returns    a list of hashlists with the keys code, severity (error or warning), message,
 	#              line, cites and language
-	#   warning    a colour written as a hex value is a LITERAL_COLOUR warning, accepted; it
-	#              does not make the document unclean. A text that cannot be read on what is
-	#              behind it, in any theme, is a HARD_TO_READ warning
+	#   warning    a colour written as a code is a LITERAL_COLOUR error: a colour is a name the theme
+	#              has. A text that cannot be read on what is behind it, in any theme, is a
+	#              HARD_TO_READ warning, which does not make the document unclean
 	#   see        Errors, Report, IsClean
 	#@ aka  -- the verdict ---------------------------------------------------------
 	def Diagnostics()
@@ -922,6 +922,38 @@ class stzUiDocument from stzObject
 	def Theme()
 		return @cTheme
 
+	# Returns every colour the document declares, as it is in a theme.
+	#
+	#   pcTheme    the name of a theme, such as dark
+	#   returns    a list of [ element name, style property, colour code ], the panel first when it
+	#              declares a background
+	#   note       it answers for a theme without wearing it: UseTheme is what changes the document
+	#   warning    a name that is no theme raises an error listing the themes
+	#   see        UseTheme, Theme
+	def ColoursIn(pcTheme)
+		_cCi_ = StzThemeQ(pcTheme).Name()
+		_aCi_ = []
+		_nCi_ = len(@aDecls)
+		for _iCi_ = 1 to _nCi_
+			_dCi_ = @aDecls[_iCi_]
+			if strcmp(_dCi_[:kind], "STYLE") = 0
+				loop
+			ok
+			_aFi_ = This._EffectiveFields(_dCi_)
+			_cBi_ = This._ColourFieldIn(_aFi_, "BACKGROUND", "", _cCi_)
+			if _cBi_ != ""
+				_aCi_ + [ _dCi_[:name], "background-color", _cBi_ ]
+			ok
+			# COLOR is painted on a TEXT only, as in _CssOf
+			if strcmp(_dCi_[:kind], "TEXT") = 0
+				_cIi_ = This._ColourFieldIn(_aFi_, "COLOR", "", _cCi_)
+				if _cIi_ != ""
+					_aCi_ + [ _dCi_[:name], "color", _cIi_ ]
+				ok
+			ok
+		next
+		return _aCi_
+
 	# Records the font file that ToPanel loads for the document's FONT family.
 	#
 	#   pcPathOrBytes   the path of a font file, kept as given
@@ -1363,14 +1395,17 @@ class stzUiDocument from stzObject
 				ok
 			ok
 
-			# A COLOUR IS A LITERAL THE COURT CAN READ OR A NAME THE THEME
-			# HAS, and anything else is refused (G6). Any text used to pass:
+			# A COLOUR IS A NAME THE THEME HAS, and anything else is
+			# refused (G6). Any text used to pass:
 			# "dangr.surface" was clean and went into the RCSS as it stood,
 			# and an unquoted name was dropped with no word, so in both
 			# cases the colour was simply missing on the screen.
 			#
-			# A literal is still accepted WITH A WARNING. It names no
-			# meaning, and someone has to guess it back later.
+			# A CODE IS REFUSED TOO, since 2026-12-25. It names no meaning,
+			# someone has to guess it back later, and it stays put when the
+			# theme changes round it. It was a warning until every screen
+			# here had names. A colour that IS no meaning, a brand's, is the
+			# program's to set, with SetStyle.
 			This._JudgeColour(_d_, _aF_, "COLOR")
 			This._JudgeColour(_d_, _aF_, "BACKGROUND")
 			This._RefuseMisplacedRefs(_d_, _aF_)
@@ -1677,6 +1712,9 @@ class stzUiDocument from stzObject
 	# resolved through the theme. The ONE place it happens, so the native and
 	# the web tier cannot answer two colours for one name.
 	def _ColourField(paFields, pcName, pcDefault)
+		return This._ColourFieldIn(paFields, pcName, pcDefault, @cTheme)
+
+	def _ColourFieldIn(paFields, pcName, pcDefault, pcTheme)
 		_v_ = This._RawField(paFields, pcName)
 		if len(_v_) = 0 or NOT isList(_v_[2])
 			return pcDefault
@@ -1685,7 +1723,7 @@ class stzUiDocument from stzObject
 			return _v_[2][2]
 		ok
 		if strcmp(_v_[2][1], ":id") = 0 or strcmp(_v_[2][1], ":ref") = 0
-			return StzUiColourOf(_v_[2][2], @cTheme)
+			return StzUiColourOf(_v_[2][2], pcTheme)
 		ok
 		return pcDefault
 
@@ -1754,14 +1792,15 @@ class stzUiDocument from stzObject
 			return
 		ok
 		_cWrote_ = This._PrintValue(_v_[2])
-		_cHow_ = " A colour is a quoted code such as " + '"#1b3a5c"' + ", or an " +
-			"unquoted name the theme has: " + StzUiColourFormsText() + "."
+		_cHow_ = " A colour is an unquoted name the theme has: " + StzUiColourFormsText() + "."
 		if isList(_v_[2]) and strcmp(_v_[2][1], ":str") = 0
 			if StzUiIsColourLiteral(_v_[2][2])
-				This._Warn("LITERAL_COLOUR", _v_[3],
+				This._Err("LITERAL_COLOUR", _v_[3],
 					pDecl[:name] + " declares " + pcField + " " + _cWrote_ +
-					", a colour that names no meaning and stays the same in " +
-					"every theme. A name such as danger.surface follows it.")
+					", a colour code. It names no meaning and stays the same " +
+					"in every theme." + _cHow_ + " A colour that is no " +
+					"meaning, such as a brand's, is set by the program, " +
+					"with SetStyle.")
 				return
 			ok
 			if StzUiIsColourName(StzLower(_v_[2][2]))

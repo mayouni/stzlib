@@ -406,13 +406,9 @@ func _MxCellLabel(pxV, pnPlaces)
 	if nAt = 0
 		return pxV
 	end
-	tSign = ""
-	tNum = SubStr(pxV, 1, nAt - 1)
-	if tNum[1] = "-"
-		tSign = "-"
-		tNum = SubStr(tNum, 2, Len(tNum) - 1)
-	end
-	return "$" + tSign + "\frac{" + tNum + "}{" + SubStr(pxV, nAt + 1, Len(pxV) - nAt) + "}$"
+	# a negative fraction keeps its sign in the numerator: the notation sets a sign written before \frac on
+	# the text line, below the bar, and the Principal saw it misaligned (2026-12-27)
+	return "$\frac{" + SubStr(pxV, 1, nAt - 1) + "}{" + SubStr(pxV, nAt + 1, Len(pxV) - nAt) + "}$"
 end
 #---------------------------------------------------------------------#
 #  THE STYLE -- every position a datum                                 #

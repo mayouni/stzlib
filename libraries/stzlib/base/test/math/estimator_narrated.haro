@@ -1,0 +1,255 @@
+# THE GUARD OF RADAR-ESTIMATOR-01: stzEstimator, a linear estimator (a Kalman
+# filter) with a gate, a journal, and a state that says it is lost.
+#
+# FROZEN BEFORE THE ENGINE CODE RUNS UNDER IT (engine/rust/PORTING.md section 1).
+# The case is Radar's (stzradar d21b98a, .central/probes/fuse-2026-12-27.haro): a
+# thing moves 10 m a step; its speed is measured with a constant error of 0.3 m and
+# a noise of 0.2, so the position drifts; every 10 steps a position arrives with a
+# noise of 3 m, and one in five is wrong by 60 m. The draws are Radar's own
+# generator, written again below, so this guard and _gen_estimator_reference.py
+# beside it see the SAME numbers.
+#
+# THREE KINDS OF CHECK. CLOSED FORMS worked by hand (a constant measured five
+# times; a stock and its counts). SAMENESS with NumPy on one run. RIGHTNESS against
+# the truth the simulation knows, on 1,000 runs: how many END lost (more than 30 m
+# off at step 300), and whether the estimator says so. A gate alone ends lost in
+# about one run in a hundred, the case Radar asked this guard to hold.
+#
+#   cd libraries/stzlib/base/test/math
+#   haro estimator_narrated.haro          (STZ_ENGINE_DIR names the engine root)
+load "../../stzBase.ring"
+load "../../math/stzEstimator.haro"
+
+$nPass = 0
+$nFail = 0
+$nSeed = 1
+
+? "-- 1. A CONSTANT MEASURED FIVE TIMES: THE CLOSED FORM"
+# start 0 with variance 100, noise variance 4, counts 3, 5, 4, 6, 2:
+# x = (20 / 4) / (1/100 + 5/4) = 250/63, its variance 1 / (1/100 + 5/4) = 50/63
+oC = new stzEstimator(Start: 0, Certainty: 100, Motion: 1, MotionNoise: 0, Measure: 1, MeasureNoise: 4)
+oC.SetGate(Deviations: 0, WrongShare: 0, Window: 0)
+vnCounts = [ 3, 5, 4, 6, 2 ]
+for i = 1 to 5
+	oC.Predict()
+	oC.Correct(vnCounts[i])
+end
+chk("the estimate is 250/63 = 3.968253968253968 to 1e-12", _Near(oC.Estimate()[1], 3.9682539682539684f, 0.000000000001f))
+chk("its variance is 50/63 = 0.7936507936507936 to 1e-12", _Near(oC.Certainty()[1][1], 0.7936507936507936f, 0.000000000001f))
+chk("its deviation is the square root of that", _Near(oC.Deviations()[1], Sqrt(0.7936507936507936f), 0.000000000001f))
+oC.Free()
+
+? "-- 2. RADAR'S CASE, ONE RUN: THE SAME AS NumPy'S"
+vR = _Walk(1000 + 7919, true)
+chk("after 300 steps the position is NumPy's, 2999.047195221704, to 1e-9", _Near(vR[2][1], 2999.047195221704f, 0.000000001f))
+chk("the speed's error is NumPy's, 0.31417565112298346, to 1e-9", _Near(vR[2][2], 0.31417565112298346f, 0.000000001f))
+chk("the position's variance is NumPy's, 2.2192313762121927, to a relative 1e-9", _Rel(vR[3], 2.2192313762121927f) < 0.000000001f)
+chk("24 corrections accepted and 6 refused, as in NumPy", vR[4] = 24 and vR[5] = 6)
+
+? "-- 3. RADAR'S CASE, 1,000 RUNS, AGAINST THE TRUTH"
+vS = _Study(1000)
+chk("the gate alone ends lost in about one run in a hundred: 12 of 1,000, NumPy's count  [" + String(vS[1]) + "]", vS[1] = 12)
+chk("with the lost test and its reopening, the runs that end lost are NumPy's 2  [" + String(vS[2]) + "]", vS[2] = 2)
+chk("RIGHTNESS: that is at most a quarter of the gate's", vS[2] * 4 <= vS[1])
+chk("RIGHTNESS: of the runs that end lost, the estimator says so in 2  [" + String(vS[3]) + "]", vS[3] = 2)
+chk("and of the good runs, at most 1 in 100 end saying it is lost  [" + String(vS[4]) + "]", vS[4] <= 10)
+
+? "-- 4. THE JOURNAL: EVERY CORRECTION, ITS DISTANCE, ITS EVENT"
+vJ = _Walk(1000 + 7919 * 12, true)[6]
+chk("one entry per correction: 30 in a run of 300 steps, at steps 10, 20 ... 300", Len(vJ) = 30 and vJ[1][1] = 10 and vJ[30][1] = 300)
+chk("a refused correction in NORMAL mode is one past 4 deviations", _RefusedArePast(vJ, 4.0f))
+chk("in run 12 the estimator says it is lost, then reopens, as NumPy's journal does: 250:1 270:2", _Events(vJ) = "250:1 270:2")
+
+? "-- 5. A STOCK AND ITS COUNTS, WORKED BY HAND"
+# 120 units, sure to 1; each day 5 are sold (known), and 1 more may go unrecorded (noise 1);
+# a count is off by 2 (noise 4). After 7 days the books say 85 with variance 8; a count of 86
+# gives 85 + (8/12) 1 = 257/3. Seven days later the books say 257/3 - 35 with variance 8/3 + 7,
+# and a count of 101 -- a miscount by 50 -- is 13.6 deviations off, and is refused.
+oStock = new stzEstimator(Start: 120, Certainty: 1, Motion: 1, MotionNoise: 1, Measure: 1, MeasureNoise: 4)
+oStock.SetInput(1)
+for i = 1 to 7
+	oStock.Predict(-5)
+end
+chk("the first count, 86, is believed", oStock.Correct(86))
+chk("the stock is then 257/3 = 85.6667 to 1e-12, between the books (85) and the count", _Near(oStock.Estimate()[1], 85.66666666666667f, 0.000000000001f))
+for i = 1 to 7
+	oStock.Predict(-5)
+end
+chk("the second count, 101, a miscount, is refused", not oStock.Correct(101))
+chk("it was 13.615 deviations off", _Near(oStock.LastDistance(), 13.615211483478229f, 0.000000001f))
+chk("and the stock stays what the books say, 257/3 - 35 = 50.6667", _Near(oStock.Estimate()[1], 50.666666666666664f, 0.000000000001f))
+oStock.Free()
+
+? "-- 6. WHAT DOES NOT FIT IS REFUSED BY NAME"
+chk("a starting certainty of the wrong size is refused", _Refuses("certainty", "starting certainty"))
+chk("a measurement H that is no whole number of rows is refused", _Refuses("measure", "no whole number of rows"))
+chk("a measurement noise that is not positive definite is refused", _Refuses("noise", "positive definite"))
+chk("a measurement of the wrong length is refused", _Refuses("length", "the measurement holds"))
+chk("a negative gate is refused", _Refuses("gate", "0 or more deviations"))
+chk("a share of wrong corrections of 1 or more is refused", _Refuses("share", "share of wrong corrections"))
+chk("an input of the wrong length is refused", _Refuses("input", "the input holds"))
+
+? "=============================================================="
+? " " + String($nPass) + " ok, " + String($nFail) + " failed"
+? "=============================================================="
+if $nFail > 0
+	Shutdown(1)
+end
+
+func chk(tLabel, bCond)
+	if bCond
+		$nPass++
+		? "   ok   " + tLabel
+	else
+		$nFail++
+		? "  FAIL  " + tLabel
+	end
+end
+
+func _Abs(fX)
+	if fX < 0.0f
+		return -fX
+	end
+	return fX
+end
+
+func _Near(fA, fB, fTol)
+	return _Abs(Float(fA) - fB) <= fTol
+end
+
+func _Rel(fA, fB)
+	return _Abs(Float(fA) - fB) / _Abs(fB)
+end
+
+# Radar's generator: a Lehmer draw, and a Gaussian as the sum of 12 draws less 6
+func _Draw
+	$nSeed = ($nSeed * 16807) % 2147483647
+	return Float($nSeed) / 2147483647.0f
+end
+
+func _Gauss
+	fS = 0.0f
+	for j = 1 to 12
+		fS = fS + _Draw()
+	end
+	return fS - 6.0f
+end
+
+# one run of Radar's case: [ end error, estimate, position variance, accepted, refused, journal, says lost ]
+func _Walk(nSeed, bLostTest)
+	$nSeed = nSeed
+	oE = new stzEstimator(Start: [ 0, 0 ], Certainty: [ [ 0.01, 0 ], [ 0, 0.25 ] ], Motion: [ [ 1, -1 ], [ 0, 1 ] ],
+		MotionNoise: [ [ 0.04, 0 ], [ 0, 0 ] ], Measure: [ [ 1, 0 ] ], MeasureNoise: 9)
+	oE.SetInput([ [ 1 ], [ 0 ] ])
+	if bLostTest
+		oE.SetGate(Deviations: 4, WrongShare: 0.2, Window: 6, Alpha: 0.002)
+	else
+		oE.SetGate(Deviations: 4, WrongShare: 0.2, Window: 0)
+	end
+	fTruth = 0.0f
+	nYes = 0
+	nNo = 0
+	for i = 1 to 300
+		fTruth = fTruth + 10.0f
+		oE.Predict(10.3f + 0.2f * _Gauss())
+		if i % 10 = 0
+			fZ = fTruth + 3.0f * _Gauss()
+			if _Draw() < 0.2f
+				fZ = fZ + 60.0f
+			end
+			if oE.Correct(fZ)
+				nYes++
+			else
+				nNo++
+			end
+		end
+	end
+	vfX = oE.Estimate()
+	vOut = [ _Abs(vfX[1] - fTruth), vfX, oE.Certainty()[1][1], nYes, nNo, oE.Journal(), oE.IsLost() ]
+	oE.Free()
+	return vOut
+end
+
+# [ runs ending lost with the gate alone, with the method, of those the method says lost, good runs said lost ]
+func _Study(nRuns)
+	nGate = 0
+	nMethod = 0
+	nSaid = 0
+	nGoodSaid = 0
+	for r = 1 to nRuns
+		if _Walk(1000 + 7919 * r, false)[1] > 30.0f
+			nGate++
+		end
+		vW = _Walk(1000 + 7919 * r, true)
+		if vW[1] > 30.0f
+			nMethod++
+			if vW[7]
+				nSaid++
+			end
+		elseif vW[7]
+			nGoodSaid++
+		end
+	end
+	return [ nGate, nMethod, nSaid, nGoodSaid ]
+end
+
+# every refusal not made while lost (event 0, and not after a lost one) is past the gate
+func _RefusedArePast(vJ, fGate)
+	bLost = false
+	nJ = Len(vJ)
+	for i = 1 to nJ
+		if vJ[i][4] = 1
+			bLost = true
+		elseif vJ[i][4] = 2
+			bLost = false
+		end
+		if not bLost and vJ[i][2] = 0 and vJ[i][3] <= fGate
+			return false
+		end
+	end
+	return true
+end
+
+# the journal's events, as "step:event" joined by spaces
+func _Events(vJ)
+	tOut = ""
+	nJ = Len(vJ)
+	for i = 1 to nJ
+		if vJ[i][4] != 0
+			if tOut != ""
+				tOut = tOut + " "
+			end
+			tOut = tOut + String(vJ[i][1]) + ":" + String(vJ[i][4])
+		end
+	end
+	return tOut
+end
+
+func _Refuses(tCase, tWords)
+	tMsg = ""
+	try
+		if tCase = "certainty"
+			oX = new stzEstimator(Start: [ 0, 0 ], Certainty: [ [ 1 ] ], Motion: [ [ 1, 0 ], [ 0, 1 ] ], MotionNoise: [ [ 0, 0 ], [ 0, 0 ] ], Measure: [ [ 1, 0 ] ], MeasureNoise: 1)
+		elseif tCase = "measure"
+			oX = new stzEstimator(Start: [ 0, 0 ], Certainty: [ [ 1, 0 ], [ 0, 1 ] ], Motion: [ [ 1, 0 ], [ 0, 1 ] ], MotionNoise: [ [ 0, 0 ], [ 0, 0 ] ], Measure: [ 1, 0, 0 ], MeasureNoise: 1)
+		elseif tCase = "noise"
+			oX = new stzEstimator(Start: 0, Certainty: 1, Motion: 1, MotionNoise: 0, Measure: 1, MeasureNoise: -1)
+		elseif tCase = "length"
+			oX = new stzEstimator(Start: 0, Certainty: 1, Motion: 1, MotionNoise: 0, Measure: 1, MeasureNoise: 1)
+			oX.Correct([ 1, 2 ])
+		elseif tCase = "gate"
+			oX = new stzEstimator(Start: 0, Certainty: 1, Motion: 1, MotionNoise: 0, Measure: 1, MeasureNoise: 1)
+			oX.SetGate(Deviations: -1)
+		elseif tCase = "share"
+			oX = new stzEstimator(Start: 0, Certainty: 1, Motion: 1, MotionNoise: 0, Measure: 1, MeasureNoise: 1)
+			oX.SetGate(Deviations: 4, WrongShare: 1)
+		else
+			oX = new stzEstimator(Start: 0, Certainty: 1, Motion: 1, MotionNoise: 0, Measure: 1, MeasureNoise: 1)
+			oX.SetInput(1)
+			oX.Predict([ 1, 2 ])
+		end
+	catch oErr
+		tMsg = oErr.Message()
+	end
+	return StkFindFirst(tWords, tMsg) > 0
+end

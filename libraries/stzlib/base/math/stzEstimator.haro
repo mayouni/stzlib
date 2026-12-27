@@ -1,0 +1,289 @@
+# stzEstimator -- a linear estimator (a Kalman filter) that joins a drifting
+# measure with occasional corrections, refuses the corrections that do not fit,
+# and says when it is lost (RADAR-ESTIMATOR-01).
+#
+#   oE = new stzEstimator(Start: 120, Certainty: 1, Motion: 1, MotionNoise: 1,
+#                         Measure: 1, MeasureNoise: 4)          # a stock, counted now and then
+#   oE.SetInput(1)                                          # what comes in or goes out is known
+#   oE.Predict(-5)                                          # five sold today
+#   ? oE.Correct(86)                                        #--> TRUE: the count is believed
+#   ? oE.Estimate()                                         # the stock, between the books and the count
+#
+# WHAT IT IS. It keeps n unknowns and how sure it is of them (a covariance).
+# Predict moves them by the motion and a known input, and makes it less sure;
+# Correct joins a measurement, weighing it against that certainty. A plain number
+# stands for a 1 x 1 matrix, so a single quantity reads as numbers.
+#
+# THE GATE AND THE LOST STATE. A correction further than Deviations from what is
+# expected is refused. A gate alone can be fooled for good: a wrong correction
+# accepted moves the estimate, and every true one after it is refused. So the
+# estimator keeps its last Window decisions and says it is LOST when they hold
+# more refusals than the declared WrongShare of wrong corrections explains (at
+# the level Alpha). While lost it accepts nothing until two corrections in a row
+# agree with each other; it then widens its certainty and goes on. Every
+# correction is written in the Journal.
+#
+# THE ENGINE. The calls this face makes (StzEngineEstimator*) are in the Rust
+# matrix library (engine/rust/matrix/src/estimator.rs), calls the Zig library
+# never had: on a matrix library built before them, or from the Zig, they are
+# absent, and init says so in words. Until the shared engine carries them this
+# file is loaded on purpose (load "math/stzEstimator.haro"), not by stzBase.
+
+# Joins a drifting measure with occasional corrections, refuses those that do not fit, and says when it is lost.
+#
+# Build one from the starting estimate and certainty, the motion and its noise, and what a measurement sees and its
+# noise; then Predict at each step and Correct when a measurement arrives.
+#
+#   receiver   o1 = new stzEstimator(Start: 120, Certainty: 1, Motion: 1, MotionNoise: 1, Measure: 1, MeasureNoise: 4)
+#   example    o1.SetInput(1)
+#              o1.Predict(-5)
+#              ? o1.Correct(86)
+#              #--> TRUE
+#   see        stzMatrix
+class stzEstimator from stzObject
+
+	@nEngine = 0
+	@nUnknowns = 0
+	@nMeasured = 0
+	@fLastDistance = 0.0f
+	@nLastEvent = 0
+
+	# Builds the estimator from its starting point, its motion and its measurement.
+	#
+	#   pxStart          the starting estimate: a list of n numbers, or one number
+	#   pxCertainty      how sure the start is, its covariance: n x n rows, or one number
+	#   pxMotion         F, how the unknowns move in one step: n x n rows, or one number
+	#   pxMotionNoise    Q, the noise one step adds: n x n rows, or one number
+	#   pxMeasure        H, what a measurement sees of the unknowns: m x n rows, or one number
+	#   pxMeasureNoise   R, the measurement's noise: m x m rows, or one number
+	#   returns          nothing; the gate is 4 deviations for a share of wrong corrections of 0.05
+	#   warning          shapes that do not fit, a measurement noise that is not positive definite, or a
+	#                    starting certainty or motion noise that is not symmetric or has a negative variance,
+	#                    are refused by name; so is a Predict or a Correct that would leave the floats
+	#   see              SetGate, SetInput
+	def init(pxStart, pxCertainty, pxMotion, pxMotionNoise, pxMeasure, pxMeasureNoise)
+		if not _StzEstEngineHasIt()
+			StzRaise("The engine lacks the estimator (StzEngineEstimatorNew and its nine companions, RADAR-ESTIMATOR-01): they are in the Rust matrix library built since that task, and a matrix library built before it, or from the Zig, does not have them.")
+		end
+		vfX = _StzEstVector(pxStart)
+		@nUnknowns = Len(vfX)
+		vfH = _StzEstRows(pxMeasure)
+		try
+			@nEngine = StzEngineEstimatorNew(vfX, _StzEstRows(pxCertainty), _StzEstRows(pxMotion), _StzEstRows(pxMotionNoise), vfH, _StzEstRows(pxMeasureNoise))
+		catch oErr
+			_StzEstRefusal("stzEstimator", oErr.Message())
+		end
+		if @nUnknowns > 0
+			@nMeasured = Integer(Len(vfH) / @nUnknowns)
+		end
+	end
+
+	# Gives the motion a known input: B, so that Predict(u) adds B u to the unknowns.
+	#
+	#   pxInput    B: n x k rows, or one number when there is one unknown and one input
+	#   returns    nothing; Predict then takes k inputs
+	#   see        Predict
+	def SetInput(pxInput)
+		try
+			StzEngineEstimatorSetInput(@nEngine, _StzEstRows(pxInput))
+		catch oErr
+			_StzEstRefusal("SetInput", oErr.Message())
+		end
+	end
+
+	# Sets the gate and the test for being lost.
+	#
+	#   pnDeviations   a correction further than this many deviations is refused; 0 accepts every one
+	#   pnWrongShare   the share of wrong corrections expected, from 0 to below 1
+	#   pnWindow       how many recent decisions the lost test reads, at most 1000; 0 never says lost
+	#   pnAlpha        how improbable the refusals must be under WrongShare to say lost
+	#   returns        nothing; the estimator starts afresh, its recent decisions and its lost state cleared
+	#   warning        a window above 1000, or one with a share under which no count of refusals could say
+	#                  lost (6 decisions at a share of 0.5), is refused by name
+	#   see            IsLost, Journal
+	def SetGate(pnDeviations = 4, pnWrongShare = 0.05, pnWindow = 6, pnAlpha = 0.002)
+		try
+			StzEngineEstimatorSetGate(@nEngine, Float(pnDeviations), Float(pnWrongShare), Integer(pnWindow), Float(pnAlpha))
+		catch oErr
+			_StzEstRefusal("SetGate", oErr.Message())
+		end
+	end
+
+	# Moves the estimate one step by the motion and the known input, and makes it less sure.
+	#
+	#   pxInput    the known input: a list of k numbers, one number, or nothing when there is no input
+	#   returns    nothing
+	#   see        Correct, SetInput
+	def Predict(pxInput = [])
+		try
+			StzEngineEstimatorPredict(@nEngine, _StzEstVector(pxInput))
+		catch oErr
+			_StzEstRefusal("Predict", oErr.Message())
+		end
+	end
+
+	# Returns TRUE if the measurement is accepted and joined to the estimate, FALSE if it is refused.
+	#
+	#   pxMeasured   the measurement: a list of m numbers, or one number
+	#   returns      a boolean; LastDistance says how far it was, in deviations
+	#   note         while the estimator is lost every correction is refused until two in a row agree
+	#   see          IsLost, Journal, LastDistance
+	def Correct(pxMeasured)
+		vxR = []
+		try
+			vxR = StzEngineEstimatorCorrect(@nEngine, _StzEstVector(pxMeasured))
+		catch oErr
+			_StzEstRefusal("Correct", oErr.Message())
+		end
+		@fLastDistance = Float(vxR[2])
+		@nLastEvent = Integer(vxR[3])
+		return Float(vxR[1]) > 0.5f
+	end
+
+	# Returns the estimate: one float per unknown.
+	#
+	#   returns    a list of floats
+	#   see        Certainty
+	def Estimate
+		return _StzEstFloats(StzEngineEstimatorState(@nEngine))
+	end
+
+	# Returns how sure the estimate is: its covariance, n rows of n floats.
+	#
+	#   returns    a list of rows
+	#   see        Estimate, Deviations
+	def Certainty
+		vfP = _StzEstFloats(StzEngineEstimatorCertainty(@nEngine))
+		vvOut = []
+		for i = 1 to @nUnknowns
+			vfRow = []
+			for j = 1 to @nUnknowns
+				vfRow + vfP[(i - 1) * @nUnknowns + j]
+			end
+			vvOut + vfRow
+		end
+		return vvOut
+	end
+
+	# Returns the deviation of each unknown: the square roots of the certainty's diagonal.
+	#
+	#   returns    a list of floats
+	#   see        Certainty
+	def Deviations
+		vfP = _StzEstFloats(StzEngineEstimatorCertainty(@nEngine))
+		vfOut = []
+		for i = 1 to @nUnknowns
+			vfOut + Sqrt(vfP[(i - 1) * @nUnknowns + i])
+		end
+		return vfOut
+	end
+
+	# Returns TRUE while the estimator says it is lost: its recent refusals are more than the declared share of wrong corrections explains.
+	#
+	#   returns    a boolean
+	#   see        SetGate, Journal
+	def IsLost
+		return StzEngineEstimatorIsLost(@nEngine) = 1
+	end
+
+	# Returns how far the last correction was from what was expected, in deviations.
+	#
+	#   returns    a float
+	#   see        Correct
+	def LastDistance
+		return @fLastDistance
+	end
+
+	# Returns the journal: for each correction, [ step, accepted, distance, event ].
+	#
+	#   returns    a list of lists; accepted is 1 or 0, the distance is in deviations, and the event is
+	#              0 (none), 1 (it said it was lost) or 2 (it reopened on two corrections that agree)
+	#   see        Correct, IsLost
+	def Journal
+		vvJ = StzEngineEstimatorJournal(@nEngine)
+		vvOut = []
+		nJ = Len(vvJ)
+		for i = 1 to nJ
+			vvOut + [ Integer(vvJ[i][1]), Integer(vvJ[i][2]), Float(vvJ[i][3]), Integer(vvJ[i][4]) ]
+		end
+		return vvOut
+	end
+
+	# Releases the estimator held by the engine.
+	#
+	#   returns    nothing
+	def Free
+		if not StzIsNullValue(@nEngine)
+			StzEngineEstimatorFree(@nEngine)
+			@nEngine = 0
+		end
+	end
+end
+
+# Whether the engine has the estimator: a call that answers before it reads its argument's object, tried once.
+func _StzEstEngineHasIt
+	bHas = true
+	try
+		StzEngineEstimatorFree(0)
+	catch oErr
+		if StkFindFirst("without definition", oErr.Message()) > 0
+			bHas = false
+		end
+	end
+	return bHas
+end
+
+# A vector given as a list of numbers or as one number, as floats.
+func _StzEstVector(pxV)
+	vfOut = []
+	if IsList(pxV)
+		nN = Len(pxV)
+		for i = 1 to nN
+			vfOut + Float(pxV[i])
+		end
+	else
+		vfOut + Float(pxV)
+	end
+	return vfOut
+end
+
+# A matrix given as rows or as one number, flattened row by row, as floats.
+func _StzEstRows(pxM)
+	vfOut = []
+	if not IsList(pxM)
+		vfOut + Float(pxM)
+		return vfOut
+	end
+	nR = Len(pxM)
+	for i = 1 to nR
+		if IsList(pxM[i])
+			nC = Len(pxM[i])
+			for j = 1 to nC
+				vfOut + Float(pxM[i][j])
+			end
+		else
+			vfOut + Float(pxM[i])
+		end
+	end
+	return vfOut
+end
+
+# The numbers of an engine list as floats: a whole number crosses as an integer.
+func _StzEstFloats(pvNumbers)
+	vfOut = []
+	nN = Len(pvNumbers)
+	for i = 1 to nN
+		vfOut + Float(pvNumbers[i])
+	end
+	return vfOut
+end
+
+# Raises an estimator refusal in the method's name, without the engine's own name.
+func _StzEstRefusal(tWho, tMsg)
+	vtNames = [ "new", "setinput", "setgate", "predict", "correct" ]
+	nN = Len(vtNames)
+	for i = 1 to nN
+		tMsg = StzReplace(tMsg, "stzengineestimator" + vtNames[i] + ": ", "")
+	end
+	StzRaise(tWho + ": " + tMsg)
+end

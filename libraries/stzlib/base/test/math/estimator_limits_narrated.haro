@@ -1,0 +1,189 @@
+# THE LIMITS OF THE ESTIMATOR -- RADAR-ESTIMATOR-01, stzEstimator at the edges. A
+# guard of its own beside estimator_narrated.haro, which stays frozen at 1b010fdf4;
+# written 2026-12-27 from the stzlib-rust desk's read of the engine code (matrix
+# commit 82a6406f9), and FROZEN BEFORE THE FIX it judges. That read found:
+#
+#   1. the window had no limit: a window of 1,000,000 did not return (the count was
+#      computed in a time growing with the cube of the window, the lock held), and
+#      at 1,100 the binomial overflowed, so no number of refusals said lost;
+#   2. SetGate while lost left it lost, against its own words ("accepts every
+#      correction", "never says lost");
+#   3. an overflow became an accepted correction, with NaN for the estimate;
+#   4. a starting certainty or a motion noise that cannot be a covariance (a
+#      negative variance, not symmetric) was accepted.
+#
+# And one choice this desk made: a window and a share under which no count of
+# refusals is improbable enough (6 decisions, a share of 0.5) is refused, where it
+# was silent. The exact counts below are worked with whole binomial coefficients.
+#
+#   cd libraries/stzlib/base/test/math
+#   haro estimator_limits_narrated.haro          (STZ_ENGINE_DIR names the engine root)
+load "../../stzBase.ring"
+load "../../math/stzEstimator.haro"
+
+$nPass = 0
+$nFail = 0
+
+? "-- 1. THE WINDOW HAS A LIMIT, AND THE COUNT THAT SAYS LOST IS EXACT"
+chk("a window of 1,000,000 is refused, naming the limit", _Refuses("huge", "at most 1000"))
+chk("a window of 1,001 is refused", _Refuses("over", "at most 1000"))
+chk("6 decisions with a share of 0.5 is refused: no count of refusals could say lost (6 of 6 is 1 in 64)", _Refuses("never", "could never say lost"))
+# 20 decisions, share 0.5, alpha 0.002: P(at least 17 refused) = 1351 / 2^20 = 0.0013, P(at least 16) = 0.0059
+chk("20 decisions, share 0.5: 16 refusals in the full window do not say lost, the 17th does", _CountAt(20, 4, 16) = "no yes")
+# 1,000 decisions, share 0.5: the count is 546, worked with whole binomial coefficients
+chk("1,000 decisions, share 0.5: 545 refusals do not say lost, the 546th does", _CountAt(1000, 455, 545) = "no yes")
+
+? "-- 2. SetGate STARTS AFRESH, EVEN WHEN LOST"
+oL = _One(0, 1)
+oL.SetGate(Deviations: 4, WrongShare: 0.2, Window: 6)
+for i = 1 to 6
+	oL.Correct(100)
+end
+chk("six refusals in six decisions, at a share of 0.2: it says it is lost", oL.IsLost())
+oL.SetGate(Deviations: 0, Window: 0)
+chk("SetGate(Deviations: 0, Window: 0) clears the lost state", not oL.IsLost())
+# 1000 does not agree with the held 100, so only the cleared state accepts it, not a reopening on two that agree
+chk("and the next correction, 1000, is accepted, as the gate's words say", oL.Correct(1000))
+oL.Free()
+
+? "-- 3. NOTHING LEAVES THE RANGE OF FLOATS"
+# F = 2, Q = 1, P0 = 1: P after n steps is (4^(n+1) - 1) / 3, finite up to n = 511, infinite at 512
+oF = new stzEstimator(Start: 0, Certainty: 1, Motion: 2, MotionNoise: 1, Measure: 1, MeasureNoise: 1)
+nDone = 0
+tWhy = ""
+for i = 1 to 600
+	try
+		oF.Predict()
+		nDone++
+	catch oErr
+		if tWhy = ""
+			tWhy = oErr.Message()
+		end
+	end
+end
+chk("511 Predicts pass and the 512th, whose certainty would pass the floats, is refused by name  [" + String(nDone) + "]", nDone = 511 and StkFindFirst("leaves the range of floats", tWhy) > 0)
+chk("the estimate and its certainty are still the last finite ones", _Finite(oF.Estimate()[1]) and _Finite(oF.Certainty()[1][1]) and oF.Certainty()[1][1] > 1.0e307f)
+oF.Free()
+# a correction whose estimate would pass the floats: x = 1e308, a measurement of -1e308, no gate
+oX = new stzEstimator(Start: 1.0e308f, Certainty: 1, Motion: 1, MotionNoise: 0, Measure: 1, MeasureNoise: 1)
+oX.SetGate(Deviations: 0, Window: 0)
+tWhy = ""
+try
+	oX.Correct(-1.0e308f)
+catch oErr
+	tWhy = oErr.Message()
+end
+chk("a correction that would carry the estimate past the floats is refused by name", StkFindFirst("leaves the range of floats", tWhy) > 0)
+chk("and the estimate stays 1e308", _Near(oX.Estimate()[1] / 1.0e308f, 1.0f, 0.000000000001f))
+oX.Free()
+# while lost, two agreeing corrections reopen it; if the widened certainty would be infinite, nothing changes
+oW = _One(0, 1)
+oW.SetGate(Deviations: 4, WrongShare: 0.2, Window: 6)
+for i = 1 to 6
+	oW.Correct(1.0e200f)
+end
+chk("six corrections 1e200 away say it is lost", oW.IsLost())
+tWhy = ""
+try
+	oW.Correct(1.0e200f)
+catch oErr
+	tWhy = oErr.Message()
+end
+chk("a seventh that agrees, whose widening would be infinite, is refused by name", StkFindFirst("leaves the range of floats", tWhy) > 0)
+chk("and the certainty is still 1, the estimate 0, and it is still lost", _Near(oW.Certainty()[1][1], 1.0f, 0.0f) and _Near(oW.Estimate()[1], 0.0f, 0.0f) and oW.IsLost())
+oW.Free()
+
+? "-- 4. A CERTAINTY THAT CANNOT BE ONE IS REFUSED"
+chk("a starting certainty of -0.5 is refused: a variance is not negative", _Refuses("p0neg", "negative variance"))
+chk("a starting certainty that is not symmetric is refused", _Refuses("p0sym", "not symmetric"))
+chk("a motion noise of -1 is refused", _Refuses("qneg", "negative variance"))
+oZ = new stzEstimator(Start: [ 0, 0 ], Certainty: [ [ 0.01, 0 ], [ 0, 0.25 ] ], Motion: [ [ 1, -1 ], [ 0, 1 ] ], MotionNoise: [ [ 0.04, 0 ], [ 0, 0 ] ], Measure: [ [ 1, 0 ] ], MeasureNoise: 9)
+chk("a zero on the diagonal is a certainty, as Radar's motion noise has one", _Near(oZ.Certainty()[2][2], 0.25f, 0.0f))
+oZ.Free()
+
+? "=============================================================="
+? " " + String($nPass) + " ok, " + String($nFail) + " failed"
+? "=============================================================="
+if $nFail > 0
+	Shutdown(1)
+end
+
+func chk(tLabel, bCond)
+	if bCond
+		$nPass++
+		? "   ok   " + tLabel
+	else
+		$nFail++
+		? "  FAIL  " + tLabel
+	end
+end
+
+func _Abs(fX)
+	if fX < 0.0f
+		return -fX
+	end
+	return fX
+end
+
+func _Near(fA, fB, fTol)
+	return _Abs(Float(fA) - fB) <= fTol
+end
+
+# a NaN fails every comparison, and an infinity passes the largest float
+func _Finite(fX)
+	return fX <= 1.7976931348623157e308f and fX >= -1.7976931348623157e308f
+end
+
+# one unknown that does not move, measured directly: a start and a certainty
+func _One(nStart, nCertainty)
+	return new stzEstimator(Start: nStart, Certainty: nCertainty, Motion: 1, MotionNoise: 0, Measure: 1, MeasureNoise: 1)
+end
+
+# a window of w at a share of 0.5: nYes accepted corrections, then nNo refused ones fill it; then one more
+# refusal pushes the oldest acceptance out. Answers whether it said lost after the window filled, then after
+func _CountAt(nW, nYes, nNo)
+	oC = _One(0, 1)
+	oC.SetGate(Deviations: 4, WrongShare: 0.5, Window: nW, Alpha: 0.002)
+	for i = 1 to nYes
+		oC.Correct(0)
+	end
+	for i = 1 to nNo
+		oC.Correct(100)
+	end
+	tA = "no"
+	if oC.IsLost()
+		tA = "yes"
+	end
+	oC.Correct(100)
+	tB = "no"
+	if oC.IsLost()
+		tB = "yes"
+	end
+	oC.Free()
+	return tA + " " + tB
+end
+
+func _Refuses(tCase, tWords)
+	tMsg = ""
+	try
+		if tCase = "huge"
+			oX = _One(0, 1)
+			oX.SetGate(Deviations: 4, WrongShare: 0.5, Window: 1000000)
+		elseif tCase = "over"
+			oX = _One(0, 1)
+			oX.SetGate(Deviations: 4, WrongShare: 0.5, Window: 1001)
+		elseif tCase = "never"
+			oX = _One(0, 1)
+			oX.SetGate(Deviations: 4, WrongShare: 0.5, Window: 6, Alpha: 0.002)
+		elseif tCase = "p0neg"
+			oX = _One(0, -0.5)
+		elseif tCase = "p0sym"
+			oX = new stzEstimator(Start: [ 0, 0 ], Certainty: [ [ 1, 2 ], [ 3, 1 ] ], Motion: [ [ 1, 0 ], [ 0, 1 ] ], MotionNoise: [ [ 0, 0 ], [ 0, 0 ] ], Measure: [ [ 1, 0 ] ], MeasureNoise: 1)
+		else
+			oX = new stzEstimator(Start: 0, Certainty: 1, Motion: 1, MotionNoise: -1, Measure: 1, MeasureNoise: 1)
+		end
+	catch oErr
+		tMsg = oErr.Message()
+	end
+	return StkFindFirst(tWords, tMsg) > 0
+end

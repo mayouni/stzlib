@@ -1,0 +1,177 @@
+# stzHarnessKbl -- a KBL 2.4 file read into the harness model (HARNESS-REQS-01, REQ-03 item 3).
+#
+# Needs the library and the engine, whose parser reads the XML:
+#     cd libraries/stzlib/base/test/harness
+#     STZ_ENGINE_DIR=<engine> haro stzHarnessKbl_sample.haro
+#
+# h-small.kbl is harness-vision's probes/kbl/h-small.kbl (e9fe039), hand-written there and valid against the
+# standard's schema. h-small.harness is the same harness written by hand in the model's own form, so it is the
+# answer the reader must give, and it was not made by the reader.
+load "../../stzBase.ring"
+
+$nOk = 0
+$nFail = 0
+
+func Check(ptName, pbCond)
+	if pbCond
+		$nOk = $nOk + 1
+	else
+		$nFail = $nFail + 1
+		? "  FAIL  " + ptName
+	end
+end
+
+func Has(ptText, ptPart)
+	return SubStr(ptText, ptPart) > 0
+end
+
+# the refusal's words, or "" when the file was taken
+func RefusalOf(ptKbl)
+	tSaid = ""
+	try
+		oRead = new stzHarnessKbl(ptKbl)
+		tSaid = SubStr(oRead.Text(), oRead.Text(), "")
+	catch
+		tSaid = CatchError()
+	end
+	return tSaid
+end
+
+# one replacement in the sample, which must be there to replace
+func WithPlant(ptOld, ptNew)
+	if not Has($tKbl, ptOld)
+		Check("the plant finds its place: " + ptOld, false)
+	end
+	return SubStr($tKbl, ptOld, ptNew)
+end
+
+func LineOf(poKbl, ptStart)
+	vL = poKbl.Lines()
+	for i = 1 to Len(vL)
+		if SubStr(vL[i], ptStart) = 1
+			return vL[i]
+		end
+	end
+	return ""
+end
+
+# a field as the line writes it: an element's first two pairs are the loader's own, its kind and its line number,
+# and a fixing or a covering writes a field named kind too
+func Written(pvEl, ptKey)
+	for i = 3 to Len(pvEl)
+		if pvEl[i][1] = ptKey
+			return pvEl[i][2]
+		end
+	end
+	return ""
+end
+
+# every field of one element found in the other's element of the same kind and name
+func Missing(poFrom, poIn, ptKind)
+	vOut = []
+	vEls = poFrom.OfKind(ptKind)
+	for i = 1 to Len(vEls)
+		tKey = StzHarnessField(vEls[i], "id")
+		vOther = poIn.Element(ptKind, tKey)
+		for j = 3 to Len(vEls[i])
+			if Written(vOther, vEls[i][j][1]) != vEls[i][j][2]
+				vOut + (ptKind + " " + tKey + " " + vEls[i][j][1])
+			end
+		end
+	end
+	return vOut
+end
+
+$tKbl = SubStr(Read("h-small.kbl"), Char(13), "")
+tHand = SubStr(Read("h-small.harness"), Char(13), "")
+
+# the board's own lines, which KBL does not hold
+tBoard = ""
+vHand = StzHarnessSplit(tHand, Char(10))
+for i = 1 to Len(vHand)
+	vW = StzHarnessWords(vHand[i])
+	if Len(vW) > 0
+		if vW[1] = "board" or vW[1] = "place" or vW[1] = "path" or vW[1] = "holder" or vW[1] = "fork" or vW[1] = "marker" or vW[1] = "sequence" or Has(vHand[i], "applies=end-place") or Has(vHand[i], "applies=on-path")
+			tBoard = tBoard + vHand[i] + Char(10)
+		end
+	end
+end
+
+? "SCENARIO: the sample gives the hand-written model"
+oKbl = new stzHarnessKbl($tKbl)
+oHand = new stzHarness(tHand, "h-small.harness")
+oRead = oKbl.HarnessWith(tBoard, "h-small.kbl")
+Check("the hand-written model is sound", oHand.IsSound())
+Check("the harness read, on its board, is sound", oRead.IsSound())
+vKinds = [ "housing", "wiretype", "node", "segment", "connector", "wire", "fixing", "covering", "tolerance", "dimension" ]
+vCounts = [ 2, 5, 4, 3, 3, 5, 1, 1, 4, 1 ]
+for i = 1 to Len(vKinds)
+	Check("as many of " + vKinds[i] + " as expected", Len(oRead.OfKind(vKinds[i])) = vCounts[i] and Len(oHand.OfKind(vKinds[i])) = vCounts[i])
+	vMiss = Missing(oHand, oRead, vKinds[i])
+	Check("every field of the hand-written " + vKinds[i] + " is read (" + String(Len(vMiss)) + " missing)", Len(vMiss) = 0)
+	vMiss = Missing(oRead, oHand, vKinds[i])
+	Check("no field of " + vKinds[i] + " is invented (" + String(Len(vMiss)) + " extra)", Len(vMiss) = 0)
+end
+Check("28 lines: the harness and 27 of its elements", Len(oKbl.Lines()) = 28)
+Check("the harness keeps its name and title", LineOf(oKbl, "harness ") = "harness id=H-SMALL title=" + Char(34) + "Small example harness" + Char(34) + " model=0.1 source=KBL")
+Check("nothing of the sample is left out", Len(oKbl.Notes()) = 0)
+Check("its plan has a step for each wire, the clip and the tape", new stzHarnessPlan(oRead).NumberOfSteps() = 7)
+
+? "SCENARIO: without a board the missing places are named, and nothing else"
+oBare = oKbl.HarnessWith("", "h-small.kbl")
+Check("seven findings, one for each node and segment", Len(oBare.Findings()) = 7 and Len(oBare.FindingsOf("node_place_path")) = 7)
+
+? "SCENARIO: the end at position 0 is the first, whichever is written first"
+tSwap = WithPlant("<Position_on_wire>0.0</Position_on_wire><Contact_point>ID_XA_P1<", "<Position_on_wire>1.0</Position_on_wire><Contact_point>ID_XA_P1<")
+tSwap = SubStr(tSwap, "<Position_on_wire>1.0</Position_on_wire><Contact_point>ID_XB_P1<", "<Position_on_wire>0.0</Position_on_wire><Contact_point>ID_XB_P1<")
+oSwap = new stzHarnessKbl(tSwap)
+Check("W1 now runs from XB.1 to XA.1", Has(LineOf(oSwap, "wire id=W1 "), " from=XB.1 to=XA.1 "))
+Check("W2 is unchanged", Has(LineOf(oSwap, "wire id=W2 "), " from=XA.2 to=XB.2 "))
+
+? "SCENARIO: a reference that names nothing is found by the harness, by the file's own name"
+oLost = new stzHarnessKbl(WithPlant("<Routed_wire>ID_CN5</Routed_wire><Segments>ID_S2 ID_S3<", "<Routed_wire>ID_CN5</Routed_wire><Segments>ID_S2 ID_S9<")).HarnessWith(tBoard, "lost.kbl")
+vF = oLost.FindingsOf("reference_exists")
+Check("one finding, naming ID_S9", Len(vF) = 1 and Has(vF[1][5][2], "ID_S9"))
+
+? "SCENARIO: a housing of two slots keeps their cavities apart"
+oSlots = new stzHarnessKbl(WithPlant("<Cavities id=" + Char(34) + "ID_HSG3_C3" + Char(34), "</Slots><Slots id=" + Char(34) + "ID_HSG3_T" + Char(34) + "><Id>B</Id><Number_of_cavities>1</Number_of_cavities><Cavities id=" + Char(34) + "ID_HSG3_C3" + Char(34)))
+Check("the cavities carry their slot's name", Has(LineOf(oSlots, "housing id=HSG-3"), " cavities=A-1,A-2,B-3 "))
+Check("a wire end does too", Has(LineOf(oSlots, "wire id=W5 "), " from=XB.B-3 to=XC.B-3 "))
+Check("the harness is still sound", oSlots.HarnessWith(tBoard, "slots.kbl").IsSound())
+
+? "SCENARIO: a wire with two lengths"
+tTwo = WithPlant("<Wire_number>W3<", "<Length_information id=" + Char(34) + "ID_Z1" + Char(34) + "><Length_type>cut</Length_type><Length_value id=" + Char(34) + "ID_Z2" + Char(34) + "><Unit_component>ID_MM</Unit_component><Value_component>1010</Value_component></Length_value></Length_information><Wire_number>W3<")
+oTwo = new stzHarnessKbl(tTwo)
+Check("the first is taken and a note says so", Has(LineOf(oTwo, "wire id=W3 "), " length=1000 ") and Len(oTwo.Notes()) = 1 and Has(oTwo.Notes()[1], "W3 states 2 lengths"))
+oTwo.SetLengthType("cut")
+Check("SetLengthType chooses the other", Has(LineOf(oTwo, "wire id=W3 "), " length=1010 "))
+Check("a wire without that type has no length, and is named", not Has(LineOf(oTwo, "wire id=W1 "), "length=") and Len(oTwo.Notes()) = 4)
+
+? "SCENARIO: a factory's own names"
+oNames = new stzHarnessKbl(WithPlant("<Tolerance_type>wire-length<", "<Tolerance_type>Leitung<"))
+oNames.SetToleranceNames([ [ "Leitung", "wire-length" ] ])
+oNames.SetColorNames([ [ "RD", "red" ] ])
+Check("a tolerance's name is translated", Has(LineOf(oNames, "tolerance id=TOL-WIRE"), " applies=wire-length "))
+Check("a colour's name is translated, and another is kept", Has(LineOf(oNames, "wiretype id=WT-RD-050"), " colour=red") and Has(LineOf(oNames, "wiretype id=WT-BUWH-035"), " colour=BU stripe=WH"))
+
+? "SCENARIO: what the model has no place for is said"
+tCable = WithPlant("<Wire_number>W5</Wire_number>", "<Special_wire_id>C1</Special_wire_id><Core_occurrence id=" + Char(34) + "ID_K1" + Char(34) + "/><Core_occurrence id=" + Char(34) + "ID_K2" + Char(34) + "/>")
+oCable = new stzHarnessKbl(tCable)
+Check("a cable of two conductors is named and not read", LineOf(oCable, "wire id=W5") = "" and Len(oCable.Notes()) = 1 and Has(oCable.Notes()[1], "Cable C1 has several conductors (2)"))
+oMod = new stzHarnessKbl(WithPlant("<Content>harness complete set</Content>", "<Content>harness complete set</Content><Module id=" + Char(34) + "ID_M1" + Char(34) + "/>"))
+Check("a module is counted in a note", Len(oMod.Notes()) = 1 and Has(oMod.Notes()[1], "modules (1)"))
+oFree = new stzHarnessKbl(WithPlant("<Id>F1</Id><Part>ID_FIX_CLIP</Part></Fixing_occurrence>", "<Id>F1</Id><Part>ID_FIX_CLIP</Part></Fixing_occurrence><Fixing_occurrence id=" + Char(34) + "ID_F2" + Char(34) + "><Id>F2</Id><Part>ID_FIX_CLIP</Part></Fixing_occurrence>"))
+Check("a clip on no segment is named", Len(oFree.Notes()) = 1 and Has(oFree.Notes()[1], "Fixing F2 is placed on no segment"))
+
+? "SCENARIO: what is refused, by name"
+Check("lengths in centimetres", Has(RefusalOf(WithPlant("<Si_unit_name>metre</Si_unit_name><Si_prefix>milli</Si_prefix></Unit>", "<Si_unit_name>metre</Si_unit_name><Si_prefix>centi</Si_prefix></Unit>")), "centi metre"))
+Check("a segment whose name holds a comma", Has(RefusalOf(WithPlant("<Segment id=" + Char(34) + "ID_S2" + Char(34) + "><Id>S2<", "<Segment id=" + Char(34) + "ID_S2" + Char(34) + "><Id>S2,b<")), "holds a comma"))
+Check("another root", Has(RefusalOf("<other/>"), "this one is other"))
+Check("a text that is no XML", Has(RefusalOf("not a file"), "not readable XML"))
+Check("a DOCTYPE", Has(RefusalOf("<!DOCTYPE x><KBL_container/>"), "not readable XML"))
+tBig = "<KBL_container>" + Copy("<Node/>", 5000) + "</KBL_container>"
+Check("a file past the XML reader's size says its size", Has(RefusalOf(tBig), "holds 5001 elements"))
+Check("a comment's tags are not counted as elements", StzHarnessXmlElements("<!-- <a><b> --><c><d/></c>") = 2)
+
+? ""
+? "stzHarnessKbl guard (haro.exe): " + String($nOk) + " ok, " + String($nFail) + " failed"
