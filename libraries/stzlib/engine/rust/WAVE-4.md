@@ -230,3 +230,7 @@ the shared engine ends it. They may be shared together, on the Principal's word.
 checked Zig libraries?", the answer in chat was: **"Yes, share them"**. It covers the seven files named by hash in
 `guard/results/staged-readers-zig.txt`, Zig for Zig; it moves no group to Rust. The Haro desk copies them together and
 keeps the old ones beside them.
+
+**HTTP-BODYLIMIT-01, open, to settle before stz_http switches (part 4b).** Asked by the security desk, 2026-12-27: the
+two libraries should refuse an answer at the same size. Today the Zig refuses any body past 4 MiB, compressed or not. The
+Rust refuses a decoded body past 64 MiB (`DECODED_CAP`, `http/src/client.rs`) and reads a plain one whole.
