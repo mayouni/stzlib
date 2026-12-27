@@ -242,4 +242,7 @@ build made apart from it: the five of part 3b and stz_crypto this desk's, stz_st
 - **What it costs:** reading a text one character at a time from a program is about 1.7 times slower than on the Zig.
 - **What stays:** the Zig files of the five are kept beside the shared engine, so that going back is a copy.
 
-Sharing them waits on the Principal's word.
+**RUST-D04, the Principal's ruling on RUST-SHARE8-01, 2026-12-27 17:10.** Asked by this desk "Share all eight checked
+libraries in the shared engine?", the answer in chat was: **"Yes, share all eight"**. It covers the eight files named by
+hash in the table above. The Haro desk copies them together and keeps the old ones beside them; this desk then checks
+the shared files.
