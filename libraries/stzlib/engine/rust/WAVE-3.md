@@ -18,23 +18,22 @@ switch. So the wave goes in two parts:
 | Part | Groups | When |
 |---|---|---|
 | 3a | stz_stats, stz_matrix | Ready now |
-| 3b | stz_list with stz_yielder, stz_string with stk_string, stz_number | When the library desk has settled the three rows below |
+| 3b | stz_list with stz_yielder, stz_string with stk_string, stz_number | Ready since 2026-12-27: the three rows below are settled |
 
-The three rows, all the library desk's (stzlib-general for list and string, stzlib-math for number):
+The three rows, all settled:
 
-- **stz_string, stk_string: STZLIB-REFUSEDARGS-01 (a).** `stzStringLines.RemoveEmptyLines()` updates the stzString it
-  was given in a way that destroys the engine handle the caller's copy still holds (its own header says "editing
-  through the helper empties the stzString that was passed in"). The Zig reads the destroyed handle as ""; the Rust
-  refuses it, as the Principal ruled (RUST-SWITCHREFUSAL-01). Switching before the library is changed would turn a
-  silent wrong answer into a raise in every program that uses the helper on a stzString. Unchanged on main
-  2026-12-20 (`base/string/stzStringLines.haro`).
-- **stz_number: STZLIB-REFUSEDARGS-01 (b).** `excursions/invariants` calls IsEven with 2.5; the Zig truncates, the
-  Rust refuses. The library decides what IsEven of a fraction answers.
-- **stz_list: excursions/triples.** The Zig's classifier answers nothing for a list of numbers; the Rust classifies
-  them, which is the correct answer. The library desk decides whether a test pins the Zig's answer. This row does not
-  hold the switch by itself once the library desk says no test pins it.
+- **stz_string, stk_string: STZLIB-REFUSEDARGS-01 (a). Settled 2026-12-27 in the library.** A helper such as
+  stzStringLines, given a stzString, held a copy of the object that shared its engine string, and the helper's first
+  edit freed that string: the caller's text then read as "" on the Zig, and was refused on the Rust. It was not
+  RemoveEmptyLines alone: 21 helpers had it. Now the helper's first edit leaves the caller's string alone and takes
+  one of its own (`stzString._BorrowEngine`). `base/test/string/string_helpers_borrow_narrated.haro` holds it.
+- **stz_number: STZLIB-REFUSEDARGS-01 (b). Settled by stzlib-math at a942a1df0:** the library answers IsEven of a
+  fraction itself, and the engine is not asked.
+- **stz_list: excursions/triples. Settled 2026-12-27: no test pins the Zig's empty answer.** The program compares two
+  forms of one call with each other, and every one of its 1,493 assertions has the same verdict on both engines. Only
+  the values it prints differ, and the Rust's are the correct ones.
 
-The rehearsal below shows the three rows are the only things that stand: the sweep finds them in four programs
+The rehearsal below, of 2026-12-20, showed the three rows were the only things that stand: the sweep finds them in four programs
 (`reflect/string_defects`, `string/stzStringInserter_defects`, `excursions/invariants`, `excursions/triples`) and
 nothing else against any of the seven groups.
 
@@ -44,7 +43,7 @@ Part 3a:
 
     python engine/build_engine.py --staging --build --rust=<the 30 of wave 1>,<the 41 of wave 2>,stz_stats,stz_matrix
 
-Part 3b, when its rows are settled: the same line with `stz_list,stz_yielder,stz_string,stk_string,stz_number`
+Part 3b: the same line with `stz_list,stz_yielder,stz_string,stk_string,stz_number`
 added. The earlier waves' groups stay in the list: a build without them would put their Zig back.
 
 **stk_string did not build from 2026-12-17 21:08 to 2026-12-20** (stzlib d42d5f4d8 to 2e2a559ca). It compiles
@@ -195,3 +194,25 @@ of 21 and process_guard 230 of 230 on it.
 **Shared.** The build e3d77d24a was shared on 2026-12-23 at 16:43 with the older stz_process (the column "staged"); the
 corrected library replaced it, alone, at 23:12 the same day (RUST-RULESLEFT-SHARE-01). A folder
 that cannot be opened is still not reported: its own entry is counted, what is inside is not.
+
+## Part 3b is ready to build (2026-12-27)
+
+The three rows are settled (above). The five libraries, built by this desk from stzlib ee329da3b, were put in a copy of
+the shared engine and compared with the shared engine itself, whose five are the Zig. haro 0.97 on both sides.
+
+- **The guards, on the Rust:** list 462, yielder 132, string 2,588 on stz_string and 2,588 on stk_string, number 341.
+  6,111 assertions, all green.
+- **The 126 narrated guards** of string, reflect, list, excursions and number: every verdict the same on both engines.
+  What differs is live timings and sizes, and the values `excursions/triples` prints.
+- **The other 1,677 programs** of string, list and number, no timeout: 1,665 the same, 12 different. Six print Haro's
+  note of a first compile on the side that ran first; five print random draws; `list/387_classify` prints the classes
+  the Zig leaves empty.
+- **One defect found and fixed:** `number/numeric_variance_authority` missed its 0.10 s on the Rust (RUST-LISTMARSHAL-SPEED-01,
+  `SWITCH-READY.md`). So part 3b is built from ee329da3b or later.
+- **Speed that stays behind:** `string/stzStringText_defects` reads 100,005 characters one at a time, 0.26 to 0.37 s on
+  the Rust against 0.14 to 0.22 s on the Zig, a microsecond or so more per character. Its limit is 6 s.
+
+- **The library's own change** (the helpers, 08732af40) was compared too, on the Zig: the 991 other string programs
+  give the same output before and after it, but for the line numbers in error messages, which moved by 14.
+
+stz_list and stz_yielder come from one commit, always: they read one list type.
