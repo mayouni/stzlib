@@ -225,7 +225,7 @@ func StzCourtCounts(pvA, pvB)
 end
 # the court file as lines (StzLoadCourt reads them back): the incumbents, then every record's counts
 func StzSaveCourt(ptPath)
-	tC = "# zcourt 1 -- the court's evidence per faculty and golden set (SOFTANZA_WEIGHT_SPACE_GOVERNANCE.md section 8)" + Char(10) +
+	tC = "# zcrt 1 -- the court's evidence per faculty and golden set (SOFTANZA_WEIGHT_SPACE_GOVERNANCE.md section 8)" + Char(10) +
 	      "# faculty|golden|challenger|other|gains|losses|p|verdict|date|note   (p and the verdict are recomputed from the counts on load)" + Char(10)
 	for i = 1 to Len($vStzCourtIncumbents)
 		xA = $vStzCourtIncumbents[i]
@@ -241,7 +241,7 @@ func StzSaveCourt(ptPath)
 end
 # The court's file holding only the faculties named, as StzSaveMeasurementsOf; the number of records written.
 func StzSaveCourtOf(ptPath, pvtFaculties)
-	tC = "# zcourt 1 -- the court's evidence per faculty and golden set (SOFTANZA_WEIGHT_SPACE_GOVERNANCE.md section 8)" + Char(10) +
+	tC = "# zcrt 1 -- the court's evidence per faculty and golden set (SOFTANZA_WEIGHT_SPACE_GOVERNANCE.md section 8)" + Char(10) +
 	      "# faculty|golden|challenger|other|gains|losses|p|verdict|date|note   (p and the verdict are recomputed from the counts on load)" + Char(10)
 	for i = 1 to Len($vStzCourtIncumbents)
 		xA = $vStzCourtIncumbents[i]

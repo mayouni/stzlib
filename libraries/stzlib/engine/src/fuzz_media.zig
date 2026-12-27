@@ -30,6 +30,7 @@ const c = @cImport({
     @cInclude("stb_truetype.h");
     @cDefine("NGHTTP2_STATICLIB", "1");
     @cInclude("nghttp2/nghttp2.h");
+    @cInclude("sqlite3.h");
 });
 const win = std.os.windows;
 
@@ -50,6 +51,7 @@ const pictures = [_][]const u8{
 const webps = [_][]const u8{ seed("lossy.webp"), seed("alpha.webp"), seed("lossless.webp"), seed("pal.webp") };
 const tiffs = [_][]const u8{ seed("none.tif"), seed("lzw.tif"), seed("deflate.tif"), seed("packbits.tif"), seed("pal.tif"), seed("la.tif") };
 const sounds = [_][]const u8{ seed("s16.wav"), seed("s24.wav"), seed("ms.wav"), seed("ima.wav"), seed("ulaw.wav"), seed("mix.flac"), seed("l3.mp3") };
+const databases = [_][]const u8{ seed("small.db"), seed("vacuum.db") };
 const fonts = [_][]const u8{ seed("seed.ttf"), seed("seed.otf") };
 
 // ---------------------------------------------------------------- the round, and what is said when one stops
@@ -103,7 +105,7 @@ fn onPanic(msg: []const u8, ra: ?usize) noreturn {
 
 // ---------------------------------------------------------------- the mutation
 
-const MAX = 16 * 1024;
+const MAX = 32 * 1024;
 
 fn field(r: std.Random, b: []u8) void {
     if (b.len == 0) return;
@@ -178,6 +180,55 @@ fn oneSound(b: []const u8) void {
         _ = sound.free(id);
     }
 }
+
+/// A database file as an application meets it: its schema read, every table walked and searched, the two checks run,
+/// then rows written, changed and removed. The file is given to SQLite as memory, so the pages take the road of a file
+/// but for the journal beside it.
+fn oneDatabase(b: []const u8) void {
+    var db: ?*c.sqlite3 = null;
+    if (c.sqlite3_open(":memory:", &db) != c.SQLITE_OK) return;
+    defer _ = c.sqlite3_close(db);
+    const copy: [*c]u8 = @ptrCast(c.sqlite3_malloc64(b.len + 1) orelse return);
+    @memcpy(copy[0..b.len], b);
+    if (c.sqlite3_deserialize(db, "main", copy, @intCast(b.len), @intCast(b.len), c.SQLITE_DESERIALIZE_FREEONCLOSE | c.SQLITE_DESERIALIZE_RESIZEABLE) != c.SQLITE_OK) return;
+    if (!sql(db, "SELECT name, sql FROM sqlite_master ORDER BY name")) return;
+    ok += 1;
+    for ([_][:0]const u8{
+        "SELECT * FROM t",                                   "SELECT * FROM t ORDER BY a DESC, b",
+        "SELECT id, length(c) FROM t WHERE a > 'key-05'",    "SELECT count(*), sum(b), max(c) FROM t",
+        "SELECT * FROM w WHERE k = 'key-07'",                "SELECT * FROM w ORDER BY k DESC",
+        "SELECT x, y, z FROM g",                             "SELECT * FROM v",
+        "SELECT * FROM t WHERE length(c) = 9 AND b > 2",     "PRAGMA quick_check",
+        "PRAGMA integrity_check",                            "INSERT INTO g(x) VALUES(77)",
+        "UPDATE t SET a = a || '-changed', c = zeroblob(700) WHERE id % 3 = 0",
+        "DELETE FROM t WHERE id % 4 = 1",                    "INSERT INTO t(a, c) SELECT k, k FROM w",
+        "DELETE FROM w WHERE k > 'key-10'",                  "PRAGMA incremental_vacuum",
+        "VACUUM",
+    }) |q| _ = sql(db, q);
+}
+fn sql(db: ?*c.sqlite3, q: [:0]const u8) bool {
+    var st: ?*c.sqlite3_stmt = null;
+    if (c.sqlite3_prepare_v2(db, q.ptr, -1, &st, null) != c.SQLITE_OK) return false;
+    defer _ = c.sqlite3_finalize(st);
+    var rows: usize = 0;
+    while (rows < 5000) : (rows += 1) {
+        const rc = c.sqlite3_step(st);
+        if (rc == c.SQLITE_DONE) return true;
+        if (rc != c.SQLITE_ROW) return false;
+        var i: c_int = 0;
+        while (i < c.sqlite3_column_count(st)) : (i += 1) {
+            // every cell read to its last byte, as the engine copies it out
+            const p: [*c]const u8 = @ptrCast(c.sqlite3_column_blob(st, i));
+            const n: usize = @intCast(c.sqlite3_column_bytes(st, i));
+            if (p != null) for (0..n) |k| {
+                seen +%= p[k];
+            };
+            _ = c.sqlite3_column_double(st, i);
+        }
+    }
+    return true;
+}
+var seen: u8 = 0;
 
 fn oneZip(b: []const u8) void {
     var list: std.ArrayList(zip.Entry) = .{};
@@ -518,6 +569,11 @@ pub fn main() void {
         runSeeds(oneFace, &fonts, rounds, first);
     } else if (eql(u8, T, "font-stb")) {
         runSeeds(oneStbFont, &fonts, rounds, first);
+    } else if (eql(u8, T, "database")) {
+        // no pool of small blocks inside SQLite: each block is the fence's own
+        _ = c.sqlite3_config(c.SQLITE_CONFIG_LOOKASIDE, @as(c_int, 0), @as(c_int, 0));
+        runSeeds(oneDatabase, &databases, rounds, first);
+        std.mem.doNotOptimizeAway(seen);
     } else if (eql(u8, T, "zip")) {
         runSeeds(oneZip, &.{zipSeed(&zb)}, rounds, first);
     } else if (eql(u8, T, "http2")) {
@@ -539,7 +595,7 @@ pub fn main() void {
         }
         runSeeds(onePayload, &.{ &pay, &alt[0], &alt[1] }, rounds, first);
     } else {
-        std.debug.print("fuzz_media: picture webp tiff sound font zip http2 qr (font-stb: the reader left behind)\n", .{});
+        std.debug.print("fuzz_media: picture webp tiff sound font zip http2 qr database (font-stb: the reader left behind)\n", .{});
         std.process.exit(2);
     }
     std.debug.print("{s}: {d} rounds, no stop; {d} accepted, {d} over-large blocks refused, {d} blocks left, {d} ms; slowest round {d}, {d} ms\n", .{

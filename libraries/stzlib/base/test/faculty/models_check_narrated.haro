@@ -22,7 +22,7 @@ $nFail = 0
 $vNotRun = []
 StzModelCatalogUseFile("../../../models/catalog.zcat")
 StzLoadMeasurements("results/measurements.zmdl.txt")
-StzLoadCourt("results/court.zcourt.txt")
+StzLoadCourt("results/court.zcrt")
 StzTicketAppDeclare()
 xNeeds = [ "triage_extract=bolt-e4b-choice", "kind", "route" ]
 

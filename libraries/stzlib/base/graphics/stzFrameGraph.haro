@@ -43,7 +43,7 @@
 
 func StzFrameGraphQ(pnW, pnH)
 	return new stzFrameGraph(pnW, pnH)
-
+end
 # Holds the render passes of a frame and the resources they read and write, and derives their order, lifetimes and shared targets.
 #
 # A pass declares what it reads and writes; a pass that reads what another writes must run after it,
@@ -77,40 +77,40 @@ class stzFrameGraph from stzObject
 
 	@nW = 0
 	@nH = 0
-	@aPasses = []        # [ name, aReads, aWrites, fBody ]
-	@aOrder = []
-	@aResources = []     # every logical resource name, first seen order
-	@aLive = []          # [ name, nFirstWrite, nLastRead ]
-	@aAlias = []         # [ logicalName, physicalSlot ]
+	@vPasses = []        # [ name, aReads, aWrites, fBody ]
+	@vOrder = []
+	@vResources = []     # every logical resource name, first seen order
+	@vLive = []          # [ name, nFirstWrite, nLastRead ]
+	@vAlias = []         # [ logicalName, physicalSlot ]
 	@nPhysical = 0
-	@aFindings = []
-	@bCompiled = 0
-	@aTargets = []       # physical target ids, made at Execute time
+	@vFindings = []
+	@bCompiled = false
+	@vTargets = []       # physical target ids, made at Execute time
 
 	# Builds an empty frame of a given size in pixels, to which render passes are added.
 	#
-	#   pnW        the width of every render target, in pixels
-	#   pnH        the height of every render target, in pixels
+	#   pxW        the width of every render target, in pixels
+	#   pxH        the height of every render target, in pixels
 	#   returns    nothing; the object is built
 	#   note       StzFrameGraphQ builds the same object
 	#   warning    a width or height that is not a number raises error stzFrameGraph: give a width
 	#              and a height in pixels; one below 1 raises error stzFrameGraph: a frame needs
 	#              area
 	#   see        AddPass, Compile
-	def init(pnW, pnH)
-		if NOT (isNumber(pnW) and isNumber(pnH))
+	def init(pxW, pxH)
+		if not (IsNumber(pxW) and IsNumber(pxH))
 			StzRaise("stzFrameGraph: give a width and a height in pixels.")
-		ok
-		if pnW < 1 or pnH < 1
+		end
+		if Float(pxW) < 1.0f or Float(pxH) < 1.0f
 			StzRaise("stzFrameGraph: a frame needs area.")
-		ok
-		@nW = pnW
-		@nH = pnH
-
+		end
+		@nW = pxW
+		@nH = pxH
+	end
 	# Declares a render pass with the resources it reads and writes, and optionally the body that draws.
 	#
-	#   pcName     the name of the pass, unique in the frame, in any letter case
-	#   paSpec     a hash list with :Reads and :Writes, each a list of resource names, and :Body, a
+	#   pxName     the name of the pass, unique in the frame, in any letter case
+	#   pxSpec     a hash list with :Reads and :Writes, each a list of resource names, and :Body, a
 	#              function called as fBody(oFrameGraph, cPassName)
 	#   returns    nothing; the pass is added and the graph must be compiled again. AddPassQ returns
 	#              the frame graph for chaining
@@ -120,56 +120,57 @@ class stzFrameGraph from stzObject
 	#              cannot be scheduled, because it has no edges to anything
 	#   see        Compile, Order, Execute
 	#@ aka  -- declaring the frame -------------------------------------------------
-	def AddPass(pcName, paSpec)
-		if NOT isString(pcName) and NOT isNumber(pcName)
+	def AddPass(pxName, pxSpec)
+		if not IsString(pxName) and not IsNumber(pxName)
 			StzRaise("stzFrameGraph.AddPass: a pass needs a name.")
-		ok
-		_cN_ = "" + pcName
-		if This._PassIndex(_cN_) > 0
-			StzRaise("stzFrameGraph: pass '" + _cN_ + "' is declared twice. " +
+		end
+		tN = String(pxName)
+		if this._PassIndex(tN) > 0
+			StzRaise("stzFrameGraph: pass '" + tN + "' is declared twice. " +
 				"A schedule cannot contain the same node twice.")
-		ok
-		_aR_ = This._Spec(paSpec, :Reads)
-		_aW_ = This._Spec(paSpec, :Writes)
-		_f_ = This._SpecRaw(paSpec, :Body)
-		if len(_aR_) = 0 and len(_aW_) = 0
-			StzRaise("stzFrameGraph: pass '" + _cN_ + "' reads nothing and " +
+		end
+		xVR = this._Spec(pxSpec, :reads)
+		xVW = this._Spec(pxSpec, :writes)
+		xF = this._SpecRaw(pxSpec, :body)
+		if Len(xVR) = 0 and Len(xVW) = 0
+			StzRaise("stzFrameGraph: pass '" + tN + "' reads nothing and " +
 				"writes nothing -- it cannot be scheduled, because it has " +
 				"no edges to anything.")
-		ok
-		@aPasses + [ _cN_, _aR_, _aW_, _f_ ]
-		_aR3_ = _aR_
-		_nR3_ = len(_aR3_)
-		for _iR3_ = 1 to _nR3_
-			_r_ = _aR3_[_iR3_]
-			This._Note(_r_)
-		next
-		_aW2_ = _aW_
-		_nW2_ = len(_aW2_)
-		for _iW2_ = 1 to _nW2_
-			_w_ = _aW2_[_iW2_]
-			This._Note(_w_)
-		next
-		@bCompiled = 0
-
-	def AddPassQ(pcName, paSpec)
-		This.AddPass(pcName, paSpec)
-		return This
-
+		end
+		@vPasses + [ tN, xVR, xVW, xF ]
+		xR3 = xVR
+		nR3 = Len(xR3)
+		for iR3 = 1 to nR3
+			xR = xR3[iR3]
+			this._Note(xR)
+		end
+		xW2 = xVW
+		nW2 = Len(xW2)
+		for iW2 = 1 to nW2
+			xW = xW2[iW2]
+			this._Note(xW)
+		end
+		@bCompiled = false
+	end
+	def AddPassQ(ptName, pxSpec)
+		this.AddPass(ptName, pxSpec)
+		return this
+	end
 	# Returns how many passes have been declared.
 	#
 	#   returns    a number
 	#   see        ResourceCount, AddPass
-	def PassCount()
-		return len(@aPasses)
+	def PassCount
+		return Len(@vPasses)
+	end
 	# Returns how many distinct resources the passes read or write.
 	#
 	#   returns    a number
 	#   note       a resource is counted once however many passes use it
 	#   see        PassCount, TargetsSaved
-	def ResourceCount()
-		return len(@aResources)
-
+	def ResourceCount
+		return Len(@vResources)
+	end
 	# Derives the execution order, the lifetimes and the aliasing from the declarations, and proves the frame sound.
 	#
 	#   returns    the frame graph itself, so calls chain
@@ -180,92 +181,92 @@ class stzFrameGraph from stzObject
 	#   warning    a frame with no pass raises error stzFrameGraph.Compile: no passes declared
 	#   see        Order, Findings, AddPass
 	#@ aka  -- compiling -----------------------------------------------------------
-	def Compile()
-		@aFindings = []
-		@aOrder = []
-		@bCompiled = 0
+	def Compile
+		@vFindings = []
+		@vOrder = []
+		@bCompiled = false
 
-		if len(@aPasses) = 0
+		if Len(@vPasses) = 0
 			StzRaise("stzFrameGraph.Compile: no passes declared.")
-		ok
+		end
 
 		# 1. the DEPENDENCY GRAPH: writer -> reader, one edge per shared
 		#    resource. This is an ordinary stzGraph, which is the point --
 		#    the schedule is a graph the program can ask questions about.
 		oG = new stzGraph("frame")
-		_np_ = len(@aPasses)
-		for _i_ = 1 to _np_
-			oG.AddNode(@aPasses[_i_][1])
-		next
-		for _i_ = 1 to _np_
-			_aR5_ = @aPasses[_i_][2]
-			_nR5_ = len(_aR5_)
-			for _iR5_ = 1 to _nR5_
-				_r_ = _aR5_[_iR5_]
-				for _j_ = 1 to _np_
-					if _j_ != _i_ and This._Writes(_j_, _r_)
-						oG.AddEdge(@aPasses[_j_][1], @aPasses[_i_][1])
-					ok
-				next
-			next
-		next
+		nNp = Len(@vPasses)
+		for i = 1 to nNp
+			oG.AddNode(@vPasses[i][1])
+		end
+		for i = 1 to nNp
+			xR5 = @vPasses[i][2]
+			nR5 = Len(xR5)
+			for iR5 = 1 to nR5
+				xR = xR5[iR5]
+				for j = 1 to nNp
+					if j != i and StzIsTrue(this._Writes(j, xR))
+						oG.AddEdge(@vPasses[j][1], @vPasses[i][1])
+					end
+				end
+			end
+		end
 
 		# 2. ORDER, topologically. A cycle has no order at all, and that is
 		#    the first thing worth proving about a frame.
-		if oG.HasCyclicDependencies()
-			This._Finding(:acyclic, :error,
+		if StzIsTrue(oG.HasCyclicDependencies())
+			this._Finding(:acyclic, :error,
 				"the passes form a CYCLE -- no execution order exists")
-			@aOrder = []
+			@vOrder = []
 		else
 			# stzGraph FOLDS node ids to lowercase, so the sort comes back
 			# lowercased. Map it back: a caller who declared :Composite must
 			# read "Composite" out, not "composite".
-			_raw_ = oG.TopologicalSort()
-			@aOrder = []
-			_aX11_ = _raw_
-			_nX11_ = len(_aX11_)
-			for _iX11_ = 1 to _nX11_
-				_x_ = _aX11_[_iX11_]
-				@aOrder + This._DeclaredName("" + _x_)
-			next
-		ok
+			xRaw = oG.TopologicalSort()
+			@vOrder = []
+			xX11 = xRaw
+			nX11 = Len(xX11)
+			for iX11 = 1 to nX11
+				xX = xX11[iX11]
+				@vOrder + this._DeclaredName(String(xX))
+			end
+		end
 
 		# 3. READ-BEFORE-WRITE. A resource read by a pass that no pass
 		#    writes is a hole in the frame: it would sample whatever the
 		#    last frame left, which is the classic source of a flicker that
 		#    only shows on the second frame.
-		for _i_ = 1 to _np_
-			_aR4_ = @aPasses[_i_][2]
-			_nR4_ = len(_aR4_)
-			for _iR4_ = 1 to _nR4_
-				_r_ = _aR4_[_iR4_]
-				if NOT This._AnyWriter(_r_)
-					This._Finding(:read_before_write, :error,
-						"pass '" + @aPasses[_i_][1] + "' reads '" + _r_ +
+		for i = 1 to nNp
+			xR4 = @vPasses[i][2]
+			nR4 = Len(xR4)
+			for iR4 = 1 to nR4
+				xR = xR4[iR4]
+				if not StzIsTrue(this._AnyWriter(xR))
+					this._Finding(:read_before_write, :error,
+						"pass '" + @vPasses[i][1] + "' reads '" + String(xR) +
 						"' which no pass ever writes")
-				ok
-			next
-		next
+				end
+			end
+		end
 
 		# 4. a resource WRITTEN and never READ is dead work
-		_aR10_ = @aResources
-		_nR10_ = len(_aR10_)
-		for _iR10_ = 1 to _nR10_
-			_r_ = _aR10_[_iR10_]
-			if This._AnyWriter(_r_) and NOT This._AnyReader(_r_) and
-			   _r_ != :screen and _r_ != "screen"
-				This._Finding(:dead_resource, :warning,
-					"'" + _r_ + "' is written but never read")
-			ok
-		next
+		xR10 = @vResources
+		nR10 = Len(xR10)
+		for iR10 = 1 to nR10
+			xR = xR10[iR10]
+			if StzIsTrue(this._AnyWriter(xR)) and not StzIsTrue(this._AnyReader(xR)) and
+			   xR != :screen and not (IsString(xR) and xR = "screen")
+				this._Finding(:dead_resource, :warning,
+					"'" + String(xR) + "' is written but never read")
+			end
+		end
 
-		if len(@aOrder) > 0
-			This._ComputeLifetimes()
-			This._ComputeAliasing()
-		ok
-		@bCompiled = 1
-		return This
-
+		if Len(@vOrder) > 0
+			this._ComputeLifetimes()
+			this._ComputeAliasing()
+		end
+		@bCompiled = true
+		return this
+	end
 	# Returns the passes in the order they must run, derived so that a pass that reads a resource runs after the pass that writes it.
 	#
 	#   returns    a list of pass names; [ ] when the passes form a cycle
@@ -273,10 +274,10 @@ class stzFrameGraph from stzObject
 	#              :Geometry is the lower-case text geometry
 	#   warning    calling it before Compile raises error stzFrameGraph: call Compile() first
 	#   see        Lifetimes, Compile
-	def Order()
-		This._RequireCompiled()
-		return @aOrder
-
+	def Order
+		this._RequireCompiled()
+		return @vOrder
+	end
 	# Returns, for each resource, the step where it is first written and the step where it is last read.
 	#
 	#   returns    a list of [ resource, first step, last step ] triples, steps counted from 1 in
@@ -284,10 +285,10 @@ class stzFrameGraph from stzObject
 	#   note       a resource never read is live for its one writing step
 	#   warning    calling it before Compile raises error stzFrameGraph: call Compile() first
 	#   see        Aliasing, Order
-	def Lifetimes()
-		This._RequireCompiled()
-		return @aLive
-
+	def Lifetimes
+		this._RequireCompiled()
+		return @vLive
+	end
 	# Returns which physical target each resource lives on, two resources sharing one when their lives do not overlap.
 	#
 	#   returns    a list of [ resource, slot ] pairs, slots counted from 1
@@ -296,10 +297,10 @@ class stzFrameGraph from stzObject
 	#   warning    calling it before Compile raises error stzFrameGraph: call Compile() first
 	#   see        PhysicalTargets, Lifetimes
 	#@ aka  [ logical, physicalSlot ] -- two logicals sharing a slot never overlap
-	def Aliasing()
-		This._RequireCompiled()
-		return @aAlias
-
+	def Aliasing
+		this._RequireCompiled()
+		return @vAlias
+	end
 	# Returns how many physical render targets the frame needs after aliasing.
 	#
 	#   returns    a number
@@ -307,10 +308,10 @@ class stzFrameGraph from stzObject
 	#              for 4 resources
 	#   warning    calling it before Compile raises error stzFrameGraph: call Compile() first
 	#   see        TargetsSaved, Aliasing
-	def PhysicalTargets()
-		This._RequireCompiled()
+	def PhysicalTargets
+		this._RequireCompiled()
 		return @nPhysical
-
+	end
 	# Returns how many render targets the schedule saves against giving every resource its own.
 	#
 	#   returns    a number, the resource count minus the physical targets
@@ -319,10 +320,10 @@ class stzFrameGraph from stzObject
 	#   warning    calling it before Compile raises error stzFrameGraph: call Compile() first
 	#   see        PhysicalTargets, ResourceCount
 	#@ aka  What the schedule SAVED over giving every resource its own target. This is the number the kill criterion asks for.
-	def TargetsSaved()
-		This._RequireCompiled()
-		return len(@aResources) - @nPhysical
-
+	def TargetsSaved
+		this._RequireCompiled()
+		return Len(@vResources) - @nPhysical
+	end
 	# Returns the proofs that failed or warned, in the house finding shape.
 	#
 	#   returns    a list of hash lists with rule, subject framegraph, where as widthxheight,
@@ -331,10 +332,10 @@ class stzFrameGraph from stzObject
 	#   warning    calling it before Compile raises error stzFrameGraph: call Compile() first
 	#   see        IsSound, Report
 	#@ aka  -- the proofs ----------------------------------------------------------
-	def Findings()
-		This._RequireCompiled()
-		return @aFindings
-
+	def Findings
+		this._RequireCompiled()
+		return @vFindings
+	end
 	# TRUE if the compiled frame has no finding of severity error.
 	#
 	#   returns    TRUE or FALSE, as 1 or 0
@@ -342,21 +343,21 @@ class stzFrameGraph from stzObject
 	#   warning    calling it before Compile raises error stzFrameGraph: call Compile() first
 	#   see        Findings, Execute
 	#@ aka  SOUND IS NO ERROR, and StzFindingsAreSound is the house's one answer to it -- the same one stzRuleReport, stzGraphRuleSet, stzPlasticGovernance and the picture domains give. This wrote its own loop over position 4 until 2026-09-12.
-	def IsSound()
-		This._RequireCompiled()
-		return StzFindingsAreSound(@aFindings)
-
+	def IsSound
+		this._RequireCompiled()
+		return StzFindingsAreSound(@vFindings)
+	end
 	# Returns the findings as a stzRuleReport, so the frame is judged by the same gate as code and security rules.
 	#
 	#   returns    a stzRuleReport named framegraph
 	#   warning    calling it before Compile raises error stzFrameGraph: call Compile() first
 	#   see        Findings, IsSound
-	def Report()
-		This._RequireCompiled()
-		_o_ = new stzRuleReport("framegraph")
-		_o_.Ingest(@aFindings)
-		return _o_
-
+	def Report
+		this._RequireCompiled()
+		oO = new stzRuleReport("framegraph")
+		oO.Ingest(@vFindings)
+		return oO
+	end
 	# Runs the passes in the derived order inside one frame, with one physical target for each alias slot.
 	#
 	#   returns    1 when the frame ran; 0 when no graphics device is available
@@ -368,232 +369,232 @@ class stzFrameGraph from stzObject
 	#              ERRORS
 	#   see        Order, TargetOf, FreeTargets
 	#@ aka  -- executing -----------------------------------------------------------
-	def Execute()
-		This._RequireCompiled()
-		if NOT This.IsSound()
+	def Execute
+		this._RequireCompiled()
+		if not StzIsTrue(this.IsSound())
 			StzRaise("stzFrameGraph.Execute: the frame has ERRORS. " +
 				"Fix them or read Report() -- executing an unsound " +
 				"schedule is how a frame graph becomes worse than a list.")
-		ok
-		if NOT StzGraphicsDevice()
+		end
+		if not StzIsTrue(StzGraphicsDevice())
 			return 0
-		ok
+		end
 
 		# one physical target per alias slot, not one per resource
-		@aTargets = []
-		for _i_ = 1 to @nPhysical
-			@aTargets + StzEngineGpuTextureNew(@nW, @nH, 0)
-		next
+		@vTargets = []
+		for xI = 1 to @nPhysical
+			@vTargets + StzEngineGpuTextureNew(@nW, @nH, 0)
+		end
 
 		StzEngineGpuFrameBegin()
-		_aCP8_ = @aOrder
-		_nCP8_ = len(_aCP8_)
-		for _iCP8_ = 1 to _nCP8_
-			_cP_ = _aCP8_[_iCP8_]
-			_i_ = This._PassIndex(_cP_)
-			if _i_ > 0
+		xCP8 = @vOrder
+		nCP8 = Len(xCP8)
+		for iCP8 = 1 to nCP8
+			tP = xCP8[iCP8]
+			xI = this._PassIndex(tP)
+			if xI > 0
 				# `call` takes a VARIABLE holding the function, never an
 				# indexed expression -- Ring will not parse the latter.
-				_fn_ = @aPasses[_i_][4]
-				if isFunction(_fn_)
-					call _fn_(This, _cP_)
-				ok
-			ok
-		next
+				xFn = @vPasses[xI][4]
+				if IsFunction(xFn)
+					call xFn(this, tP)
+				end
+			end
+		end
 		StzEngineGpuFrameEnd()
 		return 1
-
+	end
 	# Returns the physical target a resource lives on during a frame, for a pass body to draw into or sample.
 	#
-	#   pcResource   the resource name, matched as written
+	#   ptResource   the resource name, matched as written
 	#   returns      the engine handle as a number; 0 before Execute, after FreeTargets, or for a
 	#                name the frame does not know
 	#   note         two resources in one alias slot answer the same handle
 	#   see          Execute, Aliasing
 	#@ aka  The physical target a logical resource lives on, for a pass body to draw into or sample.
-	def TargetOf(pcResource)
-		_c_ = "" + pcResource
-		_aA7_ = @aAlias
-		_nA7_ = len(_aA7_)
-		for _iA7_ = 1 to _nA7_
-			_a_ = _aA7_[_iA7_]
-			if _a_[1] = _c_
-				if _a_[2] >= 1 and _a_[2] <= len(@aTargets)
-					return @aTargets[_a_[2]]
-				ok
-			ok
-		next
+	def TargetOf(ptResource)
+		tC = String(ptResource)
+		xA7 = @vAlias
+		nA7 = Len(xA7)
+		for iA7 = 1 to nA7
+			xA = xA7[iA7]
+			if xA[1] = tC
+				if xA[2] >= 1 and xA[2] <= Len(@vTargets)
+					return @vTargets[xA[2]]
+				end
+			end
+		end
 		return 0
-
+	end
 	# Releases the physical targets that Execute made.
 	#
 	#   returns    nothing; TargetOf then answers 0
 	#   see        Execute, TargetOf
-	def FreeTargets()
-		_aT6_ = @aTargets
-		_nT6_ = len(_aT6_)
-		for _iT6_ = 1 to _nT6_
-			_t_ = _aT6_[_iT6_]
-			if _t_ > 0  StzEngineGpuTextureFree(_t_)  ok
-		next
-		@aTargets = []
-
+	def FreeTargets
+		xT6 = @vTargets
+		nT6 = Len(xT6)
+		for iT6 = 1 to nT6
+			xT = xT6[iT6]
+			if xT > 0  StzEngineGpuTextureFree(xT)  end
+		end
+		@vTargets = []
+	end
 	#-- internals -----------------------------------------------------------
 
-	def _RequireCompiled()
-		if NOT @bCompiled
+	def _RequireCompiled
+		if not @bCompiled
 			StzRaise("stzFrameGraph: call Compile() first -- the order, the " +
 				"lifetimes and the proofs are all DERIVED, so nothing can " +
 				"be asked before they are.")
-		ok
-
-	def _Spec(paSpec, cKey)
-		_v_ = This._SpecRaw(paSpec, cKey)
-		if isList(_v_)
-			_o_ = []
-			_aX1_ = _v_
-			_nX1_ = len(_aX1_)
-			for _iX1_ = 1 to _nX1_
-				_x_ = _aX1_[_iX1_]
-				_o_ + ("" + _x_)
-			next
-			return _o_
-		ok
-		if isString(_v_) and _v_ != ""
-			return [ _v_ ]
-		ok
+		end
+	end
+	def _Spec(pxSpec, tKey)
+		xV = this._SpecRaw(pxSpec, tKey)
+		if IsList(xV)
+			xO = []
+			vX1 = xV
+			nX1 = Len(vX1)
+			for iX1 = 1 to nX1
+				xX = vX1[iX1]
+				xO + (String(xX))
+			end
+			return xO
+		end
+		if IsString(xV) and xV != ""
+			return [ xV ]
+		end
 		return []
-
-	def _SpecRaw(paSpec, cKey)
-		if NOT isList(paSpec)  return ""  ok
-		_aP5_ = paSpec
-		_nP5_ = len(_aP5_)
-		for _iP5_ = 1 to _nP5_
-			_p_ = _aP5_[_iP5_]
-			if isList(_p_) and len(_p_) = 2
-				if StzLower("" + _p_[1]) = StzLower("" + cKey)
-					return _p_[2]
-				ok
-			ok
-		next
+	end
+	def _SpecRaw(pxSpec, tKey)
+		if not IsList(pxSpec)  return ""  end
+		xP5 = pxSpec
+		nP5 = Len(xP5)
+		for iP5 = 1 to nP5
+			xP = xP5[iP5]
+			if IsList(xP) and Len(xP) = 2
+				if StzLower(String(xP[1])) = StzLower(String(tKey))
+					return xP[2]
+				end
+			end
+		end
 		return ""
-
-	def _Note(cRes)
-		_aR4_ = @aResources
-		_nR4_ = len(_aR4_)
-		for _iR4_ = 1 to _nR4_
-			_r_ = _aR4_[_iR4_]
-			if _r_ = cRes  return  ok
-		next
-		@aResources + cRes
-
+	end
+	def _Note(tRes)
+		xR4 = @vResources
+		nR4 = Len(xR4)
+		for iR4 = 1 to nR4
+			xR = xR4[iR4]
+			if xR = tRes  return  end
+		end
+		@vResources + tRes
+	end
 	# The name as the CALLER wrote it, from the folded one the graph returns.
-	def _DeclaredName(cFolded)
-		_n_ = len(@aPasses)
-		for _i_ = 1 to _n_
-			if StzLower(@aPasses[_i_][1]) = StzLower(cFolded)
-				return @aPasses[_i_][1]
-			ok
-		next
-		return cFolded
-
-	def _PassIndex(cName)
-		_n_ = len(@aPasses)
-		for _i_ = 1 to _n_
-			if StzLower(@aPasses[_i_][1]) = StzLower("" + cName)  return _i_  ok
-		next
+	def _DeclaredName(tFolded)
+		nN = Len(@vPasses)
+		for i = 1 to nN
+			if StzLower(@vPasses[i][1]) = StzLower(tFolded)
+				return @vPasses[i][1]
+			end
+		end
+		return tFolded
+	end
+	def _PassIndex(tName)
+		nN = Len(@vPasses)
+		for i = 1 to nN
+			if StzLower(@vPasses[i][1]) = StzLower(String(tName))  return i  end
+		end
 		return 0
-
-	def _Writes(nPass, cRes)
-		_aW3_ = @aPasses[nPass][3]
-		_nW3_ = len(_aW3_)
-		for _iW3_ = 1 to _nW3_
-			_w_ = _aW3_[_iW3_]
-			if _w_ = cRes  return 1  ok
-		next
+	end
+	def _Writes(nPass, tRes)
+		xW3 = @vPasses[nPass][3]
+		nW3 = Len(xW3)
+		for iW3 = 1 to nW3
+			xW = xW3[iW3]
+			if xW = tRes  return 1  end
+		end
 		return 0
-
-	def _AnyWriter(cRes)
-		_n_ = len(@aPasses)
-		for _i_ = 1 to _n_
-			if This._Writes(_i_, cRes)  return 1  ok
-		next
+	end
+	def _AnyWriter(tRes)
+		nN = Len(@vPasses)
+		for i = 1 to nN
+			if StzIsTrue(this._Writes(i, tRes))  return 1  end
+		end
 		return 0
-
-	def _AnyReader(cRes)
-		_n_ = len(@aPasses)
-		for _i_ = 1 to _n_
-			_aR2_ = @aPasses[_i_][2]
-			_nR2_ = len(_aR2_)
-			for _iR2_ = 1 to _nR2_
-				_r_ = _aR2_[_iR2_]
-				if _r_ = cRes  return 1  ok
-			next
-		next
+	end
+	def _AnyReader(tRes)
+		nN = Len(@vPasses)
+		for i = 1 to nN
+			xR2 = @vPasses[i][2]
+			nR2 = Len(xR2)
+			for iR2 = 1 to nR2
+				xR = xR2[iR2]
+				if xR = tRes  return 1  end
+			end
+		end
 		return 0
-
+	end
 	# A resource is LIVE from the step that first writes it to the step that
 	# last reads it. Positions come from the derived ORDER, not from the
 	# order somebody happened to declare the passes in -- that is the whole
 	# reason the order is derived first.
-	def _ComputeLifetimes()
-		@aLive = []
-		_aR3_ = @aResources
-		_nR3_ = len(_aR3_)
-		for _iR3_ = 1 to _nR3_
-			_r_ = _aR3_[_iR3_]
-			_first_ = 0
-			_last_ = 0
-			_step_ = 0
-			_aCP2_ = @aOrder
-			_nCP2_ = len(_aCP2_)
-			for _iCP2_ = 1 to _nCP2_
-				_cP_ = _aCP2_[_iCP2_]
-				_step_++
-				_i_ = This._PassIndex(_cP_)
-				if _i_ = 0  loop  ok
-				if This._Writes(_i_, _r_) and _first_ = 0
-					_first_ = _step_
-				ok
-				_aRd1_ = @aPasses[_i_][2]
-				_nRd1_ = len(_aRd1_)
-				for _iRd1_ = 1 to _nRd1_
-					_rd_ = _aRd1_[_iRd1_]
-					if _rd_ = _r_  _last_ = _step_  ok
-				next
-			next
-			if _first_ = 0  _first_ = 1  ok
-			if _last_ < _first_  _last_ = _first_  ok
-			@aLive + [ _r_, _first_, _last_ ]
-		next
-
+	def _ComputeLifetimes
+		@vLive = []
+		xR3 = @vResources
+		nR3 = Len(xR3)
+		for iR3 = 1 to nR3
+			xR = xR3[iR3]
+			xFirst = 0
+			nLast = 0
+			nStep = 0
+			xCP2 = @vOrder
+			nCP2 = Len(xCP2)
+			for iCP2 = 1 to nCP2
+				tP = xCP2[iCP2]
+				nStep++
+				xI = this._PassIndex(tP)
+				if xI = 0  loop  end
+				if StzIsTrue(this._Writes(xI, xR)) and xFirst = 0
+					xFirst = nStep
+				end
+				xRd1 = @vPasses[xI][2]
+				nRd1 = Len(xRd1)
+				for iRd1 = 1 to nRd1
+					xRd = xRd1[iRd1]
+					if xRd = xR  nLast = nStep  end
+				end
+			end
+			if xFirst = 0  xFirst = 1  end
+			if nLast < xFirst  nLast = xFirst  end
+			@vLive + [ xR, xFirst, nLast ]
+		end
+	end
 	# Two resources whose lives do not overlap can share one physical
 	# target. Greedy over the lifetimes, which is what a frame graph is FOR:
 	# a hand-written frame allocates one target per resource because
 	# tracking this by hand is exactly the bookkeeping nobody keeps right.
-	def _ComputeAliasing()
-		@aAlias = []
-		_slotEnd_ = []          # last step each physical slot is busy until
-		_aL1_ = @aLive
-		_nL1_ = len(_aL1_)
-		for _iL1_ = 1 to _nL1_
-			_L_ = _aL1_[_iL1_]
-			_placed_ = 0
-			for _s_ = 1 to len(_slotEnd_)
-				if _slotEnd_[_s_] < _L_[2]        # free before this one starts
-					_slotEnd_[_s_] = _L_[3]
-					_placed_ = _s_
+	def _ComputeAliasing
+		@vAlias = []
+		xSlotEnd = []          # last step each physical slot is busy until
+		xL1 = @vLive
+		nL1 = Len(xL1)
+		for iL1 = 1 to nL1
+			xL = xL1[iL1]
+			xPlaced = 0
+			for s = 1 to Len(xSlotEnd)
+				if xSlotEnd[s] < xL[2]        # free before this one starts
+					xSlotEnd[s] = xL[3]
+					xPlaced = s
 					exit
-				ok
-			next
-			if _placed_ = 0
-				_slotEnd_ + _L_[3]
-				_placed_ = len(_slotEnd_)
-			ok
-			@aAlias + [ _L_[1], _placed_ ]
-		next
-		@nPhysical = len(_slotEnd_)
-
+				end
+			end
+			if xPlaced = 0
+				xSlotEnd + xL[3]
+				xPlaced = Len(xSlotEnd)
+			end
+			@vAlias + [ xL[1], xPlaced ]
+		end
+		@nPhysical = Len(xSlotEnd)
+	end
 	# THE HOUSE FINDING SHAPE, AND IT IS NAMED. This said "the house finding
 	# shape" above a POSITIONAL list until 2026-09-12, and the difference was
 	# not cosmetic: stzRuleReport reads :severity BY NAME, a plain list
@@ -602,7 +603,9 @@ class stzFrameGraph from stzObject
 	# CYCLE -- an error by its own reckoning -- answered Report().IsSound()
 	# as SOUND and Report().Errors() as none. The class was right and the
 	# gate it claimed to join could not see it.
-	def _Finding(cRule, cSeverity, cMessage)
-		@aFindings + [ :rule = cRule, :subject = :framegraph,
-		               :where = "" + @nW + "x" + @nH,
-		               :severity = "" + cSeverity, :message = cMessage ]
+	def _Finding(tRule, tSeverity, tMessage)
+		@vFindings + [ [:rule, tRule], [:subject, :framegraph],
+		               [:where, StzValueText(@nW) + "x" + StzValueText(@nH)],
+		               [:severity, String(tSeverity)], [:message, tMessage] ]
+	end
+end

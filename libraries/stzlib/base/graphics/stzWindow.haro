@@ -53,35 +53,35 @@
 # graphics path -- the whole SVG tier, and the PNG tier through a device --
 # keeps working. Ask before you open.
 
-func StzWindowQ(pnW, pnH, pcTitle)
-	return new stzWindow(pnW, pnH, pcTitle)
-
+func StzWindowQ(pnW, pnH, ptTitle)
+	return new stzWindow(pnW, pnH, ptTitle)
+end
 # What kind of drawable is this -- :Canvas, :Scene, or "" for neither.
 #
 # It lives at FILE scope on purpose: inside a class body Ring resolves a
 # bare classname() against the class's own methods and raises R20 (the same
 # trap as a bare len() or trim() -- see the project notes). Calling out to a
 # global is the fix, not a workaround.
-func StzDrawableKind(poThing)
-	if NOT isObject(poThing)
+func StzDrawableKind(pxThing)
+	if not IsObject(pxThing)
 		return ""
-	ok
-	switch classname(poThing)
-	on "stzcanvas"      return :Canvas
-	on "stzplotcanvas"  return :Canvas
-	on "stztreecanvas"  return :Canvas
-	on "stzscene"       return :Scene
-	off
+	end
+	switch ClassName(pxThing)
+	case "stzcanvas"      return :canvas
+	case "stzplotcanvas"  return :canvas
+	case "stztreecanvas"  return :canvas
+	case "stzscene"       return :scene
+	end
 	return ""
-
+end
 # TRUE when this machine can open a window at all. Cheap, and safe to call
 # before anything else -- it neither loads a GPU nor opens anything.
-func StzWindowingAvailable()
-	if NOT StzWindowEngineLoaded()
+func StzWindowingAvailable
+	if not StzWindowEngineLoaded()
 		return 0
-	ok
+	end
 	return StzEngineWindowIsAvailable() = 1
-
+end
 # Opens a window where a canvas or a 3D scene is watched live, with a frame loop, keys, mouse and time built in.
 #
 # A picture saved with ToSVG or ToPNG is computed once; a window recomputes it while somebody looks,
@@ -99,15 +99,15 @@ class stzWindow from stzObject
 
 	@nId = 0
 	@nSurf = 0
-	@cTitle = ""
+	@tTitle = ""
 	@nFramesDrawn = 0
-	@bVSync = 1
+	@bVSync = true
 
 	# Opens a window of the given size and title on the screen, and prepares a drawing surface on it when a graphics device exists.
 	#
-	#   pnW        the width in pixels, at least 1
-	#   pnH        the height in pixels, at least 1
-	#   pcTitle    the title text, and Softanza when it is not a text
+	#   pxW        the width in pixels, at least 1
+	#   pxH        the height in pixels, at least 1
+	#   pxTitle    the title text, and Softanza when it is not a text
 	#   returns    nothing; the object is built
 	#   note       without a graphics device the window opens but CanDraw is 0 and Draw does nothing
 	#   warning    Raises an error when the width or height is not a positive number, when this
@@ -115,51 +115,51 @@ class stzWindow from stzObject
 	#              cannot open a window, such as a headless one; ask StzWindowingAvailable first
 	#              when a window is optional
 	#   see        StzWindowingAvailable, Draw, Free
-	def init(pnW, pnH, pcTitle)
-		if NOT isNumber(pnW) or NOT isNumber(pnH)
+	def init(pxW, pxH, pxTitle)
+		if not IsNumber(pxW) or not IsNumber(pxH)
 			StzRaise("stzWindow: give me a width and a height in pixels.")
-		ok
-		if pnW < 1 or pnH < 1
+		end
+		if Float(pxW) < 1.0f or Float(pxH) < 1.0f
 			StzRaise("stzWindow: a window needs a positive width and height.")
-		ok
-		if NOT isString(pcTitle)
-			pcTitle = "Softanza"
-		ok
+		end
+		if not IsString(pxTitle)
+			pxTitle = "Softanza"
+		end
 
-		if NOT StzWindowEngineLoaded()
+		if not StzWindowEngineLoaded()
 			StzRaise("stzWindow: no windowing on this build (stz_window.dll " +
 				 "is absent). The SVG and PNG tiers still work -- call " +
 				 "StzWindowingAvailable() first if a window is optional.")
-		ok
+		end
 		if StzEngineWindowIsAvailable() = 0
 			StzRaise("stzWindow: this machine cannot open a window (" +
-				 StzEngineWindowLastError() + "). Headless? Use ToPNG().")
-		ok
+				 StzValueText(StzEngineWindowLastError()) + "). Headless? Use ToPNG().")
+		end
 
-		@cTitle = pcTitle
-		@nId = StzEngineWindowNew(pnW, pnH, pcTitle)
+		@tTitle = pxTitle
+		@nId = StzEngineWindowNew(pxW, pxH, pxTitle)
 		if @nId = 0
 			StzRaise("stzWindow: the window would not open (" +
-				 StzEngineWindowLastError() + ")")
-		ok
+				 StzValueText(StzEngineWindowLastError()) + ")")
+		end
 
 		# The GPU surface is separate and OPTIONAL: a window opens on a
 		# machine with no usable device, it just cannot be drawn into.
 		# Draw() says so rather than silently showing black.
-		if StzGraphicsDevice()
+		if StzIsTrue(StzGraphicsDevice())
 			@nSurf = StzEngineGpuSurfaceNew(
 				StzEngineWindowNativeHandle(@nId),
 				StzEngineWindowNativeDisplay(@nId),
-				pnW, pnH)
-		ok
-
+				pxW, pxH)
+		end
+	end
 	# Returns the engine's number for this window, or 0 when it was freed.
 	#
 	#   returns    a number
 	#   see        NativeHandle, Free
-	def Id_()
+	def Id_
 		return @nId
-
+	end
 	# Returns the operating system's own handle of the window, which accessibility tools attach to.
 	#
 	#   returns    a number: the window handle on Windows, the window object on macOS, the window id
@@ -167,85 +167,85 @@ class stzWindow from stzObject
 	#   note       it crosses as a floating-point number, exact up to 2 to the power 53
 	#   see        NativeDisplay
 	#@ aka  -- the platform's own handle -------------------------------------------
-	def NativeHandle()
+	def NativeHandle
 		if @nId = 0
 			return 0
-		ok
+		end
 		return StzEngineWindowNativeHandle(@nId)
-
+	end
 	# Returns the X11 display pointer that accessibility tools need beside the window id.
 	#
 	#   returns    a number; 0 on Windows and macOS and once freed
 	#   see        NativeHandle
 	#@ aka  The X11 Display pointer, which AT-SPI needs alongside the window id. 0 on Windows and macOS, where the handle alone is the whole address.
-	def NativeDisplay()
+	def NativeDisplay
 		if @nId = 0
 			return 0
-		ok
+		end
 		return StzEngineWindowNativeDisplay(@nId)
-
+	end
 	# TRUE if the window is still open, which holds until the user closes it or Close is called, so it is the condition of a frame loop.
 	#
 	#   returns    1 or 0; 0 once freed
 	#   see        Close, Poll
 	#@ aka  -- state ---------------------------------------------------------------
-	def IsOpen()
+	def IsOpen
 		if @nId = 0
 			return 0
-		ok
+		end
 		return StzEngineWindowIsOpen(@nId) = 1
-
+	end
 	# TRUE if the window has a drawing surface, which needs a usable graphics device.
 	#
 	#   returns    1 or 0
 	#   see        Draw, init
-	def CanDraw()
+	def CanDraw
 		return @nSurf != 0
-
+	end
 	# Returns the current width of the window in pixels.
 	#
 	#   returns    a number; 0 once freed
 	#   see        Height, SetSize
-	def Width()
-		if @nId = 0 return 0 ok
-		return StzEngineWindowWidth(@nId)
-
+	def Width
+		if @nId = 0 return 0 end
+		return StzPlainNumber(StzEngineWindowWidth(@nId))
+	end
 	# Returns the current height of the window in pixels.
 	#
 	#   returns    a number; 0 once freed
 	#   see        Width, SetSize
-	def Height()
-		if @nId = 0 return 0 ok
-		return StzEngineWindowHeight(@nId)
-
+	def Height
+		if @nId = 0 return 0 end
+		return StzPlainNumber(StzEngineWindowHeight(@nId))
+	end
 	# Returns the title the window was given or last set.
 	#
 	#   returns    a text
 	#   see        SetTitle
-	def Title()
-		return @cTitle
-
+	def Title
+		return @tTitle
+	end
 	# Changes the title shown on the window.
 	#
-	#   pcTitle    the new title as text
+	#   pxTitle    the new title as text
 	#   returns    nothing; SetTitleQ returns the window for chaining
 	#   warning    ignored when the window was freed or the title is not a text
 	#   see        Title
-	def SetTitle(pcTitle)
-		if @nId = 0 or NOT isString(pcTitle)
+	def SetTitle(pxTitle)
+		if @nId = 0 or not IsString(pxTitle)
 			return
-		ok
-		@cTitle = pcTitle
-		StzEngineWindowSetTitle(@nId, pcTitle)
-
-	def SetTitleQ(pcTitle)
-		This.SetTitle(pcTitle)
-		return This
-
+		end
+		@tTitle = pxTitle
+		StzEngineWindowSetTitle(@nId, pxTitle)
+	end
+	def SetTitleQ(ptTitle)
+		this.SetTitle(ptTitle)
+		return this
+	end
 	# Asks the window to take a new size, which lands at the next Poll and reconfigures the surface there.
 	#
-	#   pnW        the new width in pixels
-	#   pnH        the new height in pixels
+	#   pxW        the new width in pixels
+	#   pxH        the new height in pixels
 	#   returns    1 when the request was accepted, 0 when refused or ignored; SetSizeQ returns the
 	#              window
 	#   note       it drives the same path as dragging an edge
@@ -253,30 +253,30 @@ class stzWindow from stzObject
 	#              ignored
 	#   see        WasResized, Poll
 	#@ aka  Resize from code. The size lands at the next Poll(), which is also where the swapchain reconfigures -- so this drives exactly the path a dragged window edge drives, and that is why it exists: without it the resize path could only ever be tested by a person with a mouse.
-	def SetSize(pnW, pnH)
-		if @nId = 0 or NOT (isNumber(pnW) and isNumber(pnH))
+	def SetSize(pxW, pxH)
+		if @nId = 0 or not (IsNumber(pxW) and IsNumber(pxH))
 			return 0
-		ok
-		if pnW < 1 or pnH < 1
+		end
+		if Float(pxW) < 1.0f or Float(pxH) < 1.0f
 			StzRaise("stzWindow.SetSize: a window needs a positive size.")
-		ok
-		return StzEngineWindowSetSize(@nId, pnW, pnH) = 0
-
+		end
+		return StzEngineWindowSetSize(@nId, pxW, pxH) = 0
+	end
 	def SetSizeQ(pnW, pnH)
-		This.SetSize(pnW, pnH)
-		return This
-
+		this.SetSize(pnW, pnH)
+		return this
+	end
 	# TRUE if the size changed during the last frame, so the picture can be laid out again before drawing.
 	#
 	#   returns    1 or 0
 	#   see        SetSize, Poll
 	#@ aka  TRUE for the frame in which the user finished resizing. The surface is reconfigured HERE rather than in Draw(), so a caller that wants to re-lay-out its picture can do so before anything is drawn at the new size.
-	def WasResized()
+	def WasResized
 		if @nId = 0
 			return 0
-		ok
+		end
 		return StzEngineWindowWasResized(@nId) = 1
-
+	end
 	# Reads the pending events and samples the keys, the mouse, the size and the time of this frame, and reconfigures the surface after a resize.
 	#
 	#   returns    nothing; PollQ returns the window
@@ -284,49 +284,49 @@ class stzWindow from stzObject
 	#              instant
 	#   see        DeltaTime, KeyPressed, IsOpen
 	#@ aka  -- the frame -----------------------------------------------------------
-	def Poll()
+	def Poll
 		if @nId = 0
 			return
-		ok
+		end
 		StzEngineWindowPoll(@nId)
 		if @nSurf != 0 and StzEngineWindowWasResized(@nId) = 1
 			StzEngineGpuSurfaceResize(@nSurf,
 				StzEngineWindowWidth(@nId), StzEngineWindowHeight(@nId))
-		ok
-
-	def PollQ()
-		This.Poll()
-		return This
-
+		end
+	end
+	def PollQ
+		this.Poll()
+		return this
+	end
 	# Returns the seconds that passed between the last two Poll calls, the number to multiply speeds by.
 	#
 	#   returns    a number of seconds; 0 once freed
 	#   see        FPS, Poll
 	#@ aka  Seconds since the previous Poll(). Multiply speeds by this and motion stops depending on how fast the machine happens to be -- the one number that separates an animation from a slideshow.
-	def DeltaTime()
-		if @nId = 0 return 0 ok
-		return StzEngineWindowDeltaTime(@nId)
-
+	def DeltaTime
+		if @nId = 0 return 0 end
+		return StzPlainNumber(StzEngineWindowDeltaTime(@nId))
+	end
 	# Returns how many frames Draw has put on the screen so far.
 	#
 	#   returns    a number
 	#   see        Draw, FPS
-	def FrameCount()
+	def FrameCount
 		return @nFramesDrawn
-
+	end
 	# Returns the frame rate implied by the last frame alone, one divided by DeltaTime.
 	#
 	#   returns    a number; 0 when no time has passed
 	#   note       it is an instant rate that jitters; average it for a steady figure
 	#   see        DeltaTime
 	#@ aka  Frames per second implied by the last frame's delta. An INSTANT rate, not an average -- it jitters, and a caller that wants a smooth number should average it themselves rather than be handed a lie.
-	def FPS()
-		_nD_ = This.DeltaTime()
-		if _nD_ <= 0
+	def FPS
+		nD = this.DeltaTime()
+		if nD <= 0
 			return 0
-		ok
-		return 1 / _nD_
-
+		end
+		return StzPlainNumber(1.0f / Float(nD))
+	end
 	# Draw a canvas (2D) or a scene (3D) into the window and show it.
 	# Returns TRUE when a frame actually reached the screen; FALSE when the
 	# swapchain refused this one (a minimised window, a display change) --
@@ -338,57 +338,57 @@ class stzWindow from stzObject
 	#
 	# It is the frame graph's idea at the window's own scale: an acquired
 	# frame can carry more than one pass.
-	def DrawXT(poThing, poOverlay)
+	def DrawXT(poThing, pxOverlay)
 		if @nId = 0 or @nSurf = 0
 			return 0
-		ok
-		_nT_ = StzEngineGpuSurfaceAcquire(@nSurf)
-		if _nT_ = 0
+		end
+		nT = StzEngineGpuSurfaceAcquire(@nSurf)
+		if nT = 0
 			return 0
-		ok
-		_nFmt_ = 0
+		end
+		nFmt = 0
 		if StzEngineGpuSurfaceFormatName(@nSurf) = "bgra8"
-			_nFmt_ = 1
-		ok
-		_nW_ = StzEngineWindowWidth(@nId)
-		_nH_ = StzEngineWindowHeight(@nId)
+			nFmt = 1
+		end
+		nW = StzEngineWindowWidth(@nId)
+		nH = StzEngineWindowHeight(@nId)
 
-		_bOk_ = 0
-		_cKind_ = StzDrawableKind(poThing)
-		if _cKind_ = :Canvas
-			if poThing.Width() != _nW_ or poThing.Height() != _nH_
-				poThing.Resize(_nW_, _nH_)
-			ok
+		bOk = false
+		tKind = StzDrawableKind(poThing)
+		if tKind = :canvas
+			if poThing.Width() != nW or poThing.Height() != nH
+				poThing.Resize(nW, nH)
+			end
 			poThing.Flush()
-			_bOk_ = StzEngineGpuSceneDrawToTarget(poThing.Id_(), _nT_, _nFmt_, _nW_, _nH_) = 1
-		but _cKind_ = :Scene
+			bOk = StzEngineGpuSceneDrawToTarget(poThing.Id_(), nT, nFmt, nW, nH) = 1
+		elseif tKind = :scene
 			# Same reason as the canvas above, and it was missing here.
 			# The engine retargets a 3D scene by itself, so the picture
 			# was always right -- but the FACE went on reporting its
 			# construction size, and both `Project()` and the GUI plane's
 			# in-scene raycast divide by it. In a resized window every
 			# click would land somewhere else, silently.
-			if poThing.Width() != _nW_ or poThing.Height() != _nH_
-				poThing.Resize(_nW_, _nH_)
-			ok
-			_bOk_ = StzEngineGpuScene3dDrawToTarget(poThing.Id_(), _nT_, _nFmt_, _nW_, _nH_) = 1
-		ok
+			if poThing.Width() != nW or poThing.Height() != nH
+				poThing.Resize(nW, nH)
+			end
+			bOk = StzEngineGpuScene3dDrawToTarget(poThing.Id_(), nT, nFmt, nW, nH) = 1
+		end
 
 		# the overlay is a CANVAS, drawn over whatever landed above
-		if isObject(poOverlay) and StzDrawableKind(poOverlay) = :Canvas
-			if poOverlay.Width() != _nW_ or poOverlay.Height() != _nH_
-				poOverlay.Resize(_nW_, _nH_)
-			ok
-			poOverlay.Flush()
-			StzEngineGpuSceneDrawOverTarget(poOverlay.Id_(), _nT_, _nFmt_, _nW_, _nH_)
-		ok
+		if IsObject(pxOverlay) and StzDrawableKind(pxOverlay) = :canvas
+			if pxOverlay.Width() != nW or pxOverlay.Height() != nH
+				pxOverlay.Resize(nW, nH)
+			end
+			pxOverlay.Flush()
+			StzEngineGpuSceneDrawOverTarget(pxOverlay.Id_(), nT, nFmt, nW, nH)
+		end
 
 		StzEngineGpuSurfacePresent(@nSurf)
-		if _bOk_
+		if bOk
 			@nFramesDrawn++
-		ok
-		return _bOk_
-
+		end
+		return bOk
+	end
 	# Draws a canvas or a 3D scene into the window and shows it, resizing the drawable to the window if their sizes differ.
 	#
 	#   poThing    a stzCanvas or a stzScene to render
@@ -402,195 +402,195 @@ class stzWindow from stzObject
 	def Draw(poThing)
 		if @nId = 0 or @nSurf = 0
 			return 0
-		ok
+		end
 
-		_nT_ = StzEngineGpuSurfaceAcquire(@nSurf)
-		if _nT_ = 0
+		nT = StzEngineGpuSurfaceAcquire(@nSurf)
+		if nT = 0
 			return 0
-		ok
+		end
 
-		_nFmt_ = 0
+		nFmt = 0
 		if StzEngineGpuSurfaceFormatName(@nSurf) = "bgra8"
-			_nFmt_ = 1
-		ok
-		_nW_ = StzEngineWindowWidth(@nId)
-		_nH_ = StzEngineWindowHeight(@nId)
+			nFmt = 1
+		end
+		nW = StzEngineWindowWidth(@nId)
+		nH = StzEngineWindowHeight(@nId)
 
-		_bOk_ = 0
-		_cKind_ = StzDrawableKind(poThing)
-		if _cKind_ = :Canvas
+		bOk = false
+		tKind = StzDrawableKind(poThing)
+		if tKind = :canvas
 			# Keep the FACE's idea of its size equal to the engine's. The
 			# engine retargets either way; without this the canvas would
 			# keep reporting the size it was constructed with.
-			if poThing.Width() != _nW_ or poThing.Height() != _nH_
-				poThing.Resize(_nW_, _nH_)
-			ok
+			if poThing.Width() != nW or poThing.Height() != nH
+				poThing.Resize(nW, nH)
+			end
 			# the canvas keeps ONE pending shape so FillQ can reach it;
 			# post it before drawing or the last shape is invisible
 			poThing.Flush()
-			_bOk_ = StzEngineGpuSceneDrawToTarget(poThing.Id_(), _nT_, _nFmt_, _nW_, _nH_) = 1
-		but _cKind_ = :Scene
+			bOk = StzEngineGpuSceneDrawToTarget(poThing.Id_(), nT, nFmt, nW, nH) = 1
+		elseif tKind = :scene
 			# Same reason as the canvas above, and it was missing here.
 			# The engine retargets a 3D scene by itself, so the picture
 			# was always right -- but the FACE went on reporting its
 			# construction size, and both `Project()` and the GUI plane's
 			# in-scene raycast divide by it. In a resized window every
 			# click would land somewhere else, silently.
-			if poThing.Width() != _nW_ or poThing.Height() != _nH_
-				poThing.Resize(_nW_, _nH_)
-			ok
-			_bOk_ = StzEngineGpuScene3dDrawToTarget(poThing.Id_(), _nT_, _nFmt_, _nW_, _nH_) = 1
-		ok
+			if poThing.Width() != nW or poThing.Height() != nH
+				poThing.Resize(nW, nH)
+			end
+			bOk = StzEngineGpuScene3dDrawToTarget(poThing.Id_(), nT, nFmt, nW, nH) = 1
+		end
 
 		# Present regardless: an acquired frame MUST be presented or the
 		# swapchain runs out of images and every later frame is refused.
 		StzEngineGpuSurfacePresent(@nSurf)
-		if _bOk_
+		if bOk
 			@nFramesDrawn++
-		ok
-		return _bOk_
-
+		end
+		return bOk
+	end
 	# TRUE if the key is held down, on every frame of the hold, which suits movement.
 	#
-	#   pKey       a key name such as :Escape or :Space, or a GLFW key code
+	#   pxKey      a key name such as :Escape or :Space, or a GLFW key code
 	#   returns    1 or 0
 	#   warning    raises an error naming a key it does not know; returns 0 once freed
 	#   see        KeyPressed
 	#@ aka  -- input ---------------------------------------------------------------
-	def KeyDown(pKey)
-		return This._Key(pKey, 0)
-
+	def KeyDown(pxKey)
+		return this._Key(pxKey, false)
+	end
 	# TRUE if the key went down during the last frame, once for each physical press, which suits commands.
 	#
-	#   pKey       a key name such as :Escape or :Space, or a GLFW key code
+	#   pxKey      a key name such as :Escape or :Space, or a GLFW key code
 	#   returns    1 or 0
 	#   warning    raises an error naming a key it does not know; returns 0 once freed
 	#   see        KeyDown
-	def KeyPressed(pKey)
-		return This._Key(pKey, 1)
-
-	def _Key(pKey, pbEdge)
+	def KeyPressed(pxKey)
+		return this._Key(pxKey, true)
+	end
+	def _Key(pxKey, pbEdge)
 		if @nId = 0
 			return 0
-		ok
-		_nK_ = pKey
-		if isString(_nK_)
-			_nK_ = StzWindowKeyCode(_nK_)
-		ok
-		if _nK_ < 0
-			StzRaise("stzWindow: I do not know the key :" + pKey +
+		end
+		xK = pxKey
+		if IsString(xK)
+			xK = StzWindowKeyCode(xK)
+		end
+		if xK < 0
+			StzRaise("stzWindow: I do not know the key :" + String(pxKey) +
 				 ". Pass a GLFW key code if it is an unusual one.")
-		ok
+		end
 		if pbEdge
-			return StzEngineWindowKeyPressed(@nId, _nK_) = 1
-		ok
-		return StzEngineWindowKeyDown(@nId, _nK_) = 1
-
+			return StzEngineWindowKeyPressed(@nId, xK) = 1
+		end
+		return StzEngineWindowKeyDown(@nId, xK) = 1
+	end
 	# Returns the horizontal position of the mouse in the window, in pixels, as sampled at the last Poll.
 	#
 	#   returns    a number; 0 once freed
 	#   see        MouseY, MousePosition
-	def MouseX()
-		if @nId = 0 return 0 ok
-		return StzEngineWindowMouseX(@nId)
-
+	def MouseX
+		if @nId = 0 return 0 end
+		return StzPlainNumber(StzEngineWindowMouseX(@nId))
+	end
 	# Returns the vertical position of the mouse in the window, in pixels, as sampled at the last Poll.
 	#
 	#   returns    a number; 0 once freed
 	#   see        MouseX, MousePosition
-	def MouseY()
-		if @nId = 0 return 0 ok
-		return StzEngineWindowMouseY(@nId)
-
+	def MouseY
+		if @nId = 0 return 0 end
+		return StzPlainNumber(StzEngineWindowMouseY(@nId))
+	end
 	# Returns the mouse position as a pair, sampled at the last Poll.
 	#
 	#   returns    a list [ x, y ]
 	#   see        MouseX, MouseY
-	def MousePosition()
-		return [ This.MouseX(), This.MouseY() ]
-
+	def MousePosition
+		return [ this.MouseX(), this.MouseY() ]
+	end
 	# TRUE if the mouse button is held down, counting the buttons the way a person does.
 	#
-	#   pnButton   1 for left, 2 for right, 3 for middle
+	#   pxButton   1 for left, 2 for right, 3 for middle
 	#   returns    1 or 0
 	#   warning    a value that is not a number, or below 1, is read as the left button
 	#   see        MouseClicked
 	#@ aka  button: 1 = left, 2 = right, 3 = middle (as a person counts them, not as the C API indexes them)
-	def MouseDown(pnButton)
-		if @nId = 0 return 0 ok
-		return StzEngineWindowMouseDown(@nId, This._Btn(pnButton)) = 1
-
+	def MouseDown(pxButton)
+		if @nId = 0 return 0 end
+		return StzEngineWindowMouseDown(@nId, this._Btn(pxButton)) = 1
+	end
 	# TRUE if the mouse button went down during the last frame.
 	#
-	#   pnButton   1 for left, 2 for right, 3 for middle
+	#   pxButton   1 for left, 2 for right, 3 for middle
 	#   returns    1 or 0
 	#   see        MouseDown
-	def MouseClicked(pnButton)
-		if @nId = 0 return 0 ok
-		return StzEngineWindowMouseClicked(@nId, This._Btn(pnButton)) = 1
-
-	def _Btn(pnButton)
-		if NOT isNumber(pnButton)
+	def MouseClicked(pxButton)
+		if @nId = 0 return 0 end
+		return StzEngineWindowMouseClicked(@nId, this._Btn(pxButton)) = 1
+	end
+	def _Btn(pxButton)
+		if not IsNumber(pxButton)
 			return 0
-		ok
-		if pnButton < 1
+		end
+		if pxButton < 1
 			return 0
-		ok
-		return pnButton - 1
-
+		end
+		return pxButton - 1
+	end
 	# Turns synchronisation with the screen refresh on or off, off being the way to measure the true cost of a frame.
 	#
-	#   pbOn       1 to cap the loop at the screen refresh, 0 to run as fast as the card allows
+	#   pxOn       1 to cap the loop at the screen refresh, 0 to run as fast as the card allows
 	#   returns    1 when the mode changed, 0 when the card refused or there is no surface
 	#   warning    the setting is kept only when the card accepted it
 	#   see        VSync
 	#@ aka  -- presentation knobs --------------------------------------------------
-	def SetVSync(pbOn)
+	def SetVSync(pxOn)
 		if @nSurf = 0
 			return 0
-		ok
-		_nMode_ = 0
-		if pbOn = 0
-			_nMode_ = 1
-		ok
-		if StzEngineGpuSurfaceSetPresentMode(@nSurf, _nMode_) != 0
+		end
+		nMode = 0
+		if not StzIsTrue(pxOn)
+			nMode = 1
+		end
+		if StzEngineGpuSurfaceSetPresentMode(@nSurf, nMode) != 0
 			return 0
-		ok
-		@bVSync = pbOn
+		end
+		@bVSync = StzIsTrue(pxOn)
 		return 1
-
+	end
 	# Returns whether synchronisation with the screen refresh is on.
 	#
 	#   returns    1 or 0; 1 on a new window
 	#   see        SetVSync
-	def VSync()
+	def VSync
 		return @bVSync
-
+	end
 	# Returns the pixel format name of the drawing surface.
 	#
 	#   returns    a text such as bgra8; empty text when there is no surface
 	#   see        Stats, CanDraw
-	def SurfaceFormat()
+	def SurfaceFormat
 		if @nSurf = 0
 			return ""
-		ok
+		end
 		return StzEngineGpuSurfaceFormatName(@nSurf)
-
+	end
 	# Returns the surface's counters: width, height, frames presented, reconfigurations, frame held and present mode.
 	#
 	#   returns    a list of six numbers; [ ] when there is no surface
 	#   see        SurfaceFormat, FrameCount
 	#@ aka  [ width, height, framesPresented, reconfigures, frameHeld, presentMode ]
-	def Stats()
+	def Stats
 		if @nSurf = 0
 			return []
-		ok
-		_a_ = []
-		for _i_ = 0 to 5
-			_a_ + StzEngineGpuSurfaceStat(@nSurf, _i_)
-		next
-		return _a_
-
+		end
+		xA = []
+		for i = 0 to 5
+			xA + StzEngineGpuSurfaceStat(@nSurf, i)
+		end
+		return xA
+	end
 	# Shows a still picture in the window and waits until Escape is pressed or the window is closed.
 	#
 	#   poThing    a stzCanvas or a stzScene to show
@@ -599,60 +599,62 @@ class stzWindow from stzObject
 	#   see        Draw, EachFrame
 	#@ aka  -- the two convenience loops -------------------------------------------
 	def Show(poThing)
-		while This.IsOpen()
-			This.Poll()
-			if This.KeyPressed(:Escape)
-				This.Close()
+		while StzIsTrue(this.IsOpen())
+			this.Poll()
+			if StzIsTrue(this.KeyPressed(:escape))
+				this.Close()
 				exit
-			ok
-			This.Draw(poThing)
+			end
+			this.Draw(poThing)
 		end
-		return This.FrameCount()
-
+		return this.FrameCount()
+	end
 	# Runs a frame loop that polls, then calls a function with this window, until the window closes; Escape closes it.
 	#
-	#   pFunc      a function taking the window, which updates and draws one frame
+	#   pxFunc     a function taking the window, which updates and draws one frame
 	#   returns    the number of frames drawn
 	#   note       blocks until the user closes the window
 	#   warning    raises an error when the argument is not a function
 	#   see        Show, Poll, Draw
 	#@ aka  Run a frame loop, calling pFunc(This) once per frame until the window closes. The anonymous function does the updating and the drawing; this only owns the pump. Escape closes, because a window with no way out is a bug in every program that ever shipped one.
-	def EachFrame(pFunc)
-		if NOT isFunction(pFunc)
+	def EachFrame(pxFunc)
+		if not IsFunction(pxFunc)
 			StzRaise("EachFrame: give me a function taking the window.")
-		ok
-		while This.IsOpen()
-			This.Poll()
-			if This.KeyPressed(:Escape)
-				This.Close()
-				exit
-			ok
-			call pFunc(This)
 		end
-		return This.FrameCount()
-
+		while StzIsTrue(this.IsOpen())
+			this.Poll()
+			if StzIsTrue(this.KeyPressed(:escape))
+				this.Close()
+				exit
+			end
+			call pxFunc(this)
+		end
+		return this.FrameCount()
+	end
 	# Asks the window to close, which makes IsOpen answer 0 at the next check.
 	#
 	#   returns    nothing
 	#   note       it does not release the window; call Free for that
 	#   see        IsOpen, Free
 	#@ aka  -- lifetime ------------------------------------------------------------
-	def Close()
+	def Close
 		if @nId != 0
 			StzEngineWindowRequestClose(@nId)
-		ok
-
+		end
+	end
 	# Releases the drawing surface and the window, after which every query answers 0 or empty.
 	#
 	#   returns    nothing
 	#   note       call it when done, as the engine holds the window until then
 	#   see        Close
-	def Free()
+	def Free
 		if @nSurf != 0
 			StzEngineGpuSurfaceFree(@nSurf)
 			@nSurf = 0
-		ok
+		end
 		if @nId != 0
 			StzEngineWindowFree(@nId)
 			@nId = 0
-		ok
+		end
+	end
+end

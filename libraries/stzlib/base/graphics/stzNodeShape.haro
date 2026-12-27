@@ -1,0 +1,659 @@
+#---------------------------------------------------------------------------#
+#  STZNODESHAPE -- graphviz's node vocabulary, drawn on an stzCanvas         #
+#---------------------------------------------------------------------------#
+#
+#     StzDrawNodeShape(oCanvas, :Hexagon, 100, 80, 120, 60)
+#     ? StzNodeShapeNames()        # the 46 this speaks
+#
+# WHY THIS EXISTS. `stzDiagram` can only be SEEN by shelling out to
+# dot.exe, which is why SOFTANZA_GRAPH_PLANE_PLAN.md section 3 refused to
+# replace it "until GG1's kill criterion is actually met". GG1 met it. The
+# remaining blocker was never layout -- it was that a diagram node can be
+# any of twenty-four shapes and the canvas could draw three of them.
+#
+# Measured before building: of the 24, twenty are a CIRCLE, a RECT or a
+# POLYGON, all of which stzCanvas already drew. The other four -- ellipse,
+# egg, cylinder, doublecircle -- all needed ONE missing primitive, and so
+# stzCanvas gained AddEllipse (engine-tessellated, both tiers agreeing by
+# construction because the engine builds it as a polygon).
+#
+# GROWN SINCE: the UML actor and bar, BPMN's four event glyphs, the seven
+# electric symbols, and the seven network glyphs (cloud, router, switch,
+# firewall, server, host, access point) -- forty-six names, listed by
+# StzNodeShapeNames() and drawn on one sheet by gg_nodeshapes.ring.
+#
+# So this file is a VOCABULARY, not a renderer. Every shape below is
+# composed from primitives that already existed or from that single
+# addition; nothing here draws pixels itself, which is why the SVG and PNG
+# tiers cannot disagree about a shape.
+#
+# The box given is the shape's BOUNDING BOX (x, y = top-left), so a caller
+# laying out nodes reasons in boxes and never in shape-specific geometry.
+
+# HOW MUCH OF ITS BOX A GLYPH ACTUALLY PAINTS, as half-extents from
+# the centre.
+#
+# A cell fills its box, so for most shapes the answer is the box. The
+# electric symbols do not: a resistor asked for 68x110 paints a body
+# 30x62 and spends the rest on leads, which are wire and not part.
+# Anything measuring a distance from such a glyph -- a name's gap, most
+# of all -- measures from paper nobody drew on, and the same nominal
+# gap then LOOKS different beside a resistor and beside a junction dot,
+# whose box IS its ink. That is what the Principal saw when four gaps
+# set to one number still read as four.
+#
+# The fractions are the ones the drawing above uses, and they belong
+# here for that reason: a glyph that changes its proportions changes
+# this in the same edit.
+func StzNodeShapeInk(ptShape, pnW, pnH)
+	xIsS = StzLower(String(ptShape))
+	if (IsString(xIsS) and xIsS = "resistor") or (IsString(xIsS) and xIsS = "inductor")
+		if pnW >= pnH  return [ Float(pnW) * 0.28f, Float(pnH) * 0.22f ]  end
+		return [ Float(pnW) * 0.22f, Float(pnH) * 0.28f ]
+	end
+	if (IsString(xIsS) and xIsS = "capacitor")
+		if pnW >= pnH  return [ Float(pnW) * 0.06f, Float(pnH) * 0.32f ]  end
+		return [ Float(pnW) * 0.32f, Float(pnH) * 0.06f ]
+	end
+	if (IsString(xIsS) and xIsS = "source")
+		xIsR = Float(Min([ pnW, pnH ])) * 0.30f
+		return [ xIsR, xIsR ]
+	end
+	# a ground paints from its top down to 0.82 of its height, so it is
+	# not centred in its box; 0.41 is that reach taken symmetrically,
+	# which is what a gap measured from the centre needs
+	if (IsString(xIsS) and xIsS = "ground")
+		return [ Float(pnW) * 0.30f, Float(pnH) * 0.41f ]
+	end
+	return [ Float(pnW) / 2.0f, Float(pnH) / 2.0f ]
+end
+func StzNodeShapeNames
+	return [
+		:box, :rect, :square, :circle, :doublecircle, :ellipse, :egg,
+		:diamond, :triangle, :invtriangle, :trapezium, :invtrapezium,
+		:parallelogram, :house, :invhouse, :pentagon, :hexagon, :septagon,
+		:octagon, :tripleoctagon, :cylinder, :folder, :tab, :note,
+		:component, :insertion, :actor, :bar,
+		:pauseglyph, :timerglyph, :durationglyph, :parallel,
+		:resistor, :capacitor, :ground, :source, :junction,
+		:andgate, :orgate,
+		"cloud", "router", "switch", "firewall", "server", "host", "accesspoint"
+	]
+end
+func StzIsNodeShape(ptName)
+	xC = StzLower(String(ptName))
+	xNsA = StzNodeShapeNames()
+	xNsN = Len(xNsA)
+	for xNsI = 1 to xNsN
+		xS = xNsA[xNsI]
+		if StzLower(String(xS)) = xC  return 1  end
+	end
+	return 0
+end
+# Draw a shape AND say how it is painted, in one call.
+#
+# Prefer this over styling around StzDrawNodeShape. The canvas styles the
+# PENDING shape, so `FillQ(c)` immediately after drawing an edge recolours
+# THE EDGE and leaves the node with whatever default was in force -- which
+# is how the first node of a diagram came out the wrong colour while every
+# other node was right. Passing the paint in removes the ordering question
+# instead of documenting it.
+#
+# pnStrokeW = 0 means no outline.
+func StzDrawNodeShapeXT(pxCanvas, ptShape, pnX, pnY, pnW, pnH, pxFill, ptStroke, pxStrokeW)
+	if not IsObject(pxCanvas)
+		StzRaise("StzDrawNodeShapeXT: give me a canvas to draw on.")
+	end
+	pxCanvas.Flush()                 # nothing pending -> these set DEFAULTS
+	pxCanvas.Fill(pxFill)
+	if IsNumber(pxStrokeW) and Float(pxStrokeW) > 0.0f
+		pxCanvas.Stroke(ptStroke, pxStrokeW)
+	end
+	return StzDrawNodeShape(pxCanvas, ptShape, pnX, pnY, pnW, pnH)
+end
+# Draw one node shape into its bounding box. The canvas's CURRENT fill and
+# stroke apply, exactly as they do for a bare AddRect -- a shape is not a
+# style, and keeping those separate is what lets a diagram theme every
+# shape the same way.
+func StzDrawNodeShape(pxCanvas, ptShape, pxX, pxY, pxW, pxH)
+	if not IsObject(pxCanvas)
+		StzRaise("StzDrawNodeShape: give me a canvas to draw on.")
+	end
+	if not (IsNumber(pxX) and IsNumber(pxY) and IsNumber(pxW) and IsNumber(pxH))
+		StzRaise("StzDrawNodeShape: the box is x, y, width, height in pixels.")
+	end
+	if Float(pxW) <= 0.0f or Float(pxH) <= 0.0f
+		StzRaise("StzDrawNodeShape: a shape needs a box with area.")
+	end
+
+	xC = StzLower(String(ptShape))
+	if not StzIsTrue(StzIsNodeShape(xC))
+		StzRaise("StzDrawNodeShape: '" + String(xC) + "' is not a node shape. " +
+			"The vocabulary is: " + StzJoinWith(StzNodeShapeNames(), ", ") + ".")
+	end
+
+	# FLUSH FIRST, AND FLUSH AGAIN AT THE END. stzCanvas.Fill documents
+	# that "with a shape pending, Fill colours THAT shape" -- so a caller
+	# writing the natural sequence
+	#
+	#     oC.FillQ(red)   StzDrawNodeShape(oC, :Box, ...)
+	#     oC.FillQ(green) StzDrawNodeShape(oC, :Hexagon, ...)
+	#
+	# had every colour land on the PREVIOUS shape: box green, hexagon blue,
+	# ellipse red. Measured exactly that way, three shapes, three sampled
+	# pixels. A contact sheet HID it completely -- every shape still had
+	# some colour, so the picture looked right while every binding was
+	# wrong.
+	#
+	# Leaving nothing pending on both sides means Fill/Stroke around a call
+	# set the canvas DEFAULTS, which is what the sequence above reads as.
+	pxCanvas.Flush()
+
+	xX = pxX  xY = pxY  xW = pxW  xH = pxH
+	xCx = Float(xX) + Float(xW) / 2.0f
+	xCy = Float(xY) + Float(xH) / 2.0f
+
+	switch xC
+
+	case "box"
+		pxCanvas.AddRect(xX, xY, xW, xH)
+	case "rect"
+		pxCanvas.AddRect(xX, xY, xW, xH)
+	case "square"
+		# a square fits INSIDE the box, centred -- a caller who asked for a
+		# square and got a rectangle would have to check every call site
+		xS = Min([xW, xH])
+		pxCanvas.AddRect(xCx - Float(xS) / 2.0f, xCy - Float(xS) / 2.0f, xS, xS)
+	case "circle"
+		pxCanvas.AddCircle(xCx, xCy, Float(Min([xW, xH])) / 2.0f)
+	case "doublecircle"
+		xR = Float(Min([xW, xH])) / 2.0f
+		pxCanvas.AddCircle(xCx, xCy, xR)
+		pxCanvas.AddCircle(xCx, xCy, xR * 0.82f)
+	case "ellipse"
+		pxCanvas.AddEllipse(xCx, xCy, Float(xW) / 2.0f, Float(xH) / 2.0f)
+	case "egg"
+		# graphviz's egg is an ellipse fatter at the bottom. Drawn as a
+		# polygon from the ellipse equation with the radius modulated by
+		# height, because an egg is not composable from two ellipses
+		# without a visible seam where they meet.
+		xP = []
+		for xI = 0 to 47
+			xT = 2.0f * 3.141592653589793f * Float(xI) / 48.0f
+			xSy = Sin(xT)
+			xK = 1.0f + 0.18f * Float(xSy)
+			xP + (xCx + (Float(xW) / 2.0f) * Float(Cos(xT)) * Float(xK))
+			xP + (xCy + (Float(xH) / 2.0f) * Float(xSy))
+		end
+		pxCanvas.AddPolygon(xP)
+	#-- DN17, the fault-tree gates -----------------------------------------
+	#
+	# Read as VALUES like the electric set: an analyst reads AND or OR
+	# off the outline. Both are drawn for a top-down tree -- the event
+	# above, the inputs below -- and both are sampled polygons, because a
+	# gate is not composable from a rectangle and an ellipse without a
+	# seam where they meet.
+	#
+	# AND: a flat bottom, straight sides, a round top.
+	case "andgate"
+		xP = []
+		xAy = Float(xY) + Float(xH) * 0.5f
+		xP + xX          xP + (Float(xY) + Float(xH))
+		xP + (Float(xX) + Float(xW))  xP + (Float(xY) + Float(xH))
+		for xI = 0 to 24
+			xT = 3.141592653589793f * Float(xI) / 24.0f
+			xP + (xCx + (Float(xW) / 2.0f) * Float(Cos(xT)))
+			xP + (xAy - (Float(xH) * 0.5f) * Float(Sin(xT)))
+		end
+		pxCanvas.AddPolygon(xP)
+	# OR: a pointed arch, and a bottom that curves up into the shape --
+	# the shield every fault-tree standard draws.
+	case "orgate"
+		xP = []
+		xOy = Float(xY) + Float(xH) * 0.45f
+		# the concave bottom, left to right, bowing up
+		for xI = 0 to 16
+			xT = Float(xI) / 16.0f
+			xP + (Float(xX) + Float(xW) * xT)
+			xP + (Float(xY) + Float(xH) * 0.82f - Float(xH) * 0.22f * Float(Sin(3.141592653589793f * xT)))
+		end
+		# the right side up, the arch over the top, the left side down
+		for xI = 0 to 24
+			xT = 3.141592653589793f * Float(xI) / 24.0f
+			xP + (xCx + (Float(xW) / 2.0f) * Float(Cos(xT)))
+			xP + (xOy - (Float(xH) * 0.45f) * Float(Sin(xT)) * (1.0f - 0.35f * Float(Sin(xT))) - Float(xH) * 0.16f * Float(Sin(xT)) * Float(Sin(xT)))
+		end
+		pxCanvas.AddPolygon(xP)
+		# ...AND THE INPUT STEM REACHES THE CURVE. The concave bottom
+		# rises to 0.60 of the box at the centre while a line attaches at
+		# the box's bottom, so 0.40 of the box showed as paper between
+		# the gate and the line leaving it -- the Principal asked whether
+		# the gap was meant. It was not: the standard draws the input
+		# line up into the shield, and so does this.
+		pxCanvas.AddLine(xCx, Float(xY) + Float(xH) * 0.60f, xCx, Float(xY) + Float(xH))
+	case "diamond"
+		pxCanvas.AddPolygon([ xCx, xY, Float(xX) + Float(xW), xCy, xCx, Float(xY) + Float(xH), xX, xCy ])
+	case "triangle"
+		pxCanvas.AddPolygon([ xCx, xY, Float(xX) + Float(xW), Float(xY) + Float(xH), xX, Float(xY) + Float(xH) ])
+	case "invtriangle"
+		pxCanvas.AddPolygon([ xX, xY, Float(xX) + Float(xW), xY, xCx, Float(xY) + Float(xH) ])
+	case "trapezium"
+		xI = Float(xW) * 0.22f
+		pxCanvas.AddPolygon([ Float(xX) + Float(xI), xY, Float(xX) + Float(xW) - Float(xI), xY,
+			Float(xX) + Float(xW), Float(xY) + Float(xH), xX, Float(xY) + Float(xH) ])
+	case "invtrapezium"
+		xI = Float(xW) * 0.22f
+		pxCanvas.AddPolygon([ xX, xY, Float(xX) + Float(xW), xY,
+			(Float(xX) + Float(xW)) - Float(xI), Float(xY) + Float(xH), Float(xX) + Float(xI), Float(xY) + Float(xH) ])
+	case "parallelogram"
+		xI = Float(xW) * 0.2f
+		pxCanvas.AddPolygon([ Float(xX) + Float(xI), xY, Float(xX) + Float(xW), xY,
+			(Float(xX) + Float(xW)) - Float(xI), Float(xY) + Float(xH), xX, Float(xY) + Float(xH) ])
+	case "house"
+		xR = Float(xH) * 0.35f
+		pxCanvas.AddPolygon([ xCx, xY, Float(xX) + Float(xW), Float(xY) + xR,
+			Float(xX) + Float(xW), Float(xY) + Float(xH), xX, Float(xY) + Float(xH), xX, Float(xY) + xR ])
+	case "invhouse"
+		xR = Float(xH) * 0.35f
+		pxCanvas.AddPolygon([ xX, xY, Float(xX) + Float(xW), xY,
+			Float(xX) + Float(xW), Float(xY) + Float(xH) - xR, xCx, Float(xY) + Float(xH), xX, Float(xY) + Float(xH) - xR ])
+	case "pentagon"
+		pxCanvas.AddPolygon(_StzRegularPoly(xCx, xCy, Float(xW) / 2.0f, Float(xH) / 2.0f, 5, -90))
+	case "hexagon"
+		pxCanvas.AddPolygon([ Float(xX) + Float(xW) * 0.25f, xY, Float(xX) + Float(xW) * 0.75f, xY,
+			Float(xX) + Float(xW), xCy, Float(xX) + Float(xW) * 0.75f, Float(xY) + Float(xH),
+			Float(xX) + Float(xW) * 0.25f, Float(xY) + Float(xH), xX, xCy ])
+	case "septagon"
+		pxCanvas.AddPolygon(_StzRegularPoly(xCx, xCy, Float(xW) / 2.0f, Float(xH) / 2.0f, 7, -90))
+	case "octagon"
+		pxCanvas.AddPolygon(_StzRegularPoly(xCx, xCy, Float(xW) / 2.0f, Float(xH) / 2.0f, 8, -112.5f))
+	case "tripleoctagon"
+		pxCanvas.AddPolygon(_StzRegularPoly(xCx, xCy, Float(xW) / 2.0f, Float(xH) / 2.0f, 8, -112.5f))
+		pxCanvas.AddPolygon(_StzRegularPoly(xCx, xCy, Float(xW) * 0.42f, Float(xH) * 0.42f, 8, -112.5f))
+		pxCanvas.AddPolygon(_StzRegularPoly(xCx, xCy, Float(xW) * 0.34f, Float(xH) * 0.34f, 8, -112.5f))
+	case "cylinder"
+		# a database: a body with an elliptical cap. The cap is drawn LAST
+		# so it sits on top of the body rather than being covered by it.
+		#
+		# THE CAP IS BOUNDED BY THE WIDTH, not by the height alone. A cap of
+		# h*0.13 is right in the friendly 140x100 box every shape was first
+		# drawn in, and wrong the moment a diagram hands over a tall narrow
+		# one: at 26x200 it made the cap 26px deep and 13px across -- an
+		# ellipse TALLER than it is wide, which is not a circle seen in
+		# perspective from any angle, so the thing stopped reading as a
+		# cylinder at all. Capping at w*0.35 keeps the foreshortening on the
+		# only side that can express it.
+		nRy = Min([ Float(xH) * 0.13f, Float(xW) * 0.35f ])
+		pxCanvas.AddRect(xX, Float(xY) + Float(nRy), xW, Float(xH) - (2.0f * Float(nRy)))
+		pxCanvas.AddEllipse(xCx, Float(xY) + Float(xH) - Float(nRy), Float(xW) / 2.0f, nRy)
+		pxCanvas.AddEllipse(xCx, Float(xY) + Float(nRy), Float(xW) / 2.0f, nRy)
+	case "folder"
+		xT = Float(xH) * 0.16f
+		pxCanvas.AddPolygon([ xX, Float(xY) + xT, Float(xX) + Float(xW) * 0.4f, Float(xY) + xT,
+			Float(xX) + Float(xW) * 0.47f, xY, Float(xX) + Float(xW), xY,
+			Float(xX) + Float(xW), Float(xY) + Float(xH), xX, Float(xY) + Float(xH) ])
+	case "tab"
+		xT = Float(xH) * 0.18f
+		pxCanvas.AddPolygon([ xX, xY, Float(xX) + Float(xW) * 0.38f, xY,
+			Float(xX) + Float(xW) * 0.38f, Float(xY) + xT, Float(xX) + Float(xW), Float(xY) + xT,
+			Float(xX) + Float(xW), Float(xY) + Float(xH), xX, Float(xY) + Float(xH) ])
+	case "note"
+		nF = Float(Min([xW, xH])) * 0.24f
+		pxCanvas.AddPolygon([ xX, xY, Float(xX) + Float(xW) - nF, xY,
+			Float(xX) + Float(xW), Float(xY) + nF, Float(xX) + Float(xW), Float(xY) + Float(xH), xX, Float(xY) + Float(xH) ])
+	# THE WAITING FAMILY, AND THE PARALLEL PROCESS -- DRAKON's real-time
+	# icons, drawn from the language's own icon table.
+	#
+	# The family resemblance is deliberate and is the table's: pause,
+	# start-timer and period are all trapezoids narrowing to the foot,
+	# distinguished by what is drawn INSIDE them. A reader learns the
+	# family once and then reads the mark. This profile had drawn all
+	# three as HEXAGONS, which is the question's glyph -- so three icons
+	# that mean "wait" wore the glyph that means "answer yes or no", and
+	# only the wires said otherwise.
+	case "pauseglyph"
+		xI = Float(xW) * 0.18f
+		pxCanvas.AddPolygon([ xX, xY, Float(xX) + Float(xW), xY,
+			(Float(xX) + Float(xW)) - Float(xI), Float(xY) + Float(xH), Float(xX) + Float(xI), Float(xY) + Float(xH) ])
+		# LOW, CLEAR OF THE TEXT. The first version ruled the icon across
+		# its middle and struck through the word inside it -- the same
+		# fault as the timer's diagonal, in the glyph written one minute
+		# after it. Fixing one mark and not re-checking the two written
+		# beside it is how a defect survives its own repair.
+		pxCanvas.AddLine(Float(xX) + Float(xI) * 1.5f, Float(xY) + Float(xH) * 0.82f,
+			(Float(xX) + Float(xW)) - Float(xI) * 1.5f, Float(xY) + Float(xH) * 0.82f)
+	case "timerglyph"
+		xI = Float(xW) * 0.18f
+		pxCanvas.AddPolygon([ xX, xY, Float(xX) + Float(xW), xY,
+			(Float(xX) + Float(xW)) - Float(xI), Float(xY) + Float(xH), Float(xX) + Float(xI), Float(xY) + Float(xH) ])
+		# A CORNER MARK, NOT A DIAGONAL ACROSS THE ICON. Drawn corner to
+		# corner it struck straight through the icon's own text -- the
+		# glyph and the word competing for the same pixels, which is the
+		# defect the whole name-inside rule exists to prevent.
+		pxCanvas.AddLine(Float(xX) + Float(xI), Float(xY) + Float(xH),
+			(Float(xX) + Float(xI)) + Float(xW) * 0.13f, Float(xY) + Float(xH) * 0.70f)
+	case "durationglyph"
+		xI = Float(xW) * 0.18f
+		pxCanvas.AddPolygon([ xX, xY, Float(xX) + Float(xW), xY,
+			(Float(xX) + Float(xW)) - Float(xI), Float(xY) + Float(xH), Float(xX) + Float(xI), Float(xY) + Float(xH) ])
+		pxCanvas.AddLine(xX, xCy, Float(xX) + Float(xI) * 1.2f, xCy)
+		pxCanvas.AddLine(Float(xX) + Float(xW) - Float(xI) * 1.2f, xCy, Float(xX) + Float(xW), xCy)
+
+	# A PARALLEL PROCESS IS THE ICON DOUBLED, not a different shape. The
+	# table draws it as a box with a second box behind it, and the
+	# doubling IS the statement: this is the same kind of step, and
+	# there is more than one of it running. Drawn as a plain box -- which
+	# is what this profile did -- it was an action, and the concurrency
+	# was carried entirely by the author's choice of words.
+	case "parallel"
+		xO = Float(xW) * 0.07f
+		pxCanvas.AddRect(Float(xX) + xO, xY, Float(xW) - xO, Float(xH) - xO)
+		pxCanvas.AddRect(xX, Float(xY) + xO, Float(xW) - xO, Float(xH) - xO)
+
+	# AN INSERTION IS A CALL TO ANOTHER DIAGRAM, and DRAKON draws it as
+	# a box ruled once near each end -- the shape every flowchart
+	# notation has used for a sub-routine since before flowcharts were
+	# printed. The rules are not decoration: they say the body of this
+	# step is written down somewhere else, which is the whole content of
+	# the icon.
+	#
+	# This profile had reached for UML's COMPONENT, a box with two tabs
+	# on its left, because it was the nearest thing already drawn. It
+	# reads as a deployable part rather than as a call, and the tabs sit
+	# OUTSIDE the body -- so a wire arriving at the left border met a
+	# tab instead of the box.
+	case "insertion"
+		pxCanvas.AddRect(xX, xY, xW, xH)
+		pxCanvas.AddLine(Float(xX) + Float(xW) * 0.12f, xY,
+			Float(xX) + Float(xW) * 0.12f, Float(xY) + Float(xH))
+		pxCanvas.AddLine(Float(xX) + Float(xW) * 0.88f, xY,
+			Float(xX) + Float(xW) * 0.88f, Float(xY) + Float(xH))
+	case "component"
+		pxCanvas.AddRect(Float(xX) + Float(xW) * 0.1f, xY, Float(xW) * 0.9f, xH)
+		pxCanvas.AddRect(xX, Float(xY) + Float(xH) * 0.18f, Float(xW) * 0.22f, Float(xH) * 0.2f)
+		pxCanvas.AddRect(xX, Float(xY) + Float(xH) * 0.62f, Float(xW) * 0.22f, Float(xH) * 0.2f)
+
+	# AN ACTOR IS A PERSON, and UML draws one as a stick figure -- which
+	# is not decoration. A use case diagram's whole claim is that the
+	# things round the outside are OUTSIDE: people, and other systems
+	# acting like people. A box would say they are parts of what is
+	# being built.
+	#
+	# Drawn to the box it is given, so it scales with every other glyph:
+	# a head one fifth of the height, a body to the waist, arms across
+	# and legs apart.
+	case "actor"
+		nHr = Float(Min([ xW, xH ])) * 0.16f
+		xCx = Float(xX) + Float(xW) / 2.0f
+		pxCanvas.AddEllipse(xCx, Float(xY) + Float(xH) * 0.02f + nHr, nHr, nHr)
+		pxCanvas.AddLine(xCx, Float(xY) + Float(xH) * 0.02f + nHr * 2.0f,
+			xCx, Float(xY) + Float(xH) * 0.60f)
+		pxCanvas.AddLine(xCx - Float(xW) * 0.26f, Float(xY) + Float(xH) * 0.40f,
+			xCx + Float(xW) * 0.26f, Float(xY) + Float(xH) * 0.40f)
+		pxCanvas.AddLine(xCx, Float(xY) + Float(xH) * 0.60f,
+			xCx - Float(xW) * 0.22f, Float(xY) + Float(xH) * 0.96f)
+		pxCanvas.AddLine(xCx, Float(xY) + Float(xH) * 0.60f,
+			xCx + Float(xW) * 0.22f, Float(xY) + Float(xH) * 0.96f)
+
+	# A BAR IS A MOMENT WHEN CONTROL SPLITS OR REJOINS -- a fork or a
+	# join in an activity. It is a THICK LINE and nothing else, and that
+	# is the point: it carries no name, no state and no duration. Drawn
+	# across the flow, so it is wide in a top-down picture and tall in a
+	# left-to-right one -- which the caller expresses by the box it
+	# hands over, exactly as it does for every other glyph.
+	# ...AND A BOX ALREADY AS THIN AS A BAR IS THE BAR. A domain that
+	# declares its transition at a tenth of a cell has drawn the ink it
+	# means; insetting that to 28% again left an arrow stopping at a
+	# border 9px short of any ink, the blank the Principal marked on
+	# the Petri net. A box thinner than a stroke's worth is filled.
+	case "bar"
+		if Float(xW) >= Float(xH)
+			if Float(xH) <= 8.0f
+				pxCanvas.AddRect(xX, xY, xW, xH)
+			else
+				pxCanvas.AddRect(xX, Float(xY) + Float(xH) * 0.36f, xW, Float(xH) * 0.28f)
+			end
+		else
+			if Float(xW) <= 8.0f
+				pxCanvas.AddRect(xX, xY, xW, xH)
+			else
+				pxCanvas.AddRect(Float(xX) + Float(xW) * 0.36f, xY, Float(xW) * 0.28f, xH)
+			end
+		end
+
+	#-- DN21, the network set ------------------------------------------
+	#
+	# The devices of a topology, drawn the way the trade draws them: a
+	# cloud for what is beyond the picture, a puck with four arrows for a
+	# router, a flat box with arrows across it for a switch, a brick wall
+	# for a firewall, a tall box with slots for a server, a screen on a
+	# foot for a host, a small box under two waves for an access point.
+	# Each is drawn to the box it is handed; the box's outline is what a
+	# link arrives at.
+	case "cloud"
+		# a scalloped ellipse: six bumps around the outline, the radius
+		# swelling on each and dipping between
+		xP = []
+		for xI = 0 to 71
+			xT = 6.283185307f * Float(xI) / 72.0f
+			xS = 0.80f + 0.20f * Float(Abs(Sin(3.0f * xT)))
+			xP + (xCx + (Float(xW) / 2.0f) * Float(xS) * Float(Cos(xT)))
+			xP + (xCy + (Float(xH) / 2.0f) * Float(xS) * Float(Sin(xT)))
+		end
+		pxCanvas.AddPolygon(xP)
+	case "router"
+		xR = Float(Min([ xW, xH ])) / 2.0f
+		pxCanvas.AddCircle(xCx, xCy, xR)
+		# four arrows: two out along one diagonal, two in along the other
+		xD = xR * 0.62f
+		xA = xR * 0.18f
+		pxCanvas.AddLine(xCx - xD, xCy + xD * 0.55f, xCx + xD, xCy - xD * 0.55f)
+		pxCanvas.AddLine(xCx + xD, xCy - xD * 0.55f, xCx + xD - xA * 1.6f, xCy - xD * 0.55f)
+		pxCanvas.AddLine(xCx + xD, xCy - xD * 0.55f, xCx + xD - xA * 0.4f, xCy - xD * 0.55f + xA * 1.4f)
+		pxCanvas.AddLine(xCx - xD, xCy + xD * 0.55f, xCx - xD + xA * 1.6f, xCy + xD * 0.55f)
+		pxCanvas.AddLine(xCx - xD, xCy + xD * 0.55f, xCx - xD + xA * 0.4f, xCy + xD * 0.55f - xA * 1.4f)
+		pxCanvas.AddLine(xCx - xD, xCy - xD * 0.55f, xCx + xD, xCy + xD * 0.55f)
+		pxCanvas.AddLine(xCx + xD, xCy + xD * 0.55f, xCx + xD - xA * 1.6f, xCy + xD * 0.55f)
+		pxCanvas.AddLine(xCx + xD, xCy + xD * 0.55f, xCx + xD - xA * 0.4f, xCy + xD * 0.55f - xA * 1.4f)
+		pxCanvas.AddLine(xCx - xD, xCy - xD * 0.55f, xCx - xD + xA * 1.6f, xCy - xD * 0.55f)
+		pxCanvas.AddLine(xCx - xD, xCy - xD * 0.55f, xCx - xD + xA * 0.4f, xCy - xD * 0.55f + xA * 1.4f)
+	case "switch"
+		xBh = Float(xH) * 0.46f
+		xBy = xCy - xBh / 2.0f
+		pxCanvas.AddRect(xX, xBy, xW, xBh)
+		# two arrows to the right above the middle, two to the left below
+		xA = xBh * 0.22f
+		for xK = 0 to 1
+			xLy = xBy + xBh * (0.3f + 0.4f * Float(xK))
+			xX1 = Float(xX) + Float(xW) * (0.14f + 0.46f * Float(xK))
+			xX2 = xX1 + Float(xW) * 0.26f
+			if xK = 0
+				pxCanvas.AddLine(xX1, xLy, xX2, xLy)
+				pxCanvas.AddLine(xX2, xLy, xX2 - xA, xLy - xA)
+				pxCanvas.AddLine(xX2, xLy, xX2 - xA, xLy + xA)
+			else
+				pxCanvas.AddLine(xX1, xLy, xX2, xLy)
+				pxCanvas.AddLine(xX1, xLy, xX1 + xA, xLy - xA)
+				pxCanvas.AddLine(xX1, xLy, xX1 + xA, xLy + xA)
+			end
+		end
+	case "firewall"
+		pxCanvas.AddRect(xX, xY, xW, xH)
+		# three courses of bricks, the joints staggered
+		for xK = 1 to 2
+			pxCanvas.AddLine(xX, Float(xY) + (Float(xH) * Float(xK)) / 3.0f, Float(xX) + Float(xW), Float(xY) + (Float(xH) * Float(xK)) / 3.0f)
+		end
+		for xK = 0 to 2
+			nOff = 0
+			if xK % 2 = 1  nOff = Float(xW) / 6.0f  end
+			for j = 1 to 2
+				xJx = Float(xX) + Float(nOff) + (Float(xW) * Float(j)) / 3.0f
+				if xJx < Float(xX) + Float(xW) - 1.0f
+					pxCanvas.AddLine(xJx, Float(xY) + (Float(xH) * Float(xK)) / 3.0f, xJx, Float(xY) + (Float(xH) * Float(xK + 1)) / 3.0f)
+				end
+			end
+		end
+	case "server"
+		xSw = Float(xW) * 0.62f
+		xSx = xCx - xSw / 2.0f
+		pxCanvas.AddRect(xSx, xY, xSw, xH)
+		for xK = 1 to 3
+			pxCanvas.AddLine(xSx + xSw * 0.18f, Float(xY) + (Float(xH) * Float(xK)) / 4.0f, xSx + xSw * 0.82f, Float(xY) + (Float(xH) * Float(xK)) / 4.0f)
+		end
+	case "host"
+		# a screen on a foot
+		pxCanvas.AddRect(xX, xY, xW, Float(xH) * 0.68f)
+		pxCanvas.AddLine(xCx, Float(xY) + Float(xH) * 0.68f, xCx, Float(xY) + Float(xH) * 0.86f)
+		pxCanvas.AddLine(xCx - Float(xW) * 0.28f, Float(xY) + Float(xH) * 0.9f, xCx + Float(xW) * 0.28f, Float(xY) + Float(xH) * 0.9f)
+	case "accesspoint"
+		xBh = Float(xH) * 0.36f
+		pxCanvas.AddRect(Float(xX) + Float(xW) * 0.1f, Float(xY) + Float(xH) - xBh, Float(xW) * 0.8f, xBh)
+		# two waves above the box
+		for xK = 1 to 2
+			xP = []
+			xWr = Float(xH) * (0.22f + 0.2f * Float(xK))
+			for xI = 0 to 10
+				xT = 3.141592653589793f * (0.2f + 0.6f * Float(xI) / 10.0f)
+				xP + (xCx + xWr * 1.2f * Float(Cos(xT)))
+				xP + (Float(xY) + Float(xH) * 0.62f - xWr * Float(Sin(xT)))
+			end
+			for xI = 1 to 10
+				pxCanvas.AddLine(xP[xI * 2 - 1], xP[xI * 2], xP[xI * 2 + 1], xP[xI * 2 + 2])
+			end
+		end
+
+	#-- DN5, the electric set ------------------------------------------
+	#
+	# These are the only glyphs in the table that are READ AS VALUES
+	# rather than as containers. A box with "R1" in it is a thing called
+	# R1; a resistor symbol IS a resistance, and an engineer reads the
+	# component from the outline before reading the label. That is why
+	# the domain could not borrow: no rectangle means resistor to anyone.
+	#
+	# Each is drawn to the box it is handed, like every other glyph, and
+	# each carries its leads out to the box's edges -- so an edge that
+	# attaches to the border attaches to a LEAD, which is what a wire
+	# joins in a schematic.
+
+	# A RESISTOR: the IEC rectangle, leads either side. The zig-zag is
+	# the older ANSI form and is harder to read at small sizes, which
+	# a diagram tier cares about more than a schematic capture tool.
+	case "resistor"
+		# ORIENTED BY THE BOX IT IS GIVEN, like the bar. A component's
+		# TERMINALS are its leads, and a wire has to arrive AT one --
+		# the first version drew every resistor with leads left and
+		# right whatever the wire did, so a top-down circuit ran its
+		# wire through the body and left both leads in empty space,
+		# connected to nothing. That is not a stylistic shortfall; a
+		# schematic whose wires do not meet the terminals is not a
+		# schematic.
+		if Float(xW) >= Float(xH)
+			pxCanvas.AddRect(Float(xX) + Float(xW) * 0.22f, Float(xY) + Float(xH) * 0.28f,
+				Float(xW) * 0.56f, Float(xH) * 0.44f)
+			pxCanvas.AddLine(xX, Float(xY) + Float(xH) / 2.0f, Float(xX) + Float(xW) * 0.22f, Float(xY) + Float(xH) / 2.0f)
+			pxCanvas.AddLine(Float(xX) + Float(xW) * 0.78f, Float(xY) + Float(xH) / 2.0f, Float(xX) + Float(xW), Float(xY) + Float(xH) / 2.0f)
+		else
+			pxCanvas.AddRect(Float(xX) + Float(xW) * 0.28f, Float(xY) + Float(xH) * 0.22f,
+				Float(xW) * 0.44f, Float(xH) * 0.56f)
+			pxCanvas.AddLine(Float(xX) + Float(xW) / 2.0f, xY, Float(xX) + Float(xW) / 2.0f, Float(xY) + Float(xH) * 0.22f)
+			pxCanvas.AddLine(Float(xX) + Float(xW) / 2.0f, Float(xY) + Float(xH) * 0.78f, Float(xX) + Float(xW) / 2.0f, Float(xY) + Float(xH))
+		end
+
+	# A CAPACITOR: two plates facing across a gap, and the GAP is the
+	# component -- it is what says no current passes at rest.
+	case "capacitor"
+		# The plates stand ACROSS the leads, whichever way the leads run.
+		if Float(xW) >= Float(xH)
+			pxCanvas.AddLine(Float(xX) + Float(xW) * 0.44f, Float(xY) + Float(xH) * 0.18f,
+				Float(xX) + Float(xW) * 0.44f, Float(xY) + Float(xH) * 0.82f)
+			pxCanvas.AddLine(Float(xX) + Float(xW) * 0.56f, Float(xY) + Float(xH) * 0.18f,
+				Float(xX) + Float(xW) * 0.56f, Float(xY) + Float(xH) * 0.82f)
+			pxCanvas.AddLine(xX, Float(xY) + Float(xH) / 2.0f, Float(xX) + Float(xW) * 0.44f, Float(xY) + Float(xH) / 2.0f)
+			pxCanvas.AddLine(Float(xX) + Float(xW) * 0.56f, Float(xY) + Float(xH) / 2.0f, Float(xX) + Float(xW), Float(xY) + Float(xH) / 2.0f)
+		else
+			pxCanvas.AddLine(Float(xX) + Float(xW) * 0.18f, Float(xY) + Float(xH) * 0.44f,
+				Float(xX) + Float(xW) * 0.82f, Float(xY) + Float(xH) * 0.44f)
+			pxCanvas.AddLine(Float(xX) + Float(xW) * 0.18f, Float(xY) + Float(xH) * 0.56f,
+				Float(xX) + Float(xW) * 0.82f, Float(xY) + Float(xH) * 0.56f)
+			pxCanvas.AddLine(Float(xX) + Float(xW) / 2.0f, xY, Float(xX) + Float(xW) / 2.0f, Float(xY) + Float(xH) * 0.44f)
+			pxCanvas.AddLine(Float(xX) + Float(xW) / 2.0f, Float(xY) + Float(xH) * 0.56f, Float(xX) + Float(xW) / 2.0f, Float(xY) + Float(xH))
+		end
+
+	# GROUND: three bars narrowing downward, and a lead UP. It is the one
+	# glyph with a single terminal, which is the whole of what it says --
+	# everything connected to a ground symbol is connected to everything
+	# else connected to one, anywhere on the sheet.
+	case "ground"
+		# UPRIGHT, ALWAYS. Every schematic draws earth pointing down and
+		# enters it from above, and _MeshAttach joins the wire at the
+		# top of this box for the same reason.
+		#
+		# A ROTATED FORM WAS BUILT AND THEN DELETED, which is worth
+		# recording because both steps were right. The symbol used to
+		# draw its lead upward whatever the wire did, so a horizontal
+		# run ended ACROSS its bars and turned up into the lead from
+		# underneath -- the stub the Principal marked. Laying the symbol
+		# on its side fixed the incidence and left it drawn in a way no
+		# textbook uses. The real fault was the PLACEMENT: a ground that
+		# would be entered from the side is dropped below the run before
+		# anything measures it (see the drop pass in stzDiagram), and
+		# the wire then turns down into an upright symbol, which is what
+		# a schematic has always done. With the placement right there is
+		# no arrangement left that needs a rotated glyph, and keeping
+		# one would have meant the shape catalogue advertising a form no
+		# circuit can produce.
+		xGcx = Float(xX) + Float(xW) / 2.0f
+		pxCanvas.AddLine(xGcx, xY, xGcx, Float(xY) + Float(xH) * 0.42f)
+		pxCanvas.AddLine(xGcx - Float(xW) * 0.30f, Float(xY) + Float(xH) * 0.42f,
+			xGcx + Float(xW) * 0.30f, Float(xY) + Float(xH) * 0.42f)
+		pxCanvas.AddLine(xGcx - Float(xW) * 0.19f, Float(xY) + Float(xH) * 0.62f,
+			xGcx + Float(xW) * 0.19f, Float(xY) + Float(xH) * 0.62f)
+		pxCanvas.AddLine(xGcx - Float(xW) * 0.08f, Float(xY) + Float(xH) * 0.82f,
+			xGcx + Float(xW) * 0.08f, Float(xY) + Float(xH) * 0.82f)
+
+	# A SOURCE: a circle with its polarity inside, leads top and bottom.
+	case "source"
+		xScx = Float(xX) + Float(xW) / 2.0f
+		xScy = Float(xY) + Float(xH) / 2.0f
+		nSr = Float(Min([ xW, xH ])) * 0.30f
+		pxCanvas.AddEllipse(xScx, xScy, nSr, nSr)
+		if Float(xW) >= Float(xH)
+			pxCanvas.AddLine(xX, xScy, xScx - nSr, xScy)
+			pxCanvas.AddLine(xScx + nSr, xScy, Float(xX) + Float(xW), xScy)
+		else
+			pxCanvas.AddLine(xScx, xY, xScx, xScy - nSr)
+			pxCanvas.AddLine(xScx, xScy + nSr, xScx, Float(xY) + Float(xH))
+		end
+		pxCanvas.AddLine(xScx - nSr * 0.45f, xScy - nSr * 0.38f,
+			xScx + nSr * 0.45f, xScy - nSr * 0.38f)
+		pxCanvas.AddLine(xScx, xScy - nSr * 0.62f,
+			xScx, xScy - nSr * 0.14f)
+		pxCanvas.AddLine(xScx - nSr * 0.45f, xScy + nSr * 0.42f,
+			xScx + nSr * 0.45f, xScy + nSr * 0.42f)
+
+	# A JUNCTION: a filled dot, and it is the DN5 kill answered in one
+	# glyph. A net joining three or more pins is drawn as the dot every
+	# schematic draws at such a meeting -- not as a lie about the graph,
+	# but as the mark the domain itself uses to say "these are one node".
+	case "junction"
+		pxCanvas.AddEllipse(Float(xX) + Float(xW) / 2.0f, Float(xY) + Float(xH) / 2.0f,
+			Float(Min([ xW, xH ])) * 0.5f, Float(Min([ xW, xH ])) * 0.5f)
+	end
+
+	# and leave nothing pending, so the caller's NEXT Fill/Stroke sets
+	# defaults instead of recolouring the last primitive drawn here
+	pxCanvas.Flush()
+	return 1
+end
+# A regular n-gon inscribed in the box, first vertex at pnStartDeg. Kept
+# private: a caller wants "hexagon", not a vertex count.
+func _StzRegularPoly(pnCX, pnCY, pnRX, pnRY, pnSides, pnStartDeg)
+	xA = []
+	xSt = Float(pnStartDeg) * 3.141592653589793f / 180.0f
+	for i = 0 to pnSides - 1
+		xT = xSt + 2.0f * 3.141592653589793f * Float(i) / Float(pnSides)
+		xA + (Float(pnCX) + (Float(pnRX) * Float(Cos(xT))))
+		xA + (Float(pnCY) + (Float(pnRY) * Float(Sin(xT))))
+	end
+	return xA
+end

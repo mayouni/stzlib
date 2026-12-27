@@ -45,7 +45,7 @@ load "doors.haro"
 
 $nPass = 0
 $nFail = 0
-$nExpected = 551
+$nExpected = 558
 $tDll = SysGet("STZ_IMAGE_DLL")
 if $tDll = "" or not FExists($tDll)
 	? "GUARD CANNOT RUN: STZ_IMAGE_DLL does not name a library"
@@ -894,6 +894,16 @@ func SceneSeam
 		Raised("stzengineimagelensrefit", e)
 	end
 	try
+		Chk("stzengineimagethin answers a handle", Positive(stzengineimagethin(nS)), true)
+	catch e
+		Raised("stzengineimagethin", e)
+	end
+	try
+		Chk("stzengineimagecurves answers an empty list for a picture with no line", Flat(stzengineimagecurves(nS)), "")
+	catch e
+		Raised("stzengineimagecurves", e)
+	end
+	try
 		Chk("stzengineimageperspectivefrom answers 9 numbers", Len(stzengineimageperspectivefrom("0 0;1 0;1 1;0 1", "0 0;2 0;2 2;0 2")), 9)
 	catch e
 		Raised("stzengineimageperspectivefrom", e)
@@ -1397,6 +1407,14 @@ func SceneWarps
 	Chk("affinefrom collinear points: []", Flat(stzengineimageaffinefrom("0 0;1 1;2 2", "0 0;1 0;0 1")), "")
 	Chk("affinefrom 2 pairs: []", Flat(stzengineimageaffinefrom("0 0;1 0", "0 0;1 0")), "")
 	Chk("rotationmatrix about (2, 3), 90 degrees, scale 1: cos(pi/2) is 6.123233995736766e-17", Flat(stzengineimagerotationmatrix(2, 3, 90, 1)), "0.00000000000000006123233995736766,1,-1.0000000000000002,-1,0.00000000000000006123233995736766,5,0,0,1")
+	# lines: a bar of 7 x 3, thinned by hand, and followed: its middle is the second row, its width 3
+	nBar = stzengineimagefromraw(9, 5, 1, Unhex("000000000000000000" + "00ffffffffffffff00" + "00ffffffffffffff00" + "00ffffffffffffff00" + "000000000000000000"))
+	Chk("thin a bar: its middle row", RawHex(stzengineimagethin(nBar)), "000000000000000000" + "000000000000000000" + "0000ffffffffff0000" + "000000000000000000" + "000000000000000000")
+	vBar = stzengineimagecurves(nBar)
+	Chk("curves of a bar: one, open", String(Len(vBar)) + " " + String(vBar[1][1]), "1 0")
+	Chk("curves of a bar: on its middle row, 3 wide", FarFrom([ [ vBar[1][2][2], vBar[1][2][3] ] ], [ [2, 3] ]) < 0.000001f, true)
+	Chk("thin a released picture: refused", Refusal(stzengineimagethin(0)), "0|image: no such image")
+	Chk("curves of a released picture: no answer, and why", Flat(stzengineimagecurves(0)) + "|" + stzengineimagelasterror(), "[-1,[]]|image: no such image")
 	# lenses: the points are OpenCV's, cv2.projectPoints with the same numbers
 	tLens = "900 628 371 -0.28 0.09 0.0006 -0.0009 -0.012"
 	Chk("lenspoints to the bent picture: OpenCV's places, to a billionth", FarFrom(stzengineimagelenspoints("0 0;1279 99;639 719", tLens, 0), [ [92.2371649587f, 55.1594117962f], [1185.7130508723f, 138.1009083452f], [638.4444144779f, 705.3392292418f] ]) < 0.000000001f, true)

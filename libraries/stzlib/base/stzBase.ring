@@ -87,26 +87,26 @@ ok
 
     # graphics/ -- the declarative drawing surface (GR4,
     # SOFTANZA_GRAPHICS_PLAN.md). stzColor first: the others take colours.
-    load "graphics/stzColor.ring"
+    load "graphics/stzColor.haro"
     load "graphics/stzColorName.haro"     # the one colour distance and the nearest named colour of a caller's table (REQ-04)
-    load "graphics/stzFont.ring"
-    load "graphics/stzMesh.ring"
-    load "graphics/stzCanvas.ring"
+    load "graphics/stzFont.haro"
+    load "graphics/stzMesh.haro"
+    load "graphics/stzCanvas.haro"
     # graphviz's 24-shape node vocabulary, composed from canvas primitives
-    load "graphics/stzNodeShape.ring"
+    load "graphics/stzNodeShape.haro"
     # a theme is DATA: role steps resolved to hex, exportable to CSS/JSON/Ring
-    load "graphics/stzTheme.ring"
-    load "graphics/stzScene.ring"
-    load "graphics/stzPlotCanvas.ring"
-    load "graphics/stzTreeCanvas.ring"
-    load "graphics/stzMaterialMaker.ring"
+    load "graphics/stzTheme.haro"
+    load "graphics/stzScene.haro"
+    load "graphics/stzPlotCanvas.haro"
+    load "graphics/stzTreeCanvas.haro"
+    load "graphics/stzMaterialMaker.haro"
     # last: it takes a canvas or a scene, so both must already exist
     # a graph draws itself; needs stzCanvas above it
-    load "graphics/stzGraphCanvas.ring"
-    load "graphics/stzWindow.ring"
+    load "graphics/stzGraphCanvas.haro"
+    load "graphics/stzWindow.haro"
     # the frame graph: passes and resources as a graph. Uses stzGraph and
     # stzRuleReport at RUNTIME, so it may load before them.
-    load "graphics/stzFrameGraph.ring"
+    load "graphics/stzFrameGraph.haro"
 
     # gui/ -- the widget, layout and interaction layer (G1,
     # base/gui/SOFTANZA_GUI_PLAN.md). Loads AFTER graphics because a panel
@@ -161,7 +161,7 @@ ok
 
     # the material graph: a material AS a graph, emitting the material
     # language. Same runtime-only dependency on stzGraph and stzRuleReport.
-    load "graphics/stzMaterialGraph.ring"
+    load "graphics/stzMaterialGraph.haro"
     load "number/stzPolynomial.ring"
     load "number/stzMathFunction.haro"
     load "number/stzExactMatrix.haro"
@@ -660,6 +660,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "security/stzPiaCheck.haro"           # what a .pia agent file says, judged at load (PIACHECK-01)
     load "security/stzRealPath.haro"           # a path confined to a folder by identity: links and junctions followed (GATESW49-01 b)
     load "security/stzDecoy.haro"              # secrets that open nothing and end the run that reads one (RADAR-DECOY-01)
+    load "security/stzOutsideDatabase.haro"    # a database file someone else made, opened as data and never as a program
     load "security/stzFoundCredential.haro"    # a credential an agent comes across leaves with nothing it sends (RADAR-DBDAMAGE-01 (c))
     load "security/stzSkillCheck.haro"         # an agent skill folder read before an agent loads it (AGENTACCESS-01 (2))
     # security/stzNodeBoundary.haro (a node's OS boundary installed and removed, OSBOUNDARY B2) is NOT loaded here: the
@@ -806,6 +807,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "image/stzImageColor.haro"   # IM10: colour by pixel in Oklab, through the one colour distance
     load "image/stzImageTie.haro"   # IM10: a picture tied to its board by the QR codes on it
     load "image/stzImageLens.haro"  # IM10: how a lens bends a picture, measured and removed
+    load "image/stzImageCurve.haro"  # IM10: the lines of a picture followed as curves, on the board through its tie
     load "image/stzCamera.haro"   # IM10: frames from a camera, recorded and replayed
     StzHearingDeclare()    # WHISPER-CATALOG-01: :transcribe and :spoken-language, like the image faculties, exist in every process
     StzVisionDeclare("")   # IM9a: the image faculties exist in every process, so an agent or the registry can reach them (before this only a guard declared them)

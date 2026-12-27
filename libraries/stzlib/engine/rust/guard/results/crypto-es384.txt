@@ -37,3 +37,19 @@ program answers differently on the two; where two outputs differ, it is in times
       did not end in 420 s: slice_narrated, whose only call here is SHA-256
 A first pass over the 60 was thrown away: the copy lacked the engine's name files, so every program stopped at the load
 on both sides and read as identical. boundary_run failed once on the Zig, in its first, uncompiled run (a 60 s wait).
+
+The staged build, checked by this desk on 2026-12-25 with haro 0.96 for every run (HARO-ENGINEREFRESH-ES384-01)
+staged stz_crypto.dll 2fc68d6d339bf89b, from stzlib c857ca2e3: the same bytes as the library tested above
+shared stz_crypto.dll 8a2701ee530445c7, the Zig from before ES384
+                        staged        shared
+  crypto_guard          309 of 309    292, 17 failed (one is ES384's; the other 16 are refusals of bad arguments)
+  crypto_es384          51 of 51      stops: the three calls are not there
+  62 library programs, on two copies of the shared folder that differ in stz_crypto alone:
+    56 pass whole on both, with the same counts
+    4 pass whole on the staged file and stop on the shared one, which lacks ES384: signature (37), signin_es384 (33),
+      federation_admission (34), plan_approval (49)
+    2 say nothing about it, the same on both: crypto_planted/receipts (a planted file that does not load) and
+      payments_live_adapter (wants a live account)
+  Left out: the image, OCR, model, render, drawing, education and atelier programs, and three security ones that reach
+  no signature (boundary_run, containment_drill, untrusted_media).
+Verdict: the staged file may be shared.

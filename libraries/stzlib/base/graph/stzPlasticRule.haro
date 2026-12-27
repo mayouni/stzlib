@@ -347,7 +347,7 @@ class stzScopedRule from stzObject
 		tShown = ""
 		if IsNumber(pxAnswer)
 			tKind = "number"
-			tShown = " (" + pxAnswer + ")"
+			tShown = " (" + String(pxAnswer) + ")"
 		elseif IsString(pxAnswer)
 			tKind = "string"
 			tShown = " ('" + pxAnswer + "')"

@@ -1,0 +1,198 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# A WIRE IN A PICTURE, FOLLOWED AS A CURVE (IM10, the vision harness's REQ-05 item 5), narrated.
+#
+# StzImageThinned thins a shape to lines one pixel wide; StzImageCurves follows the lines through the places where they
+# cross, in the middle of the shape. The last scene goes the whole way: two pictures of a board, what changed between
+# them, the wire as a curve, the curve in millimetres, and the wire set against its plan.
+#
+# THE TRUTH: scikit-image's thinning of a random shape, and the middles the wires were drawn about
+# (_rig/make_curve_pictures.py; _oracle/curve_truth.csv).
+#
+# RUNS ON haro.exe with STZ_ENGINE_DIR naming an engine whose stz_image follows curves. No GPU, no network.
+# Run from base/test/image:  haro image_curves_narrated.haro
+
+$vTruth = []
+
+func CurveTruth(tName)
+	if Len($vTruth) = 0
+		$vTruth = StzSplit(StzReplace(StzFileRead("_oracle/curve_truth.csv"), Char(13), ""), Char(10))
+	end
+	vOut = []
+	nLines = Len($vTruth)
+	for nK = 1 to nLines
+		vCells = StzSplit($vTruth[nK], ",")
+		if vCells[1] = tName
+			Add(vOut, [ Float(vCells[2]), Float(vCells[3]) ])
+		end
+	end
+	return vOut
+end
+
+# how far some points are from a path: [ the farthest, the mean ]
+func CurveOff(vPoints, oPath)
+	fFar = 0.0f
+	fSum = 0.0f
+	nSeen = 0
+	nN = Len(vPoints)
+	for nK = 1 to nN step 3
+		fGap = oPath.DistanceTo(vPoints[nK])
+		fSum += fGap
+		nSeen += 1
+		if fGap > fFar
+			fFar = fGap
+		end
+	end
+	return [ fFar, fSum / Float(nSeen) ]
+end
+
+func CurveGap(vA, vB)
+	return Sqrt((vA[1] - vB[1]) * (vA[1] - vB[1]) + (vA[2] - vB[2]) * (vA[2] - vB[2]))
+end
+
+func CurveNear(fA, fB, fBy)
+	return Abs(Float(fA) - Float(fB)) <= fBy
+end
+
+func CurveRefusal(tCase)
+	try
+		switch tCase
+		case "thin"
+			oGone = new stzImage("_oracle/curve_wires.png")
+			oGone.Release()
+			StzImageThinned(oGone)
+		case "curves"
+			oGone = new stzImage("_oracle/curve_wires.png")
+			oGone.Release()
+			StzImageCurves(oGone)
+		case "place"
+			new stzImageCurve([ 1, 2, 3 ], false)
+		case "ring"
+			new stzImageCurve([ 0, 0, 5, 3, 0, 5, 3, 4, 7 ], true).StartingNear([ 1, 1 ])
+		case "tie"
+			oTie = new stzImageTie([ [ "A", 0, 0, 10 ] ])
+			new stzImageCurve([ 0, 0, 5, 3, 0, 5 ], false).OnBoard(oTie)
+		end
+	catch oErr
+		return oErr.Message()
+	end
+	return "nothing was refused"
+end
+
+func CurveHolds(tText, tPart)
+	return Len(StzFindCS(tPart, tText, true)) > 0
+end
+
+Scenario("0. a curve worked out by hand")
+	Given("three places counted from 0: (0, 0), (3, 0) and (3, 4), with widths 5, 6 and 9")
+	oHand = new stzImageCurve([ 0, 0, 5, 3, 0, 6, 3, 4, 9 ], false)
+	Then("its points count from 1", @@( oHand.Points() ), "[ [ 1, 1 ], [ 4, 1 ], [ 4, 5 ] ]")
+	Then("it is 3 + 4 long", CurveNear(oHand.Length(), 7.0f, 0.000001f), true)
+	Then("closed, 5 more", CurveNear(new stzImageCurve([ 0, 0, 5, 3, 0, 6, 3, 4, 9 ], true).Length(), 12.0f, 0.000001f), true)
+	Then("its usual width is the middle one", CurveNear(oHand.Width(), 6.0f, 0.000001f), true)
+	oTurned = oHand.StartingNear([ 5, 5 ])
+	Then("started from its other end, places and widths turn together", @@( [ oTurned.Points(), oTurned.Widths() ] ), "[ [ [ 4, 5 ], [ 4, 1 ], [ 1, 1 ] ], [ 9, 6, 5 ] ]")
+	Then("...and the curve it came from is as it was", @@( oHand.Points()[1] ), "[ 1, 1 ]")
+
+Scenario("1. thinning is scikit-image's, pixel for pixel")
+	Given("a random shape of 300 by 200 pixels")
+	oBlobs = new stzImage("_oracle/curve_blobs.png")
+	oThin = StzImageThinned(oBlobs)
+	Then("not one pixel differs", oThin.DifferenceWith(new stzImage("_oracle/curve_blobs_thin.png"))[:pixels], 0)
+	Then("the picture given is as it was", oBlobs.DifferenceWith(new stzImage("_oracle/curve_blobs.png"))[:pixels], 0)
+	Then("one channel, of the same size", @@( [ oThin.Channels(), oThin.Width(), oThin.Height() ] ), "[ 1, 300, 200 ]")
+
+Scenario("2. wires that cross are followed, each to its own end")
+	Given("two wires 9 pixels wide that cross once, a ring that one of them crosses, and a hoop alone")
+	oWires = new stzImage("_oracle/curve_wires.png")
+	vCurves = StzImageCurves(oWires)
+	Then("four curves", Len(vCurves), 4)
+	vNames = [ "wave", "bow", "ring", "hoop" ]
+	vFound = [ 0, 0, 0, 0 ]
+	for nN = 1 to 4
+		oTruth = new stzPlanePath(CurveTruth(vNames[nN]))
+		for nC = 1 to Len(vCurves)
+			vOff = CurveOff(vCurves[nC].Points(), oTruth)
+			if vOff[1] < 3.0f
+				vFound[nN] = nC
+				? "     " + vNames[nN] + ": at most " + String(vOff[1]) + " pixels from its middle, " + String(vOff[2]) + " on average, " + String(vCurves[nC].Length()) + " long for " + String(oTruth.Length()) + ", " + String(vCurves[nC].Width()) + " wide"
+				Then(vNames[nN] + ": never a pixel from its middle, crossings included", vOff[1] < 1.0f, true)
+				Then("...on average less than a quarter of one", vOff[2] < 0.25f, true)
+				Then("...its length to 1 in 100", CurveNear(vCurves[nC].Length() / oTruth.Length(), 1.0f, 0.01f), true)
+				Then("...its width, 9 pixels", CurveNear(vCurves[nC].Width(), 9.0f, 0.4f), true)
+			end
+		end
+	end
+	Then("each is one of the four", vFound[1] * vFound[2] * vFound[3] * vFound[4], 24)
+	if vFound[1] * vFound[2] * vFound[3] * vFound[4] = 24
+		Then("the ring and the hoop are closed, the wires open", @@( [ vCurves[vFound[1]].IsClosed(), vCurves[vFound[2]].IsClosed(), vCurves[vFound[3]].IsClosed(), vCurves[vFound[4]].IsClosed() ] ), @@( [ false, false, true, true ] ))
+		Then("a width for every place", Len(vCurves[1].Widths()), vCurves[1].NumberOfPoints())
+		oWave = vCurves[vFound[1]].StartingNear([ 370, 130 ])
+		Then("started near its right end, the wave begins there", CurveGap(oWave.Points()[1], [ 370.0f, 130.0f ]) < 0.4f, true)
+		oWave = oWave.StartingNear([ 30, 130 ])
+		Then("...and near its left end, there", CurveGap(oWave.Points()[1], [ 30.0f, 130.0f ]) < 0.4f, true)
+		Then("the ring's path comes back to where it began", CurveGap(vCurves[vFound[3]].Path().PointAt(0), vCurves[vFound[3]].Path().PointAt(vCurves[vFound[3]].Length())) < 0.000001f, true)
+	end
+
+Scenario("3. what is no line gives no curve")
+	Then("a black picture", Len(StzImageCurves(oWires.Thresholded(255))), 0)
+	Then("a white one", Len(StzImageCurves(oWires.Thresholded(255).Inverted())), 0)
+
+	Given("a bar cut square at both ends, 200 by 16 pixels, whose outline has four corners")
+	oBar = StzImageNew(320, 100, 1, 0)
+	oBar.ApplyBox([ 51, 41, 200, 16 ], [ 255, 255, 255 ], 8)
+	vBar = StzImageCurves(oBar)
+	Then("one curve: a corner is no line", Len(vBar), 1)
+	oOne = vBar[1].StartingNear([ 51, 48 ])
+	vEnd = oOne.Points()[oOne.NumberOfPoints()]
+	? "     from " + @@( oOne.Points()[1] ) + " to " + @@( vEnd ) + ", " + String(oOne.Width()) + " wide"
+	Then("it runs along the bar's middle, from half a width inside one end to half a width inside the other", CurveGap(oOne.Points()[1], [ 58.5f, 48.5f ]) < 0.6f and CurveGap(vEnd, [ 242.5f, 48.5f ]) < 0.6f, true)
+	Then("...16 pixels wide", CurveNear(oOne.Width(), 16.0f, 0.4f), true)
+
+	Given("a thick bar cut square on a slant, and two wires that cross at 17 degrees")
+	vSlants = StzImageCurves(new stzImage("_oracle/curve_slants.png"))
+	Then("three curves: no corner is a line, and no wire stops at the other", Len(vSlants), 3)
+	nWires = 0
+	for nK = 1 to Len(vSlants)
+		if CurveNear(vSlants[nK].Width(), 11.0f, 0.5f) and vSlants[nK].Length() > 260.0f
+			nWires++
+		end
+	end
+	Then("...and both wires are followed from end to end", nWires, 2)
+
+Scenario("4. from two pictures to millimetres: the wire against its plan")
+	Given("a board before and after wire W3 is laid with a detour, and 100 mm short")
+	oBefore = new stzImage("_oracle/curve_board.png")
+	oAfter = new stzImage("_oracle/curve_board_wire.png")
+	When("what changed is followed as curves, and the picture is tied to the board by its codes")
+	vWire = StzImageCurves(StzImageChangeMask(oBefore, oAfter, 60))
+	oTie = new stzImageTie([ [ "CB-TL", 20, 20, 84 ], [ "CB-TR", 1096, 20, 84 ], [ "CB-BR", 1096, 456, 84 ], [ "CB-BL", 20, 456, 84 ] ])
+	Then("the picture is tied", oTie.TieTo(oAfter), true)
+	Then("one curve", Len(vWire), 1)
+	vSeen = vWire[1].StartingNear(oTie.ToImage([ 100, 300 ])).OnBoard(oTie)
+	vTrue = CurveTruth("w3")
+	vOff = CurveOff(vSeen, new stzPlanePath(vTrue))
+	? "     the wire is at most " + String(vOff[1]) + " mm from where it was laid, " + String(vOff[2]) + " on average; its ends are off by " + String(CurveGap(vSeen[1], vTrue[1])) + " and " + String(CurveGap(vSeen[Len(vSeen)], vTrue[7])) + " mm"
+	Then("the wire is where it was laid, to 1.5 mm at its sharp corners", vOff[1] < 1.5f, true)
+	Then("...and to 0.3 mm on average", vOff[2] < 0.3f, true)
+	Then("its first end to 1.5 mm", CurveGap(vSeen[1], vTrue[1]) < 1.5f, true)
+	Then("its last end to 1.5 mm", CurveGap(vSeen[Len(vSeen)], vTrue[7]) < 1.5f, true)
+	oPlan = new stzHarness(StzReplace(StzFileRead("../harness/h-small.harness"), Char(13), ""), "h-small.harness")
+	oDev = new stzHarnessDeviation(oPlan, [ [ "wire", "W3" ], [ "points", vSeen ] ])
+	oPaper = new stzHarnessDeviation(oPlan, [ [ "wire", "W3" ], [ "points", vTrue ] ])
+	? "     seen:     " + oDev.Summary()
+	? "     on paper: " + oPaper.Summary()
+	Then("one stretch off the band, as on paper", Len(oDev.OffBand()), 1)
+	Then("two stretches of the plan unseen, as on paper", Len(oDev.NotSeen()), 2)
+	Then("the farthest point of the detour, 42 mm, to 1 mm", CurveNear(oDev.FarthestDistance(), 42.0f, 1.0f), true)
+	Then("the plan is no longer followed from 908 mm, to 3 mm", CurveNear(StzHarnessField(oDev.NotSeen()[2], "from"), 908.0f, 3.0f), true)
+
+Scenario("5. what is refused, by name")
+	Then("thinning a released picture", CurveHolds(CurveRefusal("thin"), "StzImageThinned: image: no such image"), true)
+	Then("following one", CurveHolds(CurveRefusal("curves"), "StzImageCurves: image: no such image"), true)
+	Then("a curve of one place", CurveHolds(CurveRefusal("place"), "two places or more"), true)
+	Then("the end of a closed curve", CurveHolds(CurveRefusal("ring"), "a closed curve has no end"), true)
+	Then("the board of a tie with no picture", CurveHolds(CurveRefusal("tie"), "ToBoard"), true)
+
+Summary()

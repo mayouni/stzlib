@@ -30,14 +30,14 @@
 # the guard renders both and compares PIXELS. A file that merely parses
 # proves nothing.
 
-func StzThemeQ(pcName)
-	return new stzTheme(pcName)
-
+func StzThemeQ(ptName)
+	return new stzTheme(ptName)
+end
 # The variable prefix, in one place: a web face greps for it, and a rename
 # that happened in three files would strand one of them.
-func StzThemeCssPrefix()
+func StzThemeCssPrefix
 	return "--stz-"
-
+end
 # THESE TWO LIVE ABOVE THE CLASS, and that is structural rather than
 # stylistic. A Ring file is read as statements, then FUNCTIONS, then
 # CLASSES -- a func written after the first `class` is not a global at all,
@@ -50,39 +50,39 @@ func StzThemeCssPrefix()
 # does not reproduce the same rendered colours, the export is decorative" --
 # and a round trip needs a way back. It is deliberately narrow: it reads
 # what ToCSS writes, not CSS in general.
-func StzThemeFromCSS(pcCss)
-	_p_ = StzThemeCssPrefix()
-	_a_ = []
-	_aLine2_ = StzSplit(pcCss, char(10))
-	_nLine2_ = len(_aLine2_)
-	for _iLine2_ = 1 to _nLine2_
-		_line_ = _aLine2_[_iLine2_]
-		_l_ = StzTrim(_line_)
-		if len(_l_) < len(_p_)  loop  ok
-		if StzSubStr(_l_, 1, len(_p_)) != _p_  loop  ok
-		_nC_ = StzFindFirst(":", _l_)
-		if _nC_ = 0  loop  ok
-		_name_ = StzTrim(StzSubStr(_l_, len(_p_) + 1, _nC_ - len(_p_) - 1))
-		_val_ = StzTrim(StzSubStr(_l_, _nC_ + 1, len(_l_) - _nC_))
-		_val_ = StzTrim(StzReplace(_val_, ";", ""))
-		if _name_ != "" and _val_ != ""
-			_a_ + [ _name_, _val_ ]
-		ok
-	next
-	return _a_
-
+func StzThemeFromCSS(ptCss)
+	xP = StzThemeCssPrefix()
+	xA = []
+	xLine2 = StzSplit(ptCss, Char(10))
+	nLine2 = Len(xLine2)
+	for iLine2 = 1 to nLine2
+		xLine = xLine2[iLine2]
+		xL = StzTrim(xLine)
+		if Len(xL) < Len(xP)  loop  end
+		if StzSubStr(xL, 1, Len(xP)) != xP  loop  end
+		nC = StzFindFirst(":", xL)
+		if nC = 0  loop  end
+		xName = StzTrim(StzSubStr(xL, Len(xP) + 1, nC - Len(xP) - 1))
+		xVal = StzTrim(StzSubStr(xL, nC + 1, Len(xL) - nC))
+		xVal = StzTrim(StzReplace(xVal, ";", ""))
+		if not StzIsTrue(StzIsNullValue(xName)) and not StzIsTrue(StzIsNullValue(xVal))
+			xA + [ xName, xVal ]
+		end
+	end
+	return xA
+end
 # The value of one token from a parsed export, or "" -- so a round-trip
 # guard reads the far side the way a web face would.
-func StzThemeTokenOf(paTokens, pcName)
-	_c_ = StzLower("" + pcName)
-	_aT1_ = paTokens
-	_nT1_ = len(_aT1_)
-	for _iT1_ = 1 to _nT1_
-		_t_ = _aT1_[_iT1_]
-		if StzLower("" + _t_[1]) = _c_  return _t_[2]  ok
-	next
+func StzThemeTokenOf(pxTokens, ptName)
+	xC = StzLower(String(ptName))
+	vT1 = pxTokens
+	nT1 = Len(vT1)
+	for iT1 = 1 to nT1
+		xT = vT1[iT1]
+		if StzLower(String(xT[1])) = xC  return xT[2]  end
+	end
 	return ""
-
+end
 # Holds a named colour theme as plain data, with every role resolved to hex, and exports it as CSS, JSON or a Ring list.
 #
 # A theme fills in eight roles: primary, success, warning, danger, info, muted, neutral and
@@ -112,7 +112,7 @@ class stzTheme from stzObject
 
 	# Builds a theme by name, keeping its name in lower case.
 	#
-	#   pcName     the theme name, in any letter case, one of neutral, light, dark, vibrant, pro,
+	#   pxName     the theme name, in any letter case, one of neutral, light, dark, vibrant, pro,
 	#              access, print, gray, lightgray or darkgray
 	#   returns    nothing; the object is built
 	#   note       StzThemeQ builds the same object
@@ -120,78 +120,78 @@ class stzTheme from stzObject
 	#              nope raises error stzTheme: ... is not a theme, with the list of the ten themes,
 	#              so a misspelt theme never exports plausible wrong colours
 	#   see        Name, Roles
-	def init(pcName)
-		_c_ = StzLower("" + pcName)
-		if _c_ = ""
+	def init(pxName)
+		xC = StzLower(String(pxName))
+		if StzIsTrue(StzIsNullValue(xC))
 			StzRaise("stzTheme: name a theme -- " +
 				StzJoinWith(StzColorThemes(), ", ") + ".")
-		ok
+		end
 		# a theme that does not exist must REFUSE, not answer the neutral
 		# fallback: a caller exporting a misspelt theme would otherwise ship
 		# a file full of plausible wrong colours.
-		if StzThemeColor(_c_, :primary) = ""
-			StzRaise("stzTheme: '" + _c_ + "' is not a theme. The themes " +
+		if StzThemeColor(xC, :primary) = ""
+			StzRaise("stzTheme: '" + String(xC) + "' is not a theme. The themes " +
 				"are: " + StzJoinWith(StzColorThemes(), ", ") + ".")
-		ok
-		@tName = _c_
-
+		end
+		@tName = xC
+	end
 	# Returns the lower-case name of the theme.
 	#
 	#   returns    the name as text, such as pro
 	#   see        Roles
-	def Name()
+	def Name
 		return @tName
-
+	end
 	# Returns the roles a theme fills in: primary, success, warning, danger, info, muted, neutral and background.
 	#
 	#   returns    a list of eight role names as text
 	#   note       background is a surface: it has a colour but no steps and no on-colour
 	#   see        ColorOf, Tokens
 	#@ aka  The roles a theme fills in. Background is one of them and is NOT a standalone colour -- see StzThemeRoles vs StzSemanticColors.
-	def Roles()
+	def Roles
 		return StzThemeRoles()
-
+	end
 	# Returns the colour a theme gives to a role, as a hex code.
 	#
-	#   pcRole     the role, as a symbol or a text such as :Danger
+	#   ptRole     the role, as a symbol or a text such as :Danger
 	#   returns    the colour as text such as #4D4DC9; an empty text for a role the theme does not
 	#              have
 	#   note       it is always resolved to hex, never left as an expression, because the far side
 	#              of an export has no resolver
 	#   see        StepOf, OnColorOf, Tokens
 	#@ aka  -- reading it ----------------------------------------------------------
-	def ColorOf(pcRole)
-		_e_ = StzThemeColor(@tName, pcRole)
-		if _e_ = ""  return ""  ok
-		return StzResolveColor(_e_)
-
+	def ColorOf(ptRole)
+		xE = StzThemeColor(@tName, ptRole)
+		if StzIsTrue(StzIsNullValue(xE))  return ""  end
+		return StzResolveColor(xE)
+	end
 	# Returns one of the four steps of a role's colour, Surface, Border, Solid or Text, as a hex code.
 	#
-	#   pcRole     the role, such as :Danger
-	#   pcStep     the step, one of :Surface, :Border, :Solid or :Text
+	#   ptRole     the role, such as :Danger
+	#   ptStep     the step, one of :Surface, :Border, :Solid or :Text
 	#   returns    the colour as text; an empty text for an unknown role or step
 	#   note       the steps are the same hue at four lightnesses, from palest to deepest text
 	#   see        ColorOf, OnColorOf
 	#@ aka  The C2 step of a role, through this theme's colour for it.
-	def StepOf(pcRole, pcStep)
-		_e_ = StzThemeColor(@tName, pcRole)
-		if _e_ = ""  return ""  ok
-		_l_ = StzRoleStepL(pcStep)
-		if _l_ < 0  return ""  ok
-		return StzColorAtLightness(_e_, _l_)
-
+	def StepOf(ptRole, ptStep)
+		xE = StzThemeColor(@tName, ptRole)
+		if StzIsTrue(StzIsNullValue(xE))  return ""  end
+		xL = StzRoleStepL(ptStep)
+		if Float(xL) < 0.0f  return ""  end
+		return StzColorAtLightness(xE, xL)
+	end
 	# Returns the colour that reads best as text on the solid step of a role.
 	#
-	#   pcRole     the role whose solid step is the background
+	#   ptRole     the role whose solid step is the background
 	#   returns    the colour as a hex code chosen for contrast; an empty text for an unknown role
 	#   note       the choice is measured against the solid step, not guessed
 	#   see        StepOf, ColorOf
 	#@ aka  What can be READ on that role's solid -- measured, not guessed.
-	def OnColorOf(pcRole)
-		_s_ = This.StepOf(pcRole, :Solid)
-		if _s_ = ""  return ""  ok
-		return StzResolveColor(StzBestTextOn(_s_)[1])
-
+	def OnColorOf(ptRole)
+		xS = this.StepOf(ptRole, :solid)
+		if StzIsTrue(StzIsNullValue(xS))  return ""  end
+		return StzResolveColor(StzBestTextOn(xS)[1])
+	end
 	# Returns the whole theme flattened to name and colour pairs, the list every export is written from.
 	#
 	#   returns    a list of [ name, hex ] pairs: 43 for a theme, each role as role, role-surface,
@@ -200,30 +200,30 @@ class stzTheme from stzObject
 	#              which tokens exist
 	#   see        ToCSS, ToJSON, ToRing
 	#@ aka  [ [ name, hex ], ... ] -- the whole theme flattened, and the ONE place that decides what an export contains. CSS, JSON and Ring all read it, so the three cannot disagree about which tokens exist.
-	def Tokens()
-		_a_ = []
-		_aR2_ = This.Roles()
-		_nR2_ = len(_aR2_)
-		for _iR2_ = 1 to _nR2_
-			_r_ = _aR2_[_iR2_]
-			_cR_ = StzLower("" + _r_)
-			_base_ = This.ColorOf(_r_)
-			if _base_ = ""  loop  ok
-			_a_ + [ _cR_, _base_ ]
+	def Tokens
+		xA = []
+		xR2 = this.Roles()
+		nR2 = Len(xR2)
+		for iR2 = 1 to nR2
+			xR = xR2[iR2]
+			tR = StzLower(String(xR))
+			xBase = this.ColorOf(xR)
+			if StzIsTrue(StzIsNullValue(xBase))  loop  end
+			xA + [ tR, xBase ]
 			# background is a surface, not a thing that carries text or has
 			# steps -- emitting steps for it would be four tokens nobody can
 			# use
-			if _cR_ = "background"  loop  ok
-			_aS1_ = StzRoleStepNames()
-			_nS1_ = len(_aS1_)
-			for _iS1_ = 1 to _nS1_
-				_s_ = _aS1_[_iS1_]
-				_a_ + [ _cR_ + "-" + StzLower("" + _s_), This.StepOf(_r_, _s_) ]
-			next
-			_a_ + [ "on-" + _cR_, This.OnColorOf(_r_) ]
-		next
-		return _a_
-
+			if tR = "background"  loop  end
+			xS1 = StzRoleStepNames()
+			nS1 = Len(xS1)
+			for iS1 = 1 to nS1
+				xS = xS1[iS1]
+				xA + [ tR + "-" + StzLower(String(xS)), this.StepOf(xR, xS) ]
+			end
+			xA + [ "on-" + tR, this.OnColorOf(xR) ]
+		end
+		return xA
+	end
 	# Returns the theme as CSS custom properties in a :root block, every token under the --stz- prefix.
 	#
 	#   returns    a text starting with a comment naming the theme
@@ -231,53 +231,55 @@ class stzTheme from stzObject
 	#              reads one token from them
 	#   see        Tokens, ToJSON
 	#@ aka  -- exporting -----------------------------------------------------------
-	def ToCSS()
-		_p_ = StzThemeCssPrefix()
-		_c_ = "/* Softanza theme: " + @tName + " */" + char(10)
-		_c_ += ":root {" + char(10)
-		_aT1_ = This.Tokens()
-		_nT1_ = len(_aT1_)
-		for _iT1_ = 1 to _nT1_
-			_t_ = _aT1_[_iT1_]
-			_c_ += "  " + _p_ + _t_[1] + ": " + _t_[2] + ";" + char(10)
-		next
-		_c_ += "}" + char(10)
-		return _c_
-
+	def ToCSS
+		xP = StzThemeCssPrefix()
+		tC = "/* Softanza theme: " + @tName + " */" + Char(10)
+		tC += ":root {" + Char(10)
+		vT1 = this.Tokens()
+		nT1 = Len(vT1)
+		for iT1 = 1 to nT1
+			xT = vT1[iT1]
+			tC += "  " + String(xP) + String(xT[1]) + ": " + String(xT[2]) + ";" + Char(10)
+		end
+		tC += "}" + Char(10)
+		return tC
+	end
 	# Returns the theme as a JSON object with the theme name and a tokens table, for design tools.
 	#
 	#   returns    a text holding a theme key and a tokens object
 	#   see        Tokens, ToCSS
-	def ToJSON()
-		_c_ = "{" + char(10) + '  "theme": "' + @tName + '",' + char(10)
-		_c_ += '  "tokens": {' + char(10)
-		_a_ = This.Tokens()
-		_n_ = len(_a_)
-		for _i_ = 1 to _n_
-			_c_ += '    "' + _a_[_i_][1] + '": "' + _a_[_i_][2] + '"'
-			if _i_ < _n_  _c_ += ","  ok
-			_c_ += char(10)
-		next
-		_c_ += "  }" + char(10) + "}" + char(10)
-		return _c_
-
+	def ToJSON
+		tC = "{" + Char(10) + '  "theme": "' + @tName + '",' + Char(10)
+		tC += '  "tokens": {' + Char(10)
+		xA = this.Tokens()
+		nN = Len(xA)
+		for i = 1 to nN
+			tC += '    "' + String(xA[i][1]) + '": "' + String(xA[i][2]) + '"'
+			if i < nN  tC += ","  end
+			tC += Char(10)
+		end
+		tC += "  }" + Char(10) + "}" + Char(10)
+		return tC
+	end
 	# Returns the theme as the source of a Ring list literal that can be written to a file and loaded.
 	#
 	#   returns    a text starting with a comment and an assignment named aTheme followed by the
 	#              capitalised name
 	#   note       a dash in a token name becomes an underscore, as in :primary_surface
 	#   see        Tokens, ToCSS
-	def ToRing()
-		_c_ = "# Softanza theme: " + @tName + char(10)
-		_c_ += "aTheme" + StzUpper(StzSubStr(@tName, 1, 1)) +
-			StzSubStr(@tName, 2, len(@tName) - 1) + " = [" + char(10)
-		_a_ = This.Tokens()
-		_n_ = len(_a_)
-		for _i_ = 1 to _n_
-			_c_ += '	:' + StzReplace(_a_[_i_][1], "-", "_") +
-				' = "' + _a_[_i_][2] + '"'
-			if _i_ < _n_  _c_ += ","  ok
-			_c_ += char(10)
-		next
-		_c_ += "]" + char(10)
-		return _c_
+	def ToRing
+		tC = "# Softanza theme: " + @tName + Char(10)
+		tC += "aTheme" + StzUpper(StzSubStr(@tName, 1, 1)) +
+			StzSubStr(@tName, 2, Len(@tName) - 1) + " = [" + Char(10)
+		xA = this.Tokens()
+		nN = Len(xA)
+		for i = 1 to nN
+			tC += '	:' + StzReplace(xA[i][1], "-", "_") +
+				' = "' + String(xA[i][2]) + '"'
+			if i < nN  tC += ","  end
+			tC += Char(10)
+		end
+		tC += "]" + Char(10)
+		return tC
+	end
+end

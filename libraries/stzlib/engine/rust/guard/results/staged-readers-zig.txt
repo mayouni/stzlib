@@ -1,0 +1,49 @@
+The seven staged Zig libraries, checked against the shared ones (HARO-ENGINE-READERS-01, RUST-READERFLAGS-01)
+2026-12-26, by the stzlib-rust desk. Staged from stzlib b1df173d2; the shared ones are from e3d77d24a. Both are Zig.
+
+  staged   stz_http a46ddd14d6b1d4e1   stz_sound 37e237821b97ef02   stz_audiodev 2ff04d610a2bd155
+           stz_gpu c46687112931e808    stz_gui 10bf231ad346836b     stz_image b7620a2a438bb150
+           stz_neural 4b8212363db84724
+  The staged and the shared folder differ in these seven files alone.
+
+Guards, passed of all. A Zig library fails lines the Rust passes; those are on record.
+                    shared, haro 0.96   staged, haro 0.96   staged, haro 0.97
+  sound             694 of 754          694                 694
+  audiodev           61 of 113           61                 61      (40 not run: they play and need a listener)
+  gui               223 of 240          223                 223
+  http              236 of 267          248                 248
+  image             446 of 551          502                 502
+  gpu, processor  1,289 of 1,453      1,290                 1,290
+  gpu, card         345 of 347          345                 345
+  neural          1,144 of 1,338      1,144                 1,144   (19 not run: a 6.2 GB model)
+  Every line that fails on the staged files is in the record of the Zig. One, `minarearect of no point`, reads memory
+  the Zig never wrote, and its scene could not run on the shared file.
+
+Library programs: 124 (sound, image, gui, network, ocr and graphics, and untrusted_media), on both engines
+  106 pass whole on both
+    3 pass whole on the staged engine alone: untrusted_media (17; the shared engine ends it), image_lens (54),
+      72_http_features (13, its gzip answers)
+   15 do not pass on either, and fail the same lines: graph_force_gpu, image_curves (wants 2ccd67853, newer than this
+      build), image_dense, image_describe, image_docvlm, image_faculties, image_find, image_promptable, image_vision,
+      image_wiring, image_wsp, stzWebSocket, stzWebSocketServer, ocr_model_parity; and image_describe500, which did
+      not end in 400 s on either
+  The 97 files both passes wrote are the same bytes.
+  Not run: 20 programs that play aloud or open the camera (19 under sound/, and image/camera).
+
+Three things about how it was measured
+  haro 0.97 replaced 0.96 at 01:24, inside the staged pass of the programs. So the staged guards, and the three
+    programs that differ, were run again on 0.97 alone.
+  image_describe failed one line on the staged engine with five programs at once: its picture part had gone to the
+    processor. Alone, three runs of three on each engine give 1.000000 on all four pictures.
+  Ten programs passed 120 s with five at once, and were run again with 400 s.
+
+Verdict: the seven files may be shared, together. Nothing is worse on them, and three programs are better.
+  stz_image is older than main: 2ccd67853 (curves) came after this build and wants a later one.
+
+Shared, and checked there, 2026-12-27 10:07 (RUST-D03; copied by the Haro desk 2026-12-27 10:00:04)
+  The seven files in the shared engine have the hashes above, and no other library differs from the folder checked.
+  On haro 0.97 every guard gives the staged result, line for line (image_guard as of aa6357013, 551 assertions).
+  image_guard of 2ccd67853, 558 assertions: 461 passed, 51 failed, 46 not run; it asks for the curves, which this build
+  has not.
+  untrusted_media 17 of 17, 72_http_features 13 of 13, image_lens 54 of 54.
+  The files of before are kept beside them.

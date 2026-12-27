@@ -26,7 +26,7 @@
 #
 # Runs every implementation on its faculty's golden set (StzRunGoldens: the floor first, then Whisper small), which
 # records the measurements and the court's evidence, then writes them to base/sound/hearing.zmdl.txt and
-# base/sound/hearing.court.txt, and prints the plan the registry now resolves for each faculty.
+# base/sound/hearing.zcrt, and prints the plan the registry now resolves for each faculty.
 
 load "../../stzBase.ring"
 

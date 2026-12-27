@@ -6309,7 +6309,7 @@ class stzObject
 
 		if IsString(pxIn)
 			if IsNumber(xNeedle)
-				xNeedle = "" + xNeedle
+				xNeedle = StzTextOf(xNeedle)
 			end
 			if not IsString(xNeedle)
 				return false

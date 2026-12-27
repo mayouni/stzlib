@@ -54,9 +54,9 @@ is that different product.
 | the law this plane obeys (never computes) | `D:\GitHub\stzzui\` — rules.json, `doc/THE-SECOND-FOUNDING.md` |
 | the emission doctrine (§12: CSS is emitted, never authored) | `D:\GitHub\stzzui\doc\STZSENSE.md` |
 | the plane below (READ its STATUS sections) | `base/graphics/SOFTANZA_GRAPHICS_PLAN.md` |
-| the painter this plane draws into | `base/graphics/stzCanvas.ring` |
-| the window and frame loop (GR5) | `base/graphics/stzWindow.ring` |
-| **the reversible text layout (§0, landed)** | `engine/src/gpu_text.zig`, face on `base/graphics/stzFont.ring` |
+| the painter this plane draws into | `base/graphics/stzCanvas.haro` |
+| the window and frame loop (GR5) | `base/graphics/stzWindow.haro` |
+| **the reversible text layout (§0, landed)** | `engine/src/gpu_text.zig`, face on `base/graphics/stzFont.haro` |
 | engine sources | `libraries/stzlib/engine/src/*.zig` |
 | vendored deps (the pattern to copy) | `engine/vendor/` — see `harfbuzz/VERSION.txt`, `wgpu/VERSION` |
 | build definition (domains + `addXxx` helpers) | `engine/build.zig` |
@@ -1996,7 +1996,7 @@ gg5_materialgraph 36, gg4_framegraph 18, gg5_material_language 15,
 gg3_hierarchy and gg_visual_probes (narrative) all clean.
 
 New: `base/test/gui/gui_scene_window.ring`. Changed:
-`base/graphics/stzScene.ring`, `base/graphics/stzWindow.ring`,
+`base/graphics/stzScene.haro`, `base/graphics/stzWindow.haro`,
 `base/gui/stzScenePanel.ring`.
 
 ## What was actually blocking G4b, and it was one line

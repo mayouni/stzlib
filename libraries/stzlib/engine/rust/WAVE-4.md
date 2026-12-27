@@ -193,6 +193,15 @@ this section lacks the three names: `tools/names_check.haro` says so.
 
 Evidence: `guard/results/crypto-es384.txt`.
 
+**Staged and checked, 2026-12-25** (2fc68d6d339bf89b, haro 0.96): the same bytes this desk had tested, 309 of 309 and
+51 of 51, and of 62 library programs none is worse than on the shared engine; four that stop there pass whole. It may be
+shared, on the Principal's word. It replaces a Zig stz_crypto, so it is the first group of part 4a to switch.
+
+**RUST-D02, the Principal's ruling on HARO-ENGINEREFRESH-ES384-01, 2026-12-25 23:33.** Asked by this desk "Share the
+checked crypto library, moving crypto to Rust?", the answer in chat was: **"Yes, share it"**. It covers this one file,
+2fc68d6d339bf89b, and its move from Zig to Rust; no other group of wave 4. The Haro desk copies it and keeps the Zig
+file, 8a2701ee530445c7, beside it.
+
 ### The corner fit in stz_image (c857ca2e3, 2026-12-25)
 
 Part 4a takes stz_image as of the commit that adds this section, not of c857ca2e3 itself. c857ca2e3 brought the corner
@@ -211,3 +220,17 @@ Rust in the commit that adds this section. Part 4a takes stz_gpu and stz_image, 
 or a later one: an earlier one would bring the faults back. stz_image also holds the lens of aa6357013 there. The record
 is `guard/results/readerflags.txt`; the check to add after the build is
 `base/test/security/untrusted_media_narrated.haro` (17 assertions), run on the whole folder.
+
+**The Zig side, staged and checked, 2026-12-26.** The Haro desk built the seven Zig libraries from b1df173d2. They are no
+worse than the shared ones in any guard or in 124 library programs, and `untrusted_media` passes on them (17 of 17) where
+the shared engine ends it. They may be shared together, on the Principal's word. The record is
+`guard/results/staged-readers-zig.txt`.
+
+**RUST-D03, the Principal's ruling on HARO-ENGINE-READERS-01, 2026-12-27 00:01.** Asked by this desk "Share the seven
+checked Zig libraries?", the answer in chat was: **"Yes, share them"**. It covers the seven files named by hash in
+`guard/results/staged-readers-zig.txt`, Zig for Zig; it moves no group to Rust. The Haro desk copies them together and
+keeps the old ones beside them.
+
+**HTTP-BODYLIMIT-01, open, to settle before stz_http switches (part 4b).** Asked by the security desk, 2026-12-27: the
+two libraries should refuse an answer at the same size. Today the Zig refuses any body past 4 MiB, compressed or not. The
+Rust refuses a decoded body past 64 MiB (`DECODED_CAP`, `http/src/client.rs`) and reads a plain one whole.

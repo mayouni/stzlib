@@ -1,0 +1,151 @@
+# THE DRAWING CLASSES TAKE A NUMBER OF ANY KIND AND A SWITCH OF EITHER KIND. Run from inside test/graphics:
+#   STZ_ENGINE_DIR=<engine> haro graphics_numbers_and_switches_narrated.haro
+#
+# Haro keeps whole numbers, exact decimals (12.5) and floats (12.5f) apart, and keeps true apart from 1. A canvas,
+# a scene, a font and a graph drawing are asked for the same thing three ways here, and must answer the same.
+# The pictures are compared as SVG text or as positions, so no graphics device is needed.
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+$bGnFloat = false
+
+# One number as the round asks for it: as written, or as a float
+func Gn(pxV)
+	if $bGnFloat  return Float(pxV)  end
+	return pxV
+end
+
+# Every shape a canvas has, as SVG text
+func GnShapes(pxVertical)
+	oC = new stzCanvas(Gn(160), Gn(120))
+	oC.SetBackground("#102030")
+	oC.Fill("#e0a030")
+	oC.Stroke("#ffffff", Gn(2.5))
+	oC.AddRect(Gn(10), Gn(12.5), Gn(40), Gn(30.25))
+	oC.AddCircle(Gn(60), Gn(50.5), Gn(20))
+	oC.Fill("#30e0a0")
+	oC.AddRoundRect(Gn(10), Gn(12.5), Gn(80), Gn(50), Gn(8.5))
+	oC.AddEllipse(Gn(80), Gn(60.5), Gn(40), Gn(20.5))
+	oC.AddGradientRect(Gn(10), Gn(12.5), Gn(80), Gn(50), "#ff0000", "#0000ff", pxVertical)
+	oC.AddLine(Gn(10), Gn(12.5), Gn(100), Gn(90))
+	oC.AddPolyline([ Gn(10), Gn(10.5), Gn(60), Gn(40), Gn(100), Gn(20.5) ])
+	oC.AddPolygon([ Gn(10), Gn(10.5), Gn(60), Gn(90), Gn(120), Gn(20.5) ])
+	return oC.ToSVG()
+end
+
+# A graph with a cycle, a fork and a join, laid out one way
+func GnGraph(ptLayout, pxPeers)
+	oG = new stzGraph("g")
+	vNode = [ "a", "b", "c", "d", "e", "f", "g" ]
+	for i = 1 to 7
+		oG.AddNode(vNode[i])
+	end
+	vEdge = [ "ab", "ac", "bd", "cd", "de", "ea", "fg", "cf" ]
+	for i = 1 to 8
+		oG.AddEdge(Left(vEdge[i], 1), Right(vEdge[i], 1))
+	end
+	return new stzGraphCanvas(oG, [ [ :Layout, ptLayout ], [ :PeerChildren, pxPeers ], [ :Width, Gn(300) ],
+		[ :Height, Gn(200) ], [ :MinRadius, Gn(5.5) ], [ :MaxRadius, Gn(20) ], [ :Device, :CPU ] ])
+end
+
+# What a graph drawing says of itself: where its nodes are, how it routed, and its picture
+func GnGraphSaid(ptLayout, pxPeers)
+	oV = GnGraph(ptLayout, pxPeers)
+	return @@(oV.Positions()) + @@([ oV.RawSpanX(), oV.LayerCount(), oV.ModeCount() ]) + oV.ToSVG()
+end
+
+# A scene's placements after a parent moves
+func GnScene
+	oS = new stzScene(Gn(160), Gn(120))
+	oM = new stzMesh(:Cube)
+	oS.AddMesh(oM, Gn(0), Gn(0), Gn(0))
+	oS.AddMesh(oM, Gn(1.5), Gn(0), Gn(-1))
+	oS.SetParent(2, 1)
+	oS.MoveTo(1, Gn(1), Gn(0.5), Gn(0))
+	return @@([ oS.WorldPosition(1), oS.WorldPosition(2), oS.HierarchyDepth() ])
+end
+
+# One plot of each kind with its average line and its values written, as SVG text
+func GnPlot(ptKind)
+	oF = new stzFont("C:/Windows/Fonts/segoeui.ttf")
+	xV = [ Gn(8), Gn(22.5), Gn(15), Gn(39), Gn(31) ]
+	return StzPlotCanvasQ(ptKind, xV, [ "alpha", "b", "a very long label indeed", "d", "e" ],
+		[ [ :ShowAverage, 1 ], [ :Font, oF ], [ :Title, "T" ], [ :Width, Gn(420.5) ] ]).ToSVG()
+end
+
+# One text in both rounds: the answer, or where the two part
+func GnBoth(ptWhat, ptOne, ptTwo)
+	Then(ptWhat, ptOne = ptTwo and Len(ptOne) > 0, true)
+end
+
+Scenario("A canvas draws the same picture from exact numbers and from floats")
+tOne = GnShapes(1)
+$bGnFloat = true
+tTwo = GnShapes(1)
+GnBoth("eight kinds of shape", tOne, tTwo)
+$bGnFloat = false
+EndScenario()
+
+Scenario("A switch is 1 or true, 0 or false")
+GnBoth("a gradient down, 1 and true", GnShapes(1), GnShapes(true))
+GnBoth("a gradient across, 0 and false", GnShapes(0), GnShapes(false))
+Then("down and across differ", GnShapes(1) = GnShapes(0), false)
+GnBoth("peers side by side, 1 and true", GnGraphSaid(:Hierarchical, 1), GnGraphSaid(:Hierarchical, true))
+xOne = StzReadableTextOn("#777777", 20, 1)
+xTwo = StzReadableTextOn("#777777", 20, true)
+Then("bold text on grey, 1 and true", @@(xOne) = @@(xTwo), true)
+EndScenario()
+
+Scenario("Each layout places the nodes the same way from floats")
+vLayout = [ :Hierarchical, :Force, :Ring, :Modes, :Mesh, :Lifecycle ]
+for i = 1 to Len(vLayout)
+	$bGnFloat = false
+	tOne = GnGraphSaid(vLayout[i], 0)
+	$bGnFloat = true
+	GnBoth("layout " + String(vLayout[i]), tOne, GnGraphSaid(vLayout[i], 0))
+end
+$bGnFloat = false
+oMode = GnGraph(:Modes, 0)
+Then("the vibration modes land on a grid", @@(oMode.Positions()[6]), '[ "f", 150, 100 ]')
+EndScenario()
+
+Scenario("Each plot draws the same picture from floats")
+vKind = [ :VBar, :HBar, :Line, :Histogram, :Treemap ]
+for i = 1 to Len(vKind)
+	$bGnFloat = false
+	tOne = GnPlot(vKind[i])
+	$bGnFloat = true
+	GnBoth("plot " + String(vKind[i]), tOne, GnPlot(vKind[i]))
+end
+$bGnFloat = false
+EndScenario()
+
+Scenario("A large number with a fraction can be counted with")
+Then("a frame rate", StzNumbersAreEqual(StzPlainNumber(12345.75f), 12345.75), true)
+Then("a million and a quarter", StzNumbersAreEqual(StzPlainNumber(1000000.25f), 1000000.25), true)
+Then("a small fraction keeps its places", StzNumbersAreEqual(StzPlainNumber(0.5f), 0.5), true)
+EndScenario()
+
+Scenario("A scene moves a child with its parent")
+tOne = GnScene()
+$bGnFloat = true
+tTwo = GnScene()
+$bGnFloat = false
+Then("exact numbers", tOne, "[ [ 1, 0.50, 0 ], [ 2.50, 0.50, -1 ], 1 ]")
+Then("floats", tTwo, tOne)
+EndScenario()
+
+Scenario("A size read back can be counted with")
+oC = new stzCanvas(160.0f, 120.0f)
+Then("half the width", oC.Width() / 2, 80)
+Then("the height and one", oC.Height() + 1, 121)
+Then("grey's lightness", StzColorLuminance("#808080"), 128)
+EndScenario()
+
+Scenario("The function keys have codes")
+Then("F1", StzWindowKeyCode(:F1), 290)
+Then("F12", StzWindowKeyCode(:F12), 301)
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)
