@@ -1,0 +1,226 @@
+# The hearing bench's four parts (HARNESS-REQS-01, REQ-08 item 1 and REQ-11 items 7, 8 and 9): recorded words joined
+# into a message; speech that is no instruction; meanings of the caller's own; an instruction said back before it
+# counts. Loaded by sound_bench_hearing_narrated.haro, after the library and the narrated helper.
+#
+# No microphone is opened and no sound is played: the machine's own French voice speaks into sounds held in memory.
+# It is the cleanest speech a listener gets. No person has been heard, and no figure here speaks of one.
+#
+# THE BAR was set on 2026-12-25 before any run: at least 95 % of the instructions kept, at most 10 % of the ordinary
+# phrases taken. The phrases of scene 6 were written after the settings were fixed, and no setting was chosen on them.
+
+BenchPlayer()
+BenchListener()
+Summary()
+
+func BenchTone(pnSeconds, pnHz, pnRate, pnLead)
+	# pnLead seconds of silence, a tone, and as much silence after it: a recording as a person makes one
+	oS = StzSoundOfSilenceQ(pnSeconds + 2.0f * pnLead, 1, pnRate)
+	nFrom = Floor(pnLead * Float(pnRate))
+	nHave = Floor(pnSeconds * Float(pnRate))
+	for i = 1 to nHave
+		oS.SetSampleAt(nFrom + i, 1, 0.5f * Sin(6.283185307f * pnHz * Float(i) / Float(pnRate)))
+	end
+	return oS
+end
+
+# the longest run of quiet samples in a sound, in milliseconds
+func BenchLongestQuiet(poS)
+	nRun = 0
+	nLongest = 0
+	for i = 1 to poS.Frames()
+		if Float(Abs(poS.SampleAt(i, 1))) < 0.02f
+			nRun = nRun + 1
+			if nRun > nLongest
+				nLongest = nRun
+			end
+		else
+			nRun = 0
+		end
+	end
+	return Float(nLongest) * 1000.0f / Float(poS.SampleRate())
+end
+
+# the largest step between two neighbouring samples: a click is a step no tone makes
+func BenchLargestStep(poS)
+	nLargest = 0.0f
+	for i = 2 to poS.Frames()
+		nStep = Float(Abs(Float(poS.SampleAt(i, 1)) - Float(poS.SampleAt(i - 1, 1))))
+		if nStep > nLargest
+			nLargest = nStep
+		end
+	end
+	return nLargest
+end
+
+func BenchPlayer
+	Scenario("1. recorded words are joined without a gap and without a click")
+		Given("three recordings with 0.3 s of silence on each side, one of them at another sample rate")
+		oP = StzPhrasePlayerQ()
+		oA = BenchTone(0.40f, 220.0f, 22050, 0.3f)
+		oB = BenchTone(0.30f, 330.0f, 48000, 0.3f)
+		oC = BenchTone(0.50f, 440.0f, 22050, 0.3f)
+		Then("the first piece is taken", oP.AddPiece("wire", "tn", oA), 1)
+		Then("a piece at another sample rate is taken", oP.AddPiece("red", "tn", oB), 1)
+		Then("the third piece is taken", oP.AddPiece("Wrong-Branch", "tn", oC), 1)
+		Then("the caller's own sound is left as it was", oA.Frames(), 22050)
+		oS = oP.ToSoundOf([ "wire", "red", "wrong-branch" ], "tn")
+		? "    the message lasts " + String(oS.Duration()) + " s; its longest quiet is " + String(BenchLongestQuiet(oS)) + " ms; its largest step is " + String(BenchLargestStep(oS))
+		Then("the message is as long as its words, 1.2 s, and not as its recordings, 3 s", Float(oS.Duration()) > 1.15f and Float(oS.Duration()) < 1.25f, true)
+		Then("no quiet in it lasts 10 ms", BenchLongestQuiet(oS) < 10.0f, true)
+		Then("no step in it is larger than the tones' own: no click", BenchLargestStep(oS) < 0.08f, true)
+		oTwice = oP.ToSoundOf([ "red", "red" ], "tn")
+		Then("a word may come back in a message", Float(oTwice.Duration()) > 0.55f and Float(oTwice.Duration()) < 0.65f, true)
+	EndScenario()
+
+	Scenario("2. a message is whole, or it is refused")
+		Then("a message with a word nobody recorded gives no sound", IsString(oP.ToSoundOf([ "wire", "blue", "green" ], "tn")), true)
+		Then("and every missing word is named", oP.LastError(), "ToSoundOf: not recorded in 'tn': blue, green")
+		Then("a language nobody recorded is refused", IsString(oP.ToSoundOf([ "wire" ], "fr")), true)
+		Then("a caller can ask before", @@(oP.MissingIn([ "wire", "blue" ], "tn")), @@([ "blue" ]))
+		Then("an empty message is refused", IsString(oP.ToSoundOf([], "tn")), true)
+		oQuiet = StzSoundOfSilenceQ(0.5f, 1, 22050)
+		Then("a recording in which nothing is said is refused", oP.AddPiece("green", "tn", oQuiet), 0)
+		Then("a path that holds no recording is refused", oP.AddPiece("green", "tn", "no-such-file.wav"), 0)
+	EndScenario()
+
+	Scenario("3. a language is one more recording, and a new recording replaces the old one")
+		oP.AddPiece("wire", "fr", oC)
+		Then("the same word is known in two languages", oP.HasPiece("wire", "fr") + oP.HasPiece("wire", "tn"), 2)
+		Then("each language lists its own", @@(oP.PiecesIn("fr")), @@([ "wire" ]))
+		oP.AddPiece("red", "tn", oC)
+		oNew = oP.ToSoundOf([ "red" ], "tn")
+		Then("the new recording, 0.5 s, has replaced the old one, 0.3 s", Float(oNew.Duration()) > 0.45f, true)
+		Then("and the word is not there twice", Len(oP.PiecesIn("tn")), 3)
+		oA.SaveAs("bench_piece.wav")
+		Then("a recording is read from its file as well", oP.AddPiece("file", "tn", "bench_piece.wav"), 1)
+		Remove("bench_piece.wav")
+		oP.Release()
+	EndScenario()
+
+	Scenario("4. how it sounds is a person's to say")
+		ThenPerceived("words recorded one by one are understood as one message", "sound.phrase-player-understood")
+	EndScenario()
+end
+
+func BenchListener
+	oV = StzVoiceForQ("fr-FR")
+	oI = StzInstructionListenerQ("fr-FR")
+	if oI.IsUsable() = 0 or not oV.HasLanguage("fr-FR")
+		? "SKIPPED, by name: scenes 5 to 9 -- this machine does not speak and hear French: " + oI.LastError()
+		return
+	end
+
+	Scenario("5. the harness's own phrases: eight instructions at three speeds, and six that are none")
+		vI = [ [ "corrigé", "corrected" ], [ "le système se trompe", "system-wrong" ], [ "répète", "repeat" ], [ "suivant", "next" ],
+		       [ "où va ce fil", "ask-where" ], [ "pourquoi cette alarme", "ask-why" ], [ "annule", "cancel" ], [ "aide", "help" ] ]
+		vO = [ "bonjour tout le monde", "il fait beau aujourd'hui", "ouvre la porte s'il te plaît", "le fil rouge est sur la table", "corrige le système", "suis-moi" ]
+		oI.AddFillers([ "suis-moi" ])
+		Then("meanings of the board are taken as they are", oI.Declare(vI), 1)
+		vGot = BenchCount(oV, oI, vI, [ -2, 0, 3 ], vO)
+		Then("all 24 are heard, each with its own meaning", vGot[1], 24)
+		Then("none of the six is taken; the plain listener took five", vGot[2], 0)
+	EndScenario()
+
+	Scenario("6. phrases written after the settings were fixed: the bar is 95 % kept and 10 % taken")
+		vI = [ [ "continue", "a" ], [ "lis le message", "b" ], [ "quelle couleur", "c" ], [ "valide le fil", "d" ], [ "change de langue", "e" ],
+		       [ "baisse le son", "f" ], [ "efface la dernière", "g" ], [ "montre l'image", "h" ], [ "planche suivante", "i" ], [ "signale un défaut", "j" ] ]
+		vO = [ "continuez sans lui", "quelle heure est-il", "elle est en vacances", "le son de la radio", "montre-moi ta main", "la dernière fois",
+		       "tu parles quelle langue", "il change de travail", "on mange ensemble", "la planche est cassée", "j'arrive", "fais attention",
+		       "c'est fini", "le bus est en retard", "tu viens demain", "elle a changé d'avis", "ne touche pas", "où est mon téléphone",
+		       "il fait chaud ici", "vas-y doucement", "la lampe ne marche plus", "bonne journée", "c'est la couleur rouge", "je cherche une image",
+		       "il y a un message", "donne le marteau", "tais-toi un peu", "ça suffit", "le directeur arrive", "encore toi" ]
+		oI.Declare(vI)
+		vGot = BenchCount(oV, oI, vI, [ -2, 0, 3 ], vO)
+		Then("at least 95 % of the 30 are kept", vGot[1] >= 29, true)
+		Then("at most 10 % of the 30 are taken", vGot[2] <= 3, true)
+	EndScenario()
+
+	Scenario("7. an instruction that changes a record is said back, and counts only after a yes")
+		oI.Declare([ [ "corrigé", "corrected", :Confirm ], [ "suivant", "next" ] ])
+		Then("it is heard, and waits", oI.Hear(oV.ToSoundOf("corrigé")), "confirm")
+		Then("it has no meaning yet", oI.Meaning(), "")
+		Then("the sentence to say holds the phrase heard", oI.SaidBack(), "J'ai compris : corrigé. Oui ou non ?")
+		Then("another instruction is not an answer", oI.Hear(oV.ToSoundOf("suivant")), "confirm")
+		Then("ordinary speech is not an answer", oI.Hear(oV.ToSoundOf("la lampe ne marche plus")), "confirm")
+		Then("silence is not a yes", oI.Hear(StzSoundOfSilenceQ(1.0f, 1, 22050)), "confirm")
+		Then("a yes makes it count", oI.Hear(oV.ToSoundOf("oui")), "instruction")
+		Then("and gives its meaning", oI.Meaning(), "corrected")
+		oI.Hear(oV.ToSoundOf("corrigé"))
+		Then("a no forgets it", oI.Hear(oV.ToSoundOf("non")), "cancelled")
+		Then("with no meaning left", oI.Meaning(), "")
+		oI.Hear(oV.ToSoundOf("corrigé"))
+		Then("a pedal may say yes", oI.Confirm() + " " + oI.Meaning(), "instruction corrected")
+		oI.Hear(oV.ToSoundOf("corrigé"))
+		Then("or no", oI.Cancel() + " " + oI.Meaning(), "cancelled ")
+		Then("an instruction that changes nothing needs no yes", oI.Hear(oV.ToSoundOf("suivant")) + " " + oI.Meaning(), "instruction next")
+	EndScenario()
+
+	Scenario("8. unsure, silent, and refused")
+		Then("a second of silence is silence", oI.Hear(StzSoundOfSilenceQ(1.0f, 1, 22050)), "silence")
+		oI.SetConfidenceLimit(0.99f)
+		Then("under the factory's limit the person is asked again", oI.Hear(oV.ToSoundOf("suivant")), "unsure")
+		Then("and no meaning is given", oI.Meaning(), "")
+		oI.SetConfidenceLimit(0.7f)
+		Then("a phrase declared twice is refused", oI.Declare([ [ "suivant", "a" ], [ "Suivant", "b" ] ]), 0)
+		Then("a third word other than :Confirm is refused", oI.Declare([ [ "suivant", "a", "maybe" ] ]), 0)
+		Then("a refused list leaves the one before it", oI.Hear(oV.ToSoundOf("suivant")) + " " + oI.Meaning(), "instruction next")
+		oT = StzInstructionListenerQ("ar-TN")
+		Then("a language this machine does not hear is said, not guessed", oT.IsUsable(), 0)
+		oT.Release()
+	EndScenario()
+
+	Scenario("9. a microphone is opened for the asking, and its sound is freed")
+		oM = new benchMicrophone(oV.ToSoundOf("suivant"))
+		Then("what it recorded is heard", oI.HearFrom(oM, 2) + " " + oI.Meaning(), "instruction next")
+		Then("and the recording is freed: its handle is stale, -1", oM.Frames(), -1)
+		? "    the microphone here is a stand-in that gives a sound from memory; stzMicrophone itself was not opened"
+	EndScenario()
+	oI.Release()
+	oV.Release()
+end
+
+# [ instructions kept, ordinary phrases taken ]
+func BenchCount(poV, poI, pvI, pvRates, pvO)
+	nKept = 0
+	for i = 1 to Len(pvI)
+		for j = 1 to Len(pvRates)
+			poV.SetRate(pvRates[j])
+			tOut = poI.Hear(poV.ToSoundOf(pvI[i][1]))
+			if tOut = "instruction" and poI.Meaning() = pvI[i][2]
+				nKept = nKept + 1
+			else
+				? "    lost: " + pvI[i][1] + " at " + String(pvRates[j]) + " -> " + tOut + " " + poI.HeardText() + " " + String(poI.Confidence())
+			end
+		end
+	end
+	poV.SetRate(0)
+	nTaken = 0
+	nAgain = 0
+	for i = 1 to Len(pvO)
+		tOut = poI.Hear(poV.ToSoundOf(pvO[i]))
+		if tOut = "instruction"
+			nTaken = nTaken + 1
+			? "    taken: " + pvO[i] + " -> " + poI.HeardText() + " " + String(poI.Confidence())
+		elseif tOut = "unsure"
+			nAgain = nAgain + 1
+		end
+	end
+	? "    kept " + String(nKept) + " of " + String(Len(pvI) * Len(pvRates)) + "; taken " + String(nTaken) + " of " + String(Len(pvO)) + "; asked again " + String(nAgain)
+	return [ nKept, nTaken ]
+end
+
+class benchMicrophone
+	@oSound = ""
+	def init(poSound)
+		@oSound = poSound
+	end
+	def RecordFor(pnSeconds)
+		return @oSound
+	end
+	def Frames
+		return StzEngineSoundFrames(@oSound.BufferId())
+	end
+	def LastError
+		return ""
+	end
+end

@@ -117,6 +117,14 @@ const SPDFID_WaveFormatEx = guid(0xC31ADBAE, 0x527F, 0x4FF5, .{ 0xA2, 0x30, 0xF6
 const CLSID_SpObjectTokenCategory = guid(0xA910187F, 0x0C7A, 0x45AC, .{ 0x92, 0xCC, 0x59, 0xED, 0xAF, 0xB7, 0x7B, 0x53 });
 const IID_ISpObjectTokenCategory = guid(0x2D3D3845, 0x39AF, 0x4850, .{ 0xBB, 0xF9, 0x40, 0xB4, 0x97, 0x80, 0x01, 0x1D });
 
+const CLSID_SpObjectToken = guid(0xEF411752, 0x3736, 0x4CB4, .{ 0x9C, 0x8C, 0x8E, 0xF4, 0xCC, 0xB5, 0x8E, 0xFE });
+const IID_ISpObjectToken = guid(0x14056589, 0xE16C, 0x11D2, .{ 0xBB, 0x90, 0x00, 0xC0, 0x4F, 0x8E, 0xE6, 0xC0 });
+
+// The listener's own speech profile, in Softanza's part of the registry -- see ownProfile.
+const PROFILE_ID = std.unicode.utf8ToUtf16LeStringLiteral(
+    "HKEY_CURRENT_USER\\Software\\Softanza\\Speech\\RecoProfiles\\Tokens\\listener",
+);
+
 const SPCAT_RECOGNIZERS = std.unicode.utf8ToUtf16LeStringLiteral(
     "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech\\Recognizers",
 );
@@ -312,6 +320,19 @@ fn primaryLangId() u32 {
 
 // ---------------------------------------------------------------- lifecycle
 
+/// Give the recognizer a speech profile of this library's own, so that the person's Windows profile is neither read
+/// nor changed. Without it a confidence depends on whatever that profile was trained on. Measured 2026-12-27 on twelve
+/// phrases of the machine's own voice: 0.66 to 0.91 on a profile earlier programs had trained on a few phrases, 0.87 to
+/// 0.95 on this one. The profile is made on the first listening: a registry key and Windows' own 4 MB copy of its
+/// sound model. When it cannot be made, the Windows profile is used, and still not changed.
+fn ownProfile(rec: *win.ISpRecognizer) void {
+    var tok: ?*win.ISpObjectToken = null;
+    if (win.CoCreateInstance(&CLSID_SpObjectToken, null, win.CLSCTX_ALL, &IID_ISpObjectToken, @ptrCast(&tok)) < 0 or tok == null) return;
+    defer _ = tok.?.lpVtbl.*.Release.?(@ptrCast(tok.?));
+    if (tok.?.lpVtbl.*.SetId.?(@ptrCast(tok.?), null, PROFILE_ID, win.TRUE) < 0) return;
+    _ = rec.lpVtbl.*.SetRecoProfile.?(@ptrCast(rec), @ptrCast(tok.?));
+}
+
 pub fn open() i64 {
     if (!is_windows) {
         refuse("listen: no platform recognition on this OS", .{});
@@ -325,6 +346,20 @@ pub fn open() i64 {
     if (hr < 0 or rec == null) {
         refuse("listen: no in-process recognizer -> 0x{x}", .{@as(u32, @bitCast(hr))});
         return 0;
+    }
+    ownProfile(rec.?);
+    // WHAT IT HEARS, IT DOES NOT KEEP. By default this recognizer adapts to the speech it hears and writes what it
+    // learned into the Windows speech profile, which outlives the program. Measured 2026-12-27: one phrase of the
+    // machine's own voice went from 0.900 to 0.999 between two runs of one program, after other programs had heard
+    // some hundreds of phrases. A listener that promises to keep only the instruction may not do that, and a
+    // confidence that depends on yesterday's programs cannot be compared with a limit.
+    for ([_][:0]const u16{
+        std.unicode.utf8ToUtf16LeStringLiteral("AdaptationOn"),
+        std.unicode.utf8ToUtf16LeStringLiteral("PersistedBackgroundAdaptation"),
+        std.unicode.utf8ToUtf16LeStringLiteral("PersistedLanguageModelAdaptation"),
+    }) |name| {
+        // an answer other than S_OK is a recognizer without that property, which then has nothing to turn off
+        _ = rec.?.lpVtbl.*.SetPropertyNum.?(@ptrCast(rec.?), name.ptr, 0);
     }
     var ctx: ?*win.ISpRecoContext = null;
     hr = rec.?.lpVtbl.*.CreateRecoContext.?(@ptrCast(rec.?), @ptrCast(&ctx));

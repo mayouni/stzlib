@@ -1,0 +1,78 @@
+#--------------------------------------------------------------#
+#   STZSPOKENPART - where the speech is inside a recording     #
+#--------------------------------------------------------------#
+#
+#     ? StzSpokenPartOf(oSound)          #--> [ 441, 13230 ], the first and last frame of the speech
+#     ? StzSpokenSecondsOf(oSound)       #--> 0.58, how long the person spoke
+#
+# A recording begins and ends with silence that nobody said. The phrase player cuts it, so that two recorded words
+# follow each other; the instruction listener ignores it, so that it can compare how long a person spoke with how
+# long the phrase takes.
+#
+# The recording is read in steps of 10 ms. A step is speech when its loudest sample passes a limit: one twentieth of
+# the recording's own peak, raised above the room's noise when there is some. The room's noise is taken as the
+# quietest fifth of the steps, and it raises the limit to a quarter of the peak at most.
+
+# The first and the last frame of the speech in a sound, or [ 0, 0 ] when it holds none.
+#
+#   poSound    the sound, a stzSound; its first channel is read
+#   returns    a list of two frame numbers
+#   warning    a peak under 0.01 is silence: nothing was said
+#   see        StzSpokenSecondsOf
+func StzSpokenPartOf(poSound)
+	nFrames = poSound.Frames()
+	nPeak = Float(poSound.Peak())
+	nHop = Floor(poSound.SampleRate() / 100)
+	if nFrames < nHop or nPeak < 0.01f
+		return [ 0, 0 ]
+	end
+	vLoud = []
+	nAt = 1
+	while nAt + nHop - 1 <= nFrames
+		nMax = 0.0f
+		for i = nAt to nAt + nHop - 1 step 4
+			nS = Float(Abs(poSound.SampleAt(i, 1)))
+			if nS > nMax
+				nMax = nS
+			end
+		end
+		vLoud + nMax
+		nAt = nAt + nHop
+	end
+	vSorted = Sort(vLoud)
+	nQuiet = vSorted[1 + Floor((Len(vSorted) - 1) / 5)]
+	nLimit = nPeak * 0.05f
+	if nQuiet * 2.5f > nLimit
+		nLimit = nQuiet * 2.5f
+	end
+	if nLimit > nPeak * 0.25f
+		nLimit = nPeak * 0.25f
+	end
+	nFirst = 0
+	nLast = 0
+	for i = 1 to Len(vLoud)
+		if vLoud[i] > nLimit
+			if nFirst = 0
+				nFirst = i
+			end
+			nLast = i
+		end
+	end
+	if nFirst = 0
+		return [ 0, 0 ]
+	end
+	return [ (nFirst - 1) * nHop + 1, nLast * nHop ]
+end
+
+# How long the speech in a sound lasts, in seconds, without the silence around it.
+#
+#   poSound    the sound, a stzSound
+#   returns    a float; 0 when the sound holds no speech
+#   see        StzSpokenPartOf
+func StzSpokenSecondsOf(poSound)
+	vPart = StzSpokenPartOf(poSound)
+	if vPart[1] = 0
+		return 0.0f
+	end
+	return Float(vPart[2] - vPart[1] + 1) / Float(poSound.SampleRate())
+end

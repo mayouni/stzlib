@@ -1,0 +1,2 @@
+load "../../stzBase.ring"
+load "bench_hearing_demo_body.haro"

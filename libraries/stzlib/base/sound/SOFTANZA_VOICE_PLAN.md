@@ -1197,3 +1197,65 @@ have no earcon and should not: they are theme roles, not states.
 **560 Ring assertions across sixteen guards** and **29 browser assertions**;
 67 Zig tests in the sound modules, 13 across `voice.zig` and `listen.zig`.
 VC0–VC6 closed.
+
+---
+
+## Hearing on the vision bench — 2026-12-27. Four parts of HARNESS-REQS-01, on the Principal's word
+
+**The ask.** The harness-vision desk needs messages in a language no speech engine speaks, and an operator whose
+hands are on the wires must be able to answer by voice. The Principal opened the work: *"yes, start with the four
+parts"*. No microphone was opened in it, and no person has been heard.
+
+| part | requirement | what was built |
+|---|---|---|
+| recorded words joined into one message | REQ-08 item 1 | `stzPhrasePlayer` |
+| "this was speech, and none of the list" | REQ-11 item 7 | `stzInstructionListener.Hear` answers `other` |
+| meanings of the caller's own | REQ-11 item 8 | `Declare([ [ phrase, meaning ] ])`; the five semantic values stay five |
+| an instruction said back before it counts | REQ-11 item 9 | `:Confirm`, `SaidBack`, and a yes by voice, button or pedal |
+
+`stzSpokenPart` finds where the speech is inside a recording; both classes use it.
+
+### How "none of the list" is decided
+
+Three tests, and each can refuse: ordinary words of the language stand in the list beside the instructions; the
+length spoken is compared with the length the phrase takes; and under a confidence limit the person is asked again.
+
+The bar was set before any run: at least 95 % of the instructions kept, at most 10 % of the ordinary phrases taken.
+All figures are the machine's own French voice, at three speeds for the instructions.
+
+| | instructions kept | ordinary phrases taken |
+|---|---|---|
+| `stzListener` alone, harness-vision's phrases | 24 of 24 | 5 of 6 |
+| `stzInstructionListener`, the same phrases, with "suis-moi" declared as an ordinary phrase | 24 of 24 | 0 of 6 |
+| first judging set, fillers and length without the confidence limit | 30 of 30 | 4 of 30, the bar is missed |
+| second judging set, written after the settings were fixed | 30 of 30 | 0 of 30, one asked again |
+
+"Suis-moi" is taken for "suivant" at 80 % unless it is declared with `AddFillers`: a phrase that close to an
+instruction has to be named, or the instruction chosen otherwise.
+
+### Found: what the listener heard, Windows kept
+
+One phrase scored 0.900, and later the same day 0.999 in the same program. By default the Windows recogniser adapts
+to the speech it hears and keeps what it learned in the person's speech profile, after the program ends. The guards
+of this plane train that profile on a synthetic voice each time they run. On the profile trained that way, 13 of the
+30 instructions passed the limit, against 30 of 30.
+
+`listen.zig` and `listen.rs` now give the listener a profile of its own (`HKCU\Software\Softanza\Speech`) and turn
+adaptation off. The person's Windows profile is neither read nor changed. Twelve confidences read before and after
+240 other phrases, in separate programs, are equal to four decimals, and equal between Zig and Rust.
+
+**What it costs:** a profile somebody trained on their own voice no longer helps this listener.
+
+### Guard
+
+`sound_bench_hearing_narrated.haro`: 47 checks and one claim for a person. Eight deliberate faults were each caught:
+silence left in a recording, no fade at a join, a missing word not named, no fillers, no confidence limit, no length
+test, no yes asked for, silence taken as a yes.
+
+### What this does NOT show
+
+- **No person has been heard.** A person's confidence may be lower than a synthetic voice's; the limit of 0.7 and
+  the lengths of 0.6 to 1.5 are settings, and the bench is where they are chosen.
+- **French only.** English fillers are written and were not run: this machine does not hear English.
+- **No hall noise, no Linux, no Tunisian speech**: REQ-11 items 2, 3 and 4 are not begun.
+- **How a joined message sounds** is unperceived: `sound.phrase-player-understood` in the registry.

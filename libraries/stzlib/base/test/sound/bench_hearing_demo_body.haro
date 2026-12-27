@@ -1,0 +1,31 @@
+# The phrase player, to be heard. Writes two WAV files beside this one:
+#   bench_01_joined.wav   "le fil", "rouge", "mauvais branchement": three recordings joined by the player
+#   bench_02_spaced.wav   the same three recordings one after the other, as they were recorded, with their silences
+# The recordings are the machine's own French voice, in place of a person's. The question for a person: is the first
+# file understood as one message?
+
+BenchDemo()
+
+func BenchDemo
+	oV = StzVoiceForQ("fr-FR")
+	vWords = [ [ "wire", "le fil" ], [ "red", "rouge" ], [ "wrong-branch", "mauvais branchement" ] ]
+	oP = StzPhrasePlayerQ()
+	nRate = 22050
+	oSpaced = StzSoundOfSilenceQ(5.0f, 1, nRate)
+	nAt = 0.0f
+	for i = 1 to Len(vWords)
+		oSaid = oV.ToSoundOf(vWords[i][2])
+		nRate = oSaid.SampleRate()
+		oRecording = StzSoundOfSilenceQ(Float(oSaid.Duration()) + 0.6f, 1, nRate)
+		oRecording.MixIn(oSaid, 0.3f, 1.0f)
+		if oP.AddPiece(vWords[i][1], "fr", oRecording) = 0
+			? oP.LastError()
+		end
+		oSpaced.MixIn(oRecording, nAt, 1.0f)
+		nAt = nAt + Float(oRecording.Duration())
+	end
+	oJoined = oP.ToSoundOf([ "wire", "red", "wrong-branch" ], "fr")
+	oJoined.SaveAs("bench_01_joined.wav")
+	oSpaced.SaveAs("bench_02_spaced.wav")
+	? "bench_01_joined.wav: " + String(oJoined.Duration()) + " s; bench_02_spaced.wav: " + String(nAt) + " s of recordings"
+end

@@ -1,0 +1,248 @@
+#--------------------------------------------------------------#
+#   STZPHRASEPLAYER - recorded words, joined into one message  #
+#--------------------------------------------------------------#
+#
+#     oP = StzPhrasePlayerQ()
+#     oP.AddPiece("wire", "tn", "recordings/tn/wire.wav")
+#     oP.AddPiece("red", "tn", "recordings/tn/red.wav")
+#     oP.AddPiece("wrong-branch", "tn", "recordings/tn/wrong-branch.wav")
+#
+#     oS = oP.ToSoundOf([ "wire", "red", "wrong-branch" ], "tn")     # one stzSound
+#     oS.SaveAs("message.wav")
+#     oT = oP.ToTransportOf([ "wire", "red" ], "tn")                 # played, without blocking
+#
+# WHAT IT IS FOR. A machine that must speak a language no speech engine speaks, Tunisian Arabic for one: a person
+# records a small fixed vocabulary once, and the program joins the recordings into messages. A piece has a name the
+# program uses and one recording per language, so the same message is asked for in any language that was recorded.
+#
+# WITHOUT A GAP. The silence around each recording is cut when the piece is added. Two pieces overlap by 5 ms, the
+# first fading out while the second fades in, so that the join makes no click.
+#
+# A MESSAGE IS WHOLE OR IT IS REFUSED. When one of its pieces was not recorded in the language, nothing is returned
+# and LastError names every missing piece: "wire ... wrong-branch" without its colour would send a person to the
+# wrong wire.
+
+func StzPhrasePlayerQ
+	return new stzPhrasePlayer()
+end
+
+# Joins recorded words of a fixed vocabulary into one spoken message, in any language a person recorded.
+#
+#   receiver   o1 = StzPhrasePlayerQ()
+#   example    ? o1.AddPiece("red", "fr", StzVoiceForQ("fr-FR").ToSoundOf("rouge"))
+#              #--> 1
+#              ? o1.HasPiece("red", "fr")
+#              #--> 1
+#   warning    how a message sounds is judged by a person, never by the guard
+class stzPhrasePlayer
+
+	@tLastError = ""
+	@nRate = 0           # every piece is kept at the rate of the first one added
+	@vPieces = []        # [ piece, language, engine buffer, frames ]
+	@nFade = 0           # frames of the overlap at a join
+
+	def init
+	end
+
+	# Records a piece of the vocabulary in one language, replacing the recording it had.
+	#
+	#   ptPiece      the name the program uses, such as "wire"; matched without regard to case
+	#   ptLanguage   the language of the recording, such as "fr" or "tn"
+	#   pxSound      a stzSound, or the path of a WAV file
+	#   returns      1, or 0 when the recording is refused; LastError says why
+	#   warning      the sound given is copied, and stays the caller's to release
+	#   see          ToSoundOf, HasPiece
+	def AddPiece(ptPiece, ptLanguage, pxSound)
+		tPiece = StzLower(Trim(ptPiece))
+		tLang = StzLower(Trim(ptLanguage))
+		if tPiece = "" or tLang = ""
+			return this._Refuse("AddPiece: a piece needs a name and a language")
+		end
+		bOwn = false
+		if IsString(pxSound)
+			if not FExists(pxSound)
+				return this._Refuse("AddPiece: no recording at " + pxSound)
+			end
+			oGiven = new stzSound(pxSound)
+			bOwn = true
+		else
+			oGiven = pxSound
+		end
+		if oGiven.Frames() = 0
+			return this._Refuse("AddPiece: the recording of '" + tPiece + "' is empty: " + oGiven.LastError())
+		end
+		if @nRate = 0
+			@nRate = oGiven.SampleRate()
+			@nFade = Floor(@nRate / 200)
+		end
+		nBuf = this._Trimmed(oGiven)
+		if bOwn
+			oGiven.Release()
+		end
+		if nBuf = 0
+			return this._Refuse("AddPiece: nothing is said in the recording of '" + tPiece + "'")
+		end
+		nHad = this._IndexOf(tPiece, tLang)
+		if nHad > 0
+			StzEngineSoundFree(@vPieces[nHad][3])
+			Del(@vPieces, nHad)
+		end
+		@vPieces + [ tPiece, tLang, nBuf, StzEngineSoundFrames(nBuf) ]
+		@tLastError = ""
+		return 1
+	end
+
+	# 1 if the piece was recorded in the language.
+	#
+	#   see   PiecesIn, MissingIn
+	def HasPiece(ptPiece, ptLanguage)
+		if this._IndexOf(StzLower(Trim(ptPiece)), StzLower(Trim(ptLanguage))) > 0
+			return 1
+		end
+		return 0
+	end
+
+	# Returns the names of the pieces recorded in a language, in the order they were added.
+	def PiecesIn(ptLanguage)
+		tLang = StzLower(Trim(ptLanguage))
+		vOut = []
+		for i = 1 to Len(@vPieces)
+			if @vPieces[i][2] = tLang
+				vOut + @vPieces[i][1]
+			end
+		end
+		return vOut
+	end
+
+	# Returns the pieces of a message that were not recorded in a language.
+	#
+	#   pvPieces    the message, a list of piece names
+	#   returns     a list; [ ] when the whole message can be said
+	#   see         ToSoundOf
+	def MissingIn(pvPieces, ptLanguage)
+		vOut = []
+		for i = 1 to Len(pvPieces)
+			if this.HasPiece(pvPieces[i], ptLanguage) = 0
+				vOut + pvPieces[i]
+			end
+		end
+		return vOut
+	end
+
+	# Joins the pieces of a message, in order, into one sound.
+	#
+	#   pvPieces    the message, a list of piece names; a name may come back several times
+	#   ptLanguage  the language to say it in
+	#   returns     a stzSound, the caller's to release; "" when the message is refused
+	#   warning     a message with one missing piece is refused whole, and LastError names what is missing
+	#   see         ToTransportOf, MissingIn
+	def ToSoundOf(pvPieces, ptLanguage)
+		tLang = StzLower(Trim(ptLanguage))
+		if Len(pvPieces) = 0
+			this._Refuse("ToSoundOf: the message holds no piece")
+			return ""
+		end
+		vMissing = this.MissingIn(pvPieces, tLang)
+		if Len(vMissing) > 0
+			tMissing = ""
+			for i = 1 to Len(vMissing)
+				if i > 1
+					tMissing = tMissing + ", "
+				end
+				tMissing = tMissing + vMissing[i]
+			end
+			this._Refuse("ToSoundOf: not recorded in '" + tLang + "': " + tMissing)
+			return ""
+		end
+		nTotal = @nFade
+		for i = 1 to Len(pvPieces)
+			nTotal = nTotal + @vPieces[this._IndexOf(StzLower(Trim(pvPieces[i])), tLang)][4] - @nFade
+		end
+		nOut = StzEngineSoundNewSilent(nTotal, 1, @nRate)
+		nAt = 1
+		for i = 1 to Len(pvPieces)
+			vP = @vPieces[this._IndexOf(StzLower(Trim(pvPieces[i])), tLang)]
+			StzEngineSoundMixInto(nOut, vP[3], nAt, 1.0f)
+			nAt = nAt + vP[4] - @nFade
+		end
+		oOut = new stzSound("")
+		oOut.AdoptBuffer(nOut)
+		@tLastError = ""
+		return oOut
+	end
+
+	# Starts playing a message and returns at once, with the transport that plays it.
+	#
+	#   returns    a stzSoundTransport; "" when the message is refused
+	#   warning    opens the audio device
+	#   see        ToSoundOf
+	def ToTransportOf(pvPieces, ptLanguage)
+		oS = this.ToSoundOf(pvPieces, ptLanguage)
+		if IsString(oS)
+			return ""
+		end
+		oG = new stzSoundGraph()
+		oG.Reshape(1, oS.SampleRate())
+		oG.AddSound(oS)
+		oT = new stzSoundTransport(oG)
+		oT.PlayFor(oS.Duration())
+		return oT
+	end
+
+	# Returns the reason the last call was refused, or "".
+	def LastError
+		return @tLastError
+	end
+
+	# Frees every recording the player holds.
+	def Release
+		for i = 1 to Len(@vPieces)
+			StzEngineSoundFree(@vPieces[i][3])
+		end
+		@vPieces = []
+		@nRate = 0
+	end
+
+	#-- private
+
+	def _Refuse(ptWhy)
+		@tLastError = ptWhy
+		return 0
+	end
+
+	def _IndexOf(ptPiece, ptLang)
+		for i = 1 to Len(@vPieces)
+			if @vPieces[i][1] = ptPiece and @vPieces[i][2] = ptLang
+				return i
+			end
+		end
+		return 0
+	end
+
+	# the speech alone, one channel, at the player's rate, faded at both ends; an engine buffer, 0 when nothing is said
+	def _Trimmed(poSound)
+		vPart = StzSpokenPartOf(poSound)
+		if vPart[1] = 0
+			return 0
+		end
+		nHave = vPart[2] - vPart[1] + 1
+		nBuf = StzEngineSoundNewSilent(nHave, 1, poSound.SampleRate())
+		for i = 1 to nHave
+			StzEngineSoundSet(nBuf, i, 1, poSound.SampleAt(vPart[1] + i - 1, 1))
+		end
+		if poSound.SampleRate() != @nRate
+			nNew = StzEngineSoundResample(nBuf, @nRate, StzSoundQualitySinc())
+			StzEngineSoundFree(nBuf)
+			nBuf = nNew
+		end
+		nHave = StzEngineSoundFrames(nBuf)
+		for i = 1 to @nFade
+			if i <= nHave
+				nGain = Float(i) / Float(@nFade + 1)
+				StzEngineSoundSet(nBuf, i, 1, Float(StzEngineSoundGet(nBuf, i, 1)) * nGain)
+				StzEngineSoundSet(nBuf, nHave + 1 - i, 1, Float(StzEngineSoundGet(nBuf, nHave + 1 - i, 1)) * nGain)
+			end
+		end
+		return nBuf
+	end
+end

@@ -85,6 +85,8 @@ pub const CLSID_SP_OBJECT_TOKEN_CATEGORY: Guid =
     guid(0xA910187F, 0x0C7A, 0x45AC, [0x92, 0xCC, 0x59, 0xED, 0xAF, 0xB7, 0x7B, 0x53]);
 pub const IID_ISP_OBJECT_TOKEN_CATEGORY: Guid =
     guid(0x2D3D3845, 0x39AF, 0x4850, [0xBB, 0xF9, 0x40, 0xB4, 0x97, 0x80, 0x01, 0x1D]);
+pub const CLSID_SP_OBJECT_TOKEN: Guid = guid(0xEF411752, 0x3736, 0x4CB4, [0x9C, 0x8C, 0x8E, 0xF4, 0xCC, 0xB5, 0x8E, 0xFE]);
+pub const IID_ISP_OBJECT_TOKEN: Guid = guid(0x14056589, 0xE16C, 0x11D2, [0xBB, 0x90, 0x00, 0xC0, 0x4F, 0x8E, 0xE6, 0xC0]);
 pub const CLSID_SP_INPROC_RECOGNIZER: Guid =
     guid(0x41B89B6B, 0x9399, 0x11D2, [0x96, 0x23, 0x00, 0xC0, 0x4F, 0x8E, 0xE6, 0x28]);
 pub const IID_ISP_RECOGNIZER: Guid = guid(0xC2B5F241, 0xDAA0, 0x4507, [0x9E, 0x16, 0x5A, 0x1E, 0xAA, 0x2B, 0x7A, 0x5C]);
@@ -120,13 +122,18 @@ pub mod ispcategory {
     pub const SET_ID: usize = 15;
     pub const ENUM_TOKENS: usize = 18;
 }
+pub mod isptoken {
+    pub const SET_ID: usize = 15;
+}
 pub mod ienumtokens {
     pub const ITEM: usize = 7;
     pub const GET_COUNT: usize = 8;
 }
 pub mod isprecognizer {
+    pub const SET_PROPERTY_NUM: usize = 3; // ISpProperties, which ISpRecognizer extends
     pub const SET_INPUT: usize = 9;
     pub const CREATE_RECO_CONTEXT: usize = 12;
+    pub const SET_RECO_PROFILE: usize = 14;
 }
 pub mod isprecocontext {
     pub const WAIT_FOR_NOTIFY_EVENT: usize = 8;
