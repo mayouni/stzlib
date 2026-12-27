@@ -13,11 +13,11 @@
 # RUN, from this folder:   STZ_CRYPTO_DLL=<library under test> haro crypto_xmldoc.haro
 # The exit code is the number of assertions that failed or did not run.
 #
-# ASSERTION COUNT: 102
+# ASSERTION COUNT: 103
 
 $nPass = 0
 $nFail = 0
-$nExpected = 102
+$nExpected = 103
 $tDll = SysGet("STZ_CRYPTO_DLL")
 if $tDll = "" or not FExists($tDll)
 	? "GUARD CANNOT RUN: STZ_CRYPTO_DLL does not name a library"
@@ -244,6 +244,8 @@ Chk("and the first of them is still told apart: the same attribute by two such p
 Chk("an undeclared prefix twice", StzEngineXmlDocWhy(StzEngineXmlDocRead("<x z:k='1' z:k='2'/>")), "malformed")
 Chk("a namespace declared twice on one element", StzEngineXmlDocWhy(StzEngineXmlDocRead("<x xmlns:a='1' xmlns:a='2'/>")), "malformed")
 
+Chk("one local name by two prefixes declared with an empty address",
+	StzEngineXmlDocWhy(StzEngineXmlDocRead("<a xmlns:p='' xmlns:q='' p:k='1' q:k='2'/>")), "malformed")
 # three lines asked by stzlib-security
 Chk("40 elements of 255 attributes under an address of 256 KB",
 	Quick("<r xmlns:p='" + Copy("u", 256 * 1024) + "'>" + Copy("<a" + Prefixed(255) + "/>", 40) + "</r>"), "quick")
