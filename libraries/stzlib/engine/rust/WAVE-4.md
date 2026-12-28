@@ -520,3 +520,14 @@ passed here, and failed 7 on the staged in its one run, on a busy machine; the r
 or programs that needed longer than the first limit and then agreed, among them four checks of claim_narrated and five of
 builder_narrated that fail on both. Not run on these bytes: the 26 programs that load a model, owed when stz_neural is
 staged, and the graphics-card, sound, window and network programs.
+
+## RUST-D06 is in the shared engine, and the staged stz_neural is checked (2026-12-28 19:50)
+
+The five of RUST-D06 are in the shared engine with the bytes approved: stz_crypto, stz_stats, stz_http, stz_reactor and
+stz_voice (Zig). 88 of 97 groups run in Rust there.
+
+The staging now names cdf2e3225, and its stz_neural is db0ed24c..., the bytes checked above. The 26 programs that load a
+model ran on it, two at a time: 25 gave the results the Zig gave, but for times and small differences of rounding, among
+them two programs with failures (2 and 3) that the Zig has too. decoder_gemma4 lost one check of 4, its 826-token prompt
+answering nothing: that program alone needs 11.2 GB, and the run was capped at 12 GB. Alone it passed 4 of 4, twice. What is
+left for stz_neural is the Principal's word.
