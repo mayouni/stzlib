@@ -1,0 +1,170 @@
+# AN AGENT MEETS ITS GATES WHEREVER ITS FILE PUTS A FUNCTION, AND A PLAN STAYS IN ITS FOLDER -- narrated
+#
+# Found by the audit of the agent tool layer, 2026-12-28 (stzlib-security):
+#
+#   Scene 1  SECURITY-SCOPEUP-01: a plan bound to one folder cannot leave it with ".."
+#   Scene 2  SECURITY-PROPOSERCALLER-01: a model agent is named as the caller while its cycle runs, so the target gate
+#            asks; a withdrawn allowance stops its input function; the caller is given back
+#   Scene 3  SECURITY-SLOTGATE-01: a function code says acts is refused in when:, verify: and input:, and in a does:
+#            without its effect; in its own place it loads, and runs only when governance lets it
+#   Scene 4  the same for a function allowed as targeted; a function that only looks may stand anywhere
+#
+# RUNS ON haro.exe with the library. No network, no model. It writes under a folder of its own and removes it.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+$nRan = 0
+$nPaid = 0
+$tCallerSeen = "?"
+$nEvil = -1
+$nGood = -1
+
+Scenario("1. a plan bound to one folder")
+tDir = "_agent_gates"
+StzDirDeleteAll(tDir)
+MakeDir(tDir)
+MakeDir(tDir + "/in")
+MakeDir(tDir + "/in/sub")
+oTwin = new stzVirtualFileSystem()
+for tPath in [ "/in/../up1.txt", "/in\..\up2.txt", "/in/sub/../../up3.txt", "/in/.. /up4.txt" ]
+	oTwin.CreateFile(tDir + tPath, "outside")
+end
+oTwin.CreateFile(tDir + "/in/ok.txt", "inside")
+oTwin.CreateFile(tDir + "/in/a..b.txt", "two dots in a name")
+oPlan = oTwin.GenerateUpdatePlan()
+oScope = new stzCommitScope()
+oScope.AllowUnder(tDir + "/in/")
+oPlan.SetScope(oScope)
+vRun = oPlan.Execute()
+Then("the two paths inside are committed, the four that go up are refused", @@([ vRun[1][2], vRun[2][2] ]), "[ 2, 4 ]")
+nOut = 0
+for nI = 1 to 4
+	if FExists(tDir + "/up" + String(nI) + ".txt")  nOut = nOut + 1  end
+end
+Then("nothing was written outside", nOut, 0)
+Then("a name holding two dots is a name", FExists(tDir + "/in/a..b.txt"), true)
+oUp = new stzCommitScope()
+oUp.AllowUnder("../build/")
+Then("an allowed folder may itself begin with ..", oUp.Allows(new stzVirtualOperation("create_file", [ [ "path", "../build/x" ] ])), true)
+Then("...and cannot be left", oUp.Allows(new stzVirtualOperation("create_file", [ [ "path", "../build/../x" ] ])), false)
+StzDirDeleteAll(tDir)
+
+Scenario("2. a model agent and its input function")
+StzAllowAgentFunction("GeInput", "sandboxed")
+StzAllowTarget("host", "good.example")
+oDoc = StzAgentDeclarationQ(Proposer("ring:GeInput"))
+Then("its file loads", oDoc.IsValid(), 1)
+oReader = oDoc.ToAgent()
+oReader.Cycle()
+Then("its input function ran", $nRan, 1)
+Then("...and the agent is the caller", $tCallerSeen, "reader")
+Then("...so a host nobody allowed is refused", $nEvil, 0)
+Then("...and one code allows is admitted", $nGood, 1)
+Then("the caller is given back", $tStzCaller, "")
+StzDisallowAgentFunction("GeInput")
+oReader.Cycle()
+Then("a withdrawn allowance stops the function at the next tick", $nRan, 1)
+Then("...and the tick says so", Has("no longer allows", oReader.WhyLastTick()), true)
+StzAllowAgentFunction("GeInput", "sandboxed")
+oReader.Cycle()
+Then("allowed again, it runs again", $nRan, 2)
+$tStzCaller = "outer"
+oReader.Cycle()
+Then("a cycle inside another agent's gives that agent back", $tStzCaller, "outer")
+$tStzCaller = ""
+
+Scenario("3. a function code says acts")
+StzAllowAgentFunctionActing("GePay", "trusted", "Wire-Money")
+Then("in when:", Refused(Payer("ring:GePay", "learn a b c", "fact a b c", "wire-money")), true)
+Then("in verify:", Refused(Payer("always", "learn a b c", "ring:GePay", "wire-money")), true)
+Then("in a does: with no effect", Refused(Payer("always", "ring:GePay", "fact a b c", "")), true)
+Then("in a does: with another effect", Refused(Payer("always", "ring:GePay", "fact a b c", "tidy-desk")), true)
+Then("in a proposer's input:", Refused(Proposer("ring:GePay")), true)
+Then("in capitals", Refused(Payer("ring:GEPAY", "learn a b c", "fact a b c", "")), true)
+oDoc = StzAgentDeclarationQ(Payer("always", "ring:GePay", "fact a b c", "wire-money"))
+Then("in its own place the file loads", oDoc.IsValid(), 1)
+oDoc.ToAgent().Cycle()
+Then("...and governance, which was told nothing, keeps it from running", $nPaid, 0)
+Then("an action is named, or the allowance is refused", Raises(), true)
+
+Scenario("4. a targeted function, and one that only looks")
+StzAllowAgentFunctionTargeted("GeSend", "trusted")
+Then("a targeted function in when:", Refused(Payer("ring:GeSend", "learn a b c", "fact a b c", "")), true)
+StzAllowAgentFunction("GeLook", "trusted")
+Then("a function that looks, in when: and verify:", StzAgentDeclarationQ(Payer("ring:GeLook", "learn a b c", "ring:GeLook", "")).IsValid(), 1)
+Then("...and in a does: with no effect", StzAgentDeclarationQ(Payer("always", "ring:GeLook", "fact a b c", "")).IsValid(), 1)
+
+? ""
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+if $nFail > 0
+	Shutdown(1)
+end
+
+func GeInput(oMemory)
+	$nRan = $nRan + 1
+	$tCallerSeen = $tStzCaller
+	$nEvil = StzAdmitTarget("host", "evil.example")
+	$nGood = StzAdmitTarget("host", "good.example")
+	return "hello"
+end
+func GePay(oMemory)
+	$nPaid = $nPaid + 1
+	return 1
+end
+func GeSend(oMemory, tTarget)
+	return 1
+end
+func GeLook(oMemory)
+	return 1
+end
+func Raises
+	try
+		StzAllowAgentFunctionActing("GePay", "trusted", " ")
+		return false
+	catch oErr
+		return true
+	end
+end
+func Refused(tText)
+	oFile = StzAgentDeclarationQ(tText)
+	return oFile.IsValid() = 0 and Has("pia-acting-function", @@(oFile.Findings()))
+end
+func Payer(tWhen, tDoes, tVerify, tEffect)
+	tOut = "pia: 2" + Char(10) + "name: payer" + Char(10) + "kind: pi" + Char(10) + "coverage: pays what is owed" + Char(10) +
+		"reversibility: reversible" + Char(10) + "schedule:" + Char(10) + "  timer: 20" + Char(10) + "skills:" + Char(10) +
+		"  - name: pay" + Char(10) + "    when: " + tWhen + Char(10) + "    does: " + tDoes + Char(10) + "    verify: " + tVerify + Char(10) +
+		"    posture: trusted" + Char(10)
+	if tEffect != ""
+		tOut = tOut + "    effect: " + tEffect + Char(10)
+	end
+	return tOut
+end
+func Proposer(tInput)
+	return "pia: 2" + Char(10) + "name: reader" + Char(10) + "kind: llm" + Char(10) + "coverage: proposes a topic; commits nothing" + Char(10) +
+		"reversibility: reversible" + Char(10) + "schedule:" + Char(10) + "  event: inbox" + Char(10) + "proposes:" + Char(10) +
+		"  prompt: Summarize this text: {input}" + Char(10) + "  input: " + tInput + Char(10) + "  posture: sandboxed" + Char(10) +
+		"  into: summary" + Char(10) + "  budget: 2" + Char(10) + "  structure:" + Char(10) + "    - field: topic" + Char(10) + "      type: string" + Char(10)
+end
+func Has(tPart, tText)
+	return Len(StzFindCS(tPart, tText, 1)) > 0
+end
+func Scenario(tName)
+	? ""
+	? "SCENARIO: " + tName
+end
+func Then(tWhat, xGot, xExpected)
+	bSame = false
+	if Type(xGot) = Type(xExpected)
+		bSame = (xGot = xExpected)
+	end
+	if bSame
+		$nPass = $nPass + 1
+		? "  THEN  " + tWhat + "  [PASS]"
+	else
+		$nFail = $nFail + 1
+		? "  THEN  " + tWhat + "  [FAIL]"
+		? "    expected: " + String(xExpected)
+		? "    got:      " + String(xGot)
+	end
+end

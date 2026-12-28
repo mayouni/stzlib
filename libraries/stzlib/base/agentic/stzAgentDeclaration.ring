@@ -1235,6 +1235,17 @@ class stzAgentDeclaration from stzObject
 			_acRingFns_ + _aVerify_[:args][1]
 		ok
 
+		# A function code said ACTS stands only in a does: that declares its effect (stzActingFunction.haro)
+		_aSlots_ = [ [ "when", _aWhen_ ], [ "does", _aDoes_ ], [ "verify", _aVerify_ ] ]
+		for _iF_ = 1 to 3
+			if _aSlots_[_iF_][2][:verb] = "ring"
+				_cAP_ = StzActingFunctionProblem(_aSlots_[_iF_][2][:args][1], _aSlots_[_iF_][1], _cEffect_)
+				if _cAP_ != ""
+					@aFindings + _StzPiaFinding("pia-acting-function", _cWhere_ + "." + _aSlots_[_iF_][1], _cAP_)
+				ok
+			ok
+		next
+
 		if @nVer >= 2
 			if (len(_acRingFns_) > 0 or _bTextRing_ = 1) and _cPosture_ = ""
 				@aFindings + _StzPiaFinding("pia-posture", _cWhere_,
@@ -1519,6 +1530,12 @@ class stzAgentDeclaration from stzObject
 			_cInput_ = "always"
 		ok
 		_aIn_ = This._Clause(_cInput_, "when", "proposes.input")
+		if _aIn_[:verb] = "ring"
+			_cAP_ = StzActingFunctionProblem(_aIn_[:args][1], "input", "")
+			if _cAP_ != ""
+				@aFindings + _StzPiaFinding("pia-acting-function", "proposes.input", _cAP_)
+			ok
+		ok
 		if _cInto_ = ""
 			_cInto_ = @tName
 		ok
@@ -2221,10 +2238,37 @@ class stzDeclaredLLMAgent from stzLLMAgent
 	#              in WhyLastTick; the agent writes only into its own memory and never causes an
 	#              effect
 	#   see        WhyLastTick, SeedProposal, ProposalsMade
+	#   note       while the tick runs the agent is named as the caller and its memory is the caller's, as a
+	#              pi agent's are, so the gates that ask who is acting know it (SECURITY-PROPOSERCALLER-01)
 	#@ aka  ONE TICK. Returns 1 when a proposal was made AND validated, 0 otherwise -- and 0 always says why rather than passing for quiet.
 	def Cycle()
+		_cPrevCaller_ = $tStzCaller
+		_xPrevMem_ = $xStzCallerMemory
+		$tStzCaller = This.Name_()
+		$xStzCallerMemory = This.MemoryQ()
+		_nMade_ = 0
+		_cErr_ = ""
+		try
+			_nMade_ = This._Tick()
+		catch
+			_cErr_ = cCatchError
+		done
+		$tStzCaller = _cPrevCaller_
+		$xStzCallerMemory = _xPrevMem_
+		if _cErr_ != ""
+			raise(_cErr_)
+		ok
+		return _nMade_
+
+	def _Tick()
 		if len(@aProp) = 0
 			@cWhyTick = "no proposal is declared"
+			return 0
+		ok
+		_cNo_ = This._InputRefusal()
+		if _cNo_ != ""
+			@cWhyTick = "the input was REFUSED: " + _cNo_
+			StzNoteRefusal("agent.act", This.Name_(), "ring:" + @aProp[:input][:args][1], _cNo_)
 			return 0
 		ok
 		_cIn_ = This._Input()
@@ -2259,6 +2303,20 @@ class stzDeclaredLLMAgent from stzLLMAgent
 		@cWhyTick = "proposed " + _n_ + " field(s) into '" + _cInto_ +
 			"' -- a candidate, never an effect"
 		return 1
+
+	# why code no longer lets the input clause call its function, "" when it may: asked before every call,
+	# as a skill asks it (stzDeclaredSkill.RingRefusal)
+	def _InputRefusal()
+		if @aProp[:input][:verb] != "ring"
+			return ""
+		ok
+		_oSk_ = new stzDeclaredSkill("input")
+		_cP_ = ""
+		if HasKey(@aProp, :posture)
+			_cP_ = @aProp[:posture]
+		ok
+		_oSk_.SetPostureAndActor(_cP_, This.Name_())
+		return _oSk_.RingRefusal(@aProp[:input][:args][1])
 
 	def _Input()
 		_aC_ = @aProp[:input]

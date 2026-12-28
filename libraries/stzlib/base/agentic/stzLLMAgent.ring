@@ -84,7 +84,21 @@ class stzLLMAgent from stzObject
 			stzraise("No LLM body -- SkillFrom(anStzLLMFunction) first.")
 		ok
 		StzDecoyGate(@tName, "its model's input", "" + pcInput)
-		return @oFn.Call_(pcInput)
+		# the agent is the caller while its model runs (SECURITY-PROPOSERCALLER-01)
+		_cPrevCaller_ = $tStzCaller
+		$tStzCaller = @tName
+		_cErr_ = ""
+		_xOut_ = ""
+		try
+			_xOut_ = @oFn.Call_(pcInput)
+		catch
+			_cErr_ = cCatchError
+		done
+		$tStzCaller = _cPrevCaller_
+		if _cErr_ != ""
+			raise(_cErr_)
+		ok
+		return _xOut_
 
 	# Returns 0 always: a language-model agent never holds the right to commit an effect.
 	#
