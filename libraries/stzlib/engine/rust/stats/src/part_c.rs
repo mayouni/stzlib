@@ -179,6 +179,7 @@ enum ParseError {
     MissingParen,
     TooManyVars,
     Empty,
+    TooDeep,
 }
 
 impl ParseError {
@@ -193,6 +194,7 @@ impl ParseError {
             ParseError::UnexpectedEnd => "the expression stops in the middle",
             ParseError::TooManyVars => "too many variables",
             ParseError::Empty => "the expression is empty",
+            ParseError::TooDeep => "the expression is nested deeper than 1000 levels",
         }
     }
 }
@@ -207,7 +209,13 @@ struct Parser<'a> {
     nodes: Vec<Node>,
     seen: HashMap<NodeKey, u32>,
     share: bool,
+    /// How many parse_unary calls are open.
+    depth: usize,
 }
+
+/// The deepest nesting read. Every parenthesis, call, sign and exponent passes through parse_unary, which calls itself: an
+/// expression of 100,000 opening parentheses ran out of the stack, which ends the program (SECURITY-DEEPLIST-01).
+const MAX_DEPTH: usize = 1000;
 
 fn is_ident_start(c: u8) -> bool {
     c.is_ascii_alphabetic() || c == b'_'
@@ -273,6 +281,16 @@ impl Parser<'_> {
 
     /// unary := '-' unary | power
     fn parse_unary(&mut self) -> Result<u32, ParseError> {
+        if self.depth >= MAX_DEPTH {
+            return Err(ParseError::TooDeep);
+        }
+        self.depth += 1;
+        let r = self.parse_signed();
+        self.depth -= 1;
+        r
+    }
+
+    fn parse_signed(&mut self) -> Result<u32, ParseError> {
         if let Some(c) = self.peek() {
             if c == b'-' {
                 self.pos += 1;
@@ -418,7 +436,7 @@ fn compile_shared(src: &[u8], names: &[&[u8]], share: bool) -> Result<Grad, Pars
     if names.len() > MAX_VARS {
         return Err(ParseError::TooManyVars);
     }
-    let mut p = Parser { src, pos: 0, names, nodes: Vec::with_capacity(16), seen: HashMap::new(), share };
+    let mut p = Parser { src, pos: 0, names, nodes: Vec::with_capacity(16), seen: HashMap::new(), share, depth: 0 };
     let root = p.parse_expr()?;
     p.skip_space();
     if p.pos != src.len() {
@@ -2711,3 +2729,23 @@ const LOWER: [(u32, u32); 1488] = [
     (0x1E918, 0x1E93A), (0x1E919, 0x1E93B), (0x1E91A, 0x1E93C), (0x1E91B, 0x1E93D), (0x1E91C, 0x1E93E),
     (0x1E91D, 0x1E93F), (0x1E91E, 0x1E940), (0x1E91F, 0x1E941), (0x1E920, 0x1E942), (0x1E921, 0x1E943),
 ];
+
+#[cfg(test)]
+mod nesting_tests {
+    use super::*;
+
+    #[test]
+    fn a_formula_nested_without_end_is_refused() {
+        let names: [&[u8]; 1] = [b"x"];
+        let nest = |open: &str, close: &str, n: usize| [open.repeat(n), "x".into(), close.repeat(n)].concat();
+        let read = |t: String| compile_shared(t.as_bytes(), &names, true).map(|_| ());
+        for (open, close) in [("(", ")"), ("sin(", ")"), ("-", ""), ("x^", "")] {
+            // the formula itself is the first level
+            assert!(read(nest(open, close, 999)).is_ok(), "{open} 999");
+            assert!(matches!(read(nest(open, close, 1000)), Err(ParseError::TooDeep)), "{open} 1000");
+            assert!(matches!(read(nest(open, close, 100_000)), Err(ParseError::TooDeep)), "{open} 100000");
+        }
+        // a long formula is not a deep one
+        assert!(read(["(x)+".repeat(50_000), "x".into()].concat()).is_ok());
+    }
+}
