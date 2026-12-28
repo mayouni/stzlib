@@ -268,7 +268,7 @@ pub fn ocr_region(image: &[u8], out: &[u8], x0: f64, y0: f64, x1: f64, y1: f64, 
 
 /// stzengineneuralocrplatformread(cImage, cLang, nTarget)
 pub fn ocr_platform_read(image: &[u8], lang: &[u8], target: f64) -> Answer {
-    if !ledger::ran("ocr", b"windows.media.ocr", image.len()) {
+    if !ledger::ran_by_system("ocr", b"windows.media.ocr", image.len()) {
         return Ok(Vec::new());
     }
     let t = f32_of(target);

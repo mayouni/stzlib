@@ -37,9 +37,10 @@ pub fn v3() -> bool {
     *V3.get_or_init(|| has_v3() && std::env::var_os("STZ_NEURAL_CPU").is_none_or(|v| v != "v2"))
 }
 
-/// The copy that runs, in the spelling `STZ_NEURAL_CPU` takes.
+/// The processor level of the copy that runs, by its full name: a record that holds it is read by people who do not know
+/// this file.
 pub fn name() -> &'static str {
-    if v3() { "v3" } else { "v2" }
+    if v3() { "x86-64-v3" } else { "x86-64-v2" }
 }
 
 /// # Safety

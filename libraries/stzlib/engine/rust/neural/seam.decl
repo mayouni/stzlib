@@ -214,4 +214,4 @@ stzengineneuralggufwrite                 part_a1::gguf_write(bytes) -> i32
 stzengineneuralggufinspect               part_a1::gguf_inspect(bytes) -> i64
 stzengineneuralggufinspectarch           part_a1::gguf_inspect_arch() -> bytes
 # SUBSTRATE-CPULEVEL-RECORD-01 (2026-12-28), the Rust library's own, after the Reg table's 204 (PORTING.md section 5):
-stzengineneuralcpulevel                 part_a1::neural_cpu_level() -> text
+stzengineneuralarithmetic               ledger::arithmetic() -> text

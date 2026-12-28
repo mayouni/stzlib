@@ -121,13 +121,6 @@ pub fn neural_version() -> String {
     unsafe { CStr::from_ptr(g::ggml_version()) }.to_string_lossy().into_owned()
 }
 
-/// stzengineneuralcpulevel() -> the level of the arithmetic that computes this process's graphs on the processor: "v3" or
-/// "v2", in the spelling STZ_NEURAL_CPU takes. The two round differently, so a record that names a model, a prompt and
-/// this can be answered again elsewhere (SUBSTRATE-CPULEVEL-RECORD-01). Asking settles the level, as a first graph does.
-pub fn neural_cpu_level() -> String {
-    stz_ggml::level::name().to_owned()
-}
-
 // ---- the export ---------------------------------------------------------------------------------------------------------
 
 /// The open export: the gguf context (by address) and one pool per tensor added, which hold the tensors' data until

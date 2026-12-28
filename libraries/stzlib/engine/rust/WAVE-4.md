@@ -410,24 +410,29 @@ stz_http was tested as c698f2de..., and the stz_reactor of the HTTP/2 section is
 outside such a folder, and differ from the shared build's bytes in the source paths of C asserts, as the four above did.
 stz_stats is stzlib-math's (f1d871ae3), and stz_voice is a rebuild of the Zig (41abe7499).
 
-## The level has a name: SUBSTRATE-CPULEVEL-RECORD-01 (2026-12-28)
+## The arithmetic has a name: SUBSTRATE-CPULEVEL-RECORD-01 (2026-12-28)
 
-Asked by the substrate compass through Central: the two levels round differently, so one model and one prompt can answer
-differently on two processors, and no record said which level answered. **`stzengineneuralcpulevel()`** answers "v3" or
-"v2", the spelling STZ_NEURAL_CPU takes: a record that holds "v2" is repeated anywhere with STZ_NEURAL_CPU=v2. A record of
-"v3" is repeated on any processor that has it; on one that has not, it cannot be.
+Asked by the substrate compass through Central, and shaped by stzlib-security, whose record it is for: the two levels
+round differently, so one model and one prompt can answer differently on two processors, and no record said which level
+answered. **`stzengineneuralarithmetic()`**, no argument, answers for the last run:
 
+| Answer | Meaning |
+|---|---|
+| `x86-64-v3`, `x86-64-v2` | the copy of ggml's arithmetic this process uses |
+| the same with `+gpu` | the graphics card computed a part of the run: the text encoder, the picture tower, or single products |
+| `system` | the run was the operating system's own reader (windows.media.ocr) |
+
+- Before any run it answers the processor's. Asking settles the level for the process, as the first run does.
+- An `x86-64-v2` answer is had again on any machine with STZ_NEURAL_CPU=v2; an `x86-64-v3` one where the processor has v3.
+- The engine's own `model.run` record ends in `; arithmetic <name>`. It is written before the run, so it says the
+  processor's name or `system`, and never `+gpu`.
 - The name is this library's own, after the table's 204 (PORTING.md section 5). The Zig library and the stz_neural staged
-  from 5a6884771 do not have it: a caller asks whether it is registered before it calls.
-- It says how graphs are computed on the processor. An answer computed on the GPU is not covered by it.
-- Asking settles the level for the process, as the first graph does.
-- The record is stzlib-security's: `model.call`. The engine's own `model.run` record (neural/src/ledger.rs) could carry
-  the level too, for a call that passes no door; its text is that desk's to choose.
+  from 5a6884771 do not have it. (361e91da1 had a shorter one, stzengineneuralcpulevel; no staged library ever did.)
 
-**Checked**, sha256 d3e0aa939bb928407cdc7107f9f2a2915fc065cbe7f40f96d20aa750204ae8e5: neural_cpulevel 9 of 9, a new guard;
-neural_guard with the heavy scene 1,338 of 1,338 at v3 and at v2, its count of names revised (part A0, revision 3) to allow
-the Rust library's own; the seam gate, 204 names in place and one after. One sentence embedded twice at each level gave
--0.092033 at v3 and -0.091820 at v2 as its first number, the same both times, with the right name beside it.
+**Checked**, sha256 db0ed24c538c8ce3bc838e03c5e2861a3257598347a02ceac8dede23efaf9eda: neural_arithmetic 18 of 18, a new
+guard; neural_guard with the heavy scene 1,338 of 1,338 at v3 and at v2, its count of names revised (part A0, revision 3)
+to allow the Rust library's own; 107 unit tests; the seam gate, 204 names in place and one after. One sentence embedded
+twice at each level gave -0.092033 at v3 and -0.091820 at v2 as its first number, the same both times.
 These bytes replace 931e4bed... in the list above, for the next build of stz_neural.
 
 ## The staged build of 5a6884771, checked (2026-12-28 17:12)
@@ -443,6 +448,14 @@ All five staged files have the bytes expected: stz_crypto, stz_http and stz_neur
   haro 0.97.1: 91 print the same text, 26 differ in numbers only, 7 in times, random identifiers, folder names or a note of
   the runtime; no program has another count of failures or another exit code. Every number that
   differs is a time or a port.
-- stz_neural is better taken from the next build, which has the level's name (the section above).
+- stz_neural is better taken from the next build, which has the name of the arithmetic (the section above).
 
 What is left is the Principal's word on stz_crypto, stz_stats, stz_http and stz_voice, and one more staging of stz_neural.
+
+**stz_reactor, staged as a sixth file from the same commit**: sha256 082c69ebc9857efab6f937e58bde42a192ef802ceda30645ad7d53c1d9eb7b3b,
+the bytes this desk's build gives; reactor_guard 208 of 208; 34 library programs as on the shared one. It brings back
+HTTP/2, which the shared one lost when wave 4 was shared (the Zig's had it). What the loss costs meanwhile, read in the
+code: the client's one user in the library is base/reactive/stzReactor.ring (SubmitHttp, HttpGet, HttpPost). A server
+speaks HTTP/1.1 to a client that does not offer HTTP/2; connections are kept and used again in both versions, and pages
+asked together open one each in both. The same client measured the same time in either (the HTTP/2 section above). Only a
+server that refuses HTTP/1.1 would fail.
