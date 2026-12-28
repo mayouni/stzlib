@@ -8211,7 +8211,7 @@ class stzMathDiagram from stzObject
 			if (Float(xXSt[iSt]) - Float(xWSt)) > Float(xSt)  xSt = Float(xXSt[iSt]) - Float(xWSt)  end
 		end
 		for iSt = 1 to Len(xYSt)
-			if (Float(nMSt) - Float(xYSt[iSt])) > Float(xSt)  xSt = nMSt - xYSt[iSt]  end
+			if (Float(nMSt) - Float(xYSt[iSt])) > Float(xSt)  xSt = Float(nMSt) - Float(xYSt[iSt])  end
 			if (Float(xYSt[iSt]) - Float(xHSt)) > Float(xSt)  xSt = Float(xYSt[iSt]) - Float(xHSt)  end
 		end
 		if Float(xSt) > 0.01f
