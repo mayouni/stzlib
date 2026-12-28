@@ -1,0 +1,147 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# What ListToCSV writes, CSVToList reads back equal (RADAR-LOSSLIST-01). Each awkward cell goes once in
+# the middle column and once in the last, then 60 made-up tables mix them all.
+
+$tLF = Char(10)
+
+func Table(pxCell, pnAt)
+	vCols = [ [ "p", [ "u", "v" ] ], [ "q", [ "w", "x" ] ], [ "r", [ "y", "z" ] ] ]
+	vCols[pnAt][2][1] = pxCell
+	return vCols
+end
+
+# Equal cell by cell: the same kind and the same value. @@() would round the numbers it compares.
+func SameTable(pvA, pvB)
+	if not IsList(pvB)
+		return false
+	end
+	if Len(pvA) != Len(pvB)
+		return false
+	end
+	for i = 1 to Len(pvA)
+		if pvA[i][1] != pvB[i][1] or Len(pvA[i][2]) != Len(pvB[i][2])
+			return false
+		end
+		for j = 1 to Len(pvA[i][2])
+			if IsString(pvA[i][2][j]) != IsString(pvB[i][2][j])
+				return false
+			end
+			if String(pvA[i][2][j]) != String(pvB[i][2][j])
+				return false
+			end
+		end
+	end
+	return true
+end
+
+func Trips(pvCols, ptSep)
+	try
+		return SameTable(pvCols, CSVToListXT(ListToCSVXT(pvCols, ptSep), ptSep))
+	catch
+		return false
+	end
+end
+
+func TripsAt(pxCell, ptSep)
+	return Trips(Table(pxCell, 1), ptSep) and Trips(Table(pxCell, 2), ptSep) and Trips(Table(pxCell, 3), ptSep)
+end
+
+Scenario("Every awkward cell comes back equal, in the first, middle and last column")
+	vCells = [ [ "the separator", "a;b" ], [ "only the separator", ";" ], [ "inner quotes", 'say "hi"' ],
+		[ "quotes first", '"hi" he said' ], [ "one lone quote", '5" pipe' ], [ "a quote alone", '"' ],
+		[ "two quotes", '""' ], [ "spaces around", " a " ], [ "a space alone", " " ], [ "a tab", Char(9) + "a" ],
+		[ "nothing", "" ], [ "zeros first", "007" ], [ "a list as text", "[1,2]" ], [ "a date", "2026-12-28" ] ]
+	for i = 1 to Len(vCells)
+		Then(vCells[i][1], TripsAt(vCells[i][2], ";"), true)
+	end
+EndScenario()
+
+Scenario("A number keeps all its digits")
+	vNumbers = [ 12, -7, 0, 3.5, 3.14159, 0.001, -0.25, 1234567.891 ]
+	for i = 1 to Len(vNumbers)
+		Then(String(vNumbers[i]) + " comes back equal", TripsAt(vNumbers[i], ";"), true)
+	end
+	Then("0.001 is written in full", StzFind("0.001", ListToCSV(Table(0.001, 1))) != [], true)
+	Then("3.50, as files written before hold it, is still a number", IsNumber(CSVToList("n;m" + $tLF + "3.50;1")[1][2][1]), true)
+	Then("a number of 20 digits stays a text, for no digit to be lost", CSVToList("n;m" + $tLF + "12345678901234567890;1")[1][2][1], "12345678901234567890")
+EndScenario()
+
+Scenario("The text itself: quotes only where they are needed")
+	Then("ordinary cells are written as before", ListToCSV([ [ "name", [ "Ali", "Han" ] ], [ "age", [ 35, 42 ] ] ]), "name;age" + $tLF + "Ali;35" + $tLF + "Han;42")
+	Then("a cell with the separator", ListToCSV([ [ "a", [ "x;y" ] ], [ "b", [ 1 ] ] ]), "a;b" + $tLF + '"x;y";1')
+	Then("a cell with quotes", ListToCSV([ [ "a", [ 'x"y' ] ], [ "b", [ 1 ] ] ]), "a;b" + $tLF + '"x""y";1')
+	Then("a cell with a line break", ListToCSV([ [ "a", [ "x" + $tLF + "y" ] ], [ "b", [ 1 ] ] ]), "a;b" + $tLF + '"x' + $tLF + 'y";1')
+	Then("a column name with the separator", ListToCSV([ [ "a;c", [ 1 ] ], [ "b", [ 2 ] ] ]), '"a;c";b' + $tLF + "1;2")
+	Then("a semicolon needs no quotes between commas", ListToCSVXT([ [ "a", [ "x;y" ] ], [ "b", [ 1 ] ] ], ","), "a,b" + $tLF + "x;y,1")
+EndScenario()
+
+Scenario("Any separator")
+	vSeps = [ ",", "|", Char(9), "::", Char(216) + Char(140) ]
+	vNames = [ "a comma", "a bar", "a tab", "two colons", "the Arabic comma" ]
+	for i = 1 to Len(vSeps)
+		tSep = vSeps[i]
+		Then(vNames[i], TripsAt("a" + tSep + "b", tSep) and TripsAt("", tSep) and TripsAt("a;b", tSep) and TripsAt('"', tSep) and TripsAt("x", tSep), true)
+	end
+	Then("a text with two colons is recognised", IsCSVXT("a::b" + $tLF + "1::2", "::"), 1)
+EndScenario()
+
+Scenario("A row that ends with an empty cell, as other programs write it")
+	Then("in the middle of the text", CSVToList("n;m" + $tLF + "1;" + $tLF + "2;3")[2][2][1], "")
+	Then("on the last line", CSVToList("n;m" + $tLF + "2;3" + $tLF + "1;")[2][2][2], "")
+	Then("after a tab, on the last line", CSVToListXT("n" + Char(9) + "m" + $tLF + "1" + Char(9), Char(9))[2][2][1], "")
+	Then("after two colons, on the last line", CSVToListXT("n::m" + $tLF + "1::", "::")[2][2][1], "")
+	Then("with the line ends of Windows", CSVToList("n;m" + Char(13) + $tLF + "1;" + Char(13) + $tLF + "2;3")[2][2][1], "")
+	Then("a row that really lacks a cell is still refused", IsCSV("a;b;c" + $tLF + "1;2"), 0)
+EndScenario()
+
+Scenario("stzTable")
+	oTable = new stzTable([ [ "item", "price" ], [ "bolt; long", 3.14159 ], [ 'the "nut"', 0.001 ], [ "", 7 ] ])
+	oBack = new stzTable([ [ "a", "b" ], [ "x", 1 ] ])
+	oBack.FromCSVString(oTable.ToCSV())
+	Then("a table comes back equal through ToCSV and FromCSVString", SameTable(oTable.Content(), oBack.Content()), true)
+	bRaised = false
+	try
+		ListToCSV([ [ "a", [ [ 1, 2 ] ] ] ])
+	catch
+		bRaised = StzFind("one holds a LIST", cCatchError) != []
+	end
+	Then("a cell that is a list is refused, in words", bRaised, true)
+EndScenario()
+
+Scenario("60 made-up tables")
+	vParts = [ "a", ";", '"', " ", "::", ",", "é", "b7", Char(9), "'", "[", "" ]
+	vSeps = [ ";", ",", "::" ]
+	nSeed = 20261228
+	nWrong = 0
+	for nT = 1 to 60
+		vCols = []
+		nSeed = (nSeed * 1103 + 12345) % 1000003
+		nCols = 1 + nSeed % 4
+		nSeed = (nSeed * 1103 + 12345) % 1000003
+		nRows = 1 + nSeed % 5
+		for i = 1 to nCols
+			vCells = []
+			for j = 1 to nRows
+				tCell = ""
+				for k = 1 to 4
+					nSeed = (nSeed * 1103 + 12345) % 1000003
+					tCell += vParts[1 + nSeed % 12]
+				end
+				vCells + tCell
+			end
+			vCols + [ "c" + String(i), vCells ]
+		end
+		tSep = vSeps[1 + nT % 3]
+		if not Trips(vCols, tSep)
+			nWrong += 1
+			if nWrong <= 3
+				? "    " + ListToCSVXT(vCols, tSep)
+			end
+		end
+	end
+	Then("each comes back equal", nWrong, 0)
+EndScenario()
+
+Summary()

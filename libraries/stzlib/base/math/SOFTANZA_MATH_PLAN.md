@@ -1666,8 +1666,12 @@ complex_cut_narrated.haro`, frozen at 3a505b0a3 before the code, reads **25 of 2
 lettering): exp(log z) = z to 1e-15 of |z| above, below and on the cut, back on the same side; the negative that
 crossing the cut jumps by 2 pi; cmath's values to 1e-15 or 1e-16; the products exact; four refusals. The stats
 group's frozen guard is unchanged (1,237 passed, 25 not run without a GPU library); the seam gate passes (205 + 12).
-**Still owed for this row**: the picture of the plane with its cut, which waits on the move of
-`stzComplexPlaneFigure.ring` to .haro.
+**The picture, drawn 2026-12-28**: the complex plane figure moved to .haro (7a5dea2b0, its pictures byte-identical),
+and asked with `[ "cut", 1 ]` it draws the cut -- a heavy line in the colour of a warning along the negative real
+axis, named "the cut of log and the square root", the points' notes kept clear of it. Its guard,
+`base/test/math/complex_plane_cut_narrated.haro` (frozen at 28bd49d71, one stated revision), reads 13 of 13, and its
+picture, `base/test/math/complex_cut.png`, names two points just above and just below the cut with their
+logarithms from stzComplex: imaginary parts +2.94 and -2.94, the cut seen. **M7 is complete: rows 1 to 6.**
 
 ### The notation moves to .haro (2026-12-27)
 
