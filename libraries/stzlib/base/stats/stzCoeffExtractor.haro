@@ -1,0 +1,1213 @@
+﻿
+# A utility class used by the various class solvers
+# to extract the coefficient of a given variable in an expression
+
+# - Simple linear: Basic a*x + b*y forms
+# - Negative coefficients: Handling minus signs
+# - Implicit coefficients: Variables without explicit multipliers
+# - Complex functions: min/max, division, power, abs, sqrt
+# - Edge cases: Zero coefficients, substring variables, formatting
+# - Batch operations: All coefficients at once
+# - Validation: Expression correctness checking
+
+#NOTE A linear expression is read exactly, by evaluating the judged
+# text at a few points. The numerical differentiation approach handles
+# the cases that are not linear.
+# What works well:
+#-----------------
+
+# Use simple math formulas (called *linear expressions*).  
+# They give clear and constant values for each variable.
+
+# Examples:
+   "5*x + 3*y - 2*z"       # x = 5, y = 3, z = -2  
+   "x + 2.5*price"         # x = 1, price = 2.5  
+   "staff/8 + overtime/4"  # staff = 0.125, overtime = 0.25  
+
+# What can confuse you:
+#----------------------
+
+# Some formulas are *nonlinear* or *conditional*, so results change
+# depending on the value of the variables.
+
+# Examples:
+   "pow(x, 2)"            	   # x^2 -> result changes with x (at x=10, rate = 20)  
+   "sqrt(area)"                # rate changes depending on area  
+   "max([0, profit-1000])"     # rate is 0 if profit < 1000, 1 if profit > 1000
+
+# Important to know:
+#-------------------
+
+# These advanced formulas are tested using the number 10 for each variable.  
+# If you change the test number, the result changes too.
+
+# Advice:
+#--------
+
+# Think of the result as showing 'how sensitive' the output is when
+# you change each variable 'a little bit'.
+
+# This is helpful for 'analysis', but not for 'pure linear optimization'.
+
+# For safe use:
+#--------------
+
+# Stick to simple formulas if you're doing classic optimization.
+# See stzCoeffExtractorTest.ring file for samples.
+
+
+# A utility class used by the various class solvers
+# to extract the coefficient of a given variable in an expression
+
+
+
+# 1 when the text is a formula of the shape stzCoeffExtractor.translateExpression
+# emits, and nothing else: numbers, + - * / ^ %, ( ) [ ] and commas, the point
+# reference _aEv_[k], and the functions pow, sqrt, abs, min, max. No other name
+# can appear, so the text can call nothing but those.
+func StzIsArithmeticFormula(pxText)
+	if not IsString(pxText) or pxText = ""  return 0  end
+	nN = Len(pxText)
+	xI = 1
+	while xI <= nN
+		xK = Ascii(pxText[xI])
+		if (xK >= 65 and xK <= 90) or (xK >= 97 and xK <= 122) or xK = 95
+			xJ = xI
+			while xJ <= nN
+				nKj = Ascii(pxText[xJ])
+				if not ( (nKj >= 65 and nKj <= 90) or (nKj >= 97 and nKj <= 122) or nKj = 95 or (nKj >= 48 and nKj <= 57) )  exit  end
+				xJ++
+			end
+			xTW = Lower(SubStr(pxText, xI, xJ - xI))
+			if xTW = "_aev_"
+				if xJ > nN or pxText[xJ] != "["  return 0  end
+			elseif not ( xTW = "pow" or xTW = "sqrt" or xTW = "abs" or xTW = "min" or xTW = "max" or xTW = "e" )
+				return 0
+			end
+			xI = xJ
+			loop
+		end
+		if not ( (xK >= 48 and xK <= 57) or xK = 32 or xK = 46 or xK = 43 or xK = 45 or xK = 42 or
+		         xK = 47 or xK = 94 or xK = 37 or xK = 40 or xK = 41 or xK = 91 or xK = 93 or xK = 44 )
+			return 0
+		end
+		xI++
+	end
+	return 1
+end
+
+class StzCoefficientExtractor from stzCoeffExtractor
+end
+# Reads the coefficient of a variable in an expression, for the solvers that turn text into numbers.
+#
+# When the expression is linear in the variable the coefficient is exact: 5*x + 3*y - 2*z gives 5, 3
+# and -2, x + 2*x gives 3 for x, (x + y)*2 + z gives 2 for x, x/8 + y/4 gives 0.125 and 0.25. It is
+# found by evaluating the judged text at a few points and never by reading its characters, so a name
+# inside another name is no trouble: 5*xx + 2*x gives 2 for x. A variable written alone has
+# coefficient 1 or -1, an absent one 0. When the expression is not linear in the variable (pow, sqrt,
+# a kink of abs, min or max near the test point, x*y, a division by a variable) the answer is the slope
+# around the point where every variable is 10: pow(x, 2) gives 20. Both ways judge the text first:
+# numbers, the variables, + - * / ( ) , and pow, sqrt, abs, min, max are accepted, anything else is
+# refused with a plain error and nothing is run. A name that was not declared is read as one more
+# variable. Building it sets Ring's display precision to 4 decimals until a brace ends or BraceEnd is
+# called.
+#
+#   receiver   o1 = new stzCoeffExtractor([ "x", "y", "z" ])
+#   example    ? o1.extract("5*x + 3*y - 2*z", "z")
+#              #--> -2
+#              ? o1.extractAllCoefficients("5*x + 3*y - 2*z")[2]
+#              #--> 3
+#              ? o1.extract("3*y", "x")
+#              #--> 0
+#   see        stzOptimModel, stzLinearSolver, StzCoefficientExtractor
+class stzCoeffExtractor from stzObject
+	@xVars = []
+	@xPerturbationDelta = 0.001
+	
+
+	@nInternalPrecision = 4
+	@nOutsidePrecision = StzCurrentRound()
+
+	# answers already found, as two parallel lists: the key (expression + char(1) + variable) and the
+	# number; emptied when the names or the step change, so an answer never outlives what it depends on
+	@xCacheKeys = []
+	@xCacheVals = []
+
+	# Builds an extractor for the named variables and sets Ring's display precision to 4 decimals until BraceEnd puts it back.
+	#
+	#   pxVars     the list of variable names the expressions may use
+	#   returns    nothing; the object is built
+	#   warning    the precision is global to the program and stays at 4 unless the object is used
+	#              in a brace or BraceEnd is called
+	#   see        extract, BraceEnd
+	def init(pxVars)
+		StzDecimals(@nInternalPrecision)
+		@xVars = pxVars
+	end
+
+	# Replaces the variable names the extractor knows.
+	#
+	#   pxVars     the new list of variable names
+	#   returns    nothing
+	#   see        VarNames, init
+	def setVariableNames(pxVars)
+		@xVars = pxVars
+		@xCacheKeys = []
+		@xCacheVals = []
+	end
+	# Sets the small step by which the numerical method nudges a variable; the default is 0.001.
+	#
+	#   pxDelta    the step, a small positive number
+	#   returns    nothing
+	#   see        numericalDerivative
+	def setPerturbationDelta(pxDelta)
+		@xPerturbationDelta = pxDelta
+		@xCacheKeys = []
+		@xCacheVals = []
+	end
+	# Puts Ring's display precision back to what it was when the extractor was built, at the closing of a brace.
+	#
+	#   returns    nothing
+	#   warning    called by hand it has the same effect
+	#   see        init
+	def BraceEnd
+		StzDecimals(@nOutsidePrecision)
+	end
+	# Returns the coefficient of one variable in an expression: exact when it is linear in it, a slope at 10 when not.
+	#
+	# The text is judged first (see judgeExpression), so only numbers, variables, + - * / ( ) , and
+	# pow, sqrt, abs, min, max are ever evaluated; a text outside that grammar raises a plain error
+	# and nothing runs. A name the extractor was not told about is read as one more variable of the
+	# expression, because the solvers declare their variables late; it never reaches the evaluator
+	# as text, only as a position. When the expression is linear in the variable the answer is the
+	# number a in a*x + rest, found by evaluating the judged expression and checked on more points
+	# and with the other variables at two values (see extractLinearCoefficient): x + 2*x gives 3,
+	# (x + y)*2 + z gives 2 for x, 5*xx + 2*x gives 2 for x, 2*(x + 1) gives 2. A variable the
+	# expression does not use, or a constant text, gives 0. When the expression is not linear in the
+	# variable (pow, sqrt, an abs or max kink near the test point, x*y, a division by a variable) the
+	# answer is the slope at the test point where every variable is 10, from numericalDerivative.
+	#
+	#   xExpression   the expression text, such as 5*x + 3*y - 2*z
+	#   xVarName    the variable whose coefficient is wanted; names are whole words and case-sensitive
+	#   returns       a number; 0 when the name does not appear
+	#   note          ExtractCoefficient and ExtractCoeff are the same call; the answer is rounded to
+	#                 six decimals by roundCoefficient
+	#   warning       raises a plain error text, with nothing run, when the expression is outside the
+	#                 accepted grammar; a non-linear expression is differentiated numerically at the
+	#                 test point 10 and raises there when the variable or a name of the expression
+	#                 is not one the extractor knows
+	#   see           extractAllCoefficients, extractLinearCoefficient, numericalDerivative, judgeExpression
+	#@ aka  Main method: Extract coefficient
+	def extract(xExpression, xVarName)
+
+		# An answer already found for the same text and name is given back (a solver asks again and again)
+		tKey = ""
+		if IsString(xExpression) and IsString(xVarName)
+			tKey = xExpression + ring_char(1) + xVarName
+			nAt = ring_find(@xCacheKeys, tKey)
+			if nAt > 0
+				return @xCacheVals[nAt]
+			end
+		end
+
+		# Exact answer first: the judged expression, evaluated, when it is linear in the variable
+		nAnswer = this.extractLinearCoefficient(xExpression, xVarName)
+
+		# Not linear in this variable: the slope at the test point
+		if not IsNumber(nAnswer)
+			nAnswer = this.numericalDerivative(xExpression, xVarName)
+		end
+
+		if tKey != ""
+			if ring_len(@xCacheKeys) >= 400
+				@xCacheKeys = []
+				@xCacheVals = []
+			end
+			@xCacheKeys + tKey
+			@xCacheVals + nAnswer
+		end
+		return nAnswer
+	end
+		def ExtractCoefficient(xExpression, xVarName)
+			return this.extract(xExpression, xVarName)
+		end
+		def ExtractCoeff(xExpression, xVarName)
+			return this.extract(xExpression, xVarName)
+		end
+
+	# Returns the coefficient when the text has no slash or function, and an empty text when it has one or is not linear.
+	#
+	# It is the gate of the first design, kept for the callers that used it: a text with min(, max(,
+	# abs(, sqrt(, pow(, a slash or a caret answers an empty text at once, and any other text goes to
+	# extractLinearCoefficient, so it is judged and evaluated and never scanned.
+	#
+	#   xExpression   the expression text
+	#   xVarName    the variable
+	#   returns       a number, or an empty text for a text with a function or a slash or one that is not linear
+	#   warning       raises a plain error text when the text is outside the accepted grammar
+	#   see           extract, isSimpleLinearExpression, extractLinearCoefficient
+	#@ aka  Fast path for simple linear expressions
+	def trySimpleExtraction(xExpression, xVarName)
+		tExpr = this.normalizeExpression(xExpression)
+
+		# Check if it's a simple linear form
+		if StzIsTrue(this.isSimpleLinearExpression(tExpr))
+			return this.extractLinearCoefficient(xExpression, xVarName)
+		end
+
+		return ""  # Indicates need for numerical method
+	end
+	# Returns the expression with its spaces and tabs removed.
+	#
+	#   xExpression   the expression text
+	#   returns       a text such as 5*x+3
+	#   see           trySimpleExtraction
+	def normalizeExpression(xExpression)
+		tExpr = @trim(xExpression)
+		tExpr = StzReplace(tExpr, " ", "")  # Remove spaces
+		tExpr = StzReplace(tExpr, ring_char(9), "") # Remove tabs
+		return tExpr
+	end
+	# TRUE if the expression has none of min(, max(, abs(, sqrt(, pow(, a slash or a caret, so it can be read term by term.
+	#
+	#   xExpression   the expression text, already without spaces
+	#   returns       1 or 0, numbers
+	#   see           trySimpleExtraction, normalizeExpression
+	def isSimpleLinearExpression(xExpression)
+		# Check if expression contains only +, -, *, numbers, and variables
+		# No functions, parentheses (except simple grouping), or complex operations
+
+		# Quick heuristic: if it contains function calls or complex operators, it's not simple
+		if ring_substr1(xExpression, "min(") > 0 or ring_substr1(xExpression, "max(") > 0 or
+		   ring_substr1(xExpression, "abs(") > 0 or ring_substr1(xExpression, "sqrt(") > 0 or
+		   ring_substr1(xExpression, "/") > 0 or ring_substr1(xExpression, "pow(") > 0 or
+		   ring_substr1(xExpression, "^") > 0
+			return 0
+		end
+
+		return 1
+	end
+	# Returns the exact coefficient of a variable when the judged expression is linear in it, and an empty text when it is not.
+	#
+	# The expression is judged (see judgeExpression) with the variables the extractor knows plus
+	# every other name the text uses, then evaluated, never scanned as text. The coefficient is
+	# a = f(x=1) - f(x=0) with the other variables at 0. It is linear only when the expression
+	# also fits that line at x = 2, -3, 9, 10, 11 and 100, and gives the same a with the other
+	# variables at 7, all within a relative 1e-9; the points 9, 10 and 11 are there so that a kink at
+	# the test point of the numerical path is never taken for a straight line. Names are whole words
+	# and case-sensitive: in 5*xx + 2*x the variable x has coefficient 2, and a repeated variable is
+	# added up: x + 2*x gives 3. An expression that fails at one of the points, such as sqrt(x) at -3
+	# or 1/x at 0, is not linear. A text that does not use the variable, or an empty text, gives 0.
+	#
+	#   xExpression   the expression text
+	#   xVarName    the variable; a name the extractor was not told about is allowed
+	#   returns       a number rounded by roundCoefficient; an empty text when not linear in the variable
+	#   warning       raises a plain error text, with nothing run, when the text is outside the accepted
+	#                 grammar or is not a text; a name that is also a function (max, pow) stands for the
+	#                 function when a parenthesis follows it
+	#   see           extract, trySimpleExtraction, judgeExpression, evaluateExpression
+	def extractLinearCoefficient(xExpression, xVarName)
+		if not IsString(xExpression) or not IsString(xVarName)
+			Raise("stzCoeffExtractor: the expression and the variable name must be texts")
+		end
+		if ring_len(this.normalizeExpression(xExpression)) = 0 or ring_len(xVarName) = 0
+			return 0
+		end
+
+		# The names of this call: the declared ones, in their order, then the other names of the text
+		xNames = []
+		nDeclared = ring_len(@xVars)
+		for iDecl = 1 to nDeclared
+			xNames + @xVars[iDecl]
+		end
+		xUsed = this.collectNames(xExpression)
+		nUsed = ring_len(xUsed)
+		for iUsed = 1 to nUsed
+			bKnown = false
+			for iDecl = 1 to nDeclared
+				if IsString(xNames[iDecl])
+					if StrCmp(xNames[iDecl], xUsed[iUsed]) = 0
+						bKnown = true
+						exit
+					end
+				end
+			end
+			if not bKnown
+				xNames + xUsed[iUsed]
+			end
+		end
+
+		nPos = 0
+		nNames = ring_len(xNames)
+		for iName = 1 to nNames
+			if IsString(xNames[iName])
+				if StrCmp(xNames[iName], xVarName) = 0
+					nPos = iName
+					exit
+				end
+			end
+		end
+
+		# Judged with those names; the declared list is put back whatever happens
+		xSavedVars = @xVars
+		@xVars = xNames
+		try
+			xTranslated = this.translateExpression(xExpression)
+		catch
+			xTranslated = [ "refused: the expression could not be read", "", [] ]
+		end
+		@xVars = xSavedVars
+		if xTranslated[1] != ""
+			Raise("stzCoeffExtractor: " + xTranslated[1])
+		end
+
+		if nPos = 0
+			return 0
+		end
+		if xTranslated[3][nPos] = 0
+			return 0
+		end
+		return this.probeLinear(xTranslated[2], nNames, nPos)
+	end
+
+	# Returns the names a text uses as variables, in order of appearance, without the numbers and the function names.
+	#
+	# It reads the text the way judgeExpression does: 1e3 and 2.5E-2 are numbers, a name followed by a
+	# parenthesis is a function, any other name counts once. It judges nothing; the judge decides.
+	#
+	#   xExpression   the expression text
+	#   returns       a list of names, each once, case-sensitive
+	#   note          a value that is not a text gives an empty list
+	#   see           extractLinearCoefficient, translateExpression
+	def collectNames(xExpression)
+		xFound = []
+		if not IsString(xExpression)
+			return xFound
+		end
+		tAlpha = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_"
+		tDigits = "0123456789"
+		nLen = ring_len(xExpression)
+		tE = xExpression + "~~"
+		nI = 1
+		while nI <= nLen
+			xC = tE[nI]
+			if ring_substr1(tDigits, xC) > 0 or ( xC = "." and ring_substr1(tDigits, tE[nI + 1]) > 0 )
+				# a number, with its decimals and its exponent
+				while ring_substr1(tDigits, tE[nI]) > 0
+					nI++
+				end
+				if tE[nI] = "."
+					nI++
+					while ring_substr1(tDigits, tE[nI]) > 0
+						nI++
+					end
+				end
+				if ring_lower(tE[nI]) = "e"
+					nJ = nI + 1
+					if tE[nJ] = "+" or tE[nJ] = "-"
+						nJ++
+					end
+					if ring_substr1(tDigits, tE[nJ]) > 0
+						while ring_substr1(tDigits, tE[nJ]) > 0
+							nJ++
+						end
+						nI = nJ
+					end
+				end
+			elseif ring_substr1(tAlpha, xC) > 0
+				tName = ""
+				while ring_substr1(tAlpha, tE[nI]) > 0 or ring_substr1(tDigits, tE[nI]) > 0
+					tName += tE[nI]
+					nI++
+				end
+				nK = nI
+				while tE[nK] = " " or StzIsTrue(AreBothEqual(tE[nK], ring_char(9)))
+					nK++
+				end
+				if tE[nK] != "("
+					bSeen = false
+					nFound = ring_len(xFound)
+					for iSeen = 1 to nFound
+						if StrCmp(xFound[iSeen], tName) = 0
+							bSeen = true
+							exit
+						end
+					end
+					if not bSeen
+						xFound + tName
+					end
+				end
+			else
+				nI++
+			end
+		end
+		return xFound
+	end
+
+	# Returns the coefficient of a variable in a judged formula when the formula is linear in it, and an empty text when it is not.
+	#
+	# The formula is the one translateExpression builds, which reads its values from a list by
+	# position. It is run with the variable at 0, 1, 2, -3, 9, 10, 11 and 100 while every other variable
+	# stands at 0, and again while they stand at 7. The coefficient is the rise between 0 and 1; the
+	# formula is linear only when all the points fit that line and both settings give the same rise,
+	# within a relative 1e-9. A point where the formula fails, such as a division by zero, ends the
+	# probe: the answer is then an empty text.
+	#
+	#   tFormula   the formula text from translateExpression
+	#   nVars      how many values the formula may read
+	#   nPos       the position of the variable among them
+	#   returns    a number rounded by roundCoefficient, or an empty text
+	#   see        extractLinearCoefficient, runFormulaMany
+	def probeLinear(tFormula, nVars, nPos)
+		xOthers = [ 0, 7 ]
+		vXs = [ 0, 1, 2, -3, 9, 10, 11, 100 ]
+		nXs = ring_len(vXs)
+
+		# Every point of both settings, run in ONE evaluation: starting Ring's evaluator costs far more than the formula
+		vPoints = []
+		for iSet = 1 to 2
+			for iX = 1 to nXs
+				xPoint = []
+				for iVal = 1 to nVars
+					xPoint + xOthers[iSet]
+				end
+				xPoint[nPos] = vXs[iX]
+				vPoints + xPoint
+			end
+		end
+		bOk = true
+		xAll = []
+		try
+			xAll = this.runFormulaMany(tFormula, vPoints)
+		catch
+			bOk = false
+		end
+		if not bOk
+			return ""
+		end
+
+		nRise = 0
+		for iSet = 1 to 2
+			nBase = (iSet - 1) * nXs
+			nSetRise = StzMinus(xAll[nBase + 2], xAll[nBase + 1])
+			for iX = 1 to nXs
+				nGot = xAll[nBase + iX]
+				nWant = StzPlus(xAll[nBase + 1], StzTimes(nSetRise, vXs[iX]))
+				nScale = 1
+				if StzIsLess(nScale, Abs(nGot))
+					nScale = Abs(nGot)
+				end
+				if StzIsLess(nScale, Abs(nWant))
+					nScale = Abs(nWant)
+				end
+				if StzIsLess(StzTimes(0.000000001, nScale), Abs(StzMinus(nGot, nWant)))
+					return ""
+				end
+			end
+
+			if iSet = 1
+				nRise = nSetRise
+			else
+				nScale = 1
+				if StzIsLess(nScale, Abs(nRise))
+					nScale = Abs(nRise)
+				end
+				if StzIsLess(nScale, Abs(nSetRise))
+					nScale = Abs(nSetRise)
+				end
+				if StzIsLess(StzTimes(0.000000001, nScale), Abs(StzMinus(nSetRise, nRise)))
+					return ""
+				end
+			end
+		end
+		return this.roundCoefficient(nRise)
+	end
+
+	# Returns the slope of an expression along one variable at the test point, by a central difference.
+	#
+	# Every variable is set to 10, the named one is moved up and down by the perturbation step
+	# (0.001 unless setPerturbationDelta changed it), the expression is evaluated at both points
+	# and the slope is (up - down) / (2 * step), rounded as roundCoefficient does. The central form
+	# is exact for a straight line and for a square, and it reads the same slope on both sides of
+	# a kink such as abs(x - 10). The expression is judged before it is evaluated.
+	#
+	#   xExpression   the expression text, in the grammar described at judgeExpression
+	#   xVarName    the variable to nudge; it must be one of the names the extractor knows
+	#   returns       a number; 0 when the expression does not use the variable
+	#   note          x/8 + y/4 gives 0.125 for x and 0.25 for y, pow(x, 2) gives 20 for x
+	#   warning       raises a plain error text, and runs nothing, when the expression is refused by
+	#                 the judge, when the variable is not known, when the step is not a positive
+	#                 number, or when the expression cannot be evaluated at the test point
+	#   see           extract, setPerturbationDelta, evaluateExpression, judgeExpression
+	#@ aka  Numerical differentiation for complex expressions
+	def numericalDerivative(xExpression, xVarName)
+		xStep = @xPerturbationDelta
+		if not IsNumber(xStep)
+			Raise("stzCoeffExtractor: the perturbation step is not a number")
+		end
+		if StzIsAtMost(xStep, 0)
+			Raise("stzCoeffExtractor: the perturbation step must be positive")
+		end
+
+		# Which known variable is it?
+		nPos = 0
+		nVarsLen = ring_len(@xVars)
+		for iVar = 1 to nVarsLen
+			if IsString(@xVars[iVar]) and IsString(xVarName)
+				if StrCmp(@xVars[iVar], xVarName) = 0
+					nPos = iVar
+					exit
+				end
+			end
+		end
+		if nPos = 0
+			Raise("stzCoeffExtractor: the variable is not one of the names of this extractor")
+		end
+
+		# Two points, one step above and one step below the test point
+		xUp = this.createTestValues()
+		xDown = this.createTestValues()
+		xUp[nPos][2] = StzPlus(xUp[nPos][2], xStep)
+		xDown[nPos][2] = StzMinus(xDown[nPos][2], xStep)
+
+		nUpValue = this.evaluateExpression(xExpression, xUp)
+		nDownValue = this.evaluateExpression(xExpression, xDown)
+
+		nCoeff = StzDivide(StzMinus(nUpValue, nDownValue), StzTimes(2, xStep))
+
+		# Round to handle floating point precision issues
+		return this.roundCoefficient(nCoeff)
+	end
+
+	# Returns the point where non-linear expressions are tested: every variable at 10.
+	#
+	#   returns    a list of [ name, 10 ] pairs, one per known variable, in the order of the names
+	#   note       the pairs are a plain list, so two names that differ only by case stay two entries
+	#   see        numericalDerivative, evaluateExpression
+	def createTestValues
+		xValues = []
+		nVars2Len = ring_len(@xVars)
+		for iLoopVars2 = 1 to nVars2Len
+			xValues + [ @xVars[iLoopVars2], 10.0 ]  # Use 10.0 to avoid min() saturation
+		end
+		return xValues
+	end
+
+	# Returns the refusal text when an expression is outside the accepted grammar, and an empty text when it is accepted.
+	#
+	# It reads the expression once, without running any of it, and accepts only: numbers (7, 2.5,
+	# .5, 1e3, 2.5E-2), the names of the known variables written exactly, the operators + - * /,
+	# parentheses, commas, and the functions pow(a, b), sqrt(a), abs(a), min and max. min and max
+	# take the bracketed list max([0, x - 10]) or plain arguments max(0, x - 10). A sign may stand
+	# once before an operand. Anything else is refused: any other name, a function not listed, a
+	# name that only contains a listed one, a quote, a semicolon, a brace, a backtick, = < > ! % ^
+	# & | ~ @ # $ ? : or a point used as anything but a decimal point, a newline, a character above
+	# 127, an operand with no operator between, an unbalanced parenthesis, an empty or oversized text.
+	#
+	#   xExpression   the expression text
+	#   returns       a text; empty when accepted, otherwise a sentence beginning with refused
+	#   note          a name used in the expression must be declared, so the judge also refuses an
+	#                 undeclared variable; whether a value exists for it is asked at evaluation
+	#   see           validateExpression, evaluateExpression, translateExpression
+	def judgeExpression(xExpression)
+		xTranslated = this.translateExpression(xExpression)
+		return xTranslated[1]
+	end
+
+	# Returns an expression rewritten as a formula Ring can run, with its refusal text and the variables it uses.
+	#
+	# The formula is rebuilt from tokens, never copied: a number is rewritten in plain digits, a
+	# known variable becomes a reference into a list of its value, a listed function keeps its name
+	# in lower case, and every other piece of the text is refused. Nothing the caller wrote besides
+	# those tokens can reach the formula. The grammar is the one described at judgeExpression.
+	#
+	#   xExpression   the expression text
+	#   returns       a list [ cRefusal, cFormula, abUsed ]: the refusal text (empty when accepted),
+	#                 the formula text (empty when refused), and one 0 or 1 per known variable that
+	#                 says whether the expression uses it
+	#   note          the formula is not evaluated here
+	#   see           judgeExpression, evaluateExpression
+	def translateExpression(xExpression)
+		tAlpha = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_"
+		tDigits = "0123456789"
+		nVarsLen = 0
+		if IsList(@xVars)
+			nVarsLen = ring_len(@xVars)
+		end
+		xUsed = []
+		for iVar = 1 to nVarsLen
+			xUsed + 0
+		end
+
+		if not IsString(xExpression)
+			return [ "refused: the expression is not a text", "", xUsed ]
+		end
+		nLen = ring_len(xExpression)
+		if nLen = 0
+			return [ "refused: the expression is empty", "", xUsed ]
+		end
+		if nLen > 2000
+			return [ "refused: the expression is longer than 2000 characters", "", xUsed ]
+		end
+
+		# Every character must be a printable ASCII one, a space or a tab: a control character, a
+		# NUL or a byte above 126 (the pieces Unicode look-alikes are made of) is refused here, so
+		# the scan below never classifies a character it could misread
+		for nI = 1 to nLen
+			nCode = Ascii(xExpression[nI])
+			if nCode != 9 and ( nCode < 32 or nCode > 126 )
+				return [ "refused: the character with code " + String(nCode) + " is not part of the arithmetic grammar (position " + String(nI) + ")", "", xUsed ]
+			end
+		end
+
+		# Two marks at the end let a look-ahead read past the last character
+		tE = xExpression + "~~"
+		tOut = ""
+		xStack = []     # one frame per open parenthesis: [ name, commas, bracketed, closed, outLen ]
+		nTop = 0
+		bOperand = false    # 1 just after an operand, where an operator, a comma or a closer must follow
+		bSign = false       # 1 just after a sign standing before an operand
+		nI = 1
+
+		while nI <= nLen
+			xC = tE[nI]
+
+			# After a closing bracket only the closing parenthesis may come
+			if nTop > 0
+				if xStack[nTop][4] = 1 and xC != ")" and xC != " " and xC != ring_char(9)
+					return [ "refused: only ) may follow ] (position " + String(nI) + ")", "", xUsed ]
+				end
+			end
+
+			if xC = " " or xC = ring_char(9)
+				nI++
+
+			elseif ring_substr1(tDigits, xC) > 0 or ( xC = "." and ring_substr1(tDigits, tE[nI + 1]) > 0 )
+				if bOperand
+					return [ "refused: a number follows an operand with no operator between (position " + String(nI) + ")", "", xUsed ]
+				end
+				tInt = ""
+				tFrac = ""
+				tExp = ""
+				tExpSign = ""
+				while ring_substr1(tDigits, tE[nI]) > 0
+					tInt += tE[nI]
+					nI++
+				end
+				if tE[nI] = "."
+					nI++
+					while ring_substr1(tDigits, tE[nI]) > 0
+						tFrac += tE[nI]
+						nI++
+					end
+				end
+				if ring_lower(tE[nI]) = "e"
+					nJ = nI + 1
+					if tE[nJ] = "+" or tE[nJ] = "-"
+						tExpSign = tE[nJ]
+						nJ++
+					end
+					if ring_substr1(tDigits, tE[nJ]) = 0
+						return [ "refused: a number has a malformed exponent (position " + String(nI) + ")", "", xUsed ]
+					end
+					while ring_substr1(tDigits, tE[nJ]) > 0
+						tExp += tE[nJ]
+						nJ++
+					end
+					nI = nJ
+				end
+				# A number may not run into a name, a second point or another number
+				if ring_substr1(tAlpha, tE[nI]) > 0 or tE[nI] = "." or ring_substr1(tDigits, tE[nI]) > 0
+					return [ "refused: a number is glued to a name or to a second point (position " + String(nI) + ")", "", xUsed ]
+				end
+				if ring_len(tInt) + ring_len(tFrac) > 18 or ring_len(tExp) > 3
+					return [ "refused: a number is too long (position " + String(nI) + ")", "", xUsed ]
+				end
+				# Plain digits: no leading zeros, a point only when there are decimals
+				while ring_len(tInt) > 1 and tInt[1] = "0"
+					tInt = ring_right(tInt, ring_len(tInt) - 1)
+				end
+				if tInt = ""
+					tInt = "0"
+				end
+				tNumber = tInt
+				if tFrac != ""
+					tNumber += "." + tFrac
+				end
+				if tExp != ""
+					if tExpSign = "-"
+						tNumber = "(" + tNumber + " * pow(10, -" + tExp + "))"
+					else
+						tNumber = "(" + tNumber + " * pow(10, " + tExp + "))"
+					end
+				end
+				tOut += tNumber + " "
+				bOperand = true
+				bSign = false
+
+			elseif ring_substr1(tAlpha, xC) > 0
+				tName = ""
+				while ring_substr1(tAlpha, tE[nI]) > 0 or ring_substr1(tDigits, tE[nI]) > 0
+					tName += tE[nI]
+					nI++
+				end
+				# A name followed by a parenthesis is a call
+				nK = nI
+				while tE[nK] = " " or StzIsTrue(AreBothEqual(tE[nK], ring_char(9)))
+					nK++
+				end
+				if tE[nK] = "("
+					tFn = ring_lower(tName)
+					if ring_substr1(" pow sqrt abs min max ", " " + tFn + " ") = 0
+						return [ "refused: the function " + tName + " is not one of pow, sqrt, abs, min, max", "", xUsed ]
+					end
+					if bOperand
+						return [ "refused: a function call follows an operand with no operator between (position " + String(nI) + ")", "", xUsed ]
+					end
+					if nTop >= 50
+						return [ "refused: parentheses are nested more than 50 deep", "", xUsed ]
+					end
+					nTop++
+					xFrame = [ tFn, 0, 0, 0, 0 ]
+					if nTop > ring_len(xStack)
+						xStack + xFrame
+					else
+						xStack[nTop] = xFrame
+					end
+					if tFn = "min" or tFn = "max"
+						tOut += tFn + "([ "
+					else
+						tOut += tFn + "( "
+					end
+					xStack[nTop][5] = ring_len(tOut)
+					nI = nK + 1
+					bOperand = false
+					bSign = false
+				else
+					nFound = 0
+					for iVar = 1 to nVarsLen
+						if IsString(@xVars[iVar])
+							if StrCmp(@xVars[iVar], tName) = 0
+								nFound = iVar
+								exit
+							end
+						end
+					end
+					if nFound = 0
+						return [ "refused: " + tName + " is neither a known variable nor one of pow, sqrt, abs, min, max", "", xUsed ]
+					end
+					if bOperand
+						return [ "refused: a name follows an operand with no operator between (position " + String(nI) + ")", "", xUsed ]
+					end
+					tOut += "_aEv_[" + String(nFound) + "] "
+					xUsed[nFound] = 1
+					bOperand = true
+					bSign = false
+				end
+
+			elseif xC = "+" or xC = "-"
+				if bOperand
+					tOut += xC + " "
+					bOperand = false
+					bSign = false
+				else
+					if bSign
+						return [ "refused: two signs in a row (position " + String(nI) + ")", "", xUsed ]
+					end
+					bSign = true
+					if xC = "-"
+						tOut += "- "
+					end
+				end
+				nI++
+
+			elseif xC = "*" or xC = "/"
+				if not bOperand
+					return [ "refused: the operator " + xC + " has no operand before it (position " + String(nI) + ")", "", xUsed ]
+				end
+				tOut += xC + " "
+				bOperand = false
+				bSign = false
+				nI++
+
+			elseif xC = "("
+				if bOperand
+					return [ "refused: a parenthesis follows an operand with no operator between (position " + String(nI) + ")", "", xUsed ]
+				end
+				if nTop >= 50
+					return [ "refused: parentheses are nested more than 50 deep", "", xUsed ]
+				end
+				nTop++
+				xFrame = [ "", 0, 0, 0, 0 ]
+				if nTop > ring_len(xStack)
+					xStack + xFrame
+				else
+					xStack[nTop] = xFrame
+				end
+				tOut += "( "
+				bSign = false
+				nI++
+
+			elseif xC = "["
+				# only straight after the opening parenthesis of min or max
+				bOk = false
+				if nTop > 0
+					tTopName = xStack[nTop][1]
+					if (tTopName = "min" or tTopName = "max") and xStack[nTop][3] = 0 and xStack[nTop][2] = 0 and ring_len(tOut) = xStack[nTop][5] and not bOperand and not bSign
+						bOk = true
+					end
+				end
+				if not bOk
+					return [ "refused: [ is allowed only straight after min( or max( (position " + String(nI) + ")", "", xUsed ]
+				end
+				xStack[nTop][3] = 1
+				nI++
+
+			elseif xC = "]"
+				if nTop = 0 or not bOperand
+					return [ "refused: ] with nothing to close (position " + String(nI) + ")", "", xUsed ]
+				end
+				if xStack[nTop][3] = 0 or xStack[nTop][4] = 1
+					return [ "refused: ] with no [ open in min or max (position " + String(nI) + ")", "", xUsed ]
+				end
+				xStack[nTop][4] = 1
+				nI++
+
+			elseif xC = ")"
+				if nTop = 0
+					return [ "refused: ) with no ( open (position " + String(nI) + ")", "", xUsed ]
+				end
+				if not bOperand
+					return [ "refused: ) after an operator or an empty argument list (position " + String(nI) + ")", "", xUsed ]
+				end
+				tTopName = xStack[nTop][1]
+				nCommas = xStack[nTop][2]
+				if tTopName = "pow" and nCommas != 1
+					return [ "refused: pow takes exactly two arguments", "", xUsed ]
+				end
+				if (tTopName = "sqrt" or tTopName = "abs") and nCommas != 0
+					return [ "refused: " + tTopName + " takes exactly one argument", "", xUsed ]
+				end
+				if (tTopName = "min" or tTopName = "max")
+					if xStack[nTop][3] = 1 and xStack[nTop][4] = 0
+						return [ "refused: [ is never closed in " + tTopName + " (position " + String(nI) + ")", "", xUsed ]
+					end
+					tOut += "]) "
+				else
+					tOut += ") "
+				end
+				nTop--
+				bOperand = true
+				bSign = false
+				nI++
+
+			elseif xC = ","
+				if nTop = 0
+					return [ "refused: a comma outside a function call (position " + String(nI) + ")", "", xUsed ]
+				end
+				tTopName = xStack[nTop][1]
+				if tTopName = ""
+					return [ "refused: a comma outside a function call (position " + String(nI) + ")", "", xUsed ]
+				end
+				if not bOperand
+					return [ "refused: a comma with no argument before it (position " + String(nI) + ")", "", xUsed ]
+				end
+				if tTopName = "sqrt" or tTopName = "abs" or ( tTopName = "pow" and xStack[nTop][2] >= 1 )
+					return [ "refused: too many arguments for " + tTopName + " (position " + String(nI) + ")", "", xUsed ]
+				end
+				xStack[nTop][2] = xStack[nTop][2] + 1
+				tOut += ", "
+				bOperand = false
+				bSign = false
+				nI++
+
+			else
+				return [ "refused: the character " + xC + " is not part of the arithmetic grammar (position " + String(nI) + ")", "", xUsed ]
+			end
+		end
+
+		if nTop > 0
+			return [ "refused: a parenthesis is never closed", "", xUsed ]
+		end
+		if not bOperand
+			return [ "refused: the expression ends before it is complete", "", xUsed ]
+		end
+		return [ "", ring_trim(tOut), xUsed ]
+	end
+
+	# Returns the value of an expression at a point, after judging it and without running anything but its arithmetic.
+	#
+	# The text is first rebuilt by translateExpression, so that only numbers, known variables, the
+	# operators + - * /, parentheses, commas and the functions pow, sqrt, abs, min and max can
+	# reach Ring's evaluator (the grammar is spelled out at judgeExpression). The variables are
+	# not printed into the formula: it reads their values, exact, from a list, so a value is never
+	# rounded to the display precision.
+	#
+	#   xExpression   the expression text, such as x/8 + y/4 or pow(x, 2)
+	#   xVarValues    a list of [ name, value ] pairs, such as the one createTestValues returns; a value
+	#                 is needed only for the variables the expression uses
+	#   returns       a number; x/8 + y/4 at x = 10, y = 4 gives 2.25 and pow(x, 2) at x = 3 gives 9
+	#   warning       raises a plain error text, with nothing run, when the expression is refused,
+	#                 when it uses a variable that has no value or a value that is not a number,
+	#                 when it divides by zero, or when the result is not a finite number
+	#   see           judgeExpression, numericalDerivative, validateExpression, createTestValues
+	def evaluateExpression(xExpression, xVarValues)
+		xTranslated = this.translateExpression(xExpression)
+		if xTranslated[1] != ""
+			Raise("stzCoeffExtractor: " + xTranslated[1])
+		end
+		if not IsList(xVarValues)
+			Raise("stzCoeffExtractor: the values must be a list of [ name, value ] pairs")
+		end
+
+		# One value per known variable, in the order of the names
+		xEv = []
+		nVarsLen = ring_len(@xVars)
+		nPairsLen = ring_len(xVarValues)
+		for iVar = 1 to nVarsLen
+			xValue = 0
+			bFound = false
+			for iPair = 1 to nPairsLen
+				if IsList(xVarValues[iPair]) and IsString(@xVars[iVar])
+					if ring_len(xVarValues[iPair]) >= 2
+						if IsString(xVarValues[iPair][1])
+							if StrCmp(xVarValues[iPair][1], @xVars[iVar]) = 0
+								xValue = xVarValues[iPair][2]
+								bFound = true
+								exit
+							end
+						end
+					end
+				end
+			end
+			if xTranslated[3][iVar] = 1
+				if not bFound
+					Raise("stzCoeffExtractor: no value was given for the variable " + @xVars[iVar])
+				end
+				if not IsNumber(xValue)
+					Raise("stzCoeffExtractor: the value of the variable " + @xVars[iVar] + " is not a number")
+				end
+			end
+			xEv + xValue
+		end
+
+		# The formula holds only what the translation put there
+		return this.runFormula(xTranslated[2], xEv)
+	end
+
+
+	# Runs a formula that translateExpression built on a list of values and returns the number it gives.
+	#
+	# The formula holds only what the translation put there: numbers, positions into the list of
+	# values, the operators, parentheses, commas and the five functions. Ring's own failures are turned
+	# into plain texts, so nothing from Ring's evaluator reaches the caller.
+	#
+	#   tFormula   the formula text from translateExpression
+	#   xEv      a list of numbers, one per known variable, in the order of the names
+	#   returns    a number, finite
+	#   warning    raises a plain error text when the formula divides by zero, cannot be evaluated at
+	#              this point, or does not give a finite number
+	#   see        evaluateExpression, runFormulaMany, translateExpression
+	def runFormula(tFormula, xEv)
+		xValues = this.runFormulaMany(tFormula, [ xEv ])
+		return xValues[1]
+	end
+
+	# Runs a formula that translateExpression built at several points in one evaluation and returns the numbers it gives.
+	#
+	# Ring's evaluator costs about ten milliseconds to start, far more than the arithmetic, so the
+	# points are run in a single loop inside one evaluation. The text that is evaluated is the formula
+	# the translation built, wrapped in a fixed loop; the points are read from a list, never printed
+	# into the text. One failing point fails the whole call.
+	#
+	#   tFormula   the formula text from translateExpression
+	#   vPoints    a list of points, each a list of numbers, one per known variable, in the order of the names
+	#   returns    a list with one finite number per point
+	#   warning    raises a plain error text when the formula divides by zero, cannot be evaluated at a
+	#              point, or does not give a finite number there
+	#   see        runFormula, probeLinear, translateExpression
+	def runFormulaMany(tFormula, vPoints)
+		xPts = vPoints
+		xOut = []
+		tFailure = ""
+		# held, in this body, to the shape translateExpression emits (Haro
+		# runs no text as code unless a named validator saw it)
+		if not StzIsTrue(StzIsArithmeticFormula(tFormula))
+			Raise("stzCoeffExtractor: the formula is not one translateExpression builds")
+		end
+		xParts = this._FormulaParts(tFormula)
+		tToRun = xParts[1]
+		xKon = xParts[2]
+		try
+			nAnswer = 0
+			for iPt = 1 to ring_len(xPts)
+				xEv = []
+				for iV = 1 to ring_len(xPts[iPt])
+					xEv + Float(xPts[iPt][iV])
+				end
+				Eval("nAnswer = (" + tToRun + ")")
+				xOut + nAnswer
+			end
+		catch
+			tFailure = cCatchError
+		end
+
+		if tFailure != ""
+			if ring_substr1(ring_lower(tFailure), "divide by zero") > 0
+				Raise("stzCoeffExtractor: the expression divides by zero at this point")
+			end
+			Raise("stzCoeffExtractor: the expression could not be evaluated at this point")
+		end
+		nOutLen = ring_len(xOut)
+		if nOutLen != ring_len(xPts)
+			Raise("stzCoeffExtractor: the expression did not give a number")
+		end
+		# not a number (nan) and infinities are not answers
+		fBig = Pow(10.0f, 300.0f)
+		for iOut = 1 to nOutLen
+			if not IsNumber(xOut[iOut])
+				Raise("stzCoeffExtractor: the expression did not give a number")
+			end
+			# a nan is no value at all (the square root of a negative number:
+			# Ring raised inside sqrt(), Ring++ returns a nan), an infinity is
+			# a value too large -- two different answers to the user
+			fOut = Float(xOut[iOut])
+			if not ( StzIsAtMost(0.0f, fOut) or StzIsLess(fOut, 0.0f) )
+				Raise("stzCoeffExtractor: the expression could not be evaluated at this point")
+			end
+			if StzIsLess(fBig, fOut) or StzIsLess(fOut, -fBig)
+				Raise("stzCoeffExtractor: the expression did not give a finite number at this point")
+			end
+			xOut[iOut] = StzExactOf(fOut)
+		end
+		return xOut
+	end
+
+	# Rewrites a formula so that its evaluation meets floats only: each number becomes a place in a list of floats.
+	#
+	#   tFormula   the formula text from translateExpression
+	#   returns    a list [ text, numbers ]: 2 * _aEv_[1] gives xKon[1] * xEv[1] and [ 2 ]
+	#   note       evaluated text is read in the dialect of the main program, and no spelling of a float
+	#              is common to both, so the numbers travel in a list
+	#   see        runFormulaMany, translateExpression
+	def _FormulaParts(tFormula)
+		tDigits = "0123456789."
+		tText = ""
+		xNumbers = []
+		nLen = ring_len(tFormula)
+		tSrc = tFormula + "~"
+		nI = 1
+		while nI <= nLen
+			tC = tSrc[nI]
+			if tC = "_"
+				# the point reference _aEv_[k], copied to its closing bracket
+				nI = nI + 6
+				tText += "xEv["
+				while tSrc[nI] != "]"
+					tText += tSrc[nI]
+					nI++
+				end
+			elseif ring_substr1(tDigits, tC) > 0
+				tNumber = ""
+				while ring_substr1(tDigits, tSrc[nI]) > 0
+					tNumber += tSrc[nI]
+					nI++
+				end
+				xNumbers + Float(Number(tNumber))
+				tText += "xKon[" + String(ring_len(xNumbers)) + "]"
+			elseif ring_substr1("pmsa", tC) > 0
+				# the first letter of pow, min, max, sqrt or abs
+				tText += Upper(tC)
+				nI++
+				while ring_substr1("abcdefghijklmnopqrstuvwxyz", tSrc[nI]) > 0
+					tText += tSrc[nI]
+					nI++
+				end
+			else
+				tText += tC
+				nI++
+			end
+		end
+		return [ tText, xNumbers ]
+	end
+
+	# Returns a coefficient rounded to six decimals, as a whole number when it is within a millionth of one.
+	#
+	#   nCoeff   the raw number to tidy
+	#   returns    a number
+	#   note       2.0000001 gives 2
+	#   see        numericalDerivative
+	def roundCoefficient(nCoeff)
+		# Round to reasonable precision to avoid floating point artifacts
+		nRounded = StzDivide(Floor(StzPlus(StzTimes(nCoeff, 1000000), 0.5)), 1000000)
+		
+		# If very close to integer, return integer
+		if StzIsLess(Abs(StzMinus(nRounded, Floor(StzPlus(nRounded, 0.5)))), 0.000001)
+			return Floor(StzPlus(nRounded, 0.5))
+		end
+		
+		return nRounded
+	end
+
+	# Returns the variable names the extractor knows.
+	#
+	#   returns    a list of text
+	#   note       VariableNames is the same call
+	#   see        setVariableNames
+	def VarNames
+		nLen = Len(@xVars)
+		xResult = []
+
+		for i = 1 to nLen
+			xResult + @xVars[i]
+		end
+
+		return xResult
+	end
+		def VariableNames
+			return this.VarNames()
+		end
+	# Returns the coefficient of every known variable in the expression, in the order of the names.
+	#
+	#   xExpression   the expression text
+	#   returns       a list of numbers
+	#   warning       the same limits as extract: a non-linear expression is differentiated at the
+	#                 test point 10, and one outside the accepted grammar raises a plain error text
+	#   see           extract, VarNames
+	#@ aka  Batch extraction for all variables
+	def extractAllCoefficients(xExpression)
+		xCoeffs = []
+		xVarNames = this.VarNames()
+
+		nAcVarNames1Len = Len(xVarNames)
+		for iLoopAcVarNames1 = 1 to nAcVarNames1Len
+			tVarName = xVarNames[iLoopAcVarNames1]
+			xCoeffs + this.ExtractCoefficient(xExpression, tVarName)
+		end
+		return xCoeffs
+	end
+	# Tells whether an expression is both inside the accepted grammar and computable at the test point.
+	#
+	# It judges the text first (see judgeExpression) and then evaluates it with every variable at 10,
+	# so it answers 1 only for an expression that is safe and gives a finite number there. It never
+	# raises: a refused text, an undeclared name, a division by zero at the test point, such as
+	# 1/(x - 10), or a square root of a negative number all answer 0.
+	#
+	#   xExpression   the expression text
+	#   returns       1 when the expression is safe and evaluable, 0 otherwise
+	#   note          x + 1 and x + y give 1 when x and y are known; x + z gives 0 when z is not known
+	#   see           judgeExpression, evaluateExpression, createTestValues
+	#@ aka  Utility method to validate expression
+	def validateExpression(xExpression)
+		bValid = false
+		try
+			if this.judgeExpression(xExpression) = ""
+				this.evaluateExpression(xExpression, this.createTestValues())
+				bValid = true
+			end
+		catch
+			bValid = false
+		end
+		return bValid
+	end
+end

@@ -1248,7 +1248,7 @@ adaptation off. The person's Windows profile is neither read nor changed. Twelve
 
 ### Guard
 
-`sound_bench_hearing_narrated.haro`: 47 checks and one claim for a person. Eight deliberate faults were each caught:
+`sound_bench_hearing_narrated.haro`: 53 checks and one claim for a person. Eight deliberate faults were each caught:
 silence left in a recording, no fade at a join, a missing word not named, no fillers, no confidence limit, no length
 test, no yes asked for, silence taken as a yes.
 
@@ -1258,4 +1258,7 @@ test, no yes asked for, silence taken as a yes.
   the lengths of 0.6 to 1.5 are settings, and the bench is where they are chosen.
 - **French only.** English fillers are written and were not run: this machine does not hear English.
 - **No hall noise, no Linux, no Tunisian speech**: REQ-11 items 2, 3 and 4 are not begun.
-- **How a joined message sounds** is unperceived: `sound.phrase-player-understood` in the registry.
+- **The work is built and unperceived, and so not done** (stz-principal `LEDGER.md`, HARNESS-HEAR-START-01: "no item
+  of this work is reported DONE on instrumental evidence alone"). Two claims wait for a person:
+  `sound.phrase-player-understood` and `sound.instruction-said-back`. Their sounds are kept beside the guard:
+  `base/test/sound/bench_01_joined.wav` to `bench_04_told_apart.wav`, written by `sound_bench_hearing_demo.haro`.

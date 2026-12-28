@@ -1,0 +1,1190 @@
+
+/*
+	LEGACY SURFACE -- FROZEN (NATURAL_VISION step 4 decision, 2026-07-10).
+
+	The chain-of-truth IDEA lives on as INTERROGATIVE NARRATIONS in the
+	stzNatural engine: a narration that asks several questions records
+	every answer --
+
+		Naturally("Create a string with 'ring' " +
+		          "Is it lowercase ? Does it contain 'g' ?").AllYes()
+		#--> 1  (see also Answers() / AnyYes())
+
+	which is this class's semantics rebuilt on the ONE semantic lexicon
+	(no per-step eval of user strings). This file stays for backward
+	compatibility of the _()... surface and its test corpus; do not grow
+	it -- add new predicate vocabulary to the lexicon instead.
+
+	--- original narrative ---
+
+	A chain of the truth is a Ring expression you can use any where in
+	your code to simplify the 1/FALSE expressions.
+
+	Hence, you become able to write a code like this:
+
+	if _("ring").IsA(:string).Which(:islowercase).Containing(TheLetter("g")).AndHaving('FirstChar() = "r"')._
+	
+		? "Got it!"
+	else
+		? "Sorry. May be next time..."
+	ok
+
+	This makes the code so natural and understandable.
+
+	stzChainOfTruth is a component of the Natural-coding framework proposed by SoftanzaLib.
+	Other components are: stzChainOfValue, stzChainOfCode, and stzNaturalCode.
+
+*/
+
+# $oWorldEntities and WorldEntities() moved to stzListOfEntities.haro
+# (NATURAL_VISION step 3): the world is shared, not owned by this surface.
+
+# Initiates the chain of value by accepting a value
+# and returns a ChainOfTruth object that we can work on
+func _(xP)
+	return new stzChainOfTruth(xP)
+end
+# Useful functions for natural-coding #TODO add others
+
+func TheLetter(xC)
+	if IsString(xC) and StzIsTrue(@IsChar(xC)) and StzIsTrue(StzCharQ(xC).IsLetter())
+		return xC
+	else
+		return 0
+	end
+end
+	func TheLetterQ(xC)
+		return new stzChar(TheLetter(xC))
+	end
+func TheLetters(xChars)
+
+	xVChars = xChars
+
+	if IsList(xVChars)
+		nLen = Len(xVChars)
+		xLast = xVChars[nLen]
+
+		if IsList(xLast) and Len(xLast) = 2 and
+		   IsString(xLast[1]) and xLast[1] = :and
+
+			Del(xVChars, nLen)
+			xVChars + xLast[2]
+		end
+
+		if StzIsTrue(@IsListOfLetters(xChars))
+			return xVChars
+		end
+
+	else
+		return 0
+	end
+end
+	func TheLettersQ(xChars)
+		return new stzList(TheLetters(xChars))
+	end
+# Whether an answer is a yes: true, or the number 1. A count such as the 4 of NumberOfChars() is not one.
+func _StzIsOne(pxAnswer)
+	if Type(pxAnswer) = "BOOLEAN"
+		return pxAnswer
+	elseif IsNumber(pxAnswer)
+		return not (Float(pxAnswer) < 1.0f or Float(pxAnswer) > 1.0f)
+	end
+	return false
+end
+# The answer of the global function ptFunc called with the rank first, then the values of pxArgs
+# (at most 3). The name is checked and called by name, never written into code.
+func _StzCallNthFunction(ptFunc, pxRank, pxArgs)
+	if not StzIsTrue(StzIsPlainIdentifier(ptFunc))
+		StzRaise("Can't call '" + ptFunc + "'! It is not a plain name.")
+	end
+	tF = ptFunc
+	switch Len(pxArgs)
+	case 0
+		return call tF(pxRank)
+	case 1
+		return call tF(pxRank, pxArgs[1])
+	case 2
+		return call tF(pxRank, pxArgs[1], pxArgs[2])
+	case 3
+		return call tF(pxRank, pxArgs[1], pxArgs[2], pxArgs[3])
+	end
+	StzRaise("Can't call '" + ptFunc + "'! At most 3 values follow the rank.")
+end
+# Wraps one value in a chain of near-natural questions, such as _("ring").Is(:String)._, whose closing underscore answers 1 or 0.
+#
+# Each step (Is, Which, Where) puts one question to the value and tags the chain true or false, and
+# returns the chain, so steps read as a sentence; the closing _ attribute returns 1 or 0. A chain
+# that was tagged false stays false: later steps do not run, so build a new chain for a new
+# question. The surface is frozen legacy: the same idea lives on as interrogative narrations in
+# stzNatural, and part of this class does not work today: the negative forms (IsNot, IsNotAn,
+# IsNotThe, IsNotA) and the function-call forms of Is and IsA. Containment (Containing,
+# ContainingNo) and the nth item (Nth and the ordinal forms st, nd, rd, th) work.
+#
+#   receiver   o1 = _("Ring")
+#   example    ? o1.Is(:String)._
+#              #--> 1
+#              ? _("Ring").Is(:Lowercase)._
+#              #--> 0
+#              ? _(1234).Is(:Number).Which(:IsEven)._
+#              #--> 1
+#              ? _("Ring").Where('NumberOfChars() = 4')._
+#              #--> 1
+#              ? _("Ring").Is(:Number).Where('NumberOfChars() = 4')._
+#              #--> 0
+#   see        stzChainOfValue, stzObject
+class stzChainOfTruth from stzObject
+	# This attribute holds the value provided by the user between ()
+	@xValue
+
+	# These attributes hold the state of the chain
+	@bSouldContinue = true	#TODO // is it really useful?
+	@bShouldReturnTRUE = false
+	@bShouldReturnFALSE = false
+
+	# This attribute helps in managing the functions
+	# containing NOT in their semantics and that negates
+	# the logic of the rest of the chain
+	@bNegateNext = false
+
+	# This attribute manages the functions that support
+	# nor/neighter semantics
+	@tNeightherFunction = ""
+
+	# This attribute holds the softanza object corresponding
+	# to the value managed by the chain (so the user can use
+	# any of the supported methods in thoses objects)
+	@oStzObject
+
+	# @ and _ magic attributes: dont't remove them ;)!
+
+	_	# Used to close the chain and return the 1 or 0 result
+
+	_@	# Used to return the value in ComputableForm (ie as they should
+		# appear in Ring code)
+
+	@	# Used to return the stzObject related to the value
+	Q	# Same as @ (to be consistent with the Q we use at the end of methods
+
+	# Some (passive) semantic decorators: whenever they appear in the
+	# chain, they just return the chain object
+	AtTheSameTime
+	AmongOthers
+
+	  #----------------------------#
+	 #   INITIALIZING THE CHAIN   #
+	#----------------------------#
+
+	# Builds a chain around one value of any type and wraps it in the library object of its type, so the chain can ask that object questions.
+	#
+	#   xP         the value the chain reasons about: a number, a text, a list or an object
+	#   returns    nothing; the object is built
+	#   note       the chain is a frozen legacy surface; new vocabulary belongs to the interrogative
+	#              narrations of stzNatural
+	#   warning    the chain is usually built by the function _( ), as in _("ring").Is(:String)._
+	#   see        Value, StzObjectQ
+	def init(xP)
+		@xValue = xP
+		
+		switch _StzKindName(xP)
+		case "NUMBER"
+			@oStzObject = new stzNumber(this.Value())
+
+		case "STRING"
+			@oStzObject = new stzString(this.Value())
+
+		case "LIST"
+			@oStzObject = new stzList(this.Value())
+
+		case "OBJECT"
+			@oStzObject = new stzObject(this.Value())
+		end
+	end
+	# Returns the value the chain was built with, unchanged.
+	#
+	#   returns    the held value, of any type
+	#   see        StzObjectQ, get_
+	def Value
+		return @xValue
+	end
+	def _Type
+		return _StzKindName(@xValue)
+	end
+	# The English ordinal word of the held number, st nd rd or th; an empty text for a value that is not a number.
+	def _OrdinalWord
+		if not IsNumber(@xValue)
+			return ""
+		end
+
+		nValue = StzExactOf(@xValue)
+		nLast1 = nValue % 10
+		nLast2 = nValue % 100
+
+		if nLast1 = 1 and nLast2 != 11
+			return "st"
+		end
+		if nLast1 = 2 and nLast2 != 12
+			return "nd"
+		end
+		if nLast1 = 3 and nLast2 != 13
+			return "rd"
+		end
+
+		return "th"
+	end
+	# Returns the library object that wraps the held value: a stzNumber, stzString, stzList or stzObject.
+	#
+	#   returns    an object
+	#   note       the questions of Which and Where are put to this object
+	#   see        Value, Where
+	#@ aka  The stz object this chain reasons about -- an OBJECT, hence Q.
+	def StzObjectQ
+		return @oStzObject
+	end
+	  #-------------------------------#
+	 #   CONTROLLING CHAIN PROCESS   #
+	#-------------------------------#
+
+	# Returns whether the next step of the chain is read as its opposite.
+	#
+	#   returns    1 or 0
+	#   note       it is 0 in every chain tested, since no step sets it
+	#   see        NeightherFunction, IsNeighther
+	def ShouldBeNegated
+		return @bNegateNext
+	end
+	# Returns the name of the method Nor will call, as set by IsNeighther, IsNor or ContainingNo.
+	#
+	#   returns    a text such as isnot; empty text until one of them is used
+	#   see        Nor, IsNeighther
+	def NeightherFunction
+		return @tNeightherFunction
+	end
+	# Returns whether the chain has not yet reached a verdict.
+	#
+	#   returns    1 while no step has decided, 0 once the chain is tagged true or false
+	#   see        ShouldReturnTRUE, ShouldReturnFALSE, SetChainToReturn
+	def ShouldContinue
+		if @bSouldContinue = true
+			return 1
+
+		else
+			return 0
+		end
+	end
+	# Returns whether the last step tagged the chain as true.
+	#
+	#   returns    1 or 0
+	#   see        ShouldReturnFALSE, SetChainToReturn, get_
+	def ShouldReturnTRUE
+		if @bShouldReturnTRUE = true 
+			return 1
+
+		else
+			return 0
+		end
+	end
+	# Returns whether a step tagged the chain as false, which makes every later step stay false.
+	#
+	#   returns    1 or 0
+	#   see        ShouldReturnTRUE, SetChainToReturn, get_
+	def ShouldReturnFALSE
+		if @bShouldReturnFALSE = true
+			return 1
+
+		else
+			return 0
+		end
+	end
+	# Tags the chain with its verdict: 1 for true, 0 for false, or :CONTINUE to clear it.
+	#
+	#   xP         the verdict, 1 or 0, or :CONTINUE
+	#   returns    nothing
+	#   note       after 0 every later step answers false whatever it tests, so a chain cannot be
+	#              reused once it failed
+	#   warning    any other value changes nothing
+	#   see        ShouldReturnTRUE, ShouldReturnFALSE, get_
+	def SetChainToReturn(xP) # 1, 0, :CONTINUE
+		if IsString(xP) and xP = :continue
+			@bSouldContinue = true
+		   	@bShouldReturnTRUE = false
+		   	@bShouldReturnFALSE = false
+
+		elseif not IsString(xP) and StzIsTrue(xP)
+			@bSouldContinue = false
+		   	@bShouldReturnTRUE = true
+		   	@bShouldReturnFALSE = false
+			
+		elseif not IsString(xP)
+			@bSouldContinue = false
+		   	@bShouldReturnTRUE = false
+		   	@bShouldReturnFALSE = true
+
+		end
+	end
+	  #---------------------------------------------------------------#
+	 #   CHECKING THE VALUE IDENTITY WITH Is(), IsA(), and IsThe()   #
+	#---------------------------------------------------------------#
+
+	# Tests the held value against a type word, a trait word, a value or a list of trait words, tags the chain true or false and returns it.
+	#
+	#   pxThing     what to test: a type such as :String, a trait such as :Lowercase, a value equal
+	#              to the held one, or a list of traits that must all hold
+	#   returns    the chain itself; close it with the _ attribute to read 1 or 0
+	#   note       a value is equal to the held one without regard to case; an unknown word gives a
+	#              false chain, not an error
+	#   warning    the form with a function call such as 'LetterOf("HUSSEIN")' raises error R14 today,
+	#              because the string object it asks has no IsLetterOf method; once the chain is
+	#              false, later steps stay false
+	#   see        IsA, IsThe, Which, get_
+	def Is(pxThing)
+
+
+		/* Examples
+
+		_(89).Is(:number)._	#--> TRUE
+		_("G").Is(:letter)._ 	#--> TRUE
+
+		_("H").Is('LetterOf("HUSSEIN")')._	#--> TRUE
+
+		_o1_ = new Person
+		_(:o1).Is(:object)	#--> TRUE
+		class Person
+		*/
+
+		if StzIsTrue(this.ShouldReturnFALSE())
+			this.SetChainToReturn(0)
+			return this
+		end
+
+		@bNegateNext = false
+
+		xResult = 0
+
+		# Case of equality
+		if StzIsTrue(BothAreEqual(pxThing, this.Value()))
+
+			xResult = 1
+
+		elseif StzIsTrue(BothAreStrings( pxThing, this.Value() )) and
+		    StzLower(pxThing) = StzLower(this.Value())
+			xResult = 1
+
+		# Case of a string
+		elseif IsString(pxThing)
+
+			# FOLD CASE ONCE, AT THE DOOR. Ring lowercases a :Symbol
+			# (`:String` IS the string "string") and ring_methods()
+			# answers in lowercase -- while Ring's string `=` is
+			# CASE-SENSITIVE. So every comparison below used to match
+			# only when the caller wrote the symbol form: `Is(:String)`
+			# answered 1 and `Is("String")` answered 0, silently, by
+			# falling through to the default. Same for the method
+			# branch: the needle "isUppercase" never met the method
+			# name "isuppercase".
+			# The VALUE comparisons above deliberately keep their own
+			# casing -- this fold is only for TYPE and METHOD names.
+			tThing = StzLower(pxThing)
+
+			# Case of the 4 native ring types
+			if tThing = :number and this._Type() = "NUMBER"
+				xResult = 1
+
+			elseif tThing = :string and this._Type() = "STRING"
+				xResult = 1
+
+			elseif tThing = :list and this._Type() = "LIST"
+				xResult = 1
+
+			elseif tThing = :object and this._Type() = "OBJECT"
+				xResult = 1
+
+			# Case of a stz object method
+			elseif StzFindFirst("is" + tThing, ring_methods(this.StzObjectQ())) > 0
+				# Example: _("A").Is( :Uppercase )
+	
+				# This.StzObjectQ(), like the other eval'd calls in this class
+				# (see the ones built further down). A bare StzObject() here
+				# named the method as it was BEFORE it took its Q -- and a
+				# name inside an eval'd STRING is invisible to a rename sweep,
+				# so it went on compiling and died at run time with R3.
+				tCode = 'xResult = this.StzObjectQ().Is' + pxThing + '()'
+				if not StzIsTrue(StzIsPlainIdentifier(pxThing))  StzRaise("Can't proceed! '" + pxThing + "' is not a plain name, and a name is all that is run here.")  end
+				Eval(tCode)
+	
+			# Case of a function call
+			elseif (StzFindFirst("(", pxThing) > 1 and StzFindFirst(")", pxThing) > 0 and StringNumberOfOccurrence(pxThing, "(") = 1 and StringNumberOfOccurrence(pxThing, ")") = 1 and StzFindFirst("(", pxThing) < StzFindFirst(")", pxThing) and StzRight(pxThing, 1) = ")")
+				# Example: _("H").Is('LetterOf("HUSSEIN")')._
+
+				# The wrapped object is asked directly: a call of the global _( ) here would
+				# read the _ attribute of this class instead and die with R13.
+				xCall = StzParseCallText(pxThing)
+				xResult = StzCallMethodOn(this.StzObjectQ(), "Is" + String(xCall[1]), xCall[2])
+
+			else
+				# Any other text is not run: it is not a name or a call, so the
+				# answer is 0 (the eval that stood here answered 0 when the text
+				# did not run, and left the answer unset when it did)
+				xResult = 0
+			end
+
+		# Case of a list of strings
+		elseif  StzIsTrue(@IsListOfStrings(pxThing))
+			# Example:
+			# ? _(["A","B","C"]).Is([ :AListOfStrings, :AListOfChars, :AListOfLetters ]).AtTheSameTime._
+
+			# same case fold as the scalar branch: ring_methods()
+			# answers lowercase, and `=` is case-sensitive
+			bIsListOfMethods = true
+			nThing2Len = Len(pxThing)
+			for iLoopThing2 = 1 to nThing2Len
+				xStr = StzLower(pxThing[iLoopThing2])
+				if not ( StzFindFirst("is" + String(xStr), ring_methods(this.StzObjectQ())) > 0 )
+					bIsListOfMethods = false
+					exit
+				end
+			end
+
+			if bIsListOfMethods
+				xResult = 1
+				nThing1Len = Len(pxThing)
+				for iLoopThing1 = 1 to nThing1Len
+					xStr = pxThing[iLoopThing1]
+					# NOT `_(...)` HERE. `_` is a bare class ATTRIBUTE
+					# (the magic chain-closer declared in the class
+					# head), so inside this class `_(x)` is not the
+					# global constructor at all -- it resolves to the
+					# attribute and the next method call dies with R13
+					# "Object is required". Build the sub-chain
+					# explicitly, and give it its own statement (a
+					# method chained onto a `new` expression is the
+					# other half of that same R13).
+					# This block had never RUN before the case fold
+					# above: its guard could not pass while
+					# "isAListOfStrings" was matched against lowercase
+					# method names, so fixing the fold unmasked it.
+					oSubChain = new stzChainOfTruth(this.Value())
+					oSubChain.Is(xStr)
+					if not StzIsTrue(oSubChain._)
+						xResult = 0
+						exit
+					end
+				end
+			end
+
+		end
+
+		# Tagging the chain object with the result (1 or 0)
+		# and returning the object itself (not 1 or 0)
+		if StzIsTrue(xResult)
+			this.SetChainToReturn(1)
+		else
+			this.SetChainToReturn(0)
+		end
+
+		return this
+	end
+		# Returns 0 whatever it is asked, because it negates the chain object that Is returns instead of its verdict.
+		#
+		#   pxThing     what to test, as for Is
+		#   returns    0
+		#   warning    tested with "ring" against :Number and against :String, and both answered 0,
+		#              where the first should be true
+		#   see        Is, IsNotThe, IsNotAn
+		#< @FunctionNegativeForm
+		def IsNot(pxThing)
+			xResult = this.Is(pxThing)
+			return not StzIsTrue(xResult)
+		end
+		#>
+
+		def AndA(pxThing)
+			return this.Is(pxThing)
+		end
+	def AndThe(pxThing)
+		return this.IsThe(pxThing)
+	end
+	# Tests the held value like Is, with a rule for function calls ending in in or of; for any other word it behaves exactly like Is.
+	#
+	#   pxThing     what to test, as for Is
+	#   returns    the chain itself; close it with the _ attribute to read 1 or 0
+	#   warning    the form 'LetterOf("HUSSEIN")' -- a name ending in Of or In, called on one value --
+	#              is refused by name: its meaning (H is a letter of HUSSEIN, and HUSSEIN has
+	#              other letters) was never built. Until 2026-11-08 the same form raised error R3,
+	#              from helpers that do not exist, before reaching the two evals it would have run.
+	#   see        Is, IsNotA, IsNotAn
+	def IsA(pxThing)
+
+		if IsString(pxThing) and StzRight(pxThing, 1) = ")" and
+		   StzFindFirst("(", pxThing) > 1
+
+			tName = StzLower(StzLeft(pxThing, StzFindFirst("(", pxThing) - 1))
+			if StzRight(tName, 2) = "of" or StzRight(tName, 2) = "in"
+				StzRaise("Can't test IsA('" + pxThing + "')! The form Name(value) ending in Of or In is not built; test the parts with Is().")
+			end
+		end
+
+		return this.Is(pxThing)
+	end
+		# Returns 0 whatever it is given, like IsNot, because IsA answers with the chain and not with a verdict.
+		#
+		#   pxThing    what to test
+		#   returns    0
+		#   warning    until 2026-12-28 every call raised an error, because the body read a name that
+		#              was not the parameter's
+		#   see        IsA, IsNotAn
+		#---
+		def IsNotA(pxThing)
+			xResult = this.IsA(pxThing)
+			return not StzIsTrue(xResult)
+		end
+		def IsAn(pxThing)
+			return this.IsA(pxThing)
+		end
+		# Returns 0 whatever it is asked, because it negates the chain object that IsAn returns instead of its verdict.
+		#
+		#   pxThing     what to test, as for Is
+		#   returns    0
+		#   warning    tested with :Object and with :String, and both answered 0
+		#   see        IsA, IsNot
+		def IsNotAn(pxThing)
+			xResult = this.IsAn(pxThing)
+			return not StzIsTrue(xResult)
+		end
+	def IsThe(pxThing)
+		return this.Is(pxThing)
+	end
+	# Returns 0 whatever it is asked, because it negates the chain object that IsThe returns instead of its verdict.
+	#
+	#   pxThing     what to test, as for Is
+	#   returns    0
+	#   warning    tested against "rang" and against "ring" for the value "ring", and both answered
+	#              0
+	#   see        Is, IsNot
+	def IsNotThe(pxThing)
+		xResult = this.IsThe(pxThing)
+		return not StzIsTrue(xResult)
+	end
+	def IsTheOnly(pxThing)
+		return this.IsThe(pxThing)
+	end
+	# Records that the next Nor call is a negative test, ignores its argument and returns the chain.
+	#
+	#   pxThing    a word that is not used
+	#   returns    the chain itself
+	#   warning    the argument is not tested, so IsNeighther(:Number) does not check that the value
+	#              is not a number
+	#   see        Nor, IsNor, NeightherFunction
+	def IsNeighther(pxThing)
+		@tNeightherFunction = :isnot
+		return this
+	end
+	# Records that the next Nor call is a negative test, ignores its argument and returns the chain.
+	#
+	#   pxThing    a word that is not used
+	#   returns    the chain itself
+	#   note       the same call as IsNeighther
+	#   warning    the argument is not tested
+	#   see        Nor, IsNeighther, NeightherFunction
+	def IsNor(pxThing)
+		@tNeightherFunction = :isnot
+		return this
+	end
+	# Calls one method of the wrapped object on the held value, such as :IsEven, tags the chain with the answer and returns it.
+	#
+	#   pxMethod   the name of the method to call on the wrapped object, with or without its
+	#              brackets
+	#   returns    the chain itself; close it with the _ attribute to read 1 or 0
+	#   note       once the chain is false, later steps stay false
+	#   warning    a name that does not exist raises a Syntax Error naming Which
+	#   see        Where, Is, get_
+	def Which(pxMethod)
+
+		/* Example:
+			? _(1234).IsANumber().Which(:iseven)
+			
+			--> returns 1
+		*/
+
+		if StzIsTrue(this.ShouldBeNegated())
+			if StzIsTrue(this.ShouldReturnFALSE())
+				this.SetChainToReturn(1)
+			elseif StzIsTrue(this.ShouldReturnTRUE())
+				this.SetChainToReturn(0)
+			end
+		end
+
+		if StzIsTrue(this.ShouldReturnFALSE())
+			this.SetChainToReturn(0)
+			return this
+		end
+
+		pxMethod = StringSimplified(pxMethod)
+
+		try
+			xAll = StzParseCallText(pxMethod)
+			bResult = _StzIsOne(StzCallMethodOn(this.StzObjectQ(), xAll[1], xAll[2]))
+		catch
+			StzRaise("Syntax Error. check the code you provided as a param of Which()...")
+		end
+
+		if StzIsTrue(this.ShouldBeNegated())
+
+			bResult = not bResult
+		end
+
+		if bResult = true
+			this.SetChainToReturn(1)
+		else
+			this.SetChainToReturn(0)
+		end
+
+		return this
+	end
+		#< @FunctionAlternativeForm
+
+		def _Which
+			return this.Which()
+		end
+		def _But
+			return this.Which()
+		end
+		#>
+
+	  #---------------------------------------#
+	 #   CHECKING A CONDITION ON THE VALUE   #
+	#---------------------------------------#
+
+	# Evaluates a condition on the wrapped object, such as NumberOfChars() = 4, tags the chain with the answer and returns it.
+	#
+	#   pxCondition   a call of one of the wrapped object's methods, compared or not to a literal:
+	#                 NumberOfChars() = 4, IsEven, Contains("a"); braces around it are allowed
+	#   returns       the chain itself; close it with the _ attribute to read 1 or 0
+	#   note          Having and That are the same call; nothing in the condition is run as code
+	#   warning       any other condition -- a variable, an expression on both sides, two calls --
+	#                 raises Syntax error!, as an invalid condition always did
+	#   see           Which, Containing, get_
+	def Where(pxCondition)
+		/* Example
+
+			? _("Ring").Is(:string).Where('NumberOfChars() = 4')._
+			
+			--> Returns 1
+		*/
+
+		if StzIsTrue(this.ShouldBeNegated())
+			if StzIsTrue(this.ShouldReturnFALSE())
+				this.SetChainToReturn(1)
+			elseif StzIsTrue(this.ShouldReturnTRUE())
+				this.SetChainToReturn(0)
+			end
+		end
+
+		if StzIsTrue(this.ShouldReturnFALSE())
+			this.SetChainToReturn(0)
+			return this
+		end
+
+		tCondition = StringSimplified(pxCondition)
+
+		try
+			bResult = StzIsTrue(StzMethodExprHolds(this.StzObjectQ(), tCondition, []))
+		catch
+			StzRaise("Syntax error! Check the condition you provided in the parma.")
+		end
+
+		if StzIsTrue(this.ShouldBeNegated())
+			bResult = not bResult
+		end
+
+		if bResult = true
+			this.SetChainToReturn(1)
+		else
+			this.SetChainToReturn(0)
+		end
+
+		return this
+	end
+		#< @FunctionAlternativeForm
+
+		def Having(pxCondition)
+			return this.Where(pxCondition)
+		end
+		def That(pxCondition)
+			return this.Where(pxCondition)
+		end
+		def _That(pxCondition)
+			return this.Where(pxCondition)
+		end
+		#>
+
+	  #--------------------------#
+	 #   CHECKING CONTAINMENT   #
+	#--------------------------#
+
+	# Tags the chain true when the held text includes p as a part or the held list has p as an item, else false, and returns the chain.
+	#
+	#   xP         what to look for: a text when the chain holds a text; any item (a text, a number or a
+	#              list) when it holds a list
+	#   returns    the chain itself, tagged 1 or 0; close it with the _ attribute to read the answer
+	#   note       a text holds p when p occurs in it as a part, compared by codepoints and telling A from
+	#              a; every text holds the empty text; a p that is not a text is never held by a text
+	#   note       a list holds p only as a whole item of the same type, so 2 is not found in a list that
+	#              holds the text "2", and a list item is compared member by member; a number or an
+	#              object holds nothing, so the chain is tagged false
+	#   note       once the chain is false, later steps stay false; Contains and IsContaining are the
+	#              same call
+	#   see        ContainingNo, Where, get_
+	#   example    ? _("Ring").Is(:String).Containing("in")._
+	#              #--> 1
+	#              ? _("Ring").Containing("IN")._
+	#              #--> 0
+	def Containing(xP)
+
+		if StzIsTrue(this.ShouldReturnFALSE())
+			this.SetChainToReturn(0)
+			return this
+		end
+
+		bHolds = StzIsTrue(this.pvtHolds(xP))
+
+		if StzIsTrue(this.ShouldBeNegated())
+			bHolds = not bHolds
+		end
+
+		if bHolds
+			this.SetChainToReturn(1)
+		else
+			this.SetChainToReturn(0)
+		end
+
+		return this
+	end
+		#< @FunctionAlternativeForms
+
+		def Contains(xP)
+			return this.Containing(xP)
+		end
+		def IsContaining(xP)
+			return this.Containing(xP)
+		end
+		#>
+
+	# Tags the chain true when the held text lacks p as a part or the held list lacks p as an item, else false, and returns the chain.
+	#
+	#   xP         what should be absent: a text when the chain holds a text; any item (a text, a number
+	#              or a list) when it holds a list
+	#   returns    the chain itself, tagged 1 or 0; close it with the _ attribute to read the answer
+	#   note       the exact complement of the containment test for a text or a list, with the same rules
+	#              for case, empty text, types and nested lists; a number or an object holds nothing and
+	#              lacks nothing, so for it both tests tag the chain false
+	#   note       once the chain is false, later steps stay false; ContainsNo, ContainsNeighther,
+	#              IsContainingNo, DoesNotContain and ContainingNeighther are the same call
+	#   see        Containing, Where
+	#   example    ? _("Ring").Is(:String).ContainingNo("xyz")._
+	#              #--> 1
+	#              ? _("Ring").ContainingNo("in")._
+	#              #--> 0
+	def ContainingNo(xP)
+
+		if StzIsTrue(this.ShouldReturnFALSE())
+			this.SetChainToReturn(0)
+			return this
+		end
+
+		@tNeightherFunction = :containingno
+
+		xValue = this.Value()
+		if not (IsString(xValue) or IsList(xValue))
+			this.SetChainToReturn(0)
+			return this
+		end
+
+		bLacks = not StzIsTrue(this.pvtHolds(xP))
+
+		if StzIsTrue(this.ShouldBeNegated())
+			bLacks = not bLacks
+		end
+
+		if bLacks
+			this.SetChainToReturn(1)
+		else
+			this.SetChainToReturn(0)
+		end
+
+		return this
+	end
+		#< @FunctionAlternativeForms
+
+		def ContainsNo(xP)
+			return this.ContainingNo(xP)
+		end
+		def ContainsNeighther(xP)
+			return this.ContainingNo(xP)
+		end
+		def IsContainingNo(xP)
+			return this.ContainingNo(xP)
+		end
+		def DoesNotContain(xP)
+			return this.ContainingNo(xP)
+		end
+		def ContainingNeighther(xP)
+			return this.ContainingNo(xP)
+		end
+		#>
+
+	# Runs the method named by NeightherFunction on p and returns its answer: 0 after IsNeighther or IsNor, the chain after ContainingNo.
+	#
+	#   xP         the thing to test: as for Is after IsNeighther or IsNor, as for ContainingNo after it
+	#   returns    0 after IsNeighther or IsNor; the chain itself, tagged 1 or 0, after ContainingNo
+	#   warning    after IsNeighther or IsNor the answer is 0 whatever p is, since the method it calls is
+	#              IsNot; on a chain where none of these steps came first the method name is empty and
+	#              the call raises error R42 Error in eval() function
+	#   see        IsNeighther, ContainingNo, NeightherFunction
+	def Nor(xP)
+		tCode = 'xResult = this.' + this.NeightherFunction() + '(xP)'
+		if not StzIsTrue(StzIsPlainIdentifier(this.NeightherFunction()))  StzRaise("Can't proceed! '" + this.NeightherFunction() + "' is not a plain name, and a name is all that is run here.")  end
+		Eval(tCode)
+
+		return xResult
+	end
+	# Returns the item at the rank held by the chain, such as the 21st letter of a call, when that number takes st, else nothing.
+	#
+	#   pxThing    a function call as text, such as 'LetterOf("HUSSEIN")'
+	#   returns    what the nth-item step answers, a new chain or this chain tagged false, when the chain
+	#              holds a number that takes st; an empty text for any other value
+	#   note       the rank is the held number; 21 asks for the 21st letter, which HUSSEIN does not have;
+	#              the English rule decides: 1, 21, 101 take st, but 11, 111 take th
+	#   see        Nth, nd, rd, th
+	def st(pxThing)
+		if this._OrdinalWord() = "st"
+			return this.Nth(pxThing)
+		end
+
+		return ""
+	end
+	# Returns the item at the rank held by the chain, such as the 22nd letter of a call, when that number takes nd, else nothing.
+	#
+	#   pxThing    a function call as text, such as 'LetterOf("HUSSEIN")'
+	#   returns    what the nth-item step answers, a new chain or this chain tagged false, when the chain
+	#              holds a number that takes nd; an empty text for any other value
+	#   note       the English rule decides: 2, 22, 102 take nd, but 12, 112 take th
+	#   see        Nth, st, rd, th
+	def nd(pxThing)
+		if this._OrdinalWord() = "nd"
+			return this.Nth(pxThing)
+		end
+
+		return ""
+	end
+	# Returns the item at the rank held by the chain, such as the 23rd letter of a call, when that number takes rd, else nothing.
+	#
+	#   pxThing    a function call as text, such as 'LetterOf("HUSSEIN")'
+	#   returns    what the nth-item step answers, a new chain or this chain tagged false, when the chain
+	#              holds a number that takes rd; an empty text for any other value
+	#   note       the English rule decides: 3, 23, 103 take rd, but 13, 113 take th
+	#   see        Nth, st, nd, th
+	def rd(pxThing)
+		if this._OrdinalWord() = "rd"
+			return this.Nth(pxThing)
+		end
+
+		return ""
+	end
+	# Returns the item at the rank held by the chain, such as the 7th letter of a call, when that number takes th, else nothing.
+	#
+	#   pxThing    a function call as text, such as 'LetterOf("HUSSEIN")'
+	#   returns    what the nth-item step answers, a new chain or this chain tagged false, when the chain
+	#              holds a number that takes th; an empty text for any other value
+	#   note       the English rule decides: th is every number that takes none of st, nd and rd, so
+	#              0, 4 to 10, 11 to 20, 100, 111, 112 and 113 take it; a fraction or a negative
+	#              number takes it too, and the nth-item step then finds no item
+	#   see        Nth, st, nd, rd
+	#   example    ? _(7).th('LetterOf("HUSSEIN")')._
+	#              #--> N
+	def th(pxThing)
+		if this._OrdinalWord() = "th"
+			return this.Nth(pxThing)
+		end
+
+		return ""
+	end
+	# Returns a new chain holding the nth item, such as the 7th letter of HUSSEIN, or this chain tagged false when there is none.
+	#
+	#   pxThing    for a chain holding the number n: a function call as text, such as
+	#              'LetterOf("HUSSEIN")', that gets Nth in front of its name and n as first argument;
+	#              for a chain holding a text or a list: the number n itself
+	#   returns    a new chain holding the item, read with the _ attribute or Value; this chain tagged
+	#              false when n is not a whole number from 1 to 2147483647, when there is no item at
+	#              n, or when pxThing does not fit the held value
+	#   note       the letter of a text is a codepoint, not a byte, so the 2nd letter of an accented
+	#              text is whole; the call is read as a name and literal values, never run as code, and
+	#              a call that cannot be read or run raises a message that names it
+	#   see        st, nd, rd, th
+	#   example    ? _(7).Nth('LetterOf("HUSSEIN")')._
+	#              #--> N
+	#              ? _("HUSSEIN").Nth(2)._
+	#              #--> U
+	def Nth(pxThing)
+
+		xValue = this.Value()
+		xNth = ""
+		bFound = false
+		nRank = 0
+
+		# The chain holds the rank: pxThing is a call such as 'LetterOf("HUSSEIN")'
+		if IsNumber(xValue) and IsString(pxThing)
+
+			nRank = StzExactOf(xValue)
+			if not (nRank >= 1 and nRank <= 2147483647 and nRank = Floor(nRank))
+				this.SetChainToReturn(0)
+				return this
+			end
+
+			tCall = StringSimplified(pxThing)
+			nParen = StzFindFirst("(", tCall)
+			if nParen < 2
+				StzRaise("Nth expects a call such as 'LetterOf(" + Char(34) + "HUSSEIN" + Char(34) + ")' and got: " + pxThing)
+			end
+
+			try
+				xAll = StzParseCallText(tCall)
+				xNth = _StzCallNthFunction("Nth" + String(xAll[1]), nRank, xAll[2])
+			catch
+				StzRaise("Nth could not run the call you provided: " + pxThing)
+			end
+
+			bFound = true
+			if IsString(xNth) and ring_len(xNth) = 0
+				bFound = false
+			end
+
+		# The chain holds a text or a list: pxThing is the rank itself
+		elseif (IsString(xValue) or IsList(xValue)) and IsNumber(pxThing)
+
+			nRank = StzExactOf(pxThing)
+			if nRank >= 1 and nRank <= 2147483647 and nRank = Floor(nRank)
+				if IsString(xValue)
+					if nRank <= StzLen(xValue)
+						xNth = StzMid(xValue, nRank, 1)
+						bFound = true
+					end
+				else
+					if nRank <= ring_len(xValue)
+						xNth = xValue[nRank]
+						bFound = true
+					end
+				end
+			end
+
+		end
+
+		if not bFound
+			this.SetChainToReturn(0)
+			return this
+		end
+
+		oNth = new stzChainOfTruth(xNth)
+		return oNth
+	end
+	#------------------
+
+	def get@
+		return this.StzObjectQ()
+	end
+		def getQ
+			return this.StzObjectQ()
+		end
+	# Returns 1 if the chain was tagged true, 0 if false, and the held value if no step decided; it answers the closing underscore.
+	#
+	#   returns    1, 0 or the held value
+	#   note       _("ring").Is(:String)._ reads this method
+	#   see        Is, Which, Where, get_@
+	def get_
+		if StzIsTrue(this.ShouldReturnTRUE())
+			return 1
+			
+		elseif StzIsTrue(this.ShouldReturnFALSE())
+			return 0
+
+		else
+			return this.Value()
+
+		end
+	end
+	# Returns the held value in the form Ring code would write it, such as "ring" with its quotes; it runs when the _@ attribute is read.
+	#
+	#   returns    a text
+	#   note       a number 5 gives the text 5 and a list gives its bracketed form
+	#   see        get_, Value
+	def get_@
+		return ComputableForm( this.Value() )
+	end
+	# Returns the chain unchanged, so the words AmongOthers can sit in a sentence without effect.
+	#
+	#   returns    the chain itself
+	#   see        getAtTheSameTime, Is
+	def getAmongOthers
+		return this
+	end
+	# Returns the chain unchanged, so the words AtTheSameTime can follow a list of traits in Is without effect.
+	#
+	#   returns    the chain itself
+	#   see        getAmongOthers, Is
+	#--------------------
+	def getAtTheSameTime
+		return this
+	end
+	def _@(pxEntity)
+		if not IsString(this.Value())
+			this.SetChainToReturnFALSE()
+			return this
+		end
+
+		if StzIsTrue(@IsHashList(pxEntity))
+			if not StzIsTrue(StzHashListQ(pxEntity).ContainsKey(:name))
+				Insert(pxEntity, 0, [:name, this.Value()])
+			end
+
+			oEntity = new stzEntity(pxEntity)
+			$oWorldEntities.AddEntity(oEntity.Content()) 
+			return oEntity
+		else
+			this.SetChainToReturnFALSE()
+			return this
+		end
+	end
+	  #----------------------------------#
+	 #   PRIVATE KITCHEN OF THE CLASS   #
+	#----------------------------------#
+
+	private
+
+	# Returns the text between the first brackets of a call written as text, quotes included.
+	#
+	#   ptFunctionCall   a call as text, such as 'LetterOf("HUSSEIN")'
+	#   returns          a text; '"HUSSEIN"' for 'LetterOf("HUSSEIN")'
+	#   note             private; run through a subclass
+	#   see              pvtFunctionName, pvtFunctionParamType
+	#   status           internal
+	def pvtFunctionParam( ptFunctionCall )
+		oStzStr = new stzString(ptFunctionCall)
+
+		xN1 = oStzStr.FindFirstOccurrence("(") + 1
+		xN2 = oStzStr.FindFirstOccurrence(")") - 1
+
+		return StzMid(ptFunctionCall, xN1, xN2 - xN1 + 1)
+	end
+
+	# Returns the part of a call written as text that comes before its first bracket.
+	#
+	#   ptFunctionCall   a call as text, such as 'LetterOf("HUSSEIN")'
+	#   returns          a text; LetterOf for 'LetterOf("HUSSEIN")'
+	#   note             private; run through a subclass
+	#   see              pvtFunctionParam
+	#   status           internal
+	def pvtFunctionName( ptFunctionCall )
+		oStzStr = new stzString(ptFunctionCall)
+
+		xN = oStzStr.FindFirstOccurrence("(") - 1
+
+		return StzLeft(ptFunctionCall, xN)
+	end
+	# Returns 1 when the called name ends in in or of, whatever list it is given.
+	#
+	#   ptFunctionCall   a call as text
+	#   pxSubStr         the endings meant to be tested, which are ignored
+	#   returns          1 or 0
+	#   note             private; run through a subclass
+	#   warning          the list pxSubStr is ignored: the endings in and of are fixed in the code,
+	#                    so [ "per" ] does not make Upper("H") answer 1
+	#   see              pvtFunctionName
+	#   status           internal
+	def pvtFunctionNameFinishesWithOneOfThese( ptFunctionCall, pxSubStr )
+		/*
+		pvtFunctionNameContainsOneOfThese( pxThing, [ "in", "of" ], :attheend )
+		*/
+
+		tFuncName = pvtFunctionName(ptFunctionCall)
+		tLast2Chars = StzLower(StzRight(tFuncName, 2))
+
+		if tLast2Chars = "in" or tLast2Chars = "of"
+			return 1
+		else
+			return 0
+		end
+	end
+	# Returns the type of the first argument of a call written as text: STRING, LIST or NUMBER.
+	#
+	#   ptFunctionCall   a call as text, such as 'LetterOf("HUSSEIN")'
+	#   returns          the text STRING, LIST or NUMBER
+	#   note             private; run through a subclass
+	#   warning          an argument that is not quoted, bracketed or numeric, such as F(abc),
+	#                    raises error R41 Invalid numeric string, so the OBJECT answer in the code
+	#                    is unreachable
+	#   see              pvtFunctionParam, pvtFunctionParamTypeIsOneOfThese
+	#   status           internal
+	def pvtFunctionParamType( ptFunctionCall )
+		tParam = pvtFunctionParam(ptFunctionCall)
+
+		if StzLen(tParam) >= 2 and StzLeft(tParam, 1) = '"' and StzRight(tParam, 1) = '"'
+			tType = "STRING"
+
+		elseif StzLen(tParam) >= 2 and StzLeft(tParam, 1) = "[" and StzRight(tParam, 1) = "]"
+			tType = "LIST"
+
+		elseif IsNumber(Number(tParam)) and tParam != ""
+			tType = "NUMBER"
+	
+		else
+			tType = "OBJECT"
+		end
+
+		return tType
+	end
+	# Returns 1 when the type of the first argument of a call written as text is in the given list.
+	#
+	#   ptFunctionCall   a call as text
+	#   pxSubStr         the list of type names to look in, such as [ "STRING", "LIST" ]
+	#   returns          1 or 0
+	#   note             private; run through a subclass
+	#   see              pvtFunctionParamType
+	#   status           internal
+	def pvtFunctionParamTypeIsOneOfThese( ptFunctionCall, pxSubStr )
+		tType = pvtFunctionParamType(ptFunctionCall)
+		return StzFindFirst(tType, pxSubStr) > 0
+	end
+	# Returns 1 when the held text includes p as a part, or the held list has p as an item, else 0.
+	#
+	#   xP         what to look for, as for Containing
+	#   returns    1 or 0; 0 for a held number or object
+	#   note       private; run through a subclass; the empty text is held by every text, a p that is
+	#              not a text is never held by a text, and a list is asked through its checker, which
+	#              compares by type and member, telling A from a
+	#   see        Containing, ContainingNo
+	#   status     internal
+	def pvtHolds(xP)
+		xHeld = this.Value()
+
+		if IsString(xHeld)
+			if not IsString(xP)
+				return 0
+			end
+			if ring_len(xP) = 0
+				return 1
+			end
+			if StzIsTrue(this.StzObjectQ().Contains(xP))
+				return 1
+			end
+			return 0
+
+		elseif IsList(xHeld)
+			oChecker = new stzListChecker(xHeld)
+			if StzIsTrue(oChecker.ContainsItem(xP))
+				return 1
+			end
+			return 0
+		end
+
+		return 0
+	end
+end

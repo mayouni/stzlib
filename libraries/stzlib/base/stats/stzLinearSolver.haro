@@ -1,0 +1,1884 @@
+
+/*
+	stzLinear - Linear Programming Component for Softanza
+	stzLinearSolver - Linear Programming Component for Softanza
+	Provides simple yet practical linear optimization capabilities
+	Author: Softanza Team
+	Version: 1.0
+*/
+
+class stzLinear from stzObject
+end
+# Solves small linear programs written as text: variables with bounds, constraints such as x + y <= 5 and one objective to maximize or minimize.
+#
+# Declare the variables with addVariable, the constraints with addConstraint and the objective with
+# maximize or minimize, then call solve with a solver name. The simplex solver (Big-M, run in the
+# engine) gives the exact optimum and reports optimal, infeasible or unbounded in status. The greedy
+# solver, the default, is a heuristic that raises every variable as far as allowed: it does not
+# honour minimize and reads every constraint as a limit from above. The genetic solver is a random
+# search scored by the objective less a penalty for each broken constraint, so its answer is only
+# approximate. The branch_bound solver is the one that enforces the integer and binary marks: it
+# branches over the simplex until every marked variable is whole, and reports infeasible when no whole
+# answer exists; the other solvers ignore the marks. Expressions are read term by term when they are
+# made of terms like 2*x, x*2 and constants, and any other text (parentheses, a slash) is judged and
+# evaluated by stzCoeffExtractor, never run as typed. The simplex pivot helpers (BuildSimplexTableau
+# and its kin) are placeholders that answer constants. Pass an empty text to solve for the default
+# solver, since the argument cannot be left out.
+#
+#   receiver   o1 = new stzLinearSolver()
+#   example    o1.addVariable("x", 0, 4).addVariable("y", 0, 6)
+#              o1.addConstraint("x + y", "<=", 5).addConstraint("x + 3*y", "<=", 12)
+#              o1.maximize("3*x + 2*y").solve("simplex")
+#              ? o1.solutionValue("x")
+#              #--> 4
+#              ? o1.solutionValue("y")
+#              #--> 1
+#              ? o1.objectiveValue()
+#              #--> 14
+#              ? o1.status()
+#              #--> optimal
+#   see        stzStochasticSolver, stzMultiObjectiveSolver
+class stzLinearSolver from stzObject
+
+	@xVariables = []
+	@xConstraints = []
+	@xObjective = ""
+	@xObjectiveType = "maximize"  # "maximize" or "minimize"
+	@xSolution = new stzHashList([])
+	@xStatus = ""
+	@xIterations = 0
+	@xSolveTime = 0
+	@vCoeffCache = []   # rows [ expression text, [ [name, coeff], ... ] or "", ordered terms or "" ]
+	@nMaxNodes = 5000   # the most nodes branch and bound solves before it stops with an error
+	@oExact = ""        # a stzCoeffExtractor, built on first need, for expressions the plain reader cannot read with certainty
+
+	# Builds an empty linear programming problem, with no variable, no constraint and no objective.
+	#
+	#   returns    nothing; the object is built
+	#   see        clear, addVariable, solve
+	def init
+		# Initialize with empty problem
+		this.clear()
+	end
+	# Empties the problem so a new one can be described: variables, constraints, objective, status and the last solution are dropped.
+	#
+	#   returns    nothing; the problem is empty again
+	#   see        init, solve
+	def clear
+		@xVariables = []
+		@xConstraints = []
+		@xObjective = ""
+		@xObjectiveType = "maximize"
+		@xSolution = new stzHashList([])
+		@xStatus = ""
+		@xIterations = 0
+		@xSolveTime = 0
+	end
+	  #------------------------#
+	 #  VARIABLES MANAGEMENT  #
+	#------------------------#
+
+	# Adds a continuous variable with a lower and an upper bound, in declaration order.
+	#
+	#   xVarName       the variable's name, as text
+	#   xLowerBound    the smallest value the variable may take
+	#   xUpperBound    the largest value it may take, never below the lower bound
+	#   returns        the solver itself, so calls chain
+	#   note           an empty text given for one bound copies the other bound (a, "" and 6 gives
+	#                  the range 6 to 6); expressions read names without regard to case
+	#   warning        all three arguments must be given: calling with fewer raises R19 Calling
+	#                  function with less number of parameters, so the defaults coded for a missing
+	#                  bound are never reached; a name that is not text, bounds that are not numbers
+	#                  and an upper bound below the lower bound each raise an error
+	#   see            addIntegerVariable, addBinaryVariable, variableNames, addConstraint
+	def addVariable(xVarName, xLowerBound, xUpperBound)
+		if not IsString(xVarName)
+			StzRaise("Variable name must be a string!")
+		end
+
+		if IsString(xLowerBound) and xLowerBound = ""
+			xLowerBound = xUpperBound
+		end
+
+		if IsString(xUpperBound) and xUpperBound = ""
+			xUpperBound = xLowerBound
+		end
+
+		if IsString(xLowerBound) and xLowerBound = "" and
+		    IsString(xUpperBound) and xUpperBound = ""
+
+				xLowerBound = 0
+				xUpperBound = 0
+		end
+
+		if not (IsNumber(xLowerBound) and IsNumber(xUpperBound))
+			StzRaise("Bounds must be numbers!")
+		end
+
+		if StzIsLess(xUpperBound, xLowerBound)
+			StzRaise("Upper bound must be >= lower bound!")
+		end
+
+		xVar = [
+			[:name, xVarName],
+			[:lowerbound, xLowerBound],
+			[:upperbound, xUpperBound],
+			[:type, "continuous"]  # "continuous", "integer", "binary"
+		]
+
+		@xVariables + xVar
+		return this
+	end
+	# Adds a variable whose type is marked integer, with the same arguments and checks as a continuous one.
+	#
+	#   xVarName       the variable's name, as text
+	#   xLowerBound    the smallest value the variable may take
+	#   xUpperBound    the largest value it may take
+	#   returns        the solver itself, so calls chain
+	#   note           all three arguments are needed, as for addVariable
+	#   warning        the mark is only recorded in the variable list: the simplex solver ignores it
+	#                  (maximize n with 2*n <= 5 answers 2.5) and the greedy solver floors every
+	#                  value; only the branch_bound solver enforces it (the same problem answers 2)
+	#   see            addVariable, addBinaryVariable
+	def addIntegerVariable(xVarName, xLowerBound, xUpperBound)
+		# Was `@variables + [:type, "integer"]` -- appends a malformed
+		# pair to the variables list instead of modifying the just-
+		# added variable's :type field. The added variable kept its
+		# default "continuous" type.
+		this.addVariable(xVarName, xLowerBound, xUpperBound)
+		@xVariables[ Len(@xVariables) ][:type] = "integer"
+		return this
+	end
+	# Adds a variable bounded between 0 and 1 and marked binary.
+	#
+	#   xVarName   the variable's name, as text
+	#   returns    the solver itself, so calls chain
+	#   warning    the mark is only recorded: the simplex solver ignores it (maximize b with 2*b <=
+	#              1 answers 0.5); the branch_bound solver enforces it (the same problem answers 0)
+	#   see        addVariable, addIntegerVariable
+	def addBinaryVariable(xVarName)
+		# Same bug as addIntegerVariable.
+		this.addVariable(xVarName, 0, 1)
+		@xVariables[ Len(@xVariables) ][:type] = "binary"
+		return this
+	end
+	# Returns the declared variables in order, each as a list of name, lowerbound, upperbound and type pairs.
+	#
+	#   returns    a list with one list of [ key, value ] pairs per variable; [ ] when none is
+	#              declared
+	#   note       the keys are lower case
+	#   see        variableNames, addVariable
+	def variables
+		return @xVariables
+	end
+	# Returns the names of the declared variables, in declaration order.
+	#
+	#   returns    a list of text
+	#   see        variables, addVariable
+	def variableNames
+		xNames = []
+		nVariablesLen = Len(@xVariables)
+		for i = 1 to nVariablesLen
+			xNames + @xVariables[i][:name]
+		end
+		return xNames
+	end
+	  #--------------------------#
+	 #  CONSTRAINTS MANAGEMENT  #
+	#--------------------------#
+
+	# Adds one linear constraint: an expression such as "x + 3*y", a comparison and a number.
+	#
+	#   xExpression  the left side, as text, with terms like 2*x, x*2 or x
+	#   xOperator    the comparison: "<=", ">=" or "="
+	#   xValue       the number the expression is compared with
+	#   returns      the solver itself, so calls chain
+	#   note         constraints are stored as stzHashList objects
+	#   warning      an expression that is not text, another operator, or a value that is neither a
+	#                number nor text raise an error; a value given as text, such as "7" or "", is
+	#                stored as 0 because the text is looked up in the variables list
+	#   see          constraints, maximize, minimize
+	def addConstraint(xExpression, xOperator, xValue)
+		# expression: string like "2*x + 3*y"
+		# operator: "<=", ">=", "="
+		# value: number
+
+		if not IsString(xExpression)
+			# Was duplicated -- second raise was dead code after first.
+			StzRaise("Expression must be a string!")
+		end
+
+		if not IsString(xOperator)
+			StzRaise("Operator must be a string!")
+		end
+
+		if not (xOperator = "<=" or xOperator = ">=" or xOperator = "=")
+			StzRaise("Operator must be '<=', '>=', or '='!")
+		end
+
+		if IsString(xValue)
+			xValue = @xVariables[xValue]
+			if @trim(xValue) = ""
+				xValue = 0
+			end
+		end
+
+		if not IsNumber(xValue)
+			StzRaise("Value must be a number!")
+		end
+
+		oConstraint = new stzHashList([
+			[:expression, xExpression],
+			[:operator, xOperator],
+			[:value, xValue]
+		])
+
+		@xConstraints + oConstraint
+		return this
+	end
+	# Returns the declared constraints in order, each as a stzHashList holding expression, operator and value.
+	#
+	#   returns    a list of stzHashList objects; [ ] when none is declared
+	#   see        addConstraint
+	def constraints
+		return @xConstraints
+	end
+	  #----------------------#
+	 #  OBJECTIVE FUNCTION  #
+	#----------------------#
+
+	# Sets the objective to an expression to make as large as possible, replacing any earlier objective.
+	#
+	#   xExpression  the objective, as text, such as "3*x + 2*y"
+	#   returns      the solver itself, so calls chain
+	#   see          minimize, objective, solve
+	def maximize(xExpression)
+		@xObjective = xExpression
+		@xObjectiveType = "maximize"
+		return this
+	end
+	# Sets the objective to an expression to make as small as possible, replacing any earlier objective.
+	#
+	#   xExpression  the objective, as text, such as "x + 2*y"
+	#   returns      the solver itself, so calls chain
+	#   warning      the greedy solver does not honour it (minimize x with x <= 4 answers 4); use
+	#                the simplex solver
+	#   see          maximize, objective, solve
+	def minimize(xExpression)
+		@xObjective = xExpression
+		@xObjectiveType = "minimize"
+		return this
+	end
+	# Returns the objective expression as text.
+	#
+	#   returns    a text; "" before an objective is set
+	#   see        maximize, minimize, objectiveType
+	def objective
+		return @xObjective
+	end
+	# Returns whether the objective is to be made larger or smaller.
+	#
+	#   returns    the text "maximize" or "minimize"; "maximize" before any objective is set
+	#   see        maximize, minimize, objective
+	def objectiveType
+		return @xObjectiveType
+	end
+	  #-----------#
+	 #  SOLVING  #
+	#-----------#
+
+	# Runs one of the built-in solvers and keeps its answer: "greedy" (the default), "simplex", "branch_bound" or "genetic".
+	#
+	#   xSolver   the solver's name, in lower case, an empty text selects greedy
+	#   returns     the solver itself, so calls chain
+	#   note        on maximize 3*x + 2*y with x + y <= 5 and x + 3*y <= 12, bounds 0..4 and 0..6,
+	#               simplex and greedy both answer x = 4 and y = 1, value 14
+	#   warning     the argument cannot be left out (R19), pass an empty text for the default; no
+	#               variable, no objective or an unknown name raise an error; "branch_bound" raises
+	#               after 5000 nodes with the status node_limit; "genetic" searches at random and is
+	#               approximate; "greedy" is a heuristic and still reports the status optimal
+	#   see         solveWithSimplex, solveWithGreedy, Solution, status, objectiveValue
+	def solve(xSolver)
+		if StzIsTrue(IsEmpty(xSolver)) or xSolver = ""
+			xSolver = "greedy"  # Default solver
+		end
+
+		nStartTime = Clock()
+
+		# Validate problem
+		if Len(@xVariables) = 0
+			StzRaise("No variables defined!")
+		end
+
+		if @xObjective = ""
+			StzRaise("No objective function defined!")
+		end
+
+		# Choose solver based on problem characteristics and user preference
+		switch xSolver
+		case "greedy"
+			xSolution = this.solveWithGreedy()
+		case "simplex"
+			xSolution = this.solveWithSimplex()
+		case "branch_bound"
+			xSolution = this.solveWithBranchAndBound()
+		case "genetic"
+			xSolution = this.solveWithGenetic()
+		else
+			StzRaise("Unknown solver: " + xSolver)
+		end
+
+		@xSolveTime = StzDivide(Clock() - nStartTime, ClocksPerSecond())
+		@xSolution = xSolution
+
+		return this
+	end
+	  #--------------------#
+	 #  BUILT-IN SOLVERS  #
+	#--------------------#
+
+	# Returns a solution that raises each variable, best objective per resource first, to the largest whole value its limits allow.
+	#
+	#   returns    a list of [ name, value ] pairs, one per variable
+	#   note       called directly it returns the pairs and sets the status and iterations but does
+	#              not store the answer; solve does
+	#   warning    a heuristic, reported with status optimal in every case: it raises variables as
+	#              far as allowed even when minimizing (minimize x with x <= 4 answers 4, the
+	#              simplex answers 0), it reads ">=" and "=" as "<=" so an equality can be violated
+	#              (minimize x + 2*y with x + y >= 3 and x - y = -1 answers x = 0 and y = 3, value
+	#              6, where the simplex answers 1 and 2, value 5), and it floors values
+	#   see        solve, solveWithSimplex, CalculateMaxPossibleValue
+	def solveWithGreedy
+		# Greedy solver: maximize efficiency ratio for each variable
+		@xStatus = "optimal"
+		@xIterations = Len(@xVariables)
+		
+		# Parse objective coefficients
+		xCoeffs = this.parseObjectiveCoefficients()
+		xVarNames = this.variableNames()
+		xSolution = []
+		
+		# Initialize solution with lower bounds
+		nLen = Len(xVarNames)
+		for i = 1 to nLen
+			xSolution + [xVarNames[i], @xVariables[i][:lowerbound]]
+		end
+		
+		# Calculate efficiency ratios and sort variables
+		xEfficiency = []
+		nLen = Len(xVarNames)
+		for i = 1 to nLen
+			nCoeff = xCoeffs[i]
+			nResourceCost = this.calculateResourceCost(xVarNames[i])
+			nEfficiency = 0
+			if StzIsLess(0, nResourceCost)
+				nEfficiency = StzDivide(nCoeff, nResourceCost)
+			end
+			xEfficiency + [xVarNames[i], nEfficiency, i]
+		end
+		
+		# Sort by efficiency (descending for maximize, ascending for minimize)
+		if @xObjectiveType = "maximize"
+			xEfficiency = SortOn(xEfficiency, 2)  # Sort by efficiency desc
+			xEfficiency = Reverse(xEfficiency)
+		else
+			xEfficiency = SortOn(xEfficiency, 2)  # Sort by efficiency asc
+		end
+		
+		# Greedily allocate resources
+		nLenEff = Len(xEfficiency)
+		for i = 1 to nLenEff
+			tVarName = xEfficiency[i][1]
+			nVarIndex = xEfficiency[i][3]
+			nMaxPossible = this.CalculateMaxPossibleValue(tVarName, xSolution)
+			nUpperBound = @xVariables[nVarIndex][:upperbound]
+			nValue = Min([nMaxPossible, StzValueOf(nUpperBound)])
+			
+			# Update solution
+			nLenSol = Len(xSolution)
+			for j = 1 to nLenSol
+				if xSolution[j][1] = tVarName
+					xSolution[j][2] = nValue
+					exit
+				end
+			end
+		end
+		
+		return xSolution
+	end
+	# Returns the optimum found by a Big-M simplex run in the engine, after shifting the variables to their lower bounds.
+	#
+	#   returns    a list of [ name, value ] pairs, one per variable; the status is set to optimal,
+	#              infeasible, unbounded or iteration_limit
+	#   note       minimize x + 2*y with x + y >= 3 and x - y = -1, bounds 0..2 and 0..5, answers x
+	#              = 1 and y = 2, which satisfies both rows
+	#   warning    the integer and binary marks are ignored; a problem with no constraint and with
+	#              every bound range at least 1000000000 wide raises 'the engine simplex returned an
+	#              unusable result' (a single variable up to 1000000000000, and two such variables,
+	#              both raised); an unbounded problem that has a constraint answers with the status
+	#              unbounded instead of raising
+	#   see        solve, solveWithGreedy
+	def solveWithSimplex
+		# REAL SIMPLEX (R4 step 5 floor, 2026-07-14) -- the S0 honesty
+		# raise replaced WITH the capability: Big-M dense tableau.
+		# Bounded variables via the shift x = lo + x' (plus explicit
+		# x' <= hi-lo rows); <= gets a slack, >= a surplus+artificial,
+		# = an artificial. Floor scale (dense, small/mid models);
+		# the engine/HiGHS tiers are the R4 ladder's next rungs.
+		@xStatus = "optimal"
+		@xIterations = 0
+		xVarNames = this.variableNames()
+		nV = Len(xVarNames)
+		xObjC = this.parseObjectiveCoefficients()
+
+		nSign = 1
+		if @xObjectiveType != "maximize"
+			nSign = -1
+		end
+
+		# rows: [ coeffs(nV), rhs, type ] with rhs shifted by lower bounds
+		xRows = []
+		nC = Len(@xConstraints)
+		for i = 1 to nC
+			xF = []
+			nRhs = StzValueOf(@xConstraints[i][:value])
+			for j = 1 to nV
+				nCo = this.extractCoefficient(@xConstraints[i][:expression], xVarNames[j])
+				xF + nCo
+				nRhs = StzMinus(nRhs, StzTimes(nCo, StzValueOf(@xVariables[j][:lowerbound])))
+			end
+			tOp = @xConstraints[i][:operator]
+			tTy = "le"
+			if tOp = ">="
+				tTy = "ge"
+			end
+			if tOp = "="
+				tTy = "eq"
+			end
+			if StzIsLess(nRhs, 0)
+				for j = 1 to nV
+					xF[j] = -xF[j]
+				end
+				nRhs = -nRhs
+				if tTy = "le"
+					tTy = "ge"
+				elseif tTy = "ge"
+					tTy = "le"
+				end
+			end
+			xRows + [ xF, nRhs, tTy ]
+		end
+
+		# bound rows x' <= hi - lo (skip effectively-unbounded)
+		for j = 1 to nV
+			nHi = StzValueOf(@xVariables[j][:upperbound])
+			nLo = StzValueOf(@xVariables[j][:lowerbound])
+			if StzIsLess(StzMinus(nHi, nLo), 1000000000)
+				xF = []
+				for k = 1 to nV
+					if k = j
+						xF + 1
+					else
+						xF + 0
+					end
+				end
+				xRows + [ xF, StzMinus(nHi, nLo), "le" ]
+			end
+		end
+
+		nM = Len(xRows)
+		nSlackCount = 0
+		nArtCount = 0
+		for i = 1 to nM
+			if xRows[i][3] = "le"
+				nSlackCount++
+			elseif xRows[i][3] = "ge"
+				nSlackCount++
+				nArtCount++
+			else
+				nArtCount++
+			end
+		end
+		nCols = nV + nSlackCount + nArtCount + 1
+		nBigM = 1000000
+		nSlackAt = nV
+		nArtAt = nV + nSlackCount
+
+		xT = []
+		xBasis = []
+		nSl = 0
+		nAr = 0
+		for i = 1 to nM
+			xRow = []
+			for j = 1 to nCols
+				xRow + 0
+			end
+			for j = 1 to nV
+				xRow[j] = xRows[i][1][j]
+			end
+			xRow[nCols] = xRows[i][2]
+			if xRows[i][3] = "le"
+				nSl++
+				xRow[nSlackAt + nSl] = 1
+				xBasis + (nSlackAt + nSl)
+			elseif xRows[i][3] = "ge"
+				nSl++
+				xRow[nSlackAt + nSl] = -1
+				nAr++
+				xRow[nArtAt + nAr] = 1
+				xBasis + (nArtAt + nAr)
+			else
+				nAr++
+				xRow[nArtAt + nAr] = 1
+				xBasis + (nArtAt + nAr)
+			end
+			xT + xRow
+		end
+
+		# reduced-cost row (maximization): -c for structurals, +M for
+		# artificials, then eliminate the artificial basics
+		xZ = []
+		for j = 1 to nCols
+			xZ + 0
+		end
+		for j = 1 to nV
+			xZ[j] = -(StzTimes(nSign, xObjC[j]))
+		end
+		for j = 1 to nArtCount
+			xZ[nArtAt + j] = nBigM
+		end
+		for i = 1 to nM
+			if xBasis[i] > nArtAt
+				for j = 1 to nCols
+					xZ[j] = StzMinus(xZ[j], StzTimes(nBigM, xT[i][j]))
+				end
+			end
+		end
+
+		# THE PIVOT LOOP RUNS IN THE ENGINE (phase 5 slice 2 of the numeric
+		# foundation). Everything above this point -- parsing the constraint
+		# strings, extracting coefficients, shifting by the lower bounds, laying
+		# out slack and artificial columns, building the Big-M objective row --
+		# stays in Ring, because it MEASURED at 0.005s and flat. Only the pivoting
+		# was slow:
+		#
+		#     vars x cons     build      solve (before)
+		#     10 x 8          0.001s     0.051s
+		#     20 x 15         0.002s     0.353s
+		#     40 x 30         0.005s     2.620s
+		#
+		# Per iteration the loop below did O(rows x cols) reads and writes into a
+		# NESTED LIST OF BOXED VALUES -- roughly a million of them for a
+		# 40-variable model. That is the cost; the arithmetic is trivial.
+		#
+		# The engine reproduces this loop EXACTLY: same most-negative entering
+		# rule with the first index winning ties, same minimum-ratio leaving rule
+		# with the first row winning ties, same tolerances. A different but equally
+		# valid pivot rule would settle on a different vertex of the same optimal
+		# face when the problem is degenerate -- still optimal, but a different
+		# reported solution, which would silently change every existing answer.
+
+		xFlatT = []
+		for i = 1 to nM
+			for j = 1 to nCols
+				xFlatT + xT[i][j]
+			end
+		end
+
+		xRunRes = StzEngineSimplexRun(xFlatT, xZ, xBasis,
+		                                nM, nCols, nArtAt, nV)
+
+		if not IsList(xRunRes) or Len(xRunRes) < 2 + nV
+			StzRaise("stzLinearSolver: the engine simplex returned an unusable result.")
+		end
+
+		nStatusCode = xRunRes[1]
+		@xIterations = xRunRes[2]
+
+		if nStatusCode = 1
+			@xStatus = "unbounded"
+		elseif nStatusCode = 2
+			@xStatus = "infeasible"
+		elseif nStatusCode = 3
+			@xStatus = "iteration_limit"
+		end
+
+		# x' comes back already extracted from the final tableau; the shift back to
+		# x = lo + x' still happens below, where it always did.
+		xEngineX = []
+		for j = 1 to nV
+			xEngineX + xRunRes[2 + j]
+		end
+
+		# shift back to x = lo + x'. The engine already read x' out of the final
+		# tableau, so the search through the basis that used to live here is gone
+		# with the loop it belonged to.
+		xSolution = []
+		for j = 1 to nV
+			nVal = StzPlus(StzValueOf(@xVariables[j][:lowerbound]), xEngineX[j])
+			xSolution + [ xVarNames[j], nVal ]
+		end
+		return xSolution
+	end
+	# Returns the best answer that gives every integer and binary variable a whole value, found by branch and bound over the simplex.
+	#
+	# Each node is the problem with tighter bounds, solved by the simplex. A node whose relaxation is
+	# infeasible, or no better than the best whole answer so far (by more than 1e-9), is dropped; one whose
+	# integer and binary variables are all whole (within 1e-9) becomes the best answer; any other is split
+	# on its most fractional variable v into v <= floor and v >= ceil, depth first. Continuous variables
+	# are never branched on. The search stops with an error after 5000 nodes.
+	#
+	#   returns    a list of [ name, value ] pairs, one per variable, the whole values exact; the status
+	#              is optimal, infeasible (no whole answer exists) or unbounded (the relaxation is
+	#              unbounded), and the iterations count the nodes solved
+	#   note       maximize x + y with 2*x + 2*y <= 7 and integer x, y in 0..5 answers value 3, where
+	#              the simplex alone answers 3.5; with no integer or binary variable it is the simplex
+	#   warning    raises, with the status node_limit, when 5000 nodes were not enough, and when the
+	#              simplex of a node stops at its iteration limit
+	#   see        solve, solveWithSimplex, addIntegerVariable, addBinaryVariable
+	def solveWithBranchAndBound
+		@xStatus = "optimal"
+		@xIterations = 0
+		nV = Len(@xVariables)
+		nMaxNodes = @nMaxNodes
+		nTol = 0.000000001
+
+		xLo = []
+		xHi = []
+		for j = 1 to nV
+			xLo + (StzValueOf(@xVariables[j][:lowerbound]))
+			xHi + (StzValueOf(@xVariables[j][:upperbound]))
+		end
+
+		xStack = [ [ xLo, xHi ] ]
+		xBest = []
+		nBest = 0
+		bHave = false
+		xRoot = []
+
+		while Len(xStack) > 0
+			nTop = Len(xStack)
+			xNode = xStack[nTop]
+			Del(xStack, nTop)
+
+			if @xIterations >= nMaxNodes
+				@xStatus = "node_limit"
+				Raise("stzLinearSolver: branch and bound stopped after " + String(nMaxNodes) + " nodes without proving the best whole answer; use fewer integer variables or tighter bounds.")
+			end
+			@xIterations++
+
+			oNode = this._NodeProblem(xNode[1], xNode[2])
+			xSol = oNode.solveWithSimplex()
+			tStatus = oNode.status()
+			if @xIterations = 1
+				xRoot = xSol
+			end
+
+			if tStatus = "unbounded"
+				@xStatus = "unbounded"
+				return xSol
+			end
+			if tStatus = "iteration_limit"
+				@xStatus = "iteration_limit"
+				Raise("stzLinearSolver: the simplex stopped at its iteration limit inside branch and bound.")
+			end
+			if tStatus = "infeasible"
+				loop
+			end
+
+			# a node that cannot beat the best whole answer is dropped
+			nValue = this.EvaluateSolution(xSol)
+			if bHave
+				if @xObjectiveType = "maximize"
+					if StzIsAtMost(nValue, StzPlus(nBest, nTol))
+						loop
+					end
+				else
+					if StzIsAtMost(StzMinus(nBest, nTol), nValue)
+						loop
+					end
+				end
+			end
+
+			# the integer or binary variable furthest from a whole value
+			nBranch = 0
+			nWorst = nTol
+			for j = 1 to nV
+				if @xVariables[j][:type] != "continuous"
+					nFrac = StzMinus(xSol[j][2], Floor(xSol[j][2]))
+					nDist = nFrac
+					if StzIsLess(StzMinus(1, nFrac), nDist)
+						nDist = StzMinus(1, nFrac)
+					end
+					if StzIsLess(nWorst, nDist)
+						nWorst = nDist
+						nBranch = j
+					end
+				end
+			end
+
+			if nBranch = 0
+				# all whole: the values are snapped to the whole number they are within 1e-9 of
+				xWhole = []
+				for j = 1 to nV
+					nCell = xSol[j][2]
+					if @xVariables[j][:type] != "continuous"
+						nCell = Floor(StzPlus(nCell, 0.5))
+					end
+					xWhole + [ xSol[j][1], nCell ]
+				end
+				bHave = true
+				xBest = xWhole
+				nBest = this.EvaluateSolution(xWhole)
+				loop
+			end
+
+			# split: v <= floor(v) and v >= ceil(v); the lower branch is popped first
+			nSplit = xSol[nBranch][2]
+			xHiLow = xNode[2]
+			xHiLow[nBranch] = Floor(nSplit)
+			xLoUp = xNode[1]
+			xLoUp[nBranch] = Ceil(nSplit)
+			if xLoUp[nBranch] <= xNode[2][nBranch]
+				xStack + [ xLoUp, xNode[2] ]
+			end
+			if xNode[1][nBranch] <= xHiLow[nBranch]
+				xStack + [ xNode[1], xHiLow ]
+			end
+		end
+
+		if not bHave
+			@xStatus = "infeasible"
+			return xRoot
+		end
+		return xBest
+	end
+	# Builds a copy of the problem in which every variable is continuous and has the given bounds.
+	def _NodeProblem(xLo, xHi)
+		oNode = new stzLinearSolver()
+		nVars = Len(@xVariables)
+		for j = 1 to nVars
+			oNode.addVariable(@xVariables[j][:name], xLo[j], xHi[j])
+		end
+		nCons = Len(@xConstraints)
+		for i = 1 to nCons
+			oNode.addConstraint(@xConstraints[i][:expression], @xConstraints[i][:operator], @xConstraints[i][:value])
+		end
+		if @xObjectiveType = "maximize"
+			oNode.maximize(@xObjective)
+		else
+			oNode.minimize(@xObjective)
+		end
+		return oNode
+	end
+	# Returns a solution found by a genetic search of 50 candidates over 100 generations, scored by objective minus a constraint penalty.
+	#
+	#   returns    a list of [ name, value ] pairs, one per variable
+	#   note       the search draws random numbers from the engine; it keeps the candidate with the
+	#              highest CalculateFitness, which is the best for maximize and for minimize alike
+	#   warning    approximate: bounds 0..100 with maximize x + y answered x = 99 and y = 100; a broken
+	#              constraint costs 1000 per unit, so the answer is feasible only when the search met a
+	#              feasible candidate
+	#   see        solve, InitializePopulation, CalculateFitness, CalculatePenalty
+	def solveWithGenetic
+		# Genetic algorithm for complex problems
+		@xStatus = "optimal"
+		@xIterations = 0
+		
+		nPopSize = 50
+		nGenerations = 100
+		nMutationRate = 0.1
+		
+		# Initialize population
+		xPopulation = this.InitializePopulation(nPopSize)
+		xBestSolution = xPopulation[1]
+		nBestFitness = this.CalculateFitness(xBestSolution)
+		
+		for nGen = 1 to nGenerations
+			@xIterations++
+			
+			# Evaluate fitness for all individuals
+			xFitness = []
+			nLen = Len(xPopulation)
+			for i = 1 to nLen
+				nFit = this.CalculateFitness(xPopulation[i])
+				xFitness + nFit
+				
+				# Track best solution
+				# the fitness is already signed so that larger is better for both goals, so isBetter (which
+				# flips for minimize) must not judge it: it kept the WORST candidate when minimizing
+				if StzIsLess(nBestFitness, nFit)
+					xBestSolution = xPopulation[i]
+					nBestFitness = nFit
+				end
+			end
+			
+			# Create next generation
+			xNewPopulation = []
+			
+			for i = 1 to nPopSize
+				# Selection (tournament)
+				xParent1 = this.TournamentSelection(xPopulation, xFitness)
+				xParent2 = this.TournamentSelection(xPopulation, xFitness)
+				
+				# Crossover
+				xChild = this.Crossover(xParent1, xParent2)
+				
+				# Mutation
+				if StzIsLess(StzDivide(StzEngineRandomInt(0, 100), 100), nMutationRate)
+					xChild = this.Mutate(xChild)
+				end
+				
+				xNewPopulation + xChild
+			end
+			
+			xPopulation = xNewPopulation
+		end
+		
+		return xBestSolution
+	end
+	  #-------------------------#
+	 #  SOLVER HELPER METHODS  #
+	#-------------------------#
+
+	# Returns the objective's coefficient for each declared variable, in declaration order.
+	#
+	#   returns    a list of numbers; 0 for a variable the objective does not mention
+	#   see        extractCoefficient, maximize
+	def parseObjectiveCoefficients
+		# Extract coefficients from objective function
+		xCoeffs = []
+		xVarNames = this.variableNames()
+		nLen = Len(xVarNames)
+
+		for i = 1 to nLen
+			tVar = xVarNames[i]
+			nCoeff = this.extractCoefficient(@xObjective, tVar)
+			xCoeffs + nCoeff
+		end
+		
+		return xCoeffs
+	end
+	# PARSE EACH EXPRESSION ONCE, not once per variable.
+	#
+	# MEASURED (phase 5 slice 2 of the numeric foundation). On a 40-variable,
+	# 30-constraint model, Solve("simplex") took 2.59s -- and 2.47s of it, 95%,
+	# was this function. It is called once per (constraint, variable) pair, and
+	# each call re-parsed the ENTIRE constraint string from scratch: lower it,
+	# rewrite the minus signs, split on "+", then walk every term. Parsing a
+	# 40-term expression once per variable does forty times the necessary work,
+	# so the cost grew as constraints x variables x terms -- CUBIC in the model
+	# size, for a parse that is linear.
+	#
+	# The plan said to move the SIMPLEX to the engine. The pivot loop turned out
+	# to be about 0.1s of that 2.59s: moving it changed the total from 2.620s to
+	# 2.603s, which is nothing. The cost was never the arithmetic -- it was
+	# re-reading the same strings. Same shape as the CSV module, where 3.1s per
+	# 2000 rows was a regex being recompiled per cell.
+	#
+	# So the expression is parsed once into [ [name, coefficient], ... ] and
+	# cached by its own text. Every one of the seven call sites keeps its exact
+	# signature and semantics -- nothing above this line had to change.
+
+	# Is this token a number rather than a variable name? One pass over its bytes.
+	def _LooksNumeric(tTok)
+		if tTok = ""
+			return 0
+		end
+		nLenT = Len(tTok)
+		bDigit = false
+		for iLn = 1 to nLenT
+			nA = Ascii(tTok[iLn])
+			if nA >= 48 and nA <= 57
+				bDigit = true
+			elseif nA != 46 and nA != 43 and nA != 45
+				return 0
+			end
+		end
+		return bDigit
+	end
+	# Tells whether a token is a plain name, which is a letter or underscore then letters, digits or underscores.
+	def _IsPlainName(tTok)
+		# bytes above 127 count as letters, so names in other scripts stay readable here
+		nLenT = ring_len(tTok)
+		if nLenT = 0
+			return 0
+		end
+		for iPn = 1 to nLenT
+			nA = Ascii(tTok[iPn])
+			bLetter = false
+			if (nA >= 97 and nA <= 122) or (nA >= 65 and nA <= 90) or nA = 95 or nA > 127
+				bLetter = true
+			end
+			bDigit = false
+			if nA >= 48 and nA <= 57
+				bDigit = true
+			end
+			if iPn = 1
+				if not bLetter
+					return 0
+				end
+			else
+				if not (bLetter or bDigit)
+					return 0
+				end
+			end
+		end
+		return 1
+	end
+	# Tells whether a token is a plain number: digits with at most one point, no sign, no exponent.
+	def _IsPlainNumber(tTok)
+		nLenT = ring_len(tTok)
+		nDigits = 0
+		nPoints = 0
+		for iPn = 1 to nLenT
+			nA = Ascii(tTok[iPn])
+			if nA >= 48 and nA <= 57
+				nDigits++
+			elseif nA = 46
+				nPoints++
+			else
+				return 0
+			end
+		end
+		if nDigits > 0 and nPoints <= 1
+			return 1
+		end
+		return 0
+	end
+	# Returns the cache row of an expression, which is [ text, pairs, ordered terms ], parsing it on first sight.
+	def _ParsedTermsOf(tExpression)
+		# The pairs and the terms are filled only when this reader is SURE of the text: every term is a
+		# name, a number, k*name or name*k, and the operators come one at a time. Anything else
+		# (parentheses, a slash, a product of names, 2*3*x, a sign after a sign, a name glued to a digit)
+		# leaves both as "" and the coefficient is then read by stzCoeffExtractor, which judges the text
+		# and evaluates it, instead of this reader guessing: it used to drop what it could not read and
+		# answer a silent wrong number.
+		nCacheLen = Len(@vCoeffCache)
+		for iPc = 1 to nCacheLen
+			if @vCoeffCache[iPc][1] = tExpression
+				return @vCoeffCache[iPc]
+			end
+		end
+
+		# The parse itself: split on +/- , then read 'k*var', 'var*k', a bare 'var' or a bare
+		# number, with EXACT token matching so 'rd' never matches inside 'yard'.
+		tE = StzLower(StzReplace(" " + tExpression, "-", "+-"))
+		xTerms = StzSplit(tE, "+")
+		xPairs = []
+		xOrdered = []
+		bSimple = true
+		nT = Len(xTerms)
+		for i = 1 to nT
+			tTok2 = StzReplace(ring_trim(xTerms[i]), " ", "")
+			if tTok2 = ""
+				# only the blank before the first term may be empty: another one is a doubled or a trailing operator
+				if i > 1
+					bSimple = false
+				end
+				loop
+			end
+			nSg = 1
+			if StzLeft(tTok2, 1) = "-"
+				nSg = -1
+				tTok2 = StzRight(tTok2, StzLen(tTok2) - 1)
+			end
+			if tTok2 = ""
+				bSimple = false
+				loop
+			end
+
+			tName = ""
+			nCoef = 0
+			bConstant = false
+			nStars = Len(StzFind("*", tTok2))
+			if nStars = 0
+				if StzIsTrue(this._IsPlainName(tTok2))
+					tName = tTok2
+					nCoef = nSg
+				elseif StzIsTrue(this._IsPlainNumber(tTok2))
+					bConstant = true
+					nCoef = nSg * ring_number(tTok2)
+				else
+					bSimple = false
+				end
+			elseif nStars = 1
+				xF = StzSplit(tTok2, "*")
+				if Len(xF) = 2
+					tF1 = ring_trim(xF[1])
+					tF2 = ring_trim(xF[2])
+					# which side is the number? A CHARACTER SCAN, not a regex
+					# -- @IsNumberInString recompiles one per call, which is
+					# the very cost this change exists to remove (the CSV
+					# module lost 3.1s per 2000 rows to exactly that).
+					if StzIsTrue(this._IsPlainNumber(tF1)) and StzIsTrue(this._IsPlainName(tF2))
+						tName = tF2
+						nCoef = StzTimes(nSg, ring_number(tF1))
+					elseif StzIsTrue(this._IsPlainName(tF1)) and StzIsTrue(this._IsPlainNumber(tF2))
+						tName = tF1
+						nCoef = nSg * ring_number(tF2)
+					elseif StzIsTrue(this._IsPlainNumber(tF1)) and StzIsTrue(this._IsPlainNumber(tF2))
+						bConstant = true
+						nCoef = StzTimes(StzTimes(nSg, ring_number(tF1)), ring_number(tF2))
+					else
+						bSimple = false
+					end
+				else
+					bSimple = false
+				end
+			else
+				bSimple = false
+			end
+
+			if tName != ""
+				xOrdered + [ tName, nCoef ]
+				# a variable may appear more than once in one expression, so the
+				# terms ACCUMULATE, exactly as the per-variable version did
+				bFound = false
+				nPl = Len(xPairs)
+				for k = 1 to nPl
+					if xPairs[k][1] = tName
+						xPairs[k][2] = StzPlus(xPairs[k][2], nCoef)
+						bFound = true
+						exit
+					end
+				end
+				if not bFound
+					xPairs + [ tName, nCoef ]
+				end
+			elseif bConstant
+				xOrdered + [ "", nCoef ]
+			end
+		end
+
+		if not bSimple
+			xPairs = ""
+			xOrdered = ""
+		end
+		xRow = [ tExpression, xPairs, xOrdered ]
+		@vCoeffCache + xRow
+		return xRow
+	end
+	# Returns a coefficient read by stzCoeffExtractor, and raises when the text is refused or not linear in the variable.
+	def _ExactCoefficient(tExpression, tV)
+		this._MakeExactExtractor()
+		nCo = @oExact.extractLinearCoefficient(StzLower(tExpression), tV)
+		if not IsNumber(nCo)
+			Raise("stzLinearSolver: the expression [" + tExpression + "] is not linear in the variable " + tV + ", so it cannot be used in a linear problem.")
+		end
+		return nCo
+	end
+	# Returns the coefficient of one variable in an expression, adding up the terms that name it.
+	#
+	# A text made only of terms like 2*x, x*2, -x, x and constants is read by a fast term reader. Any other
+	# text (parentheses, a slash, a product of names, a sign after a sign) is judged and evaluated by
+	# stzCoeffExtractor instead of being guessed at: it used to answer the coefficients of the parts it could
+	# read, so 5*(-2*x + 8) - 3 gave -2 for x where the answer is -10. The text is never run as given.
+	#
+	#   xExpression   the expression, as text, such as 3*x + 2*y or 2*(x + y) - 3
+	#   tVarName      the variable's name, matched without regard to case, as a whole word
+	#   returns         a number; 0 when the variable does not appear
+	#   note            x*2 + y - x gives 1 for x, x + 2*x gives 3, (3*x + 4) * 5 gives 15, and x does
+	#                   not match inside xx
+	#   warning         raises when the text is outside the extractor's grammar (a name glued to a digit, a
+	#                   power sign, a semicolon) or is not linear in the variable (x*y, x/y, pow(x, 2)),
+	#                   where it used to answer a number and drop the part it could not read
+	#   see             parseObjectiveCoefficients, calculateResourceCost
+	def extractCoefficient(xExpression, tVarName)
+		tV = StzLower(ring_trim(tVarName))
+		xRow = this._ParsedTermsOf(xExpression)
+		xPairs = xRow[2]
+		if IsString(xPairs)
+			return this._ExactCoefficient(xExpression, tV)
+		end
+		nLenP = Len(xPairs)
+		for iEc = 1 to nLenP
+			if xPairs[iEc][1] = tV
+				return xPairs[iEc][2]
+			end
+		end
+		return 0
+	end
+	# Returns the sum, over all constraints, of the absolute coefficients of one variable.
+	#
+	#   tVarName   the variable's name
+	#   returns      a number; 0 when no constraint mentions the variable
+	#   see          extractCoefficient, solveWithGreedy
+	def calculateResourceCost(tVarName)
+		# Calculate total resource cost for one unit of variable
+		nTotalCost = 0
+		nLen = Len(@xConstraints)
+		for i = 1 to nLen
+			xConst = @xConstraints[i]
+			nCoeff = this.extractCoefficient(xConst[:expression], tVarName)
+			nTotalCost = StzPlus(nTotalCost, Abs(nCoeff))
+		end
+		
+		return nTotalCost
+	end
+	# Returns the largest whole value a variable can take under the constraints when the other variables keep the values in the solution given.
+	#
+	#   tVarName    the variable's name
+	#   xSolution   a list of [ name, value ] pairs for the other variables
+	#   returns       a whole number, never below 0; 999999 when no constraint with a positive
+	#                 coefficient limits it
+	#   warning       every constraint is read as "<=", whatever its operator
+	#   see           solveWithGreedy, GetSolutionValue
+	def CalculateMaxPossibleValue(tVarName, xSolution)
+		# Calculate maximum possible value considering constraints
+		nMinLimit = 999999
+		nLen = Len(@xConstraints)
+		for i = 1 to nLen
+			xConst = @xConstraints[i]
+			nCoeff = this.extractCoefficient(xConst[:expression], tVarName)
+			
+			if not StzNumbersAreEqual(nCoeff, 0)
+				# Calculate used resources by other variables
+				nUsedResources = 0
+				xVarNames = this.variableNames()
+				nLenVar = Len(xVarNames)
+				for j = 1 to nLenVar
+					if xVarNames[j] != tVarName
+						nVarCoeff = this.extractCoefficient(xConst[:expression], xVarNames[j])
+						nVarValue = this.GetSolutionValue(xSolution, xVarNames[j])
+						nUsedResources = StzPlus(nUsedResources, StzTimes(nVarCoeff, nVarValue))
+					end
+				end
+				
+				# Calculate remaining capacity
+				nRemainingCapacity = StzMinus(xConst[:value], nUsedResources)
+				
+				if StzIsLess(0, nCoeff)
+					nLimit = StzDivide(nRemainingCapacity, nCoeff)
+					if StzIsLess(nLimit, nMinLimit)
+						nMinLimit = nLimit
+					end
+				end
+			end
+		end
+		
+		return Max([ 0, Floor(nMinLimit) ])
+	end
+	# Returns the value of one variable in a list of [ name, value ] pairs.
+	#
+	#   xSolution   a list of [ name, value ] pairs
+	#   tVarName    the variable's name, exactly as written
+	#   returns       a number; 0 when the name is not in the list
+	#   note          the name is matched with its exact case
+	#   see           EvaluateSolution, Solution
+	def GetSolutionValue(xSolution, tVarName)
+		nLen = Len(xSolution)
+		for i = 1 to nLen
+			if xSolution[i][1] = tVarName
+				return xSolution[i][2]
+			end
+		end
+		return 0
+	end
+	# Returns the objective's value for a list of [ name, value ] pairs.
+	#
+	#   xSolution   a list of [ name, value ] pairs
+	#   returns       a number
+	#   note          x = 4 and y = 1 give 14 for 3*x + 2*y
+	#   see           objectiveValue, GetSolutionValue
+	def EvaluateSolution(xSolution)
+		# Evaluate objective function value
+		nValue = 0
+		xCoeffs = this.parseObjectiveCoefficients()
+		xVarNames = this.variableNames()
+		nLen = Len(xVarNames)
+
+		for i = 1 to nLen
+			nVarValue = this.GetSolutionValue(xSolution, xVarNames[i])
+			nValue = StzPlus(nValue, StzTimes(xCoeffs[i], nVarValue))
+		end
+		
+		return nValue
+	end
+	# TRUE if the first value beats the second for the current goal: larger when maximizing, smaller when minimizing.
+	#
+	#   nValue1    the value to test
+	#   nValue2    the value to beat
+	#   returns    TRUE or FALSE
+	#   see        objectiveType, EvaluateSolution
+	def isBetter(nValue1, nValue2)
+		if @xObjectiveType = "maximize"
+			return StzIsLess(nValue2, nValue1)
+		else
+			return StzIsLess(nValue1, nValue2)
+		end
+	end
+	# Returns the constant placeholder [ [ 1, 2, 3 ], [ 4, 5, 6 ] ] for every problem.
+	#
+	#   returns    a list of two lists of numbers, always the same
+	#   warning    a stub marked TODO in the code: it builds no tableau, and solveWithSimplex does
+	#              not call it, since its pivoting runs in the engine
+	#   see        solveWithSimplex
+	def BuildSimplexTableau #TODO // Impplement a full solution
+		# Build initial simplex tableau (simplified)
+		# This is a basic implementation for educational purposes
+		return [[1, 2, 3], [4, 5, 6]]  # Placeholder
+	end
+	# Returns 0 for every tableau, as a placeholder.
+	#
+	#   xTableau   a tableau, which is not read
+	#   returns      the number 0
+	#   warning      a stub: the argument is ignored, even [ [ 1, -2 ] ] answers 0
+	#   see          BuildSimplexTableau
+	def HasNegativeCoefficient(xTableau)
+		return 0  # Simplified
+	end
+	# Returns 1 for every tableau, as a placeholder.
+	#
+	#   xTableau   a tableau, which is not read
+	#   returns      the number 1
+	#   warning      a stub: the argument is ignored
+	#   see          BuildSimplexTableau
+	def FindPivotColumn(xTableau)
+		return 1  # Simplified
+	end
+	# Returns 1 for every tableau and column, as a placeholder.
+	#
+	#   xTableau   a tableau, which is not read
+	#   nCol         a column number, which is not read
+	#   returns      the number 1
+	#   warning      a stub: both arguments are ignored
+	#   see          BuildSimplexTableau
+	def FindPivotRow(xTableau, nCol)
+		return 1  # Simplified
+	end
+	# Returns the tableau it was given, unchanged, as a placeholder.
+	#
+	#   xTableau   a tableau
+	#   nRow         a row number, which is not read
+	#   nCol         a column number, which is not read
+	#   returns      the same list that was passed
+	#   warning      a stub: no pivoting is done
+	#   see          BuildSimplexTableau
+	def PivotTableau(xTableau, nRow, nCol)
+		return xTableau  # Simplified
+	end
+	# Returns a pair of each variable's name and 0, whatever the tableau, as a placeholder.
+	#
+	#   xTableau   a tableau, which is not read
+	#   returns      a list of [ name, 0 ] pairs, one per variable
+	#   warning      a stub: the tableau is ignored
+	#   see          BuildSimplexTableau, solveWithSimplex
+	def ExtractSimplexSolution(xTableau)
+		# Extract solution from final tableau
+		xSolution = []
+		xVarNames = this.variableNames()
+		nLen = Len(xVarNames)
+
+		for i = 1 to nLen
+			xSolution + [xVarNames[i], 0]
+		end
+		
+		return xSolution
+	end
+	# Returns a new solver with the same bounds, constraints and objective in which every variable is continuous.
+	#
+	#   returns    a stzLinearSolver
+	#   note       the integer and binary marks are dropped
+	#   see        solveWithBranchAndBound, addVariable
+	def CreateRelaxedProblem
+		# Create LP relaxation for integer problem
+		oRelaxed = new stzLinearSolver()
+		
+		# Copy variables as continuous
+		nLen = Len(@xVariables)
+
+		for i = 1 to nLen
+			xVar = @xVariables[i]
+
+			
+			oRelaxed.addVariable(
+				xVar[:name], 
+				xVar[:lowerbound], 
+				xVar[:upperbound]
+			)
+		end
+		
+		# Copy constraints
+		nLen = Len(@xConstraints)
+		for i = 1 to nLen
+			xConst = @xConstraints[i]
+			oRelaxed.addConstraint(
+				xConst[:expression],
+				xConst[:operator],
+				xConst[:value]
+			)
+		end
+		
+		# Copy objective
+		if @xObjectiveType = "maximize"
+			oRelaxed.maximize(@xObjective)
+		else
+			oRelaxed.minimize(@xObjective)
+		end
+		
+		return oRelaxed
+	end
+	# TRUE if every value of the solution is within 0.001 of a whole number.
+	#
+	#   xSolution   a list of [ name, value ] pairs
+	#   returns       TRUE or FALSE
+	#   see           FindFractionalVariable
+	def isIntegerSolution(xSolution)
+		nLen = Len(xSolution)
+		for i = 1 to nLen
+			nValue = xSolution[i][2]
+			if StzIsLess(0.001, Abs(StzMinus(nValue, Floor(StzPlus(nValue, 0.5)))))
+				return 0
+			end
+		end
+		return 1
+	end
+	# TRUE if the solution satisfies every constraint, within a tolerance of 0.001.
+	#
+	#   xSolution   a list of [ name, value ] pairs
+	#   returns       TRUE or FALSE
+	#   note          bounds are not checked, only constraints
+	#   see           EvaluateConstraintLeft, addConstraint
+	def IsFeasible(xSolution)
+		# Check if solution satisfies all constraints
+		nLen = Len(@xConstraints)
+
+		for i = 1 to nLen
+			xConst = @xConstraints[i]
+			nLeftSide = this.EvaluateConstraintLeft(xConst[:expression], xSolution)
+			nRightSide = xConst[:value]
+			tOperator = xConst[:operator]
+			
+			switch tOperator
+			case "<="
+				if StzIsLess(StzPlus(nRightSide, 0.001), nLeftSide)
+					return 0
+				end
+			case ">="
+				if StzIsLess(nLeftSide, StzMinus(nRightSide, 0.001))
+					return 0
+				end
+			case "="
+				if StzIsLess(0.001, Abs(StzMinus(nLeftSide, nRightSide)))
+					return 0
+				end
+			end
+		end
+		return 1
+	end
+	# Returns the value of a constraint's left side for a solution.
+	#
+	#   xExpression   the left side, as text
+	#   xSolution     a list of [ name, value ] pairs
+	#   returns         a number
+	#   note            x + 3*y with x = 4 and y = 1 gives 7
+	#   see             IsFeasible, extractCoefficient
+	def EvaluateConstraintLeft(xExpression, xSolution)
+		# Evaluate left side of constraint
+		nValue = 0
+		xVarNames = this.variableNames()
+		nLen = Len(xVarNames)
+
+		for i = 1 to nLen
+			nCoeff = this.extractCoefficient(xExpression, xVarNames[i])
+			nVarValue = this.GetSolutionValue(xSolution, xVarNames[i])
+			nValue = StzPlus(nValue, StzTimes(nCoeff, nVarValue))
+		end
+		
+		return nValue
+	end
+	# Returns the name of the first variable whose value is not whole, within 0.001.
+	#
+	#   xSolution   a list of [ name, value ] pairs
+	#   returns       the variable's name; "" when every value is whole
+	#   see           isIntegerSolution
+	def FindFractionalVariable(xSolution)
+		nLen = Len(xSolution)
+		for i = 1 to nLen
+			nValue = xSolution[i][2]
+			if StzIsLess(0.001, Abs(StzMinus(nValue, Floor(StzPlus(nValue, 0.5)))))
+				return xSolution[i][1]
+			end
+		end
+		return ""
+	end
+	# Returns a copy of the solution in which one variable is capped at a value for "<=" or raised to at least that value for any other operator.
+	#
+	#   xSolution   a list of [ name, value ] pairs
+	#   tVarName    the variable to change
+	#   tOperator   "<=" to cap it, anything else to raise it
+	#   nValue      the cap or the floor
+	#   returns       a list of [ name, value ] pairs
+	#   note          x = 4 capped with "<=" and 2 gives 2
+	#   warning       it adds no constraint to the problem, despite its name; it only edits a
+	#                 solution, and solveWithBranchAndBound does not use it (it tightens bounds)
+	#   see           FindFractionalVariable, solveWithBranchAndBound
+	def AddBranchConstraint(xSolution, tVarName, tOperator, nValue)
+		# This would create a new subproblem with additional constraint
+		# Simplified implementation returns modified solution
+		xNewSolution = []
+		nLen = Len(xSolution)
+
+		for i = 1 to nLen
+			if xSolution[i][1] = tVarName
+				if tOperator = "<="
+					xNewSolution + [xSolution[i][1], Min([StzValueOf(xSolution[i][2]), nValue])]
+				else
+					xNewSolution + [xSolution[i][1], Max([StzValueOf(xSolution[i][2]), nValue])]
+				end
+			else
+				xNewSolution + xSolution[i]
+			end
+		end
+		return xNewSolution
+	end
+	# Returns a population of random candidate solutions, each variable drawn as a whole number between its bounds.
+	#
+	#   nSize    how many candidates to draw
+	#   returns    a list of solutions, each a list of [ name, value ] pairs
+	#   note       the values are random, so only their shape and bounds can be relied on
+	#   see        solveWithGenetic, Mutate
+	def InitializePopulation(nSize)
+		xPopulation = []
+		xVarNames = this.variableNames()
+		
+		for i = 1 to nSize
+			xIndividual = []
+			nLen = Len(xVarNames)
+			for j = 1 to nLen
+				nLower = @xVariables[j][:lowerbound]  
+				nUpper = @xVariables[j][:upperbound]
+				nValue = StzPlus(nLower, StzEngineRandomInt(0, StzMinus(nUpper, nLower)))
+				xIndividual + [xVarNames[j], nValue]
+			end
+			xPopulation + xIndividual
+		end
+		
+		return xPopulation
+	end
+	# Returns a candidate's score for the genetic search: its objective value less the penalty, higher being better.
+	#
+	#   xIndividual   a candidate, as a list of [ name, value ] pairs
+	#   returns         a number; a larger score is always a better candidate, for both goals
+	#   note            maximizing 3*x + 2*y with x + y <= 4: x = 3 and y = 2 scores 13 - 1000 = -987, x = 2 and
+	#                   y = 2 scores 10; minimizing, the objective enters as -10 less the penalty
+	#   see             CalculatePenalty, solveWithGenetic
+	def CalculateFitness(xIndividual)
+		# Fitness = objective value - penalty for constraint violations
+		nObjectiveValue = this.EvaluateSolution(xIndividual)
+		nPenalty = this.CalculatePenalty(xIndividual)
+		
+		if @xObjectiveType = "maximize"
+			return StzMinus(nObjectiveValue, nPenalty)
+		else
+			return StzMinus(-nObjectiveValue, nPenalty)
+		end
+	end
+	# Returns 1000 times the total amount by which a candidate breaks the constraints, 0 when it breaks none.
+	#
+	#   xIndividual   a candidate, as a list of [ name, value ] pairs
+	#   returns         a number, never below 0; 0 for a problem with no constraint
+	#   note            a "<=" constraint is broken by the amount its left side exceeds the number, a ">="
+	#                   one by the amount the left side falls short, an "=" one by the distance between
+	#                   the two; x + y <= 4 with x = 3 and y = 2 is broken by 1, so the penalty is 1000
+	#   see             CalculateFitness, solveWithGenetic, IsFeasible
+	def CalculatePenalty(xIndividual)
+		nPenalty = 0
+		nLen = Len(@xConstraints)
+
+		for i = 1 to nLen
+			xConst = @xConstraints[i]
+			nLeftSide = this.EvaluateConstraintLeft(xConst[:expression], xIndividual)
+			nRightSide = xConst[:value]
+			tOperator = xConst[:operator]
+			
+			switch tOperator
+			case "<="
+				if StzIsLess(nRightSide, nLeftSide)
+					nPenalty = StzPlus(nPenalty, StzTimes(StzMinus(nLeftSide, nRightSide), 1000))
+				end
+			case ">="
+				if StzIsLess(nLeftSide, nRightSide)
+					nPenalty = StzPlus(nPenalty, StzTimes(StzMinus(nRightSide, nLeftSide), 1000))
+				end
+			case "="
+				nPenalty = StzPlus(nPenalty, StzTimes(Abs(StzMinus(nLeftSide, nRightSide)), 1000))
+			end
+		end
+		
+		return nPenalty
+	end
+	# Returns the fitter of two candidates drawn at random from the population.
+	#
+	#   xPopulation   a list of candidates
+	#   xFitness      a list of numbers, one per candidate, in the same order
+	#   returns         one candidate, a list of [ name, value ] pairs
+	#   note            the draw is random
+	#   see             solveWithGenetic, Crossover
+	def TournamentSelection(xPopulation, xFitness)
+
+		nSize = Len(xPopulation)
+		nIndex1 = StzEngineRandomInt(0, nSize) + 1
+		nIndex2 = StzEngineRandomInt(0, nSize) + 1
+		
+		nIndex1 = StzEngineRandomInt(0, nSize)
+		if nIndex1 = 0
+			nIndex1 = 1
+		end
+
+		nIndex2 = StzEngineRandomInt(0, nSize)
+		if nIndex2 = 0
+			nIndex2 = 1
+		end
+
+		if StzIsLess(xFitness[nIndex2], xFitness[nIndex1])
+			return xPopulation[nIndex1]
+		else
+			return xPopulation[nIndex2]
+		end
+	end
+	# Returns a child that takes each variable's pair from one parent or the other, chosen at random.
+	#
+	#   xParent1   a candidate
+	#   xParent2   a candidate with the same variables in the same order
+	#   returns      a list of [ name, value ] pairs
+	#   note         the choice is random
+	#   see          TournamentSelection, Mutate
+	def Crossover(xParent1, xParent2)
+		xChild = []
+		nLen = Len(xParent1)
+		for i = 1 to nLen
+			if StzEngineRandomInt(0, 2) = 1
+				xChild + xParent1[i]
+			else
+				xChild + xParent2[i] 
+			end
+		end
+		return xChild
+	end
+
+	# Returns the candidate after giving one randomly chosen variable a new random whole value between its bounds.
+	#
+	#   xIndividual   a candidate, as a list of [ name, value ] pairs
+	#   returns         the changed candidate
+	#   note            over 300 calls on three variables the first was changed 157 times and the
+	#                   other two 72 and 71, so the first variable is favoured
+	#   see             Crossover, InitializePopulation
+	def Mutate(xIndividual)
+		nIndex = StzEngineRandomInt(0, Len(xIndividual))
+		if nIndex = 0
+			nIndex = 1
+		end
+
+		tVarName = xIndividual[nIndex][1]
+		
+		# Mutate the selected variable
+		nLen = Len(@xVariables)
+		for i = 1 to nLen
+			if @xVariables[i][:name] = tVarName
+				nLower = @xVariables[i][:lowerbound]
+				nUpper = @xVariables[i][:upperbound]
+				nNewValue = StzPlus(nLower, StzEngineRandomInt(0, StzMinus(nUpper, nLower)))
+				xIndividual[nIndex][2] = nNewValue
+				exit
+			end
+		end
+		
+		return xIndividual
+	end
+	  #-----------------#
+	 # SOLUTION ACCESS #
+	#-----------------#
+
+	# Returns the answer stored by the last solve.
+	#
+	#   returns    a list of [ name, value ] pairs; an empty list-like object before any solve
+	#   see        solve, solutionValue, objectiveValue
+	def Solution
+		return @xSolution
+	end
+	# Returns the stored value of one variable after a solve.
+	#
+	#   xVarName   the variable's name
+	#   returns    a number; an empty text before any solve or for an unknown name
+	#   see        Solution, objectiveValue
+	def solutionValue(xVarName)
+		return @xSolution[xVarName]
+	end
+	# Returns the objective expression evaluated at the stored solution.
+	#
+	# The expression is read term by term when it is made of terms like 2*x, x*2, x and constants, and is
+	# otherwise judged and evaluated by stzCoeffExtractor. The variable names are never pasted into the
+	# text, so x is never replaced inside xx, and the text is never run as given.
+	#
+	#   returns    a number; 0 before any solve
+	#   note       after maximize 3*x + 2*y with x = 4 and y = 1 it answers 14; 3*x + 2*y + 10 answers 24
+	#   warning    each stored value is read through its text form, as it always was, so Ring's display
+	#              precision applies to it (two decimals unless changed): a milk of 2.6667 counts as
+	#              2.67; raises when the objective names a variable that has no value in the stored
+	#              solution, or when it is outside the extractor's grammar
+	#   see        EvaluateSolution, solve
+	def objectiveValue
+		# no answer is stored yet: the empty list-like object is not a list
+		if not IsList(@xSolution)
+			return 0
+		end
+
+		xRow = this._ParsedTermsOf(@xObjective)
+		xOrdered = xRow[3]
+		if IsList(xOrdered)
+			nValue = 0
+			nTerms = Len(xOrdered)
+			for i = 1 to nTerms
+				if xOrdered[i][1] = ""
+					nValue = StzPlus(nValue, xOrdered[i][2])
+				else
+					nValue = StzPlus(nValue, StzTimes(xOrdered[i][2], this._StoredValueOf(xOrdered[i][1])))
+				end
+			end
+			return nValue
+		end
+
+		# anything else is judged and evaluated by the extractor, never run
+		this._MakeExactExtractor()
+		xPoint = []
+		nLen = Len(@xSolution)
+		for i = 1 to nLen
+			xPoint + [ StzLower(@xSolution[i][1]), this._TextValue(@xSolution[i][2]) ]
+		end
+		xNames = []
+		for i = 1 to nLen
+			xNames + xPoint[i][1]
+		end
+		@oExact.setVariableNames(xNames)
+		return @oExact.evaluateExpression(StzLower(@xObjective), xPoint)
+	end
+	# Returns the stored value of the variable with that lower-case name, as the number its text form reads back.
+	def _StoredValueOf(tLowerName)
+		nLen = Len(@xSolution)
+		for i = 1 to nLen
+			if StzLower(@xSolution[i][1]) = tLowerName
+				return this._TextValue(@xSolution[i][2])
+			end
+		end
+		Raise("stzLinearSolver: the objective names " + tLowerName + ", which has no value in the stored solution.")
+	end
+	# Returns a stored value as the number its text form reads back, which is how the objective always read it.
+	def _TextValue(nValue)
+		# this applies Ring's display precision (2 decimals unless changed): 2.6667 reads back as 2.67
+		if not IsNumber(nValue)
+			return 0
+		end
+		return ring_number(StzRoundText(nValue))
+	end
+	# Builds, once, the stzCoeffExtractor that judges the texts this solver cannot read by itself.
+	def _MakeExactExtractor
+		if not IsObject(@oExact)
+			@oExact = new stzCoeffExtractor([])
+			# building it set Ring's display precision to 4 decimals: put it back at once
+			@oExact.BraceEnd()
+		end
+	end
+	# Returns the value of an arithmetic expression given as text, 0 when it cannot be evaluated.
+	#
+	# The text is judged first by stzCoeffExtractor: only numbers, + - * / ( ) , and pow, sqrt, abs, min,
+	# max are accepted, and the formula is rebuilt from those tokens, so nothing else that was typed can
+	# run. It used to hand the text to Ring's eval as it was written.
+	#
+	#   xExpression   the arithmetic expression, as text, such as 2+3*4
+	#   returns         a number
+	#   note            2+3*4 gives 14; a text outside the grammar, such as 1 + or a call of any other
+	#                   function, gives 0 and nothing is run
+	#   see             objectiveValue
+	def evaluateExpression(xExpression)
+		try
+			this._MakeExactExtractor()
+			@oExact.setVariableNames([])
+			return @oExact.evaluateExpression(xExpression, [])
+		catch
+			return 0
+		end
+	end
+	# Returns how the last solve ended.
+	#
+	#   returns    a text: optimal, infeasible, unbounded, iteration_limit or node_limit; ""
+	#              before any solve
+	#   see        solve, iterations
+	def status
+		return @xStatus
+	end
+	# Returns the work counted by the last solver: the number of variables for greedy, the pivots for simplex, the generations for genetic.
+	#
+	#   returns    a number; 0 before any solve
+	#   see        solve, status
+	def iterations
+		return @xIterations
+	end
+	# Returns the time the last solve took, in seconds.
+	#
+	#   returns    a number; 0 before any solve
+	#   see        solve, iterations
+	def solveTime
+		return @xSolveTime
+	end
+	  #-------------------------#
+	 #  DISPLAY AND REPORTING  #
+	#-------------------------#
+
+	# Prints the problem and, once solved, the status, the time, the variable values and the objective value.
+	#
+	#   returns    nothing; it prints to the console
+	#   warning    every variable, constraint and value is printed twice, once plain and once with a
+	#              bullet, and the plain constraint line leaves out its operator and number
+	#   see        exportReport, solve
+	def show
+		? BoxRound("Linear Programming Problem")
+		? "Variables:"
+		? BoxRound("Problem")
+		? "• Variables:"
+		nLen = Len(@xVariables)
+
+		for i = 1 to nLen
+			xVar = @xVariables[i]
+			? "  " + xVar[:name] + " ∈ [" + 
+			  String(xVar[:lowerbound]) + ", " + 
+			  String(xVar[:upperbound]) + "] (" + 
+			  xVar[:type] + ")"
+			if @trim(xVar[:name]) != ""
+				? " ─ " + xVar[:name] + " ∈ [" + 
+				  String(xVar[:lowerbound]) + ", " + 
+				  String(xVar[:upperbound]) + "] (" + 
+				  xVar[:type] + ")"
+			end
+		end
+
+		? ""
+		? "Constraints:"
+		? "• Constraints:"
+		nLen = Len(@xConstraints)
+		for i = 1 to nLen
+			xConst = @xConstraints[i]
+			? "  " + xConst[:expression] + " " 
+			? " ─ " + xConst[:expression] + " " + 
+			  xConst[:operator] + " " + 
+			  String(xConst[:value])
+		end
+
+		? ""
+		? "Objective:"
+		? "• Objective:"
+		? "  " + StzUpper(@xObjectiveType) + " " + @xObjective
+
+		if @xStatus != ""
+			? ""
+			? "========== Solution =========="
+			? "Status: " + @xStatus
+			? "Solved in " + StzRoundText(@xSolveTime) + " seconds"
+			? "Iterations: " + String(@xIterations)
+			? BoxRound("Solution")
+			? "• Status: " + @xStatus
+			? "• Solved in " + StzRoundText(@xSolveTime) + " second(s)"
+			? "• Iterations: " + String(@xIterations)
+			? ""
+			? "Variable Values:"
+			? "• Variable Values:"
+			nLen = Len(@xSolution)
+			for i = 1 to nLen
+				? "  " + @xSolution[i][1] + " = " + StzRoundText(@xSolution[i][2])
+				if @trim(@xSolution[i][1]) != ""
+					? " ─ " + @xSolution[i][1] + " = " + StzRoundText(@xSolution[i][2])
+				end
+			end
+			? ""
+			? "Objective Value: " + StzRoundText(this.objectiveValue())
+			? "• Objective Value: " + StzRoundText(this.objectiveValue())
+		end
+	end
+	# Writes the stored solution to a file, one Variable,Value line per variable.
+	#
+	#   tFileName   the path of the file to write
+	#   returns     nothing; the file is written
+	#   note        the first line is Variable,Value
+	#   see         exportReport, Solution
+	def exportToCSV(tFileName)
+		# Export solution to CSV file
+		oFile = new stzFile(tFileName)
+		tContent = "Variable,Value" + Char(10)
+		nLen = Len(@xSolution)
+		for i = 1 to nLen
+			tContent += @xSolution[i][1] + "," + StzRoundText(@xSolution[i][2]) + Char(10)
+		end
+
+		oFile.Write(tContent)
+	end
+	# Writes a text report of the problem and of the stored solution to a file.
+	#
+	#   tFileName   the path of the file to write
+	#   returns     nothing; the file is written
+	#   see         exportToCSV, show
+	def exportReport(tFileName)
+		# Export full report
+		oFile = new stzFile(tFileName)
+		tContent = "Linear Programming Problem Report" + Char(10)
+		tContent += "=================================" + Char(10) + Char(10)
+		
+		tContent += "Problem Definition:" + Char(10)
+		tContent += "Variables: " + String(Len(@xVariables)) + Char(10)
+		tContent += "Constraints: " + String(Len(@xConstraints)) + Char(10)
+		tContent += "Objective: " + StzUpper(@xObjectiveType) + " " + @xObjective + Char(10) + Char(10)
+		
+		if @xStatus != ""
+			tContent += "Solution:" + Char(10)
+			tContent += "Status: " + @xStatus + Char(10)
+			tContent += "Solve Time: " + StzRoundText(@xSolveTime) + " seconds" + Char(10)
+			tContent += "Iterations: " + String(@xIterations) + Char(10)
+			tContent += "Objective Value: " + StzRoundText(this.objectiveValue()) + Char(10) + Char(10)
+			
+			tContent += "Variable Values:" + Char(10)
+			nLen = Len(@xSolution)
+			for i = 1 to nLen
+				tContent += @xSolution[i][1] + " = " + StzRoundText(@xSolution[i][2]) + Char(10)
+			end
+		end
+
+		oFile.Write(tContent)
+	end
+	  #----------------#
+	 # HELPER METHODS #
+	#----------------#
+
+	# TRUE if a variable of that name is declared.
+	#
+	#   tName      the name to look for, exactly as declared
+	#   returns    TRUE or FALSE
+	#   note       X is not found when only x is declared
+	#   see        variableNames, addVariable
+	def isValidVariableName(tName)
+		# Check if variable name is valid
+		nLen = Len(@xVariables)
+		for i = 1 to nLen
+			if @xVariables[i][:name] = tName
+				return 1
+			end
+		end
+		return 0
+	end
+	# TRUE if the problem has at least one variable and an objective.
+	#
+	#   returns    TRUE or FALSE
+	#   note       constraints are not required
+	#   see        solve
+	def validateProblem
+		# Validate problem definition
+		if Len(@xVariables) = 0
+			return 0
+		end
+
+		if @xObjective = ""
+			return 0
+		end
+
+		return 1
+	end
+end

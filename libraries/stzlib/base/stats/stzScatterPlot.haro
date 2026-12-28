@@ -1,0 +1,1267 @@
+
+#-----------------------#
+#  SCATTER CHART CLASS  #
+#-----------------------#
+
+class stzScatterChart from stzScatterPlot
+end
+# Draws points given as [ h, v ] pairs on two axes: as text for a terminal, as SVG, or as a PNG picture.
+#
+# The points come as pairs, as two lists named H and V (or X and Y), or as labelled points. ToString
+# draws a circle per point on ticked axes with the letters X and Y at the axis ends, and switches to
+# the Ring renderer when the dashed grid or the point labels are on; ToSVG and ToPNG draw one circle
+# per point and carry the coordinates and nothing else, so the grid, labels, letters, axis switches
+# and point character do not reach pixels. The axis letters read the opposite of the usual way (X on
+# the vertical axis), the text picture writes one x tick label per point so many points make them
+# collide, and the pixel picture draws no x tick labels at all; see the warnings. Gallery:
+# doc/gallery/stzScatterPlot/clusters.png (two clusters of 40 points) and negative.png (points
+# around the origin), each with its script, seen wrong by stzlib-docs visual pass (a model reading
+# the PNG), 2026-10-05, not a person because the horizontal axis carries no numbers; terminal.txt is
+# the text picture of the clusters, read as text and judged wrong because the x tick labels run
+# together.
+#
+#   receiver   o1 = new stzScatterPlot([ [ 1, 4 ], [ 2, 9 ], [ 3, 6 ] ])
+#   example    ? @@( o1.HValues() )
+#              #--> [ 1, 2, 3 ]
+#              ? @@( o1.PointLabels() )
+#              #--> [ "P1", "P2", "P3" ]
+#   see        stzBarPlot, stzHistogram
+class stzScatterPlot from stzObject
+
+	@xHValues = []
+	@xVValues = []
+	@xPointLabels = []
+
+	@bShowHAxis = true
+	@bShowVAxis = true
+	@bShowGrid = false
+	@bShowLabels = false
+
+	# V and H letters at the end of the axes
+	@bShowHLetter = false
+	@bShowVLetter = false
+
+	# Console defaults
+	@nMaxWidth = 42 
+	@nMaxHeight = 12 
+	@nHAxisHeight = 2
+
+	@tPointChar = "●"
+	@tVerticalGridChar = "⁞"
+	@tHorizontalGridChar = "-"
+
+	@tHTickChar = "┬"
+	@tHTickChar2 = "┼"
+	@tVTickChar = "┤"
+
+	# Axis and drawing characters
+	@tHAxisChar = "─"
+	@tVAxisChar = "│"
+	@tOriginChar = "╰"
+	@tHArrowChar = "►"
+	@tVArrowChar = "▲"
+
+	@nHMin = 0
+	@nHMax = 0
+	@nVMin = 0
+	@nVMax = 0
+
+	@nWidth = 0
+	@nHeight = 0
+	@xCanvas = []
+
+	# Builds a scatter plot from [ h, v ] pairs, from H and V lists or from labelled points; raises an error for other data.
+	#
+	#   pxDataSet   The points: [ [ 1, 4 ], [ 2, 9 ] ], or [ :H = [ 1, 2 ], :V = [ 4, 9 ] ] (the
+	#               keys may be :X and :Y), or [ :a = [ 1, 4 ], :b = [ 2, 9 ] ] where each key
+	#               labels a point
+	#   returns     nothing; the plot is built
+	#   note        pairs and the H/V form label the points P1, P2 ... and the other form keeps the
+	#               keys
+	#   warning     An empty list raises "H and V values must all be numbers!" and a pair holding
+	#               text raises "Invalid data format!"
+	#   see         HValues, VValues, PointLabels
+	def init(pxDataSet)
+		if not IsList(pxDataSet)
+			StzRaise("Can't create stzScatterChart! paDataSet must be a list.")
+		end
+
+		if StzIsTrue(IsListOfPairs(pxDataSet)) and Len(pxDataSet) > 0 and StzIsTrue(IsListOfNumbers(pxDataSet[1]))
+			@xHValues = []
+			@xVValues = []
+			@xPointLabels = []
+
+			nDataSetLen = Len(pxDataSet)
+			for i = 1 to nDataSetLen
+				if Len(pxDataSet[i]) >= 2
+					@xHValues + pxDataSet[i][1]
+					@xVValues + pxDataSet[i][2]
+					@xPointLabels + ("P" + String(i))
+				end
+			end
+
+		elseif StzIsTrue(IsHashList(pxDataSet))
+			oHash = new stzHashList(pxDataSet)
+			xKeys = oHash.Keys()
+
+			if Len(xKeys) = 2 and (xKeys[1] = "H" or xKeys[1] = :h or xKeys[1] = "X" or xKeys[1] = :x) and 
+			   (xKeys[2] = "V" or xKeys[2] = :v or xKeys[2] = "Y" or xKeys[2] = :y)
+				
+				if xKeys[1] = "H" or xKeys[1] = :h
+					@xHValues = pxDataSet[:h]
+				else
+					@xHValues = pxDataSet[:x]
+				end
+				
+				if xKeys[2] = "V" or xKeys[2] = :v
+					@xVValues = pxDataSet[:v]
+				else
+					@xVValues = pxDataSet[:y]
+				end
+
+				if Len(@xHValues) != Len(@xVValues)
+					StzRaise("H and V value arrays must have same length!")
+				end
+
+				@xPointLabels = []
+				nHValuesLen3 = Len(@xHValues)
+				for i = 1 to nHValuesLen3
+					@xPointLabels + ("P" + String(i))
+				end
+
+			else
+				@xHValues = []
+				@xVValues = []
+				@xPointLabels = oHash.Keys()
+
+				xValues = oHash.Values()
+				nValuesLen = Len(xValues)
+				for i = 1 to nValuesLen
+					if IsList(xValues[i]) and Len(xValues[i]) >= 2
+						@xHValues + xValues[i][1]
+						@xVValues + xValues[i][2]
+					end
+				end
+			end
+
+		else
+			StzRaise("Invalid data format! Use [[h1,v1], [h2,v2]] or hashlist format.")
+		end
+
+		if not (StzIsTrue(IsListOfNumbers(@xHValues)) and StzIsTrue(IsListOfNumbers(@xVValues)))
+			StzRaise("H and V values must all be numbers!")
+		end
+
+		_calculateRanges()
+
+		@bShowHLetter = true
+		@bShowVLetter = true
+	end
+	# Draws the points on a new canvas with axes and tick values and answers it, so the plot can become SVG or PNG.
+	#
+	#   pxOptions   A list of options [ :Width = , :Height = , :Title = , :Font = an stzFont, :Color
+	#               = , :Background = , :Grid = , :Min = , :Max = ]
+	#   returns     an stzCanvas holding the picture
+	#   note        without a Font option the picture has no text
+	#   warning     Only the coordinates carry over to pixels, so the grid, the labels, the letters,
+	#               the axis switches and the point character set on this object do not
+	#   see         ToSVG, ToPNG
+	#@ aka  -- the PIXEL tiers (GR6c) -------------------------------------------- The same points, drawn instead of typed. ToSVG() needs no GPU.
+	def ToCanvasQ(pxOptions)
+		xPts = []
+		nL = Len(@xHValues)
+		for i = 1 to nL
+			xPts + [ @xHValues[i], @xVValues[i] ]
+		end
+		return StzPlotCanvasQ(:scatter, xPts, @xPointLabels, pxOptions)
+	end
+	# Returns the scatter plot as SVG text, with one circle per point and no graphics device needed.
+	#
+	#   pxOptions   A list of options [ :Width = , :Height = , :Title = , :Font = an stzFont, ... ],
+	#               as for ToCanvasQ
+	#   returns     the SVG document as a string
+	#   note        the default size is 900 by 500 and text needs a Font
+	#   see         ToCanvasQ, ToPNG
+	def ToSVG(pxOptions)
+		# the canvas is TRANSIENT: its engine scene (a target texture on the GPU
+		# tier, vertex buffers, the command list) is freed once the answer is taken --
+		# a picture per call used to leave a texture live per call (found 2026-09-11)
+		oCv = this.ToCanvasQ(pxOptions)
+		tOut = oCv.ToSVG()
+		oCv.Free()
+		return tOut
+	end
+	# Draws the scatter plot on the graphics device and returns the PNG bytes, writing them to a file when a path is given.
+	#
+	#   ptPath      The file to write, or an empty text to write none
+	#   pxOptions   A list of options [ :Width = , :Height = , :Title = , :Font = an stzFont, ... ],
+	#               as for ToCanvasQ
+	#   returns     the PNG bytes as a string, empty when no device is available
+	#   see         ToSVG, ToCanvasQ
+	def ToPNG(ptPath, pxOptions)
+		# the canvas is TRANSIENT: its engine scene (a target texture on the GPU
+		# tier, vertex buffers, the command list) is freed once the answer is taken --
+		# a picture per call used to leave a texture live per call (found 2026-09-11)
+		oCv = this.ToCanvasQ(pxOptions)
+		tOut = oCv.ToPNG(ptPath)
+		oCv.Free()
+		return tOut
+	end
+	# Returns the horizontal coordinate of every point, in order.
+	#
+	#   returns    a list of numbers
+	#   note       the values read from the first number of each pair
+	#   see        VValues, PointLabels
+	#@ aka  Primary methods with V/H semantics
+	def HValues
+		return @xHValues
+	end
+		def XValues  # Alias
+			return this.HValues()
+		end
+	# Returns the vertical coordinate of every point, in order.
+	#
+	#   returns    a list of numbers
+	#   note       the values read from the second number of each pair
+	#   see        HValues, PointLabels
+	def VValues
+		return @xVValues
+	end
+		def YValues  # Alias
+			return this.VValues()
+		end
+	# Returns the label of every point, in order.
+	#
+	#   returns    a list of text
+	#   note       P1, P2 ... unless the points were given with keys
+	#   see        HValues, AddLabels
+	def PointLabels
+		return @xPointLabels
+	end
+	# Shows or hides the horizontal axis: its line, ticks, value labels and arrow.
+	#
+	#   pxShow      1 to show the axis, 0 to hide it
+	#   returns    nothing; the plot changes
+	#   note       the points stay where they were
+	#   see        WithoutHAxis, SetVAxis, SetHVAxis
+	def SetHAxis(pxShow)
+		@bShowHAxis = StzIsTrue(pxShow)
+	end
+		# Shows or hides the horizontal axis, under the X name.
+		#
+		#   pxShow      1 to show the axis, 0 to hide it
+		#   returns    nothing; the plot changes
+		#   see        SetHAxis
+		def SetXAxis(pxShow)  # Alias
+			this.SetHAxis(pxShow)
+		end
+		# Hides the horizontal axis, with its ticks and value labels.
+		#
+		#   returns    nothing; the plot changes
+		#   see        SetHAxis, WithoutVAxis
+		def WithoutHAxis
+			@bShowHAxis = false
+		end
+		# Hides the horizontal axis, under the X name.
+		#
+		#   returns    nothing; the plot changes
+		#   see        WithoutHAxis
+		def WithoutXAxis  # Alias
+			this.WithoutHAxis()
+		end
+	# Shows or hides the vertical axis: its line, ticks, value labels and arrow.
+	#
+	#   pxShow      1 to show the axis, 0 to hide it
+	#   returns    nothing; the plot changes
+	#   note       the points stay where they were
+	#   see        WithoutVAxis, SetHAxis, SetHVAxis
+	def SetVAxis(pxShow)
+		@bShowVAxis = StzIsTrue(pxShow)
+	end
+		# Shows or hides the vertical axis, under the Y name.
+		#
+		#   pxShow      1 to show the axis, 0 to hide it
+		#   returns    nothing; the plot changes
+		#   see        SetVAxis
+		def SetYAxis(pxShow)  # Alias
+			this.SetVAxis(pxShow)
+		end
+		# Hides the vertical axis, with its ticks and value labels.
+		#
+		#   returns    nothing; the plot changes
+		#   see        SetVAxis, WithoutHAxis
+		def WithoutVAxis
+			@bShowVAxis = false
+		end
+		# Hides the vertical axis, under the Y name.
+		#
+		#   returns    nothing; the plot changes
+		#   see        WithoutVAxis
+		def WithoutYAxis  # Alias
+			this.WithoutVAxis()
+		end
+	# Shows or hides both axes together.
+	#
+	#   pxShow      1 to show both axes, 0 to hide both
+	#   returns    nothing; the plot changes
+	#   note       with 0 only the points remain
+	#   see        SetHAxis, SetVAxis, WithoutHVAxis
+	def SetHVAxis(pxShow)
+		@bShowHAxis = StzIsTrue(pxShow)
+		@bShowVAxis = StzIsTrue(pxShow)
+	end
+		# Shows or hides both axes together, in the V then H word order.
+		#
+		#   pxShow      1 to show both axes, 0 to hide both
+		#   returns    nothing; the plot changes
+		#   see        SetHVAxis
+		def SetVHAxis(pxShow)
+			this.SetHVAxis(pxShow)
+		end
+		# Shows or hides both axes together, under the Axes spelling.
+		#
+		#   pxShow      1 to show both axes, 0 to hide both
+		#   returns    nothing; the plot changes
+		#   see        SetHVAxis
+		def SetHVAxes(pxShow)
+			this.SetHVAxis(pxShow)
+		end
+		# Shows or hides both axes together, under the Axes spelling and the V then H word order.
+		#
+		#   pxShow      1 to show both axes, 0 to hide both
+		#   returns    nothing; the plot changes
+		#   see        SetHVAxis
+		def SetVHAxes(pxShow)
+			this.SetHVAxis(pxShow)
+		end
+		# Shows or hides both axes together, under the X and Y names.
+		#
+		#   pxShow      1 to show both axes, 0 to hide both
+		#   returns    nothing; the plot changes
+		#   see        SetHVAxis
+		#@ aka  X/Y aliases
+		def SetXYAxis(pxShow)
+			this.SetHVAxis(pxShow)
+		end
+		# Shows or hides both axes together, under the Y and X names.
+		#
+		#   pxShow      1 to show both axes, 0 to hide both
+		#   returns    nothing; the plot changes
+		#   see        SetHVAxis
+		def SetYXAxis(pxShow)
+			this.SetHVAxis(pxShow)
+		end
+		# Shows or hides both axes together, under the X and Y names and the Axes spelling.
+		#
+		#   pxShow      1 to show both axes, 0 to hide both
+		#   returns    nothing; the plot changes
+		#   see        SetXYAxis
+		def SetXYAxes(pxShow)
+			this.SetHVAxis(pxShow)
+		end
+		# Shows or hides both axes together, under the Y and X names and the Axes spelling.
+		#
+		#   pxShow      1 to show both axes, 0 to hide both
+		#   returns    nothing; the plot changes
+		#   see        SetXYAxis
+		def SetYXAxes(pxShow)
+			this.SetHVAxis(pxShow)
+		end
+		# Hides both axes, leaving only the points.
+		#
+		#   returns    nothing; the plot changes
+		#   see        SetHVAxis
+		def WithoutHVAxis
+			this.SetHVAxis(0)
+		end
+		# Hides both axes, in the V then H word order.
+		#
+		#   returns    nothing; the plot changes
+		#   see        WithoutHVAxis
+		def WithoutVHAxis
+			this.SetHVAxis(0)
+		end
+		# Hides both axes, under the X and Y names.
+		#
+		#   returns    nothing; the plot changes
+		#   see        WithoutHVAxis
+		def WithoutXYAxis  # Alias
+			this.SetHVAxis(0)
+		end
+		# Hides both axes, under the Y and X names.
+		#
+		#   returns    nothing; the plot changes
+		#   see        WithoutHVAxis
+		def WithoutYXAxis  # Alias
+			this.SetHVAxis(0)
+		end
+	# Shows or hides the two letters at the axis ends: X above the vertical axis and Y at the end of the horizontal axis.
+	#
+	#   pxShow      1 to show both letters, 0 to hide both
+	#   returns    nothing; the plot changes
+	#   note       a letter only appears while its axis is shown
+	#   warning    The letters read the opposite of the usual way: X marks the vertical axis and Y
+	#              the horizontal one, although the horizontal values are called H or X
+	#   see        WithoutHVLetters, SetHLetter, SetVLetter
+	def SetHVLetters(pxShow)
+		@bShowHLetter = StzIsTrue(pxShow)
+		@bShowVLetter = StzIsTrue(pxShow)
+	end
+		# Shows or hides the two axis letters, in the V then H word order.
+		#
+		#   pxShow      1 to show both letters, 0 to hide both
+		#   returns    nothing; the plot changes
+		#   warning    The letters read X on the vertical axis and Y on the horizontal one
+		#   see        SetHVLetters
+		def SetVH(pxShow)
+			this.SetHVLetters(pxShow)
+		end
+		# Shows or hides the two axis letters, under the X and Y names.
+		#
+		#   pxShow      1 to show both letters, 0 to hide both
+		#   returns    nothing; the plot changes
+		#   warning    The letters read X on the vertical axis and Y on the horizontal one
+		#   see        SetHVLetters
+		def SetXYLetters(pxShow)  # Alias
+			this.SetHVLetters(pxShow)
+		end
+		# Shows or hides the two axis letters, under the shortest X and Y name.
+		#
+		#   pxShow      1 to show both letters, 0 to hide both
+		#   returns    nothing; the plot changes
+		#   warning    The letters read X on the vertical axis and Y on the horizontal one
+		#   see        SetHVLetters
+		def SetXY(pxShow)  # Alias
+			this.SetHVLetters(pxShow)
+		end
+		# Hides the two axis letters, leaving the axes.
+		#
+		#   returns    nothing; the plot changes
+		#   see        SetHVLetters
+		def WithoutHV
+			this.SetHVLetters(0)
+		end
+		# Hides the two axis letters, under the X and Y names.
+		#
+		#   returns    nothing; the plot changes
+		#   see        WithoutHV
+		def WithoutXY  # Alias
+			this.SetHVLetters(0)
+		end
+		# Hides the two axis letters, leaving the axes.
+		#
+		#   returns    nothing; the plot changes
+		#   see        SetHVLetters
+		def WithoutHVLetters
+			this.SetHVLetters(0)
+		end
+		# Hides the two axis letters, under the X and Y names.
+		#
+		#   returns    nothing; the plot changes
+		#   see        WithoutHVLetters
+		def WithoutXYLetters  # Alias
+			this.SetHVLetters(0)
+		end
+	# Shows or hides the letter ending the horizontal axis, which reads Y, though ToString hides it only with the vertical letter.
+	#
+	#   pxShow      1 to show the letter, 0 to hide it
+	#   returns    nothing; the plot changes only with the grid or labels on
+	#   note       the letter needs the horizontal axis shown
+	#   warning    ToString treats the two letters as one switch and drops them only when both are
+	#              off, while ToStringInRing, used when the grid or point labels are on, obeys each
+	#              one
+	#   see        SetVLetter, SetHVLetters
+	def SetHLetter(pxShow)
+		@bShowHLetter = StzIsTrue(pxShow)
+	end
+		# Shows or hides the letter at the end of the horizontal axis, under the one-letter name.
+		#
+		#   pxShow      1 to show the letter, 0 to hide it
+		#   returns    nothing; the plot changes only with the grid or labels on
+		#   warning    ToString removes it only when the vertical letter is hidden too
+		#   see        SetHLetter
+		def SetH(pxShow)
+			@bShowHLetter = StzIsTrue(pxShow)
+		end
+		# Shows or hides the letter at the end of the horizontal axis, under the X name.
+		#
+		#   pxShow      1 to show the letter, 0 to hide it
+		#   returns    nothing; the plot changes only with the grid or labels on
+		#   warning    ToString removes it only when the vertical letter is hidden too
+		#   see        SetHLetter
+		def SetXLetter(pxShow)  # Alias
+			@bShowHLetter = StzIsTrue(pxShow)
+		end
+		# Shows or hides the letter at the end of the horizontal axis, under the shortest X name.
+		#
+		#   pxShow      1 to show the letter, 0 to hide it
+		#   returns    nothing; the plot changes only with the grid or labels on
+		#   warning    ToString removes it only when the vertical letter is hidden too
+		#   see        SetHLetter
+		def SetX(pxShow)  # Alias
+			@bShowHLetter = StzIsTrue(pxShow)
+		end
+		# Hides the letter at the end of the horizontal axis, which ToString still draws while the vertical letter is on.
+		#
+		#   returns    nothing; the plot changes only with the grid or labels on
+		#   warning    ToString removes the letters only when both are hidden
+		#   see        SetHLetter, WithoutV
+		def WithoutH
+			@bShowHLetter = false
+		end
+		# Hides the letter at the end of the horizontal axis, under the X name.
+		#
+		#   returns    nothing; the plot changes only with the grid or labels on
+		#   warning    ToString removes the letters only when both are hidden
+		#   see        WithoutH
+		def WithoutX  # Alias
+			@bShowHLetter = false
+		end
+		# Hides the letter at the end of the horizontal axis, which ToString still draws while the vertical letter is on.
+		#
+		#   returns    nothing; the plot changes only with the grid or labels on
+		#   warning    ToString removes the letters only when both are hidden
+		#   see        SetHLetter
+		def WithoutHLetter
+			@bShowHLetter = false
+		end
+		# Hides the letter at the end of the horizontal axis, under the X name.
+		#
+		#   returns    nothing; the plot changes only with the grid or labels on
+		#   warning    ToString removes the letters only when both are hidden
+		#   see        WithoutHLetter
+		def WithoutXLetter  # Alias
+			@bShowHLetter = false
+		end
+	# Shows or hides the letter above the vertical axis, which reads X, but ToString removes it only when the horizontal letter is hidden too.
+	#
+	#   pxShow      1 to show the letter, 0 to hide it
+	#   returns    nothing; the plot changes only with the grid or labels on
+	#   note       the letter needs the vertical axis shown
+	#   warning    ToString treats the two letters as one switch and drops them only when both are
+	#              off, while ToStringInRing, used when the grid or point labels are on, obeys each
+	#              one
+	#   see        SetHLetter, SetHVLetters
+	def SetVLetter(pxShow)
+		@bShowVLetter = StzIsTrue(pxShow)
+	end
+		# Shows or hides the letter above the vertical axis, under the one-letter name.
+		#
+		#   pxShow      1 to show the letter, 0 to hide it
+		#   returns    nothing; the plot changes only with the grid or labels on
+		#   warning    ToString removes it only when the horizontal letter is hidden too
+		#   see        SetVLetter
+		def SetV(pxShow)
+			@bShowVLetter = StzIsTrue(pxShow)
+		end
+		# Shows or hides the letter above the vertical axis, under the Y name.
+		#
+		#   pxShow      1 to show the letter, 0 to hide it
+		#   returns    nothing; the plot changes only with the grid or labels on
+		#   warning    ToString removes it only when the horizontal letter is hidden too
+		#   see        SetVLetter
+		def SetYLetter(pxShow)  # Alias
+			@bShowVLetter = StzIsTrue(pxShow)
+		end
+		# Shows or hides the letter above the vertical axis, under the shortest Y name.
+		#
+		#   pxShow      1 to show the letter, 0 to hide it
+		#   returns    nothing; the plot changes only with the grid or labels on
+		#   warning    ToString removes it only when the horizontal letter is hidden too
+		#   see        SetVLetter
+		def SetY(pxShow)  # Alias
+			@bShowVLetter = StzIsTrue(pxShow)
+		end
+		# Hides the letter above the vertical axis, which ToString still draws while the horizontal letter is on.
+		#
+		#   returns    nothing; the plot changes only with the grid or labels on
+		#   warning    ToString removes the letters only when both are hidden
+		#   see        SetVLetter, WithoutH
+		def WithoutV
+			@bShowVLetter = false
+		end
+		# Hides the letter above the vertical axis, under the Y name.
+		#
+		#   returns    nothing; the plot changes only with the grid or labels on
+		#   warning    ToString removes the letters only when both are hidden
+		#   see        WithoutV
+		def WithoutY  # Alias
+			@bShowVLetter = false
+		end
+		# Hides the letter above the vertical axis, which ToString still draws while the horizontal letter is on.
+		#
+		#   returns    nothing; the plot changes only with the grid or labels on
+		#   warning    ToString removes the letters only when both are hidden
+		#   see        SetVLetter
+		def WithoutVLetter
+			@bShowVLetter = false
+		end
+		# Hides the letter above the vertical axis, under the Y name.
+		#
+		#   returns    nothing; the plot changes only with the grid or labels on
+		#   warning    ToString removes the letters only when both are hidden
+		#   see        WithoutVLetter
+		def WithoutYLetter  # Alias
+			@bShowVLetter = false
+		end
+	# Shows or hides dashed guide lines running from each point to the axes.
+	#
+	#   pxShow      1 to draw the guides, 0 to hide them
+	#   returns    nothing; the plot changes
+	#   note       the guides pass through the points, not through the ticks, and drawing them
+	#              switches to the Ring renderer
+	#   see        AddGrid, WithoutGrid
+	def SetGrid(pxShow)
+		@bShowGrid = StzIsTrue(pxShow)
+	end
+		# Draws dashed guide lines from each point to the axes.
+		#
+		#   returns    nothing; the plot changes
+		#   see        SetGrid
+		def AddGrid
+			@bShowGrid = true
+		end
+		# Removes the guide lines.
+		#
+		#   returns    nothing; the plot changes
+		#   see        SetGrid
+		def WithoutGrid
+			@bShowGrid = false
+		end
+	# Shows or hides the label written beside each point.
+	#
+	#   pxShow      1 to write the labels, 0 to hide them
+	#   returns    nothing; the plot changes
+	#   note       drawing them switches to the Ring renderer and the labels are P1, P2 ... unless
+	#              the points had keys
+	#   see        AddLabels, PointLabels
+	def SetLabels(pxShow)
+		@bShowLabels = StzIsTrue(pxShow)
+	end
+		# Writes each point's label beside it.
+		#
+		#   returns    nothing; the plot changes
+		#   see        SetLabels
+		def AddLabels
+			@bShowLabels = true
+		end
+		# Stops writing the label beside each point.
+		#
+		#   returns    nothing; the plot changes
+		#   see        SetLabels
+		def WithoutLabels
+			@bShowLabels = false
+		end
+	# Sets the character each point is drawn with; raises an error for anything but a single character.
+	#
+	#   xC         The single character for a point
+	#   returns    nothing; the plot changes
+	#   note       the default is a filled circle
+	#   warning    Raises "c must be a char." for a longer text or a non-text
+	#   see        PointChar
+	def SetPointChar(xC)
+		if not (IsString(xC) and StzIsTrue(IsChar(xC)))
+			StzRaise("c must be a char.")
+		end
+		@tPointChar = xC
+	end
+		# Returns the character each point is drawn with.
+		#
+		#   returns    a text of one character
+		#   see        SetPointChar
+		def PointChar
+			return @tPointChar
+		end
+	# Sets the most columns and rows the picture may use; the points are spread over that area.
+	#
+	#   nWidth     The most columns, raised to 40 when smaller
+	#   nHeight    The most rows, raised to 10 when smaller
+	#   returns    nothing; the plot changes
+	#   note       the defaults are 42 and 12 and a non-number raises "nWidth and nHeight must be
+	#              numbers."
+	#   see        SetWidth, SetHeight
+	def SetMaxSize(nWidth, nHeight)
+		if not (IsNumber(nWidth) and IsNumber(nHeight))
+			StzRaise("nWidth and nHeight must be numbers.")
+		end
+		@nMaxWidth = Max([40, nWidth])
+		@nMaxHeight = Max([10, nHeight])
+	end
+	# Sets the most columns the picture may use.
+	#
+	#   nWidth     The most columns, raised to 50 when smaller
+	#   returns    nothing; the plot changes
+	#   note       the minimum is 50 here but 40 in SetMaxSize and a non-number raises an error
+	#   see        SetMaxSize, SetHeight
+	def SetWidth(nWidth)
+		if not IsNumber(nWidth)
+			StzRaise("nWidth must be a number.")
+		end
+		@nMaxWidth = Max([50, nWidth])
+	end
+	# Sets the most rows the picture may use.
+	#
+	#   nHeight    The most rows, raised to 10 when smaller
+	#   returns    nothing; the plot changes
+	#   note       a non-number raises an error
+	#   see        SetMaxSize, SetWidth
+	def SetHeight(nHeight)
+		if not IsNumber(nHeight)
+			StzRaise("nHeight must be a number.")
+		end
+		@nMaxHeight = Max([10, nHeight])
+	end
+	# Prints the scatter plot as text on the console.
+	#
+	#   returns    nothing; the plot is printed
+	#   see        ToString
+	def Show
+		? this.ToString()
+	end
+	# Returns the scatter plot as text, with a circle for each point, ticked axes and the axis letters.
+	#
+	#   returns    a multi-line string
+	#   note       it hands over to the Ring renderer when the grid or the point labels are on
+	#   warning    Raises an error when the engine cannot render the plot
+	#   see        Show, ToStringInRing, ToSVG
+	#@ aka  THE PICTURE, rendered by the engine.
+	def ToString
+		if @bShowGrid or (@bShowLabels and Len(@xPointLabels) > 0)
+			return this.ToStringInRing()
+		end
+
+		vOpts = [
+			@nMaxWidth, @nMaxHeight, @nHAxisHeight, 2,
+			iff(@bShowHAxis, 1, 0), iff(@bShowVAxis, 1, 0),
+			iff(@bShowHLetter or @bShowVLetter, 1, 0),
+		# THE CHARACTERS THE CALLER CHOSE, as codepoints on the end of the options.
+		# They were dropped when this renderer moved to the engine: SetBarChar and
+		# its siblings went on setting an attribute nothing read any more, so they
+		# silently did nothing. The Ring renderer below still honoured them, which
+		# is how the parity guard would have caught it -- had any case set one.
+			StzCharCode(@tPointChar)
+		]
+
+		tOut = StzEnginePlotScatter(@xHValues, @xVValues, vOpts)
+		if not IsString(tOut) or tOut = ""
+			StzRaise("stzScatterPlot: the engine could not render this plot.")
+		end
+		return tOut
+	end
+	# Returns the scatter plot as text drawn by the Ring code the engine renderer was ported from.
+	#
+	#   returns    a multi-line string
+	#   note       it draws the grid and the point labels, which the engine renderer does not
+	#   see        ToString
+	#@ aka  The Ring renderer this was ported from, kept so the guard can prove the two agree character for character -- and still used for grid and point labels.
+	def ToStringInRing
+		xLayout = _calculateLayout()
+		_initCanvas()
+
+		if @bShowGrid
+			_drawCoordinateGrid(xLayout)
+		end
+
+		if @bShowVAxis
+			_drawVAxis(xLayout)
+		end
+
+		if @bShowHAxis
+			_drawHAxis(xLayout)
+		end
+
+		_drawPoints(xLayout)
+
+		if @bShowLabels
+			_drawPointLabels(xLayout)
+		end
+
+		return _finalizeCanvas()
+	end
+	def _calculateRanges
+		if Len(@xHValues) = 0 or Len(@xVValues) = 0
+			@nHMin = 0
+			@nHMax = 10
+			@nVMin = 0
+			@nVMax = 10
+			return
+		end
+
+		@nHMin = Min(@xHValues)
+		@nHMax = Max(@xHValues)
+		@nVMin = Min(@xVValues)
+		@nVMax = Max(@xVValues)
+
+		if StzIsTrue(_areAllIntegers(@xHValues))
+			@nHMin = Floor(@nHMin)
+			@nHMax = Ceil(@nHMax)
+		end
+		if StzIsTrue(_areAllIntegers(@xVValues))
+			@nVMin = Floor(@nVMin)
+			@nVMax = Ceil(@nVMax)
+		end
+	end
+	def _areAllIntegers(xList)
+		nAnList1Len = Len(xList)
+		for iLoopAnList1 = 1 to nAnList1Len
+			xN = xList[iLoopAnList1]
+			if not IsNumber(xN) or not StzNumbersAreEqual(Floor(xN), xN)
+				return 0
+			end
+		end
+		return 1
+	end
+	# WHERE A VALUE LANDS, with the degenerate span handled ONCE.
+	#
+	# Every one of these mappings used to be written inline, eight times, and each
+	# divided by (max - min). A plot whose points all share one X -- or a plot of a
+	# SINGLE POINT -- has a span of zero there, so it crashed with "Can't divide by
+	# zero" rather than drawing the one place every point belongs.
+	#
+	# A zero span means every value maps to the same slot, which is the start of the
+	# axis. That is what these return, and it is why they are methods now: eight
+	# copies of a guard is eight chances to forget it.
+	def _ColOfH(nH, nStartCol, nPlotWidth)
+		if StzNumbersAreEqual(@nHMax, @nHMin)
+			return nStartCol
+		end
+		return nStartCol + Floor(StzDivide(StzTimes(StzMinus(nH, @nHMin), nPlotWidth - 1), StzMinus(@nHMax, @nHMin)))
+	end
+	def _RowOfV(nV, nEndRow, nPlotHeight)
+		if StzNumbersAreEqual(@nVMax, @nVMin)
+			return nEndRow
+		end
+		return nEndRow - Floor(StzDivide(StzTimes(StzMinus(nV, @nVMin), nPlotHeight - 1), StzMinus(@nVMax, @nVMin)))
+	end
+	def _calculateLayout
+		# Calculate dynamic V-axis width based on actual labels
+		nDynamicVAxisWidth = 0
+		if @bShowVAxis
+			xUniqueV = U(@xVValues)
+			# NOT `new stzList(x).Sorted()`: Ring binds that as
+		# `new stzList( x.Sorted() )`, so Sorted() is called on the RAW LIST
+		# and its result is handed to the constructor, which then rejects it
+		# with "paList must be a list". The object has to be built first.
+		oSortL = new stzList(xUniqueV)
+		xUniqueV = oSortL.Sorted()
+			nMaxVLabelLen = 0
+			nUniqueV2Len = Len(xUniqueV)
+			for iLoopUniqueV2 = 1 to nUniqueV2Len
+				nV = xUniqueV[iLoopUniqueV2]
+				tLabel = _formatValue(nV)
+				tLabel = Trim(tLabel)
+				if Len(tLabel) > nMaxVLabelLen
+					nMaxVLabelLen = Len(tLabel)
+				end
+			end
+			# V-axis width = max label length + space + tick mark + small buffer
+			nDynamicVAxisWidth = nMaxVLabelLen + 3
+			# Ensure minimum width for readability
+			nDynamicVAxisWidth = Max([4, nDynamicVAxisWidth])
+		end
+
+		# Calculate available space for the plot area
+		nVAxisSpace = nDynamicVAxisWidth
+		nHAxisSpace = iff(@bShowHAxis, @nHAxisHeight, 0)
+		
+		# Reserve space for arrow character
+		nTopMargin = 1    # For vertical arrow
+		
+		# Calculate right margin based on longest label
+		nLenPointLabels = Len(@xPointLabels)
+		nRightMargin = 2  # Default minimum
+		if @bShowLabels
+		    nMaxLabelLen = 0
+		    for i = 1 to nLenPointLabels
+				nLenLabel = Len(@xPointLabels[i])
+		        if nLenLabel > nMaxLabelLen
+		            nMaxLabelLen = nLenLabel
+		        end
+		    end
+		    nRightMargin = nMaxLabelLen + 3  # Label length + spacing + buffer
+		end
+
+		# Calculate plot dimensions with proper margins
+		nPlotWidth = @nMaxWidth - nVAxisSpace - nRightMargin
+		nPlotHeight = @nMaxHeight - nHAxisSpace - nTopMargin
+		
+		# Ensure minimum plot area
+		nPlotWidth = Max([20, nPlotWidth])
+		nPlotHeight = Max([8, nPlotHeight])
+		
+		# Calculate positions
+		nVAxisCol = nVAxisSpace
+		nPlotStartCol = nVAxisCol + 1
+		nPlotEndCol = nPlotStartCol + nPlotWidth - 1
+		
+		nPlotStartRow = nTopMargin + 1
+		nHAxisRow = nPlotStartRow + nPlotHeight
+		nPlotEndRow = nHAxisRow - 1
+		
+		# Total canvas dimensions
+		nTotalWidth = nPlotEndCol + nRightMargin
+		nTotalHeight = nHAxisRow + nHAxisSpace
+		
+		# Set instance variables
+		@nWidth = nTotalWidth
+		@nHeight = nTotalHeight
+
+		xLayout = new stzHashList([])
+		xLayout.AddPair([:plot_start_col, nPlotStartCol])
+		xLayout.AddPair([:plot_end_col, nPlotEndCol])
+		xLayout.AddPair([:plot_start_row, nPlotStartRow])
+		xLayout.AddPair([:plot_end_row, nPlotEndRow])
+		xLayout.AddPair([:plot_width, nPlotWidth])
+		xLayout.AddPair([:plot_height, nPlotHeight])
+		xLayout.AddPair([:v_axis_col, nVAxisCol])
+		xLayout.AddPair([:h_axis_row, nHAxisRow])
+		xLayout.AddPair([:total_width, nTotalWidth])
+		xLayout.AddPair([:total_height, nTotalHeight])
+
+		return xLayout
+	end
+	def _drawCoordinateGrid(xLayout)
+		nStartCol = xLayout[:plot_start_col]
+		nEndCol = xLayout[:plot_end_col]
+		nStartRow = xLayout[:plot_start_row]
+		nEndRow = xLayout[:plot_end_row]
+		nPlotWidth = xLayout[:plot_width]
+		nPlotHeight = xLayout[:plot_height]
+
+		# Draw grid lines only from axis to each data point
+		nHValuesLen2 = Len(@xHValues)
+		for i = 1 to nHValuesLen2
+			nH = @xHValues[i]
+			nV = @xVValues[i]
+			
+			# Calculate point position
+			nCol = this._ColOfH(nH, nStartCol, nPlotWidth)
+			nRow = this._RowOfV(nV, nEndRow, nPlotHeight)
+			
+			# Draw horizontal line from V-axis to point
+			for j = nStartCol to nCol
+				if @xCanvas[nRow][j] = " "
+					@xCanvas[nRow][j] = @tHorizontalGridChar
+				end
+			end
+			
+			# Draw vertical line from H-axis to point
+			for j = nRow to nEndRow
+				if @xCanvas[j][nCol] = " "
+					@xCanvas[j][nCol] = @tVerticalGridChar
+				end
+			end
+		end
+	end
+	def _drawVAxis(xLayout)
+		if not @bShowVAxis
+			return
+		end
+		
+		nAxisCol = xLayout[:v_axis_col]
+		nStartRow = xLayout[:plot_start_row]
+		nEndRow = xLayout[:plot_end_row]
+		nHAxisRow = xLayout[:h_axis_row]
+		nPlotHeight = xLayout[:plot_height]
+
+		# Draw vertical line
+		for i = nStartRow to nEndRow
+			if i >= 1 and i <= Len(@xCanvas) and nAxisCol >= 1 and nAxisCol <= Len(@xCanvas[i])
+				@xCanvas[i][nAxisCol] = @tVAxisChar
+			end
+		end
+
+		# Draw arrow at top
+		if nStartRow - 1 >= 1 and nStartRow - 1 <= Len(@xCanvas) and nAxisCol >= 1 and nAxisCol <= Len(@xCanvas[nStartRow - 1])
+			@xCanvas[nStartRow - 1][nAxisCol] = @tVArrowChar
+		end
+
+		# Draw origin (only if H-axis is also visible)
+		if @bShowHAxis and nHAxisRow >= 1 and nHAxisRow <= Len(@xCanvas) and nAxisCol >= 1 and nAxisCol <= Len(@xCanvas[nHAxisRow])
+			@xCanvas[nHAxisRow][nAxisCol] = @tOriginChar
+		end
+
+		# Always draw V-axis labels when V-axis is visible
+		xUniqueV = U(@xVValues)
+		# NOT `new stzList(x).Sorted()`: Ring binds that as
+		# `new stzList( x.Sorted() )`, so Sorted() is called on the RAW LIST
+		# and its result is handed to the constructor, which then rejects it
+		# with "paList must be a list". The object has to be built first.
+		oSortL = new stzList(xUniqueV)
+		xUniqueV = oSortL.Sorted()
+		nUniqueV1Len = Len(xUniqueV)
+		for iLoopUniqueV1 = 1 to nUniqueV1Len
+			nV = xUniqueV[iLoopUniqueV1]
+			nRow = this._RowOfV(nV, nEndRow, nPlotHeight)
+			if nRow >= nStartRow and nRow <= nEndRow
+				tLabel = _formatValue(nV)
+				tLabel = Trim(tLabel)
+				nLabelLen = Len(tLabel)
+				nLabelStart = nAxisCol - nLabelLen - 1  # Add space before tick mark
+				if nLabelStart >= 1
+					for j = 1 to nLabelLen
+						@xCanvas[nRow][nLabelStart + j - 1] = tLabel[j]
+					end
+					@xCanvas[nRow][nAxisCol] = @tVTickChar
+				end
+			end
+		end
+	end
+	def _drawHAxis(xLayout)
+		if not @bShowHAxis
+			return
+		end
+		
+		nAxisRow = xLayout[:h_axis_row]
+		nStartCol = xLayout[:plot_start_col]
+		nEndCol = xLayout[:plot_end_col]
+		nVAxisCol = xLayout[:v_axis_col]
+		nPlotWidth = xLayout[:plot_width]
+		nTotalWidth = xLayout[:total_width]
+
+		# Draw horizontal line
+		if nAxisRow >= 1 and nAxisRow <= Len(@xCanvas)
+			for i = nStartCol to nEndCol
+				if i >= 1 and i <= nTotalWidth
+					@xCanvas[nAxisRow][i] = @tHAxisChar
+				end
+			end
+		end
+
+		# Draw arrow at end
+		if nAxisRow >= 1 and nAxisRow <= Len(@xCanvas) and nEndCol + 1 >= 1 and nEndCol + 1 <= nTotalWidth
+			@xCanvas[nAxisRow][nEndCol + 1] = @tHArrowChar
+		end
+
+		# Draw origin
+		if @bShowVAxis and nAxisRow >= 1 and nAxisRow <= Len(@xCanvas) and nVAxisCol >= 1 and nVAxisCol <= nTotalWidth
+			@xCanvas[nAxisRow][nVAxisCol] = @tOriginChar
+		end
+
+		# Always draw H-axis labels when H-axis is visible
+		xUniqueH = U(@xHValues)
+		# NOT `new stzList(x).Sorted()`: Ring binds that as
+		# `new stzList( x.Sorted() )`, so Sorted() is called on the RAW LIST
+		# and its result is handed to the constructor, which then rejects it
+		# with "paList must be a list". The object has to be built first.
+		oSortL = new stzList(xUniqueH)
+		xUniqueH = oSortL.Sorted()
+		nUniqueH1Len = Len(xUniqueH)
+		for iLoopUniqueH1 = 1 to nUniqueH1Len
+			nH = xUniqueH[iLoopUniqueH1]
+			nCol = this._ColOfH(nH, nStartCol, nPlotWidth)
+			if nCol >= nStartCol and nCol <= nEndCol
+				tLabel = _formatValue(nH)
+				nLabelLen = Len(tLabel)
+				nLabelStart = nCol - Floor(StzDivide(nLabelLen, 2))
+				
+				# Draw tick mark
+				if nCol >= 1 and nCol <= nTotalWidth
+					@xCanvas[nAxisRow][nCol] = @tHTickChar
+				end
+				
+				# Draw label below axis (always when axis is visible)
+				if nAxisRow + 1 >= 1 and nAxisRow + 1 <= Len(@xCanvas) and
+				   nLabelStart >= 1 and nLabelStart + nLabelLen - 1 <= nTotalWidth
+					for j = 1 to nLabelLen
+						@xCanvas[nAxisRow + 1][nLabelStart + j - 1] = tLabel[j]
+					end
+				end
+			end
+		end
+	end
+	def _formatValue(xValue)
+		if StzIsTrue(_areAllIntegers(@xHValues)) and StzIsTrue(_areAllIntegers(@xVValues))
+			return String(Floor(xValue))
+		else
+			return String(RoundN(xValue, 1))
+		end
+	end
+	def _drawPoints(xLayout)
+		nStartCol = xLayout[:plot_start_col]
+		nEndCol = xLayout[:plot_end_col]
+		nStartRow = xLayout[:plot_start_row]
+		nEndRow = xLayout[:plot_end_row]
+		nPlotWidth = xLayout[:plot_width]
+		nPlotHeight = xLayout[:plot_height]
+
+		nHValuesLen = Len(@xHValues)
+		for i = 1 to nHValuesLen
+			nH = @xHValues[i]
+			nV = @xVValues[i]
+
+			# Calculate point position
+			if StzNumbersAreEqual(@nHMax, @nHMin)
+				nCol = nStartCol + Floor(StzDivide(nPlotWidth, 2))
+			else
+				nCol = this._ColOfH(nH, nStartCol, nPlotWidth)
+			end
+			
+			if StzNumbersAreEqual(@nVMax, @nVMin)
+				nRow = nStartRow + Floor(StzDivide(nPlotHeight, 2))
+			else
+				nRow = this._RowOfV(nV, nEndRow, nPlotHeight)
+			end
+			
+			# Ensure point is within bounds
+			nCol = Max([nStartCol, Min([nEndCol, nCol])])
+			nRow = Max([nStartRow, Min([nEndRow, nRow])])
+			
+			# Draw the point
+			if nRow >= 1 and nRow <= Len(@xCanvas) and nCol >= 1 and nCol <= Len(@xCanvas[nRow])
+				@xCanvas[nRow][nCol] = @tPointChar
+			end
+		end
+	end
+	def _drawPointLabels(xLayout)
+		nStartCol = xLayout[:plot_start_col]
+		nEndCol = xLayout[:plot_end_col]
+		nStartRow = xLayout[:plot_start_row]
+		nEndRow = xLayout[:plot_end_row]
+		nPlotWidth = xLayout[:plot_width]
+		nPlotHeight = xLayout[:plot_height]
+
+		nLenHVal = Len(@xHValues)
+		nLenLabels = Len(@xPointLabels)
+
+		for i = 1 to nLenHVal
+			if i <= nLenLabels
+				nH = @xHValues[i]
+				nV = @xVValues[i]
+				tLabel = " " + Capitalise(@xPointLabels[i])
+
+				# Calculate point position (same as in _drawPoints)
+				if StzNumbersAreEqual(@nHMax, @nHMin)
+					nCol = StzPlus(nStartCol, Floor(StzDivide(nPlotWidth, 2)))
+				else
+					nCol = this._ColOfH(nH, nStartCol, nPlotWidth)
+				end
+				
+				if StzNumbersAreEqual(@nVMax, @nVMin)
+					nRow = StzPlus(nStartRow, Floor(StzDivide(nPlotHeight, 2)))
+				else
+					nRow = this._RowOfV(nV, nEndRow, nPlotHeight)
+				end
+
+				# Position label right next to the point (1 space to the right)
+				nLabelCol = nCol + 1
+				nLabelRow = nRow
+
+				# Check bounds and draw label
+				nLenLabel = Len(tLabel)
+
+				if nLabelRow >= 1 and nLabelRow <= @nHeight and 
+				   nLabelCol >= 1 and nLabelCol + nLenLabel - 1 <= @nWidth
+					for j = 1 to nLenLabel
+						if nLabelCol + j - 1 <= @nWidth
+							@xCanvas[nLabelRow][nLabelCol + j - 1] = tLabel[j]
+						end
+					end
+				end
+			end
+		end
+	end
+	def _initCanvas
+		@xCanvas = []
+		for i = 1 to @nHeight
+			xRow = []
+			for j = 1 to @nWidth
+				xRow + " "
+			end
+			@xCanvas + xRow
+		end
+	end
+	def _finalizeCanvas
+		tResult = ""
+		nLenCanvas = Len(@xCanvas)
+		for i = 1 to nLenCanvas
+			tLine = ""
+			nLenCurrent = Len(@xCanvas[i])
+			for j = 1 to nLenCurrent
+				tLine += @xCanvas[i][j]
+			end
+			tResult += tLine + Char(10)
+		end
+
+		# Remove unnecessary empty lines
+		oTempStr = new stzString(tResult)
+		if @bShowVAxis = false
+			nPos = oTempStr.FindFirst(Char(10))
+			oTempStr.RemoveSection(1, nPos)
+		end
+
+		xPos = oTempStr.FindAll(Char(10))
+		if Len(xPos) > 0
+			nPos = xPos[Len(xPos)-1]
+			oTempStr.RemoveSection(nPos, oTempStr.NumberOfChars())
+		end
+
+		# Adjust markers when grid is active
+		if @bShowGrid
+			oTempStr.ReplaceMany([@tHTickChar, @tVTickChar], @tHTickChar2)
+		end
+
+		# Add H and V letters if required (showing as X/Y for backward compatibility)
+
+		if @bShowHLetter and @bShowHAxis
+			# Place X letter at the end of horizontal axis
+			# @split, NOT split. RING'S BARE split() TRIMS THE LEADING WHITESPACE
+			# OF THE FIRST PIECE, so decomposing the canvas this way silently pulled
+			# row one back to column 1 -- and row one is the row carrying the
+			# vertical arrow. That is why the arrow never stood over its own axis
+			# while every row below it kept its indent, and why indenting the arrow
+			# from a known column could not fix it: the damage happened here, after
+			# the drawing was already correct.
+			tResult = oTempStr.Content()
+			xLines = @Split(tResult, Char(10))
+			
+			# THE Y LETTER IS PLACED ONCE, by the Replace below, which also extends
+			# the axis to make room for it. A second append here gave every scatter
+			# plot TWO Y labels -- the same duplication the X letter had.
+			
+			tResult = ""
+			nLinesLen4 = Len(xLines)
+			for i = 1 to nLinesLen4
+				tResult += xLines[i]
+				if i < Len(xLines)
+					tResult += Char(10)
+				end
+			end
+			oTempStr = new stzString(tResult)
+			# Place Y letter at the end of horizontal axis
+			oTempStr.Replace(@tHArrowChar, @tHAxisChar + @tHAxisChar + @tHArrowChar + " Y")
+		end
+
+		if @bShowVLetter and @bShowVAxis
+			# Place X letter at the top of vertical axis
+			tResult = oTempStr.Content()
+			xLines = @Split(tResult, Char(10))
+			
+			# THE X LETTER IS PLACED ONCE, further down, on the ASSEMBLED string.
+			#
+			# A second block used to prepend it here as well, so every scatter plot
+			# carried TWO X rows -- indented differently, because this one measured
+			# the arrow inside the line array while the other measured it in the
+			# finished text. One letter, one place.
+			
+			tResult = ""
+			nLinesLen = Len(xLines)
+			for i = 1 to nLinesLen
+				tResult += xLines[i]
+				if i < Len(xLines)
+					tResult += Char(10)
+				end
+			end
+			oTempStr = new stzString(tResult)
+			# Place X letter at the end of vertical axis
+			nPos = oTempStr.FindFirst(@tVArrowChar)
+			oTempStr.InsertAt(1, RepeatChar(" ", nPos-1) + "X" + Char(10))
+
+			oTempStr.Replace(@tVArrowChar, @tVArrowChar + Char(10) + RepeatChar(" ", nPos-1) + @tVAxisChar)
+		end
+
+
+		tResult = oTempStr.Content()
+		return tResult
+	end
+end

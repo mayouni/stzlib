@@ -54,8 +54,8 @@ SVG/PNG, GUI, the rule report, the narration layer, the LLM agent.
 | the stats engine you will extend | `libraries/stzlib/engine/src/stats.zig` (1101 lines) |
 | the ASCII plot renderer you will extend | `libraries/stzlib/engine/src/plot.zig` (2436 lines) |
 | the DLL domain both already live in | `stz_stats` — `src/stz_stats_entry.zig`, `src/ring_bridge_stats.zig`, `build.zig:63` |
-| existing Ring plot faces (the shape to copy) | `base/stats/stzScatterPlot.ring`, `stzHistogram.ring` |
-| the dataset face | `base/stats/stzDataSet.ring` (4106 lines) |
+| existing Ring plot faces (the shape to copy) | `base/stats/stzScatterPlot.haro`, `stzHistogram.haro` |
+| the dataset face | `base/stats/stzDataSet.haro` (4106 lines) |
 | two-way data sources | `base/table/stzPivotTable.ring`, `base/table/stzTable.ring` |
 | the verdict contract | `base/graph/stzRuleReport.ring` (`Ingest`, `IsSound`, `Explain`) |
 | the narration face | `base/conversation/stzNarration.ring` |
@@ -126,7 +126,7 @@ reopening:
 |---|---|---|
 | Compensated statistics in Zig, with the **variance divisor and the summation named once and only once** | `stats.zig:31-232` | there is an established doctrine for "the ambiguous choice is documented, not silent" — the hinge decision (§2.2) follows it exactly |
 | ASCII plots rendered **in the engine**, on a codepoint canvas, returning the finished picture | `plot.zig:1-21` | stem-and-leaf, box and residual displays are new renderers on an existing asset, not a new subsystem |
-| Every plot face answers `ToCanvasQ` / `ToSVG` / `ToPNG` | `stzScatterPlot.ring:130-143` | a Tukey display gets vector and raster output for free |
+| Every plot face answers `ToCanvasQ` / `ToSVG` / `ToPNG` | `stzScatterPlot.haro:130-143` | a Tukey display gets vector and raster output for free |
 | A graphics plane (wgpu, text shaping, charts, org charts) | `base/graphics/`, GR0–GR6 complete | the "ASCII is our unique advantage" premise of the legacy notes is dead; ASCII is now **one** target |
 | A GUI plane with a real window, a panel, and a screen-reader-visible tree | `base/gui/`, G0–G4b shipped | "click to explore" belongs there, not in a parallel interactive class |
 | ML tier: kmeans, knn, decision tree, logistic, naive bayes, apriori, model eval | `base/learning/` | EDA now has a downstream consumer that *needs* to be told which scale to model on |
@@ -494,7 +494,7 @@ answering `ToCanvasQ` / `ToSVG` / `ToPNG` like every other plot)
 
 | class | responsibility |
 |---|---|
-| `stzBoxPlot` | notched box, mild and far-out points, group comparison — *the promise at `stzDataSet.ring:2423`* |
+| `stzBoxPlot` | notched box, mild and far-out points, group comparison — *the promise at `stzDataSet.haro:2423`* |
 | `stzStemPlot` | stem-and-leaf, back-to-back, adaptive stem width |
 | `stzResidualPlot` | residual-versus-fit, spread-location, comparison-value diagnostic |
 | `stzCodedTable` | the two-way symbol table of §2.5, with its legend |

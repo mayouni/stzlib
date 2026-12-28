@@ -1,0 +1,168 @@
+#---------------------------------------------------------------------------#
+#  stzNNL -- Near-Natural Language 2.0: the renovated device layer           #
+#                                                                            #
+#  See doc/design/NNL_REVIEW.md. This file holds the GLOBAL side of the      #
+#  NNL devices: the expectation register (the anaphoric-ellipsis context     #
+#  generalized with COMPARATIVE MODES) and the accountability register       #
+#  (WhyB -- every B-comparison explains itself). The chainable devices       #
+#  live on stzObject (marked NNL sections at the end of stzObject.haro);     #
+#  the noun surface (VowelN/VowelNB/...) is GENERATED there from the         #
+#  semantic lexicon.                                                         #
+#---------------------------------------------------------------------------#
+
+# THE EXPECTATION REGISTER -- the discourse context of NNL:
+#   "has a length of 4 ... and ONLY 1 vowel"       -> :Exactly
+#   "with AT LEAST 2 vowels"                       -> :AtLeast
+#   "containing ABOUT 100 items"                   -> :About (vagueness!)
+#   "with BETWEEN 3 and 5 words"                   -> :Between
+# SetLastValue() (stzNaturalCode) stores WHAT is expected; the mode says
+# HOW to compare. Every *NB()/*B() device compares through the register
+# and records its explanation in $tStzLastWhyB.
+
+$tStzExpectMode = :exactly
+$nStzExpectTol = 0
+$tStzLastWhyB = ""
+$nStzLastCertainty = 1   # EVIDENTIALITY: how confidently the last verdict is known
+$vStzAskAnswers = []   # Q4: the session ask-record (see the funcs below)
+
+func ExpectExactly(xN)
+	SetLastValue(xN)
+	$tStzExpectMode = :exactly
+end
+func ExpectAtLeast(xN)
+	SetLastValue(xN)
+	$tStzExpectMode = :atleast
+end
+func ExpectAtMost(xN)
+	SetLastValue(xN)
+	$tStzExpectMode = :atmost
+end
+func ExpectMoreThan(xN)
+	SetLastValue(xN)
+	$tStzExpectMode = :morethan
+end
+func ExpectLessThan(xN)
+	SetLastValue(xN)
+	$tStzExpectMode = :lessthan
+end
+func ExpectAbout(xN)
+	ExpectAboutXT(xN, 0.1)
+end
+func ExpectAboutXT(xN, nTolerance)
+	SetLastValue(xN)
+	$tStzExpectMode = :about
+	$nStzExpectTol = nTolerance
+end
+func ExpectBetween(xN1, xN2)
+	SetLastValue([ xN1, xN2 ])
+	$tStzExpectMode = :between
+end
+# THE ACCOUNTABILITY SURFACE -- two scopes, two names (the archived
+# WhyChainStopped precedent: explanations live ON the chain):
+#
+#   CHAIN-LOCAL (the real device): o.WhyAnswered() -- the reason of the
+#   last check THIS object answered; oFalse.WhyStopped() -- why the chain
+#   stopped at a false premise. Two interleaved chains never lie to each
+#   other. A live object answers WhyStopped() with "the chain is not
+#   stopped", exactly like the archive.
+#
+#   DETACHED (console/test convenience): Why() -- the last check anywhere
+#   in the session, read from the process register. Handy right after a
+#   `? o.SomethingNB()` line; NOT reliable across interleaved chains --
+#   use the chain-local forms in real code.
+# NAMING: never WhyB -- the B suffix is RESERVED by the NNL grammar for
+# boolean-returning devices; Why* is the explanation family.
+
+# THE EVIDENTIAL REGISTER -- natural language marks not only WHAT is
+# true but HOW CONFIDENTLY the speaker knows it. Deterministic checks
+# are CERTAIN (1); the semantic verdicts (similarity, zero-shot
+# classification, sentiment) carry their graded score. The evidential
+# ADVERB verbalizes the bands: certainly / probably / apparently.
+
+func Certainty
+	return $nStzLastCertainty
+end
+	func @Certainty
+		return $nStzLastCertainty
+	end
+func Evidentially
+	return StzEvidentialAdverb($nStzLastCertainty)
+end
+	func HowCertain
+		return StzEvidentialAdverb($nStzLastCertainty)
+	end
+func StzEvidentialAdverb(xConf)
+	if not IsNumber(xConf)
+		return "apparently"
+	end
+	if Float(xConf) >= 0.85f
+		return "certainly"
+	end
+	if Float(xConf) >= 0.60f
+		return "probably"
+	end
+	return "apparently"
+end
+# verbalize a graded verdict: "certainly yes" / "apparently not"
+func StzEvidentialVerdict(pxYes, xConf)
+	tEv = StzEvidentialAdverb(xConf)
+	if StzIsTrue(pxYes) = true
+		return tEv + " yes"
+	end
+	return tEv + " not"
+end
+func Why
+	return $tStzLastWhyB
+end
+	func @Why
+		return $tStzLastWhyB
+	end
+# THE SESSION ASK-RECORD (Q4 convergence) -- every question FRAME records
+# its answer here, so a run of questions folds exactly like a narration's
+# interrogative record: several IsQ() gates, then one verdict.
+
+func AnswersSoFar
+	return $vStzAskAnswers
+end
+# The kind of a value as a word: NUMBER for every number and for a yes or no, else STRING, LIST or OBJECT.
+func _StzKindName(pxValue)
+	if IsNumber(pxValue) or Type(pxValue) = "BOOLEAN"
+		return "NUMBER"
+	end
+	return ring_type(pxValue)
+end
+# A yes as 1 and a no as 0; any other value as it is.
+func _StzYesAsNumber(pxValue)
+	if Type(pxValue) != "BOOLEAN"
+		return pxValue
+	elseif pxValue
+		return 1
+	end
+	return 0
+end
+func AllYesSoFar
+	nN = Len($vStzAskAnswers)
+	if nN = 0
+		return 0
+	end
+	for i = 1 to nN
+		xV = $vStzAskAnswers[i]
+		if _StzKindName(xV) = "NUMBER" and not StzIsTrue(xV)
+			return 0
+		end
+	end
+	return 1
+end
+func AnyYesSoFar
+	nN = Len($vStzAskAnswers)
+	for i = 1 to nN
+		xV = $vStzAskAnswers[i]
+		if not ( _StzKindName(xV) = "NUMBER" and not StzIsTrue(xV) )
+			return 1
+		end
+	end
+	return 0
+end
+func ClearAnswers
+	$vStzAskAnswers = []
+end

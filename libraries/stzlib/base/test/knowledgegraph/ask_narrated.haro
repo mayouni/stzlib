@@ -1,0 +1,269 @@
+# ASKING A KNOWLEDGE GRAPH -- several patterns, one variable twice, and names it does not know (RADAR-KNOWFACTS-01).
+#
+# The facts are few and every expected answer was worked out by hand from them. The last scenario compares the
+# class with a slow solver written here, which tries every name for every variable and shares no code with it.
+#
+#   cd libraries/stzlib/base/test/knowledgegraph
+#   haro ask_narrated.haro      (STZ_ENGINE_DIR names the engine root)
+
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+func Farm
+	oFarm = new stzKnowledgeGraph("farm")
+	oFarm.AddFact("Dog", "is-a", "Animal")
+	oFarm.AddFact("Cat", "is-a", "Animal")
+	oFarm.AddFact("Oak", "is-a", "Plant")
+	oFarm.AddFact("Dog", "eats", "Meat")
+	oFarm.AddFact("Dog", "eats", "Bread")
+	oFarm.AddFact("Cat", "eats", "Fish")
+	oFarm.AddFact("Fish", "eats", "Fish")
+	oFarm.AddFact("Ali", "owns", "Dog")
+	oFarm.AddFact("Sara", "owns", "Cat")
+	return oFarm
+end
+
+Scenario("1. one pattern")
+Given("a farm of nine facts")
+oFarm = Farm()
+When("a true fact is asked in capital letters")
+Then("the answer is yes", oFarm.Query([ "Dog", "EATS", "Meat" ]), 1)
+Then("and as it was written", oFarm.Query([ "Dog", "eats", "Meat" ]), 1)
+Then("NEGATIVE: a false one is no", oFarm.Query([ "Cat", "EATS", "Meat" ]), 0)
+Then("NEGATIVE: a name the farm does not hold is no", oFarm.Query([ "Dog", "eats", "New York" ]), 0)
+When("one part is a variable")
+Then("the subject", @@(oFarm.Query([ "?x", "is-a", "animal" ])), '[ "Dog", "Cat" ]')
+Then("the object", @@(oFarm.Query([ "DOG", "eats", "?x" ])), '[ "Meat", "Bread" ]')
+Then("the relation", @@(oFarm.Query([ "Ali", "?how", "Dog" ])), '[ "owns" ]')
+When("two or three are")
+Then("rows, in the order the variables are written", @@(oFarm.Query([ "?who", "owns", "?what" ])),
+	'[ [ "Ali", "Dog" ], [ "Sara", "Cat" ] ]')
+Then("all that is known of the dog", @@(oFarm.Query([ "Dog", "?how", "?what" ])),
+	'[ [ "is-a", "Animal" ], [ "eats", "Meat" ], [ "eats", "Bread" ] ]')
+Then("every fact", Len(oFarm.Query([ "?a", "?b", "?c" ])), 9)
+When("one variable is written twice")
+Then("only what eats itself is answered", @@(oFarm.Query([ "?x", "eats", "?x" ])), '[ "Fish" ]')
+Then("whatever its capitals", @@(oFarm.Query([ "?X", "eats", "?x" ])), '[ "Fish" ]')
+Then("NEGATIVE: a lone ? is a new variable each time", Len(oFarm.Query([ "?", "eats", "?" ])), 4)
+EndScenario()
+
+Scenario("2. several patterns together")
+Given("the same farm")
+When("two patterns share a variable")
+Then("what each animal eats", @@(oFarm.QueryPath([ [ "?x", "is-a", "Animal" ], [ "?x", "eats", "?food" ] ])),
+	'[ [ "Dog", "Meat" ], [ "Dog", "Bread" ], [ "Cat", "Fish" ] ]')
+Then("one variable in all answers names", @@(oFarm.QueryPath([ [ "?x", "is-a", "Animal" ], [ "?x", "eats", "Fish" ] ])), '[ "Cat" ]')
+Then("the same, asked the other way round", @@(oFarm.QueryPath([ [ "?x", "eats", "Fish" ], [ "?x", "is-a", "Animal" ] ])), '[ "Cat" ]')
+When("three patterns make a chain, the linking one written last")
+Then("whose animal eats what", @@(oFarm.QueryPath([ [ "?who", "owns", "?pet" ], [ "?food", "eats", "?food" ], [ "?pet", "eats", "?food" ] ])),
+	'[ [ "Sara", "Cat", "Fish" ] ]')
+When("the patterns share nothing")
+Then("every combination is answered", Len(oFarm.QueryPath([ [ "?who", "owns", "?pet" ], [ "?x", "is-a", "?kind" ] ])), 6)
+When("no part is a variable")
+Then("yes when all are facts", oFarm.QueryPath([ [ "Ali", "owns", "Dog" ], [ "Dog", "eats", "Meat" ] ]), 1)
+Then("NEGATIVE: no when one is not", oFarm.QueryPath([ [ "Ali", "owns", "Dog" ], [ "Dog", "eats", "Fish" ] ]), 0)
+Then("a pattern that must hold beside a variable", @@(oFarm.QueryPath([ [ "Ali", "owns", "Cat" ], [ "?x", "is-a", "Animal" ] ])), "[ ]")
+Then("one pattern answers as Query does", @@(oFarm.QueryPath([ [ "?x", "is-a", "Animal" ] ])), '[ "Dog", "Cat" ]')
+Then("no pattern answers nothing", @@(oFarm.QueryPath([])), "[ ]")
+When("a pattern has two parts")
+tSaid = ""
+try
+	oFarm.QueryPath([ [ "?x", "eats" ] ])
+catch oErr
+	tSaid = String(oErr)
+end
+Then("it is refused in words", StzContains(tSaid, "three parts"), true)
+EndScenario()
+
+Scenario("3. what the graph does not know is named")
+Given("the same farm, and a law on a relation no fact uses")
+oFarm.ConstrainRelation("born-in", "unique")
+When("a relation is misspelled")
+vSaid = oFarm.QueryXT([ "?x", "eatz", "Meat" ])
+Then("nothing is answered", @@(vSaid[:answers]), "[ ]")
+Then("the relation is named with the nearest one", @@(vSaid[:unknown]),
+	'[ [ [ "name", "eatz" ], [ "kind", "relation" ], [ "nearest", "eats" ] ] ]')
+Then("in words", vSaid[:why], "No fact uses the relation 'eatz'. Did you mean 'eats'?")
+When("a name is misspelled")
+Then("it is named too", oFarm.QueryXT([ "Dogg", "eats", "?x" ])[:why], "The graph does not know 'dogg'. Did you mean 'dog'?")
+Then("nothing near is not invented", oFarm.QueryXT([ "Elephant", "eats", "?x" ])[:why], "The graph does not know 'elephant'.")
+When("everything is known and nothing fits")
+Then("that is said", oFarm.QueryXT([ "?x", "eats", "Oak" ])[:why], "Every name is known, and no recorded fact fits.")
+Then("a declared relation is known", @@(oFarm.QueryXT([ "?x", "born-in", "Oak" ])[:unknown]), "[ ]")
+When("there are answers")
+vSaid = oFarm.QueryPathXT([ [ "?x", "is-a", "Animal" ], [ "?x", "eats", "?Food" ] ])
+Then("the variables name the columns", @@(vSaid[:variables]), '[ "?x", "?food" ]')
+Then("there is no reason to give", vSaid[:why], "")
+Then("and the answers are those of QueryPath", Len(vSaid[:answers]), 3)
+EndScenario()
+
+Scenario("4. names are found quickly, and stay right when the graph changes")
+Given("a graph of 2,000 facts")
+oBig = new stzKnowledgeGraph("big")
+for i = 1 to 2000
+	oBig.AddFact("S" + String(i), "rel" + String(i % 10), "O" + String(i % 100))
+end
+When("a question with 20 answers is asked 20 times")
+nT = Clock()
+for i = 1 to 20
+	vGot = oBig.Query([ "?x", "rel1", "o1" ])
+end
+nSpent = (Clock() - nT) / ClocksPerSecond() / 20 * 1000
+? "    one question: " + String(nSpent) + " ms"
+Then("it has its 20 answers", Len(vGot), 20)
+Then("the last spelled as written", vGot[20], "S1901")
+Then("in under 20 ms", nSpent < 20, true)
+When("two patterns over the 2,000 facts are joined")
+nT = Clock()
+vGot = oBig.QueryPath([ [ "?a", "rel1", "?b" ], [ "?c", "rel1", "?b" ] ])
+nSpent = (Clock() - nT) / ClocksPerSecond()
+? "    the join: " + String(nSpent) + " s"
+Then("200 facts of 10 objects, 20 each, make 10 x 20 x 20 rows", Len(vGot), 4000)
+Then("in under 3 seconds", nSpent < 3, true)
+When("a node is removed and another added, so the count is the same")
+oFarm = Farm()
+xNode = oFarm.Node("dog")
+oFarm.RemoveNode("dog")
+oFarm.AddFact("Cow", "is-a", "Animal")
+Then("the later names still answer for themselves", oFarm.Node("sara")[:label], "Sara")
+Then("the new one too", oFarm.Node("COW")[:label], "Cow")
+bGone = false
+try
+	oFarm.Node("dog")
+catch oErr
+	bGone = true
+end
+Then("and the removed one is gone", bGone, true)
+When("a graph is copied and the copy changed")
+oCopy = oFarm
+oCopy.AddFact("Hen", "is-a", "Animal")
+Then("the copy knows the hen", oCopy.Query([ "Hen", "is-a", "Animal" ]), 1)
+Then("the original does not", oFarm.Query([ "Hen", "is-a", "Animal" ]), 0)
+Then("and still answers", oFarm.Node("cat")[:label], "Cat")
+When("two nodes are given one id by SetNodes, which checks nothing")
+oTwin = new stzGraph("twin")
+oTwin.SetNodes([ [ [:id, "a"], [:label, "first"], [:properties, []] ], [ [:id, "a"], [:label, "second"], [:properties, []] ] ])
+Then("the first is answered, as before", oTwin.Node("a")[:label], "first")
+EndScenario()
+
+# tries every name of the world for every variable
+func Slowly(pvtFacts, pvtNames, pvvPatterns, pvtVars)
+	vFound = []
+	nVars = Len(pvtVars)
+	nNames = Len(pvtNames)
+	nWays = 1
+	for i = 1 to nVars
+		nWays = nWays * nNames
+	end
+	for w = 0 to nWays - 1
+		vPick = []
+		nLeft = w
+		for i = 1 to nVars
+			nHere = nLeft % nNames
+			vPick + pvtNames[nHere + 1]
+			nLeft = (nLeft - nHere) / nNames
+			nLeft = Floor(nLeft)
+		end
+		bAll = true
+		nPats = Len(pvvPatterns)
+		for p = 1 to nPats
+			if bAll
+				tFact = ""
+				for j = 1 to 3
+					tPart = pvvPatterns[p][j]
+					for i = 1 to nVars
+						if tPart = pvtVars[i]
+							tPart = vPick[i]
+						end
+					end
+					tFact += tPart + "|"
+				end
+				if ring_find(pvtFacts, tFact) = 0
+					bAll = false
+				end
+			end
+		end
+		if bAll
+			tRow = ""
+			for i = 1 to nVars
+				tRow += vPick[i] + "|"
+			end
+			vFound + tRow
+		end
+	end
+	return Sort(vFound)
+end
+
+Scenario("5. the same answers as trying every name for every variable")
+Given("40 graphs of 12 made-up facts, and a question of 1 to 3 patterns for each")
+func Roll(pnSides)
+	$nRoll = ($nRoll * 1103 + 12345) % 65536
+	return ($nRoll % pnSides) + 1
+end
+$nRoll = 7
+nSame = 0
+nRowsSeen = 0
+for g = 1 to 40
+	vEnts = [ "a", "b", "c", "d", "e" ]
+	vRels = [ "r", "s" ]
+	oWorld = new stzKnowledgeGraph("w")
+	vFacts = []
+	for i = 1 to 12
+		tA = vEnts[Roll(5)]
+		tR = vRels[Roll(2)]
+		tB = vEnts[Roll(5)]
+		try
+			oWorld.AddFact(tA, tR, tB)
+			if ring_find(vFacts, tA + "|" + tR + "|" + tB + "|") = 0
+				vFacts + (tA + "|" + tR + "|" + tB + "|")
+			end
+		catch oErr
+		end
+	end
+	vEnds = [ "?x", "?y", "?z", "a", "b", "?x", "?y" ]
+	vMids = [ "r", "s", "?q", "r" ]
+	vPats = []
+	vVars = []
+	nPats = Roll(3)
+	for i = 1 to nPats
+		vOne = [ vEnds[Roll(7)], vMids[Roll(4)], vEnds[Roll(7)] ]
+		vPats + vOne
+		for j = 1 to 3
+			if Left(vOne[j], 1) = "?" and ring_find(vVars, vOne[j]) = 0
+				vVars + vOne[j]
+			end
+		end
+	end
+	vSlow = Slowly(vFacts, [ "a", "b", "c", "d", "e", "r", "s" ], vPats, vVars)
+	xFast = oWorld.QueryPath(vPats)
+	vFast = []
+	if IsList(xFast)
+		nMany = Len(xFast)
+		for i = 1 to nMany
+			if IsList(xFast[i])
+				tRow = ""
+				for j = 1 to Len(xFast[i])
+					tRow += xFast[i][j] + "|"
+				end
+				vFast + tRow
+			else
+				vFast + (xFast[i] + "|")
+			end
+		end
+	elseif xFast = 1
+		vFast + ""
+	end
+	vFast = Sort(vFast)
+	nRowsSeen += Len(vSlow)
+	if @@(vFast) = @@(vSlow)
+		nSame++
+	else
+		? "    differs on " + @@(vPats) + " fast " + @@(vFast) + " slow " + @@(vSlow)
+	end
+end
+? "    rows compared: " + String(nRowsSeen)
+Then("all 40 agree", nSame, 40)
+Then("and they are not all empty", nRowsSeen > 100, true)
+EndScenario()
+
+Summary()

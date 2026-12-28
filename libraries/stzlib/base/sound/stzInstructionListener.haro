@@ -82,6 +82,7 @@ class stzInstructionListener
 	@tHeard = ""
 	@nConfidence = 0.0f
 	@nPending = 0              # the row that waits for a yes
+	@nStale = 0                # 1 when words were set after Declare, and the lists must be made again
 
 	def init(ptLanguage)
 		@tLang = ptLanguage
@@ -148,11 +149,8 @@ class stzInstructionListener
 			vPhrases + tPhrase
 			vNew + [ tPhrase, vRow[2], nYes, 0.0f ]
 		end
-		if not @oEar.Accept(this._WithFillers(vPhrases))
-			return this._Refuse(@oEar.LastError())
-		end
-		if @tYes != ""
-			@oAnswer.Accept(this._WithFillers([ @tYes, @tNo ]))
+		if this._MakeLists(vPhrases) = 0
+			return 0
 		end
 		@vTable = this._Timed(vNew)
 		@nPending = 0
@@ -162,34 +160,37 @@ class stzInstructionListener
 
 	# Replaces the ordinary words that stand beside the instructions, for a setting or a language of the caller's.
 	#
-	#   warning    call it before Declare
+	#   returns    the listener itself, so calls chain; before or after Declare, the next Hear knows the words
 	#   see        SetAnswers
 	def SetFillers(pvWords)
 		@vFillers = pvWords
+		@nStale = 1
 		return this
 	end
 
 	# Adds ordinary words of a setting to those that stand beside the instructions.
 	#
-	#   returns    the listener itself, so calls chain
-	#   warning    call it before Declare. An ordinary phrase that sounds like an instruction belongs here: with
+	#   returns    the listener itself, so calls chain; before or after Declare, the next Hear knows the words
+	#   warning    an ordinary phrase that sounds like an instruction belongs here: with
 	#              "suis-moi" added, "suis-moi" is no longer heard as "suivant"
 	#   see        SetFillers
 	def AddFillers(pvWords)
 		for i = 1 to Len(pvWords)
 			@vFillers + pvWords[i]
 		end
+		@nStale = 1
 		return this
 	end
 
 	# Sets the words for yes and no, and the text that says an instruction back, in which @ is the phrase heard.
 	#
-	#   warning    call it before Declare
+	#   returns    the listener itself, so calls chain; before or after Declare, the next Hear knows the words
 	#   see        SaidBack
 	def SetAnswers(ptYes, ptNo, ptSaidBack)
 		@tYes = ptYes
 		@tNo = ptNo
 		@tSaidBack = ptSaidBack
+		@nStale = 1
 		return this
 	end
 
@@ -220,6 +221,15 @@ class stzInstructionListener
 		if Len(@vTable) = 0
 			this._Refuse("Hear: declare the instructions first")
 			return this._Outcome("silence")
+		end
+		if @nStale = 1
+			vPhrases = []
+			for i = 1 to Len(@vTable)
+				vPhrases + @vTable[i][1]
+			end
+			if this._MakeLists(vPhrases) = 0
+				return this._Outcome("silence")
+			end
 		end
 		nSpoken = StzSpokenSecondsOf(poSound)
 		if @nPending > 0
@@ -398,6 +408,20 @@ class stzInstructionListener
 			end
 		end
 		return false
+	end
+
+	# Gives both listeners their words: the instructions, or yes and no, with the fillers beside them.
+	def _MakeLists(pvPhrases)
+		if not @oEar.Accept(this._WithFillers(pvPhrases))
+			return this._Refuse(@oEar.LastError())
+		end
+		if @tYes != ""
+			if not @oAnswer.Accept(this._WithFillers([ @tYes, @tNo ]))
+				return this._Refuse(@oAnswer.LastError())
+			end
+		end
+		@nStale = 0
+		return 1
 	end
 
 	def _WithFillers(pvPhrases)

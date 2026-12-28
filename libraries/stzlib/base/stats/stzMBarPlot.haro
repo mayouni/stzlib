@@ -1,0 +1,853 @@
+﻿
+class stzMultiBarChart from stzMBarPlot
+end
+class stzMBarChart from stzMBarPlot
+end
+class stzMultiBarPlot from stzMBarPlot
+end
+# Draws several series of numbers over the same categories as grouped bars, with a legend.
+#
+# The data is a hash list of series, each series a hash list of category = number pairs, such as
+# :Sales = [ :Q1 = 25, :Q2 = 35 ]. Categories come from the first series. ToString draws one cluster
+# of bars per category with a different character for each series and a legend line; ToSVG and ToPNG
+# draw coloured bars and a legend, with no values above the bars. It inherits the axis, label and
+# size settings of stzBarPlot. The average line raises an error in every form, SetLegendLayout is
+# obeyed only by ToStringInRing, and AddValues draws nothing in the text picture; see the warnings.
+# Gallery: doc/gallery/stzMBarPlot/quarters.png (three series over four quarters), seen right by
+# stzlib-docs visual pass (a model reading the PNG), 2026-10-05, not a person; twoseries.png (two
+# series over six months), seen uncertain by the same pass because the legend touches the last bar;
+# terminal.txt is the text picture, read as text and judged right. The pixel labels are in lower
+# case, the text ones capitalised.
+#
+#   receiver   o1 = new stzMBarPlot([ :Sales = [ :Q1 = 25, :Q2 = 35 ], :Costs = [ :Q1 = 15, :Q2 = 20
+#              ] ])
+#   example    ? o1.SeriesCount()
+#              #--> 2
+#              ? @@( o1.Categories() )
+#              #--> [ "q1", "q2" ]
+#   see        stzBarPlot, stzHBarPlot
+class stzMBarPlot from stzBarPlot
+
+	# Multi-series data properties
+	@vSeriesData = []		# [ [:SeriesName = "Sales", :Values = [25,35,30,40], :Char = char(226) + char(150) + char(136)], ... ]
+	@xCategories = []		# ["Q1", "Q2", "Q3", "Q4"]
+	@xSeriesNames = []		# ["Sales", "Costs", "Profit"]
+	@xSeriesChars = []		# [char(226) + char(150) + char(136), char(226) + char(150) + char(146), char(226) + char(150) + char(147)]
+	@nSeries = 0
+	@nCategories = 0
+
+	# Multi-series display options
+	@bShowLegend = true
+	@tLegendLayout = :horizontal	# :Horizontal or :Vertical
+	@nSeriesSpace = 1		# Space between bars in same category
+	@nCategorySpace = 2		# Space between categories
+
+	# Default series characters
+	@xDefaultSeriesChars = [Char(226) + Char(150) + Char(136), Char(226) + Char(150) + Char(146), Char(226) + Char(150) + Char(147), Char(226) + Char(150) + Char(145), Char(226) + Char(150) + Char(140), Char(226) + Char(150) + Char(144), Char(226) + Char(150) + Char(128), Char(226) + Char(150) + Char(132)]
+
+	# Builds a grouped bar plot from series of category = number pairs; raises an error for any other data.
+	#
+	#   pxMultiSeriesData   The series, such as [ :Sales = [ :Q1 = 25, :Q2 = 35 ], :Costs = [ :Q1 =
+	#                       15, :Q2 = 20 ] ]
+	#   returns             nothing; the plot is built
+	#   note                a series that is not a hash list raises "Each series must be a hashlist
+	#                       of category:value pairs" and a negative or non-number value raises "All
+	#                       values must be positive numbers"
+	#   warning             Categories come from the first series only, so a later series with other
+	#                       category names is drawn under the first series' names
+	#   see                 SeriesNames, Categories, SeriesData
+	def init(pxMultiSeriesData)
+		if not IsList(pxMultiSeriesData)
+			StzRaise("Multi-series dataset must be a list")
+		end
+
+		_processMultiSeriesData(pxMultiSeriesData)
+		_calculateMultiSeriesMetrics()
+	end
+	# Draws the series as grouped bars with a legend on a new canvas and answers it, so the plot can become SVG or PNG.
+	#
+	#   pxOptions   A list of options [ :Width = , :Height = , :Title = , :Font = an stzFont, :Color
+	#               = , :Background = , :Grid = , :ShowAverage = , :Min = , :Max = ]
+	#   returns     an stzCanvas holding the picture
+	#   note        the legend is always drawn, no values are written above the bars, and
+	#               :ShowAverage = 1 adds an average line that the text picture cannot
+	#   warning     Only the series names, the categories and the values carry over to pixels, so
+	#               the legend switch, the bar characters, the spacing and the sizes set on this
+	#               object do not
+	#   see         ToSVG, ToPNG
+	#@ aka  -- the PIXEL tiers (GR6c) -------------------------------------------- Grouped bars: one cluster per category, one bar per series, with the legend a multi-series chart cannot be read without. Series names and categories come from the model, so the legend cannot go stale.
+	def ToCanvasQ(pxOptions)
+		xSeries = []
+		nL = Len(@vSeriesData)
+		for i = 1 to nL
+			tName = String(@xSeriesNames[i])
+			xSeries + [ tName, @vSeriesData[i][:values] ]
+		end
+		return StzPlotCanvasQ(:multibar, xSeries, @xCategories, pxOptions)
+	end
+	# Returns the grouped bars as SVG text, with no graphics device needed.
+	#
+	#   pxOptions   A list of options [ :Width = , :Height = , :Title = , :Font = an stzFont, ... ],
+	#               as for ToCanvasQ
+	#   returns     the SVG document as a string
+	#   note        the default size is 900 by 500 and text needs a Font
+	#   see         ToCanvasQ, ToPNG
+	def ToSVG(pxOptions)
+		# the canvas is TRANSIENT: its engine scene (a target texture on the GPU
+		# tier, vertex buffers, the command list) is freed once the answer is taken --
+		# a picture per call used to leave a texture live per call (found 2026-09-11)
+		oCv = this.ToCanvasQ(pxOptions)
+		tOut = oCv.ToSVG()
+		oCv.Free()
+		return tOut
+	end
+	# Draws the grouped bars on the graphics device and returns the PNG bytes, writing them to a file when a path is given.
+	#
+	#   ptPath      The file to write, or an empty text to write none
+	#   pxOptions   A list of options [ :Width = , :Height = , :Title = , :Font = an stzFont, ... ],
+	#               as for ToCanvasQ
+	#   returns     the PNG bytes as a string, empty when no device is available
+	#   see         ToSVG, ToCanvasQ
+	def ToPNG(ptPath, pxOptions)
+		# the canvas is TRANSIENT: its engine scene (a target texture on the GPU
+		# tier, vertex buffers, the command list) is freed once the answer is taken --
+		# a picture per call used to leave a texture live per call (found 2026-09-11)
+		oCv = this.ToCanvasQ(pxOptions)
+		tOut = oCv.ToPNG(ptPath)
+		oCv.Free()
+		return tOut
+	end
+	# --- Multi-Series Data Processing ---
+
+	def _processMultiSeriesData(pxData)
+		if not StzIsTrue(IsHashList(pxData))
+			StzRaise("Multi-series data must be a hashlist")
+		end
+
+		@vSeriesData = []
+		@xCategories = []
+		@xSeriesNames = []
+		@nSeries = 0
+
+		oData = new stzHashList(pxData)
+		@xSeriesNames = oData.Keys()
+		@nSeries = Len(@xSeriesNames)
+
+		# Process each series
+		for i = 1 to @nSeries
+			tSeriesName = @xSeriesNames[i]
+			xSeriesValues = oData.Value(i)
+
+			if not StzIsTrue(IsHashList(xSeriesValues))
+				StzRaise("Each series must be a hashlist of category:value pairs")
+			end
+
+			oSeriesData = new stzHashList(xSeriesValues)
+			xCategories = oSeriesData.Keys()
+			xValues = oSeriesData.Values()
+
+			# Validate all values are positive numbers
+			nValues1Len = Len(xValues)
+			for iLoopValues1 = 1 to nValues1Len
+				nVal = xValues[iLoopValues1]
+				if not IsNumber(nVal) or StzIsLess(nVal, 0)
+					StzRaise("All values must be positive numbers")
+				end
+			end
+
+			# Set categories from first series
+			if i = 1
+				@xCategories = xCategories
+				@nCategories = Len(@xCategories)
+			end
+
+			# Assign default character
+			tChar = @xDefaultSeriesChars[((i-1) % Len(@xDefaultSeriesChars)) + 1]
+
+			@vSeriesData + [
+				[:seriesname, tSeriesName],
+				[:categories, xCategories],
+				[:values, xValues],
+				[:char, tChar]
+			]
+		end
+	end
+	def _calculateMultiSeriesMetrics
+		# Find global max value across all series
+		@nMaxValue = 0
+		@nSum = 0
+		nTotalValues = 0
+
+		nSeriesData1Len = Len(@vSeriesData)
+		for iLoopSeriesData1 = 1 to nSeriesData1Len
+			xSeriesInfo = @vSeriesData[iLoopSeriesData1]
+			xValues = xSeriesInfo[:values]
+			nSeriesMax = Max(xValues)
+			nSeriesSum = @Sum(xValues)
+			
+			@nMaxValue = Max([@nMaxValue, nSeriesMax])
+			@nSum = StzPlus(@nSum, nSeriesSum)
+			nTotalValues += Len(xValues)
+		end
+
+		@nAverage = iff(nTotalValues > 0, StzDivide(@nSum, nTotalValues), 0)
+	end
+	# Sets the character each series is drawn with, in series order; a series whose entry is not a single character keeps its own.
+	#
+	#   xChars    A list of single characters, one per series, the extra ones being ignored
+	#   returns    nothing; the plot changes
+	#   note       the defaults are the block characters, cycling after eight series and a non-list
+	#              is ignored
+	#   see        SeriesData, SetBarsChars
+	# --- Configuration Methods ---
+	def SetSeriesChars(xChars)
+		if not IsList(xChars)
+			return
+		end
+
+		for i = 1 to Min([Len(xChars), @nSeries])
+			if StzIsTrue(IsChar(xChars[i]))
+				@vSeriesData[i][:char] = xChars[i]
+			end
+		end
+	end
+		# Sets the character each series is drawn with, under another name.
+		#
+		#   xChars    A list of single characters, one per series
+		#   returns    nothing; the plot changes
+		#   see        SetSeriesChars
+		def SetBarsChars(xChars)
+			this.SetSeriesChars(xChars)
+		end
+
+	# Sets how many blank columns separate the bars of one category.
+	#
+	#   xN         The number of blank columns, raised to 0 when negative
+	#   returns    nothing; the plot changes
+	#   note       with 0 the bars of a category touch and the default is 1
+	#   see        SetCategorySpace
+	def SetSeriesSpace(xN)
+		@nSeriesSpace = Max([0, xN])
+	end
+		# Sets how many blank columns separate the bars of one category, under the bar name.
+		#
+		#   xN         The number of blank columns, raised to 0 when negative
+		#   returns    nothing; the plot changes
+		#   see        SetSeriesSpace
+		def SetBarInterSpace(xN)
+			this.SetSeriesSpace(xN)
+		end
+		# Sets how many blank columns separate the bars of one category, under a shorter name.
+		#
+		#   xN         The number of blank columns, raised to 0 when negative
+		#   returns    nothing; the plot changes
+		#   see        SetSeriesSpace
+		def SetBarSpace(xN)
+			this.SetSeriesSpace(xN)
+		end
+		# Sets how many blank columns separate the bars of one category, in the other word order.
+		#
+		#   xN         The number of blank columns, raised to 0 when negative
+		#   returns    nothing; the plot changes
+		#   see        SetSeriesSpace
+		def SetInterBarSpace(xN)
+			this.SetSeriesSpace(xN)
+		end
+	# Sets how many blank columns separate one category's group of bars from the next.
+	#
+	#   xN         The number of blank columns, raised to 1 when smaller
+	#   returns    nothing; the plot changes
+	#   note       the default is 2
+	#   see        SetSeriesSpace
+	def SetCategorySpace(xN)
+		@nCategorySpace = Max([1, xN])
+	end
+		# Sets how many blank columns separate one category's group of bars from the next, under the longer name.
+		#
+		#   xN         The number of blank columns, raised to 1 when smaller
+		#   returns    nothing; the plot changes
+		#   see        SetCategorySpace
+		def SetCategoryInterSpace(xN)
+			this.SetCategorySpace(xN)
+		end
+	# Shows or hides the legend line that pairs each series' character with its name under the plot.
+	#
+	#   pxShow      1 to show the legend, 0 to hide it
+	#   returns    nothing; the plot changes
+	#   note       it is shown by default
+	#   see        AddLegend, SetLegendLayout
+	def SetLegend(pxShow)
+		@bShowLegend = StzIsTrue(pxShow)
+	end
+		# Shows the legend line that pairs each series' character with its name.
+		#
+		#   returns    nothing; the plot changes
+		#   see        SetLegend
+		def AddLegend
+			@bShowLegend = true
+		end
+	# Chooses whether the legend runs along one line or down one line per series, but only ToStringInRing obeys.
+	#
+	#   xLayout    The layout, in lower case: "horizontal", "vertical" or "h", "v" (or the symbols
+	#              :Horizontal and :Vertical)
+	#   returns    nothing; ToStringInRing changes
+	#   note       any other value raises "Incorrect legend layout value! Must be 'horizontal' or
+	#              'vertical'."
+	#   warning    ToString and the pixel output always draw the legend on one line, and
+	#              "Horizontal" or "H" with a capital raise the layout error
+	#   see        SetLegend, ToStringInRing
+	def SetLegendLayout(xLayout)
+		if not StzIsTrue(StzFindFirst(xLayout, [:horizontal, :vertical, "horizontal", "vertical", "h", "v"]))
+			StzRaise("Incorrect legend layout value! Must be 'horizontal' or 'vertical'.")
+		end
+
+		if xLayout = "horizontal" or xLayout = "h"
+				@tLegendLayout = :horizontal
+		else
+				@tLegendLayout = :vertical
+		end
+	end
+
+	# Raises the error "Unsupported feature in the current version." instead of drawing an average line.
+	#
+	#   pxShow      Ignored, since the call raises before reading it
+	#   returns    nothing; it always raises an error
+	#   note       the single-series plot has a working average line
+	#   warning    Raises an error for every argument: the average line was never built for grouped
+	#              bars
+	#   see        AddAverage
+	def SetAverage(pxShow)
+		StzRaise("Unsupported feature in the current version.")
+	end
+		# Raises the error "Unsupported feature in the current version." instead of drawing an average line, under the Line name.
+		#
+		#   pxShow      Ignored, since the call raises before reading it
+		#   returns    nothing; it always raises an error
+		#   warning    Raises an error for every argument
+		#   see        SetAverage
+		def SetAverageLine(pxShow)
+			this.SetAverage(pxShow)
+		end
+		# Raises the error "Unsupported feature in the current version." instead of drawing an average line.
+		#
+		#   returns    nothing; it always raises an error
+		#   warning    Raises an error whatever the data
+		#   see        SetAverage
+		def AddAverage
+			this.SetAverage(1)
+		end
+		# Raises the error "Unsupported feature in the current version." instead of drawing an average line, under the Line name.
+		#
+		#   returns    nothing; it always raises an error
+		#   warning    Raises an error whatever the data
+		#   see        AddAverage
+		def AddAverageLine
+			this.SetAverage(1)
+		end
+	# --- Multi-Series Layout Calculation ---
+
+	def _calculateMultiSeriesLayout
+		if @nSeries = 0 or @nCategories = 0
+			return []
+		end
+
+		# Calculate category group width
+		nBarsPerCategory = @nSeries
+		nCategoryGroupWidth = (nBarsPerCategory * @nBarWidth) + ((nBarsPerCategory - 1) * @nSeriesSpace)
+		
+		# Calculate total bars area width
+		nTotalBarsWidth = (@nCategories * nCategoryGroupWidth) + ((@nCategories - 1) * @nCategorySpace)
+		
+		# Calculate element widths for labels and values
+		xElementWidths = []
+		for i = 1 to @nCategories
+			nMaxWidth = nCategoryGroupWidth
+			
+			# Check category label width
+			if @bShowLabels and @bShowAxisLabels and i <= Len(@xCategories)
+				nLabelWidth = Min([Len(@xCategories[i]), @nMaxLabelWidth])
+				nMaxWidth = Max([nMaxWidth, nLabelWidth])
+			end
+			
+			# Check values width for this category
+			if @bShowValues or @bShowPercent
+				for j = 1 to @nSeries
+					if i <= Len(@vSeriesData[j][:values])
+						nValue = @vSeriesData[j][:values][i]
+						
+						if @bShowValues
+							nValueWidth = Len(StzRoundText(nValue))
+							nMaxWidth = Max([nMaxWidth, nValueWidth])
+						elseif @bShowPercent and StzIsLess(0, @nSum)
+							nPercent = StzDivide(StzTimes(nValue, 100), @nSum)
+							nValueWidth = Len(String(RoundN(nPercent, 1)) + "%")
+							nMaxWidth = Max([nMaxWidth, nValueWidth])
+						end
+					end
+				end
+			end
+			
+			xElementWidths + nMaxWidth
+		end
+		
+		# Calculate total width
+		nBaseWidth = @Sum(xElementWidths) + ((@nCategories - 1) * @nCategorySpace)
+		nTotalWidth = nBaseWidth + iff(@bShowVAxis, @nVAxisWidth + @nAxisPadding, 0) + 2
+		
+		# Add space for average value if shown
+		if @bShowAverage
+			nAvgValueWidth = Len(String(RoundN(@nAverage, 1)))
+			nTotalWidth = StzPlus(nTotalWidth, 2 + nAvgValueWidth)
+		end
+		
+		# Calculate legend dimensions
+		nLegendHeight = 0
+		nLegendWidth = 0
+		if @bShowLegend
+			if @tLegendLayout = :horizontal
+				nLegendHeight = 1
+				# Calculate total legend width: char(226) + char(150) + char(136) + char(226) + char(150) + char(136) + " SeriesName   " + char(226) + char(150) + char(146) + char(226) + char(150) + char(146) + " SeriesName   ..."
+				nLegendWidth = 0
+				for i = 1 to @nSeries
+					nLegendWidth += 3 + Len(@xSeriesNames[i])  # char(226) + char(150) + char(136) + char(226) + char(150) + char(136) + " SeriesName"
+					if i < @nSeries
+						nLegendWidth += 3  # "   " spacing
+					end
+				end
+			else  # Vertical
+				nLegendHeight = @nSeries
+				nLegendWidth = 0
+				nAcSeriesNames1Len = Len(@xSeriesNames)
+				for iLoopAcSeriesNames1 = 1 to nAcSeriesNames1Len
+					tName = @xSeriesNames[iLoopAcSeriesNames1]
+					nLegendWidth = Max([nLegendWidth, 3 + Len(tName)])
+				end
+			end
+		end
+		
+		# Calculate layout rows
+		nCurrentRow = 1
+		
+		# V-axis arrow row
+		if @bShowVAxis
+			nCurrentRow = 2
+		end
+		
+		# Values row
+		nValuesRow = 0
+		if @bShowValues or @bShowPercent
+			nValuesRow = nCurrentRow
+			nCurrentRow = StzPlus(nCurrentRow, 1)
+		end
+		
+		# Bars area
+		nBarsStartRow = nCurrentRow
+		nBarsEndRow = nCurrentRow + @nHeight - 1
+		nCurrentRow = nBarsEndRow + 1
+		
+		# H-axis row
+		nHAxisRow = 0
+		if @bShowHAxis
+			nHAxisRow = nCurrentRow
+			nCurrentRow += 1
+		end
+		
+		# Labels row
+		nLabelsRow = 0
+		if @bShowLabels and @bShowAxisLabels
+			nLabelsRow = nCurrentRow
+			nCurrentRow += 1
+		end
+		
+		# Legend row(s)
+		nLegendStartRow = 0
+		if @bShowLegend
+			nLegendStartRow = nCurrentRow + 1  # Add spacing line
+			nCurrentRow = nLegendStartRow + nLegendHeight
+		end
+		
+		# Total dimensions
+		nTotalHeight = nCurrentRow - 1
+		nTotalWidth = Max([nTotalWidth, nLegendWidth + 2])
+		
+		# Column positions
+		nVAxisCol = 1
+		nBarsStart = iff(@bShowVAxis, @nVAxisWidth + @nAxisPadding + 1, 1)
+		
+		return [
+			[:total_width, nTotalWidth],
+			[:total_height, nTotalHeight],
+			[:bars_start, nBarsStart],
+			[:bars_start_row, nBarsStartRow],
+			[:bars_end_row, nBarsEndRow],
+			[:h_axis_row, nHAxisRow],
+			[:values_row, nValuesRow],
+			[:labels_row, nLabelsRow],
+			[:legend_start_row, nLegendStartRow],
+			[:legend_height, nLegendHeight],
+			[:v_axis_col, nVAxisCol],
+			[:v_axis_start, iff(@bShowVAxis, 2, 1)],
+			[:bars_height, @nHeight],
+			[:element_widths, xElementWidths],
+			[:category_group_width, nCategoryGroupWidth]
+		]
+	end
+	# --- Multi-Series Drawing Methods ---
+
+	def _drawMultiSeriesBars(xPlaces)
+		if @nSeries = 0 or @nCategories = 0
+			return
+		end
+
+		nBarsStartRow = xPlaces[:bars_start_row]
+		nBarsEndRow = xPlaces[:bars_end_row]
+		nBarsHeight = xPlaces[:bars_height]
+		xElementWidths = xPlaces[:element_widths]
+		nCategoryGroupWidth = xPlaces[:category_group_width]
+		
+		nCurrentH = xPlaces[:bars_start]
+		
+		# Draw each category group
+		for nCat = 1 to @nCategories
+			nElementWidth = xElementWidths[nCat]
+			nGroupStartH = nCurrentH + Floor(StzDivide(nElementWidth - nCategoryGroupWidth, 2))
+			nBarH = nGroupStartH
+			
+			# Draw each series bar in this category
+			for nSer = 1 to @nSeries
+				xSeriesInfo = @vSeriesData[nSer]
+				xValues = xSeriesInfo[:values]
+				tBarChar = xSeriesInfo[:char]
+				
+				if nCat <= Len(xValues)
+					nValue = xValues[nCat]
+					
+					# Calculate bar height
+					nBarHeight = 0
+					if StzIsLess(0, @nMaxValue) and StzIsLess(0, nValue)
+						nBarHeight = Max([1, Ceil(StzDivide(StzTimes(nBarsHeight, nValue), @nMaxValue))])
+					end
+					
+					# Draw bar from bottom up
+					for j = 1 to nBarHeight
+						for k = 1 to @nBarWidth
+							nCol = nBarH + k - 1
+							nRow = nBarsEndRow - j + 1
+							_setChar(nRow, nCol, tBarChar)
+						end
+					end
+				end
+				
+				# Move to next series position
+				if nSer < @nSeries
+					nBarH += @nBarWidth + @nSeriesSpace
+				end
+			end
+			
+			# Move to next category
+			if nCat < @nCategories
+				nCurrentH += nElementWidth + @nCategorySpace
+			end
+		end
+	end
+	def _drawMultiSeriesValues(xPlaces)
+		if not (@bShowValues or @bShowPercent) or StzNumbersAreEqual(xPlaces[:values_row], 0)
+			return
+		end
+
+		nBarsStartRow = xPlaces[:bars_start_row]
+		nBarsHeight = xPlaces[:bars_height]
+		xElementWidths = xPlaces[:element_widths]
+		nCategoryGroupWidth = xPlaces[:category_group_width]
+		
+		nCurrentH = xPlaces[:bars_start]
+		
+		# Draw values for each category group
+		for nCat = 1 to @nCategories
+			nElementWidth = xElementWidths[nCat]
+			nGroupStartH = StzPlus(nCurrentH, Floor(StzDivide(StzMinus(nElementWidth, nCategoryGroupWidth), 2)))
+			nBarH = nGroupStartH
+			
+			# Draw values for each series in this category
+			for nSer = 1 to @nSeries
+				xSeriesInfo = @vSeriesData[nSer]
+				xValues = xSeriesInfo[:values]
+				
+				if nCat <= Len(xValues)
+					nValue = xValues[nCat]
+					
+					# Format value
+					tValue = ""
+					if @bShowValues
+						if StzIsTrue(IsInteger(nValue))
+
+							tValue = StzRoundText(nValue)
+						else
+							tValue = String(RoundN(nValue, 1))
+						end
+
+					elseif @bShowPercent and StzIsLess(0, @nSum)
+						nPercent = RoundN(StzDivide(StzTimes(nValue, 100), @nSum), 1)
+						tValue = String(nPercent) + "%"
+						xPercent = RoundN(StzDivide(StzTimes(nValue, 100), @nSum), 1)
+						xPercent = StzReplace(xPercent, ".0", "")
+						tValue = StzRoundText(xPercent) + "%"
+					end
+					
+					# Calculate bar height to position value above it
+					nBarHeight = 0
+					if StzIsLess(0, @nMaxValue) and StzIsLess(0, nValue)
+						nBarHeight = Max([1, Ceil(StzDivide(StzTimes(nBarsHeight, nValue), @nMaxValue))])
+					end
+					
+					# Position value above bar
+					nValueRow = StzMinus(StzMinus(StzPlus(nBarsStartRow, nBarsHeight), nBarHeight), 1)
+					if StzIsLess(nValueRow, 1)
+						nValueRow = 1
+					end
+					
+					# Center value over bar
+					nValueStart = StzPlus(nBarH, Floor(StzDivide(StzMinus(@nBarWidth, Len(tValue)), 2)))
+					
+					# Draw value
+					nLen = Len(tValue)
+					for j = 1 to nLen
+						if StzIsAtMost(StzMinus(StzPlus(nValueStart, j), 1), xPlaces[:total_width])
+							_setChar(nValueRow, StzMinus(StzPlus(nValueStart, j), 1), tValue[j])
+						end
+					end
+				end
+				
+				# Move to next series position
+				if StzIsLess(nSer, @nSeries)
+					nBarH = StzPlus(nBarH, StzPlus(@nBarWidth, @nSeriesSpace))
+				end
+			end
+			
+			# Move to next category
+			if StzIsLess(nCat, @nCategories)
+				nCurrentH = StzPlus(nCurrentH, StzPlus(nElementWidth, @nCategorySpace))
+			end
+		end
+	end
+
+	def _drawMultiSeriesLabels(xPlaces)
+		if not @bShowLabels or not @bShowAxisLabels or xPlaces[:labels_row] = 0
+			return
+		end
+
+		nLabelsRow = xPlaces[:labels_row]
+		xElementWidths = xPlaces[:element_widths]
+		nCurrentH = xPlaces[:bars_start]
+		
+		# Draw category labels
+		for i = 1 to @nCategories
+			if i <= Len(@xCategories)
+				tLabel = Capitalise(@xCategories[i])
+				nElementWidth = xElementWidths[i]
+				
+				# Truncate if needed
+				if Len(tLabel) > @nMaxLabelWidth
+					tLabel = Left(tLabel, @nMaxLabelWidth - 2) + ".."
+				end
+				
+				# Center label
+				nLabelStart = nCurrentH + Floor(StzDivide(nElementWidth - Len(tLabel), 2))
+				
+				# Draw label
+				nLen = Len(tLabel)
+				for j = 1 to nLen
+					_setChar(nLabelsRow, nLabelStart + j - 1, tLabel[j])
+				end
+			end
+			
+			# Move to next position
+			if i < @nCategories
+				nCurrentH += xElementWidths[i] + @nCategorySpace
+			end
+		end
+	end
+	def _drawLegend(xPlaces)
+		if not @bShowLegend or xPlaces[:legend_start_row] = 0
+			return
+		end
+
+		nStartRow = xPlaces[:legend_start_row]
+		
+
+		if @tLegendLayout = :horizontal
+			# Draw horizontal legend: char(226) + char(150) + char(136) + char(226) + char(150) + char(136) + " Series1   " + char(226) + char(150) + char(146) + char(226) + char(150) + char(146) + " Series2   ..."
+			nCol = 1
+			for i = 1 to @nSeries
+				xSeriesInfo = @vSeriesData[i]
+				tChar = xSeriesInfo[:char]
+				tName = Capitalise(xSeriesInfo[:seriesname])
+				
+				# Draw series character (doubled)
+				_setChar(nStartRow, nCol, tChar)
+				_setChar(nStartRow, nCol + 1, tChar)
+				
+				# Draw space and name
+				_setChar(nStartRow, nCol + 2, " ")
+				nLen = Len(tName)
+				for j = 1 to nLen
+					_setChar(nStartRow, nCol + 2 + j, tName[j])
+				end
+				
+				# Move to next series position
+				if i < @nSeries
+					nCol += 3 + nLen + 3  # chars + space + name + spacing
+				end
+			end
+		else
+			# Draw vertical legend
+			for i = 1 to @nSeries
+				xSeriesInfo = @vSeriesData[i]
+				tChar = xSeriesInfo[:char]
+				tName = Capitalise(xSeriesInfo[:seriesname])
+				nRow = StzMinus(StzPlus(nStartRow, i), 1)
+				
+				# Draw series character (doubled)
+				_setChar(nRow, 1, tChar)
+				_setChar(nRow, 2, tChar)
+				
+				# Draw space and name
+				_setChar(nRow, 3, " ")
+				nLen = Len(tName)
+				for j = 1 to nLen
+					_setChar(nRow, 3 + j, tName[j])
+				end
+			end
+		end
+	end
+	# Returns the grouped bars as text, one cluster per category, with the category names under them and the legend below.
+	#
+	#   returns    a multi-line string
+	#   note       values and percentages are not drawn here even after AddValues, and the legend is
+	#              always on one line
+	#   warning    Raises an error when the engine cannot render the plot
+	#   see        Show, ToStringInRing, ToSVG
+	# --- Override Main Methods ---
+	#@ aka  THE GROUPED PICTURE, rendered by the engine.
+	def ToString
+		if @nSeries = 0
+			return ""
+		end
+
+		# VALUES SERIES-MAJOR: series s, category c at s * nCategories + c
+		xFlat = []
+		for s = 1 to @nSeries
+			xV = @vSeriesData[s][:values]
+			for c = 1 to @nCategories
+				if c <= Len(xV)
+					xFlat + xV[c]
+				else
+					xFlat + 0
+				end
+			end
+		end
+
+		tSeries = ""
+		for i = 1 to Len(@xSeriesNames)
+			if i > 1
+				tSeries += Char(10)
+			end
+			tSeries += @xSeriesNames[i]
+		end
+
+		tCats = ""
+		for i = 1 to Len(@xCategories)
+			if i > 1
+				tCats += Char(10)
+			end
+			tCats += @xCategories[i]
+		end
+
+		vOpts = [
+			@nBarWidth, @nHeight, @nSeriesSpace, @nCategorySpace,
+			@nMaxLabelWidth, @nVAxisWidth, @nAxisPadding,
+			iff(@bShowHAxis, 1, 0), iff(@bShowVAxis, 1, 0),
+			iff(@bShowLabels, 1, 0), iff(@bShowAxisLabels, 1, 0),
+			iff(@bShowLegend, 1, 0)
+		]
+
+		# ONE GLYPH PER SERIES -- a list, so it cannot ride in the options with the
+		# single characters. Empty means the engine picks from its own palette.
+		tChars = ""
+		# the glyph lives on the SERIES, next to its name and its values
+		for i = 1 to @nSeries
+			if i > 1
+				tChars += Char(10)
+			end
+			tChars += @vSeriesData[i][:char]
+		end
+
+		tOut = StzEnginePlotMBar(xFlat, @nSeries, @nCategories,
+			tSeries, tCats, vOpts, tChars)
+		if not IsString(tOut) or tOut = ""
+			StzRaise("stzMBarPlot: the engine could not render this plot.")
+		end
+		return tOut
+	end
+	# Returns the grouped bars as text drawn by the Ring code the engine renderer was ported from.
+	#
+	#   returns    a multi-line string
+	#   note       it obeys SetLegendLayout, which ToString does not
+	#   see        ToString
+	#@ aka  The Ring renderer this was ported from, kept so the guard can prove the two agree character for character.
+	def ToStringInRing
+		if @nSeries = 0
+			return ""
+		end
+
+		xPlaces = _calculateMultiSeriesLayout()
+		_initCanvas(xPlaces[:total_width], xPlaces[:total_height])
+
+		_drawVAxis(xPlaces)
+		_drawHAxis(xPlaces)
+		_drawMultiSeriesBars(xPlaces)
+		_drawMultiSeriesValues(xPlaces)
+		_drawMultiSeriesLabels(xPlaces)
+		_drawLegend(xPlaces)
+
+		return _canvasToString()
+	end
+	# Returns the name of each series, in order, as the keys were stored.
+	#
+	#   returns    a list of text
+	#   note       the names come back in lower case and the picture capitalises them
+	#   see        Categories, SeriesData
+	# --- Multi-Series Accessors ---
+	def SeriesNames
+		return @xSeriesNames
+	end
+	# Returns the name of each category, taken from the first series.
+	#
+	#   returns    a list of text
+	#   note       the names come back in lower case and the picture capitalises them
+	#   see        SeriesNames, CategoryCount
+	def Categories
+		return @xCategories
+	end
+	# Returns one record per series holding its name, its categories, its values and its drawing character.
+	#
+	#   returns    a list of hash lists with the keys seriesname, categories, values and char
+	#   see        SeriesNames, SetSeriesChars
+	def SeriesData
+		return @vSeriesData
+	end
+	# Returns how many series the plot holds.
+	#
+	#   returns    a number
+	#   see        SeriesNames, CategoryCount
+	def SeriesCount
+		return @nSeries
+	end
+	# Returns how many categories the plot holds.
+	#
+	#   returns    a number
+	#   see        Categories, SeriesCount
+	def CategoryCount
+		return @nCategories
+	end
+end

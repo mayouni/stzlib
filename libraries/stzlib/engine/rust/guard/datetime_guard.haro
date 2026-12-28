@@ -10,7 +10,7 @@
 # The contract as datetime.zig writes it: a proleptic Gregorian calendar with any year of an i32; a time of day to the
 # millisecond, wrapping at midnight; Unix seconds in UTC, a negative timestamp answering no object; a date, a time and
 # a date-time cross as handles. A date, time or date-time that does not exist answers the null handle 0, and every
-# reader answers its neutral value for 0 (0, an empty text, the null handle), as stzDate.ring relies on. Clocks are read
+# reader answers its neutral value for 0 (0, an empty text, the null handle), as stzDate.haro relies on. Clocks are read
 # in UTC; for "now" this guard asserts shapes and ranges, never a value.
 #
 #   9  HANDLES: a second free releases nothing; the null handle 0 answers the neutral value; a freed object's handle,

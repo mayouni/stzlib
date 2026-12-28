@@ -1,0 +1,2148 @@
+﻿
+#TODO Make a bridge with stzLocale to let the stzDate class be locale-sensitive
+
+# Multi-language day names
+$vDayNames = [
+    [ :english, [ "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" ] ],
+    [ :french, [ "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche" ] ],
+    [ :arabic, [ "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد" ] ]
+]
+
+# Multi-language month names
+$vMonthNames = [
+    [ :english, [ "January", "February", "March", "April", "May", "June", 
+                 "July", "August", "September", "October", "November", "December" ] ],
+    [ :french, [ "Janvier", "Février", "Mars", "Avril", "Mai", "Juin",
+                "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre" ] ],
+    [ :arabic, [ "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+                "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر" ] ]
+]
+
+# Default language
+$tCurrentLanguage = :english
+
+$tDefaultDateFormat = "dd/MM/yyyy"
+$tDefaultTimeFormat = "hh:mm:ss"
+$tDefaultDateTimeFormat = "dd/MM/yyyy hh:mm:ss"
+
+$vDateFormats = [
+    [ :iso8601, "yyyy-MM-dd" ],
+    [ :european, "dd/MM/yyyy" ],
+    [ :american, "MM/dd/yyyy" ],
+    [ :compact, "ddMMyyyy" ],
+    [ :long, "dddd, MMMM d, yyyy" ]
+]
+
+$vTimeFormats = [
+    [ :standard, "hh:mm:ss" ],
+    [ :short, "hh:mm" ],
+    [ :withms, "hh:mm:ss.zzz" ],
+    [ :ampm, "h:mm:ss AP" ],
+    [ :military, "HH:mm:ss" ]
+]
+
+$vCommonDateParsers = [
+    [ "today", "NOW" ],
+    [ "yesterday", "NOW-1" ],
+    [ "tomorrow", "NOW+1" ]
+]
+
+$vRelativeDateKeywords = [
+    [ "next monday", "NEXT_MONDAY" ],
+    [ "last friday", "LAST_FRIDAY" ],
+    [ "end of month", "END_OF_MONTH" ],
+    [ "start of month", "START_OF_MONTH" ],
+    [ "end of year", "END_OF_YEAR" ],
+    [ "start of year", "START_OF_YEAR" ]
+]
+
+# Freezable wall-clock globals (see StzFreezeClock for full notes).
+# Must be initialised at module top-level so every later func sees them
+# as legitimate globals rather than uninitialised locals.
+$tStzFrozenDate = ""
+$tStzFrozenTime = ""
+
+func _DaysInMonth(nYear, nMonth)
+    xMonthDays = [31,28,31,30,31,30,31,31,30,31,30,31]
+    if StzNumbersAreEqual(nMonth, 2) and StzIsTrue(_IsLeapYear(nYear)) return 29 end
+    return xMonthDays[Floor(nMonth)]
+end
+func _IsLeapYear(nYear)
+    if StzNumbersAreEqual(StzRemainder(nYear, 400), 0) return 1 end
+    if StzNumbersAreEqual(StzRemainder(nYear, 100), 0) return 0 end
+    if StzNumbersAreEqual(StzRemainder(nYear, 4), 0) return 1 end
+    return 0
+end
+func _DateAddMonths(nYear, nMonth, nDay, nMonths)
+    nMonth = StzPlus(nMonth, nMonths)
+    while StzIsLess(12, nMonth)
+        nMonth = StzMinus(nMonth, 12)
+        nYear = StzPlus(nYear, 1)
+    end
+    while StzIsLess(nMonth, 1)
+        nMonth = StzPlus(nMonth, 12)
+        nYear = StzMinus(nYear, 1)
+    end
+    nMaxDay = _DaysInMonth(nYear, nMonth)
+    if StzIsLess(nMaxDay, nDay) nDay = nMaxDay end
+    return [nYear, nMonth, nDay]
+end
+func _DateAddYears(nYear, nMonth, nDay, nYears)
+    nYear = StzPlus(nYear, nYears)
+    nMaxDay = _DaysInMonth(nYear, nMonth)
+    if StzIsLess(nMaxDay, nDay) nDay = nMaxDay end
+    return [nYear, nMonth, nDay]
+end
+func _DateFormatString(nYear, nMonth, nDay, pxFormat)
+    nHandle = StzEngineDateNew(nYear, nMonth, nDay)
+    tDayName = StzEngineDateDayName(nHandle)
+    tMonthName = StzEngineDateMonthName(nHandle)
+    StzEngineDateFree(nHandle)
+
+    # Replace tokens by descending length into ASCII-safe placeholders
+    # (\x01..\x07) so a freshly-substituted name like "Wednesday" (which
+    # contains "d") doesn't get clobbered by the single-letter "d" pass.
+
+    tResult = pxFormat
+    tResult = StzReplace(tResult, "dddd", Char(1))
+    tResult = StzReplace(tResult, "ddd",  Char(2))
+    tResult = StzReplace(tResult, "dd",   Char(3))
+    tResult = StzReplace(tResult, "d",    Char(4))
+    tResult = StzReplace(tResult, "MMMM", Char(5))
+    tResult = StzReplace(tResult, "MMM",  Char(6))
+    tResult = StzReplace(tResult, "MM",   Char(7))
+    tResult = StzReplace(tResult, "M",    Char(8))
+    tResult = StzReplace(tResult, "yyyy", StzRoundText(nYear))
+    nYY = StzRemainder(nYear, 100)
+    tResult = StzReplace(tResult, "yy",   _PadLeft(StzRoundText(nYY), 2, "0"))
+
+    tResult = StzReplace(tResult, Char(1), tDayName)
+    tResult = StzReplace(tResult, Char(2), StzLeft(tDayName, 3))
+    tResult = StzReplace(tResult, Char(3), _PadLeft(StzRoundText(nDay), 2, "0"))
+    tResult = StzReplace(tResult, Char(4), StzRoundText(nDay))
+    tResult = StzReplace(tResult, Char(5), tMonthName)
+    tResult = StzReplace(tResult, Char(6), StzLeft(tMonthName, 3))
+    tResult = StzReplace(tResult, Char(7), _PadLeft(StzRoundText(nMonth), 2, "0"))
+    tResult = StzReplace(tResult, Char(8), StzRoundText(nMonth))
+    return tResult
+end
+func _PadLeft(xStr, nWidth, tPadChar)
+    while StzIsLess(Len(xStr), nWidth)
+        xStr = tPadChar + xStr
+    end
+    return xStr
+end
+# Turns the other-date argument of a comparison into a stzDate object without touching the argument.
+# The runtime builds `x = new stzDate(x)` into x before init reads it, and shares a list argument with the
+# caller, so the text is read into a local and the argument is never assigned to.
+func _StzDateArg(pxDate)
+    if IsObject(pxDate) and ring_classname(pxDate) = "stzdate"
+        return pxDate
+    end
+
+    tText = ""
+    if IsString(pxDate)
+        tText = pxDate
+    elseif IsList(pxDate) and Len(pxDate) = 3
+        if StzIsTrue(IsListOfNumbers(pxDate))
+            tText = StzRoundText(pxDate[1]) + "-" + StzRoundText(pxDate[2]) + "-" + StzRoundText(pxDate[3])
+        elseif StzIsTrue(IsHashList(pxDate)) and StzIsTrue(HasKeys(pxDate, [ :year, :month, :day ]))
+            tText = String(pxDate[:year]) + "-" + String(pxDate[:month]) + "-" + String(pxDate[:day])
+        end
+    end
+
+    if tText = ""
+        StzRaise("Parameter must be a stzDate object or date string")
+    end
+
+    oDate = new stzDate(tText)
+    return oDate
+end
+func _TodayYMD
+    # Honor the freezable wall-clock when set (see StzFreezeClock).
+    # Engine path is bypassed in that mode so snapshot tests stay
+    # deterministic across the entire stzDate surface (init(""),
+    # AddDays, Navigation methods, Age, etc., all of which route
+    # here rather than through StzSysDate).
+    if $tStzFrozenDate != ""
+        xTymdParts = ring_split($tStzFrozenDate, "/")
+        if Len(xTymdParts) = 3
+            return [ Number(xTymdParts[3]), Number(xTymdParts[2]), Number(xTymdParts[1]) ]
+        end
+    end
+
+    nHandle = StzEngineDateToday()
+    nY = StzEngineDateYear(nHandle)
+    nM = StzEngineDateMonth(nHandle)
+    nD = StzEngineDateDay(nHandle)
+    StzEngineDateFree(nHandle)
+    return [nY, nM, nD]
+end
+func _IsValidDate(nYear, nMonth, nDay)
+    if StzIsLess(nMonth, 1) or StzIsLess(12, nMonth) return 0 end
+    if StzIsLess(nDay, 1) or StzIsLess(_DaysInMonth(nYear, nMonth), nDay) return 0 end
+    return 1
+end
+func StzTimeStamp
+	return StzSysDate() + " " + StzSysTime()
+end
+	func TimeStamp
+		return StzTimeStamp()
+	end
+# Quick date creation functions
+func StzYesterday
+    return StzDateQ("").SubtractDaysQ(1).Content()
+end
+	func Yesterday
+		return StzYesterday()
+	end
+func StzTomorrow
+    return StzDateQ("").AddDaysQ(1).Content()
+end
+	func Tomorrow
+		return StzTomorrow()
+	end
+func StzStartOfWeek
+    oDate = StzDateQ("")
+    nDaysToSubtract = oDate.DayOfWeekN() - 1
+    return oDate.SubtractDaysQ(nDaysToSubtract).Content()
+end
+	func StartOfWeek
+		return StzStartOfWeek()
+	end
+func StzEndOfWeek
+    return StzDateQ(StzStartOfWeek()).AddDaysQ(6).Content()
+end
+	func EndOfWeek
+		return StzEndOfWeek()
+	end
+func StzStartOfMonth
+    oDate = StzDateQ("")
+    return StzDateQ("01/" + oDate.MonthNumberInString() + "/" + String(oDate.Year())).Content()
+end
+	func StartOfMonth
+		return StzStartOfMonth()
+	end
+func StzEndOfMonth
+    oDate = StzDateQ("")
+    nDays = oDate.DaysInMonthN()
+    return StzDateQ(String(nDays) + "/" + oDate.MonthNumberInString() + "/" + String(oDate.Year())).Content()
+end
+	func EndOfMonth
+		return StzEndOfMonth()
+	end
+
+#=== UTILITY FUNCTIONS ===#
+
+func StzGetDayByName(pxDayOfWeek)
+	return StzGetDayNameXT(pxDayOfWeek, :english)
+end
+	func GetDayByName(pxDayOfWeek)
+		return StzGetDayByName(pxDayOfWeek)
+	end
+func StzGetDayName(pxDayOfWeek)
+	return StzGetDayNameXT(pxDayOfWeek, :english)
+end
+	func GetDayName(pxDayOfWeek)
+		return StzGetDayName(pxDayOfWeek)
+	end
+func StzGetDayNameXT(pxDayOfWeek, tLanguage)
+    # a day or a month is asked for by its number; a text finds nothing
+    if IsString(pxDayOfWeek)
+        return ""
+    end
+
+    if tLanguage = ""
+        tLanguage = $tCurrentLanguage
+    end
+
+    nDayNames2Len = Len($vDayNames)
+    for iLoopDayNames2 = 1 to nDayNames2Len
+    	vLang = $vDayNames[iLoopDayNames2]
+        if vLang[1] = tLanguage
+            return vLang[2][Floor(pxDayOfWeek)]
+        end
+    end
+
+    nDayNames1Len = Len($vDayNames)
+    for iLoopDayNames1 = 1 to nDayNames1Len
+    	vLang = $vDayNames[iLoopDayNames1]
+        if vLang[1] = :english
+            return vLang[2][Floor(pxDayOfWeek)]
+        end
+    end
+end
+	func GetDayNameXT(pxDayOfWeek, tLanguage)
+		return StzGetDayNameXT(pxDayOfWeek, tLanguage)
+	end
+	func StzGetDayNameInLanguage(pxDayOfWeek, tLanguage)
+		return StzGetDayNameXT(pxDayOfWeek, tLanguage)
+	end
+	func GetDayNameInLanguage(pxDayOfWeek, tLanguage)
+		return StzGetDayNameXT(pxDayOfWeek, tLanguage)
+	end
+func StzGetMonthName(pxMonth)
+	return StzGetMonthNameInLanguage(pxMonth, :english)
+end
+	func GetMonthName(pxMonth)
+		return StzGetMonthName(pxMonth)
+	end
+func StzGetMonthNameInLanguage(pxMonth, tLanguage)
+    # a day or a month is asked for by its number; a text finds nothing
+    if IsString(pxMonth)
+        return ""
+    end
+
+    if tLanguage = ""
+        tLanguage = $tCurrentLanguage
+    end
+
+    nMonthNames2Len = Len($vMonthNames)
+    for iLoopMonthNames2 = 1 to nMonthNames2Len
+    	vLang = $vMonthNames[iLoopMonthNames2]
+        if vLang[1] = tLanguage
+            return vLang[2][Floor(pxMonth)]
+        end
+    end
+
+    nMonthNames1Len = Len($vMonthNames)
+    for iLoopMonthNames1 = 1 to nMonthNames1Len
+    	vLang = $vMonthNames[iLoopMonthNames1]
+        if vLang[1] = :english
+            return vLang[2][Floor(pxMonth)]
+        end
+    end
+end
+	func GetMonthNameInLanguage(pxMonth, tLanguage)
+		return StzGetMonthNameInLanguage(pxMonth, tLanguage)
+	end
+	func StzGetMonthNameXT(pxMonth, tLanguage)
+		return StzGetMonthNameInLanguage(pxMonth, tLanguage)
+	end
+	func GetMonthNameXT(pxMonth, tLanguage)
+		return StzGetMonthNameInLanguage(pxMonth, tLanguage)
+	end
+# --- Freezable wall-clock --------------------------------------------------
+# A small global lets tests and demos pin the wall clock to a known instant
+# so snapshot assertions (Today(), Now(), Date(), Time()) stay stable across
+# runs. The freeze ONLY affects code routed through the Stz wrappers below;
+# the underlying date()/time() builtins are never touched.
+#
+# Format is the canonical "YYYY-MM-DD HH:MM:SS". Either half may be empty
+# (e.g. just a date) in which case the other half falls back to live system
+# time. StzUnfreezeClock() restores live behaviour.
+#
+# Tests use it via the # @clock YYYY-MM-DD HH:MM:SS pragma honoured by the
+# modular test runner.
+
+func StzFreezeClock(xTimestamp)
+	# Accept "YYYY-MM-DD HH:MM:SS", "YYYY-MM-DD", or "HH:MM:SS".
+	xTimestamp = Trim(xTimestamp)
+	if xTimestamp = ""
+		StzUnfreezeClock()
+		return
+	end
+	xStzFcParts = ring_split(xTimestamp, " ")
+	if Len(xStzFcParts) >= 1 and StzLen(xStzFcParts[1]) >= 8 and StzMid(xStzFcParts[1], 5, 1) = "-"
+		# Date half -- convert from ISO YYYY-MM-DD to the runtime's DD/MM/YYYY.
+		tStzFcY = StzMid(xStzFcParts[1], 1, 4)
+		tStzFcM = StzMid(xStzFcParts[1], 6, 2)
+		tStzFcD = StzMid(xStzFcParts[1], 9, 2)
+		$tStzFrozenDate = tStzFcD + "/" + tStzFcM + "/" + tStzFcY
+	elseif Len(xStzFcParts) >= 1 and StzMid(xStzFcParts[1], 3, 1) = ":"
+		# First half is actually a time
+		$tStzFrozenTime = xStzFcParts[1]
+		return
+	end
+	if Len(xStzFcParts) >= 2
+		$tStzFrozenTime = xStzFcParts[2]
+	end
+end
+	func FreezeClock(xTimestamp)
+		StzFreezeClock(xTimestamp)
+	end
+func StzUnfreezeClock
+	$tStzFrozenDate = ""
+	$tStzFrozenTime = ""
+end
+	func UnfreezeClock
+		StzUnfreezeClock()
+	end
+func StzClockIsFrozen
+	return $tStzFrozenDate != "" or $tStzFrozenTime != ""
+end
+func StzSysDate
+	if $tStzFrozenDate != ""
+		return $tStzFrozenDate
+	end
+	return Date()
+end
+	func SysDate
+		return StzSysDate()
+	end
+	func StzDateSys
+		return StzSysDate()
+	end
+	func DateSys
+		return StzSysDate()
+	end
+func StzSysTime
+	if $tStzFrozenTime != ""
+		return $tStzFrozenTime
+	end
+	return Time()
+end
+	func SysTime
+		return StzSysTime()
+	end
+func StzAddDays(tDate, xN)
+	return AddDays(tDate, xN)
+end
+func StzDateQ(pxDate)
+    return new stzDate(pxDate)
+end
+# Bare ToDate helper: just builds a stzDate from any accepted form
+# and returns its canonical content. Symmetric with ToString /
+# ToInt / etc. helpers used across the narrative tests.
+func ToDate(pxDate)
+    return StzDateQ(pxDate).Content()
+end
+func StzNow
+	return StzSysDate() + " " + StzSysTime()
+end
+	func Now
+		return StzNow()
+	end
+func StzTodayQ
+    return StzDateQ(StzDateSys())
+end
+	func TodayQ
+		return StzTodayQ()
+	end
+	func StzToday
+		return StzTodayQ().ToString()
+	end
+	func Today
+		return StzToday()
+	end
+func StzIsDate(xStr)
+	xRx = rx(pat(:date))
+	return xRx.MatchFirst(xStr)
+end
+	func IsDate(xStr)
+		return StzIsDate(xStr)
+	end
+	func StzIsValidDate(xStr)
+		return StzIsDate(xStr)
+	end
+	func IsValidDate(xStr)
+		return StzIsDate(xStr)
+	end
+func StzDayOrdinalSuffix(nDay)
+    if StzNumbersAreEqual(StzRemainder(nDay, 10), 1) and not StzNumbersAreEqual(nDay, 11)
+        return "st"
+    elseif StzNumbersAreEqual(StzRemainder(nDay, 10), 2) and not StzNumbersAreEqual(nDay, 12)
+        return "nd"
+    elseif StzNumbersAreEqual(StzRemainder(nDay, 10), 3) and not StzNumbersAreEqual(nDay, 13)
+        return "rd"
+    else
+        return "th"
+    end
+end
+	func DayOrdinalSuffix(nDay)
+		return StzDayOrdinalSuffix(nDay)
+	end
+# Holds one calendar date (year, month, day) with no time of day, moves it by days, months or years, compares it and writes it in several formats.
+#
+# A stzDate is three numbers. Build it from a text (2026-03-15, 15/03/2026, 15.03.2026, 15032026,
+# today, in 3 days), from a list [ 2026, 3, 15 ], from a hash with :Year, :Month and :Day, or from
+# an empty text for today. A text with a 4-digit first part is read year-first, any other text day-
+# first, so 03/15/2026 raises. The Add and Subtract methods move the object itself and return
+# nothing (the Q forms answer the object so calls chain); the Next, Previous, Start and End methods
+# answer a text in dd/MM/yyyy and leave the object alone (their Q forms answer a copy). Measure with
+# DaysTo, WeeksTo, MonthsTo and YearsTo, compare with IsBefore, IsAfter, IsEqualTo and IsBetween,
+# and write it with ToString (dd/MM/yyyy), ToISO8601, ToAmerican, ToLong or ToStringXT with a format
+# such as yyyy-MM-dd. Dates before 1970 work, because the engine counts civil days and not Unix
+# seconds. Today follows StzFreezeClock, so a test can pin it. Known gaps today, each carried as a
+# warning on its method: MonthsTo, YearsTo, IsSameWeek, IsSameMonth, IsSameYear and IsBetween raise
+# for anything but a stzDate object; DaysTo and the Is comparisons overwrite a list or hash variable
+# of the caller; PreviousWeekday answers a Saturday from a Sunday; Age counts year numbers only; a
+# language given with a capital (French) falls back to English; a list or hash given to the
+# constructor is not validated.
+#
+#   receiver   o1 = new stzDate("2026-03-15")
+#   example    ? o1.AddDaysQ(3).ToISO8601()
+#              #--> 2026-03-18
+#   see        stzDateTime, stzTime, stzCalendar
+class stzDate from stzObject
+    @nYear
+    @nMonth
+    @nDay
+
+    	# Builds the date from a date text, a [ year, month, day ] list, a hash with :Year, :Month and :Day, or today when the text is empty.
+    	#
+    	#   pxDate     a date text such as 2026-03-15 or 15/03/2026, the words today, yesterday or
+    	#              tomorrow, a phrase such as in 3 days, a list [ 2026, 3, 15 ], or a hash [
+    	#              :Year = 2026, :Month = 3, :Day = 15 ]
+    	#   returns    nothing; the object is built
+    	#   note       text with 4 digits first is read year-first (yyyy-MM-dd, yyyy/M/d), otherwise
+    	#              day-first (dd/MM/yyyy, dd.MM.yyyy, ddMMyyyy); an empty text is today and
+    	#              follows StzFreezeClock; dates before 1970 are fine here, unlike stzDateTime
+    	#   warning    a text is checked (2026-02-30 raises Invalid date provided!) but a list or
+    	#              hash is not (13 as month is stored and IsValid answers FALSE); text with the
+    	#              month first such as 03/15/2026 is read day-first and raises; a number, or a
+    	#              list that is not 3 numbers, raises Can't create the stzDate object; a two-
+    	#              digit year (15-03-26) raises R41; a phrase with a unit other than day, week,
+    	#              month, year, decade or century leaves the date empty without an error
+    	#   see        SetDate, ParseStringDate
+    	def init(pxDate)
+		this.SetDate(pxDate)
+    	end
+	# Replaces the date by the one given in any form the constructor accepts, leaving the other fields of the object alone.
+	#
+	#   pxDate     a date text, a phrase such as tomorrow or in 2 weeks, a list [ y, m, d ] or a
+	#              hash with :Year, :Month and :Day
+	#   returns    nothing; the object changes in place
+	#   note       the same forms and rules as init
+	#   warning    a text with an impossible day (2026-02-30) raises Invalid date provided! only
+	#              AFTER the fields were overwritten, so the object keeps the invalid date; a phrase
+	#              with an unknown unit changes nothing
+	#   see        init, SetComponents
+	def SetDate(pxDate)
+	    if IsList(pxDate) and Len(pxDate) = 3
+	        if StzIsTrue(IsListOfNumbers(pxDate))
+		    @nYear = pxDate[1]
+		    @nMonth = pxDate[2]
+		    @nDay = pxDate[3]
+		    return
+
+	        elseif StzIsTrue(IsHashList(pxDate)) and StzIsTrue(HasKeys(pxDate, [ :year, :month, :day ]))
+		    @nYear = pxDate[:year]
+		    @nMonth = pxDate[:month]
+		    @nDay = pxDate[:day]
+		    return
+	        end
+	    end
+
+	    if not IsString(pxDate)
+	        StzRaise("Can't create the stzDate object! You must provide a string.")
+	    end
+
+	    tDate = StzLower(Trim(pxDate))
+	    nLenDate = Len(tDate)
+
+
+	    if tDate = ''
+	        xToday = _TodayYMD()
+	        @nYear = xToday[1]
+	        @nMonth = xToday[2]
+	        @nDay = xToday[3]
+	        return
+
+	    elseif tDate = "today"
+	        xToday = _TodayYMD()
+	        @nYear = xToday[1]
+	        @nMonth = xToday[2]
+	        @nDay = xToday[3]
+	        return
+
+	    elseif tDate = "yesterday"
+	        xToday = _TodayYMD()
+	        nHandle = StzEngineDateNew(xToday[1], xToday[2], xToday[3])
+	        nNew = StzEngineDateAddDays(nHandle, -1)
+	        @nYear = StzEngineDateYear(nNew)
+	        @nMonth = StzEngineDateMonth(nNew)
+	        @nDay = StzEngineDateDay(nNew)
+	        StzEngineDateFree(nNew)
+	        StzEngineDateFree(nHandle)
+	        return
+
+	    elseif tDate = "tomorrow"
+	        xToday = _TodayYMD()
+	        nHandle = StzEngineDateNew(xToday[1], xToday[2], xToday[3])
+	        nNew = StzEngineDateAddDays(nHandle, 1)
+	        @nYear = StzEngineDateYear(nNew)
+	        @nMonth = StzEngineDateMonth(nNew)
+	        @nDay = StzEngineDateDay(nNew)
+	        StzEngineDateFree(nNew)
+	        StzEngineDateFree(nHandle)
+	        return
+	    end
+
+	    if StzLeft(tDate, 3) = "in "
+	        xValueUnit = ExtractValueAndUnit(StzRight(tDate, StzLen(tDate) - 3))
+	        if not IsString(xValueUnit)
+	            nValue = xValueUnit[1]
+	            tUnit = xValueUnit[2]
+
+	            xToday = _TodayYMD()
+
+	            switch tUnit
+	                case "day"
+	                    nHandle = StzEngineDateNew(xToday[1], xToday[2], xToday[3])
+	                    nNew = StzEngineDateAddDays(nHandle, nValue)
+	                    @nYear = StzEngineDateYear(nNew)
+	                    @nMonth = StzEngineDateMonth(nNew)
+	                    @nDay = StzEngineDateDay(nNew)
+	                    StzEngineDateFree(nNew)
+	                    StzEngineDateFree(nHandle)
+	                case "days"
+	                    nHandle = StzEngineDateNew(xToday[1], xToday[2], xToday[3])
+	                    nNew = StzEngineDateAddDays(nHandle, nValue)
+	                    @nYear = StzEngineDateYear(nNew)
+	                    @nMonth = StzEngineDateMonth(nNew)
+	                    @nDay = StzEngineDateDay(nNew)
+	                    StzEngineDateFree(nNew)
+	                    StzEngineDateFree(nHandle)
+	                case "week"
+	                    nHandle = StzEngineDateNew(xToday[1], xToday[2], xToday[3])
+	                    nNew = StzEngineDateAddDays(nHandle, StzTimes(nValue, 7))
+	                    @nYear = StzEngineDateYear(nNew)
+	                    @nMonth = StzEngineDateMonth(nNew)
+	                    @nDay = StzEngineDateDay(nNew)
+	                    StzEngineDateFree(nNew)
+	                    StzEngineDateFree(nHandle)
+	                case "weeks"
+	                    nHandle = StzEngineDateNew(xToday[1], xToday[2], xToday[3])
+	                    nNew = StzEngineDateAddDays(nHandle, StzTimes(nValue, 7))
+	                    @nYear = StzEngineDateYear(nNew)
+	                    @nMonth = StzEngineDateMonth(nNew)
+	                    @nDay = StzEngineDateDay(nNew)
+	                    StzEngineDateFree(nNew)
+	                    StzEngineDateFree(nHandle)
+	                case "month"
+	                    xResult = _DateAddMonths(xToday[1], xToday[2], xToday[3], nValue)
+	                    @nYear = xResult[1]
+	                    @nMonth = xResult[2]
+	                    @nDay = xResult[3]
+	                case "months"
+	                    xResult = _DateAddMonths(xToday[1], xToday[2], xToday[3], nValue)
+	                    @nYear = xResult[1]
+	                    @nMonth = xResult[2]
+	                    @nDay = xResult[3]
+	                case "year"
+	                    xResult = _DateAddYears(xToday[1], xToday[2], xToday[3], nValue)
+	                    @nYear = xResult[1]
+	                    @nMonth = xResult[2]
+	                    @nDay = xResult[3]
+	                case "years"
+	                    xResult = _DateAddYears(xToday[1], xToday[2], xToday[3], nValue)
+	                    @nYear = xResult[1]
+	                    @nMonth = xResult[2]
+	                    @nDay = xResult[3]
+	                case "decade"
+	                    nHandle = StzEngineDateNew(xToday[1], xToday[2], xToday[3])
+	                    nNew = StzEngineDateAddDays(nHandle, StzTimes(nValue, 3650))
+	                    @nYear = StzEngineDateYear(nNew)
+	                    @nMonth = StzEngineDateMonth(nNew)
+	                    @nDay = StzEngineDateDay(nNew)
+	                    StzEngineDateFree(nNew)
+	                    StzEngineDateFree(nHandle)
+	                case "decades"
+	                    nHandle = StzEngineDateNew(xToday[1], xToday[2], xToday[3])
+	                    nNew = StzEngineDateAddDays(nHandle, StzTimes(nValue, 3650))
+	                    @nYear = StzEngineDateYear(nNew)
+	                    @nMonth = StzEngineDateMonth(nNew)
+	                    @nDay = StzEngineDateDay(nNew)
+	                    StzEngineDateFree(nNew)
+	                    StzEngineDateFree(nHandle)
+	                case "century"
+	                    nHandle = StzEngineDateNew(xToday[1], xToday[2], xToday[3])
+	                    nNew = StzEngineDateAddDays(nHandle, StzTimes(nValue, 36500))
+	                    @nYear = StzEngineDateYear(nNew)
+	                    @nMonth = StzEngineDateMonth(nNew)
+	                    @nDay = StzEngineDateDay(nNew)
+	                    StzEngineDateFree(nNew)
+	                    StzEngineDateFree(nHandle)
+	                case "centuries"
+	                    nHandle = StzEngineDateNew(xToday[1], xToday[2], xToday[3])
+	                    nNew = StzEngineDateAddDays(nHandle, StzTimes(nValue, 36500))
+	                    @nYear = StzEngineDateYear(nNew)
+	                    @nMonth = StzEngineDateMonth(nNew)
+	                    @nDay = StzEngineDateDay(nNew)
+	                    StzEngineDateFree(nNew)
+	                    StzEngineDateFree(nHandle)
+	            end
+	            return
+	        end
+	    end
+
+	    this.ParseStringDate(pxDate)
+
+	    if not StzIsTrue(_IsValidDate(@nYear, @nMonth, @nDay))
+	        StzRaise("Invalid date provided!")
+	    end
+	end
+    # Reads a text with the separators / - or . (or 8 digits as ddMMyyyy) into year, month and day, without checking ranges.
+    #
+    #   xDate      the date text to read, year-first when its first part is above 100, else day-
+    #              first
+    #   returns    nothing; the object changes in place
+    #   note       07/08/2001 is 7 August 2001
+    #   warning    does not check the parts: 2001-02-45 is stored and IsValid answers FALSE
+    #              afterwards; a text with no separator that is not 8 characters raises Cannot parse
+    #              date string; a two-digit year raises R41
+    #   see        SetDate
+    def ParseStringDate(xDate)
+        xDate = Trim(xDate)
+
+        xSeparators = ["/", "-", "."]
+        nSeparators1Len = Len(xSeparators)
+        for iLoopSeparators1 = 1 to nSeparators1Len
+        	tSep = xSeparators[iLoopSeparators1]
+            if StzFindFirst(tSep, xDate) > 0
+                xParts = @Split(xDate, tSep)
+                if Len(xParts) = 3
+                    nA = Number(xParts[1])
+                    nB = Number(xParts[2])
+                    nC = Number(xParts[3])
+
+                    if StzIsLess(100, nA)
+                        @nYear = nA
+                        @nMonth = nB
+                        @nDay = nC
+                        return
+                    end
+
+                    if nC > 100
+                        if nA > 12
+                            @nDay = nA
+                            @nMonth = nB
+                            @nYear = nC
+                        else
+                            @nDay = nA
+                            @nMonth = nB
+                            @nYear = nC
+                        end
+                        return
+                    end
+                end
+            end
+        end
+
+        if StzLen(xDate) = 8
+            nA = Number(StzLeft(xDate, 2))
+            nB = Number(StzRight(StzLeft(xDate, 4), 2))
+            nC = Number(StzRight(xDate, 4))
+            if nC > 100
+                @nDay = nA
+                @nMonth = nB
+                @nYear = nC
+                return
+            end
+        end
+
+        StzRaise("Cannot parse date string: " + xDate)
+    end
+    # Moves the date forward by n days, or back when n is negative.
+    #
+    #   nDays      the number of days to add, a fraction is dropped
+    #   returns    nothing; the object changes in place
+    #   note       AddDaysQ answers the object so calls chain; dates before 1970 are fine
+    #   see        SubtractDays, AddWeeks, AddMonths
+    #@ aka  ENHANCED ARITHMETIC OPERATIONS
+    def AddDays(nDays)
+        nHandle = StzEngineDateNew(@nYear, @nMonth, @nDay)
+        nNew = StzEngineDateAddDays(nHandle, nDays)
+        @nYear = StzEngineDateYear(nNew)
+        @nMonth = StzEngineDateMonth(nNew)
+        @nDay = StzEngineDateDay(nNew)
+        StzEngineDateFree(nNew)
+        StzEngineDateFree(nHandle)
+    end
+	    def AddDaysQ(nDays)
+	        this.AddDays(nDays)
+	        return this
+	    end
+    # Moves the date forward by n weeks of 7 days, or back when n is negative.
+    #
+    #   nWeeks     the number of weeks to add
+    #   returns    nothing; the object changes in place
+    #   note       AddWeeksQ answers the object so calls chain
+    #   see        SubtractWeeks, AddDays
+    def AddWeeks(nWeeks)
+        this.AddDays(StzTimes(nWeeks, 7))
+    end
+	    def AddWeeksQ(nWeeks)
+	        this.AddWeeks(nWeeks)
+	        return this
+	    end
+    # Moves the date forward by n calendar months, or back when n is negative, cutting the day to the end of a shorter month.
+    #
+    #   nMonths    the number of whole months to add
+    #   returns    nothing; the object changes in place
+    #   note       31 January plus 1 month is 28 February; AddMonthsQ answers the object so calls
+    #              chain
+    #   warning    a fractional count such as 0.5 leaves a non-integer month in the date
+    #              (2026-3.50-15)
+    #   see        SubtractMonths, AddYears
+    def AddMonths(nMonths)
+        xResult = _DateAddMonths(@nYear, @nMonth, @nDay, nMonths)
+        @nYear = xResult[1]
+        @nMonth = xResult[2]
+        @nDay = xResult[3]
+    end
+	    def AddMonthsQ(nMonths)
+	        this.AddMonths(nMonths)
+	        return this
+	    end
+    # Moves the date forward by n calendar years, or back when n is negative, keeping 29 February only in leap years.
+    #
+    #   nYears     the number of whole years to add
+    #   returns    nothing; the object changes in place
+    #   note       29 February 2024 plus 1 year is 28 February 2025; AddYearsQ answers the object so
+    #              calls chain
+    #   warning    a fractional count such as 0.5 leaves a non-integer year in the date
+    #              (2026.50-03-15)
+    #   see        SubtractYears, AddMonths
+    def AddYears(nYears)
+        xResult = _DateAddYears(@nYear, @nMonth, @nDay, nYears)
+        @nYear = xResult[1]
+        @nMonth = xResult[2]
+        @nDay = xResult[3]
+    end
+	    def AddYearsQ(nYears)
+	        this.AddYears(nYears)
+	        return this
+	    end
+    # Moves the date back by n days, or forward when n is negative.
+    #
+    #   nDays      the number of days to subtract
+    #   returns    nothing; the object changes in place
+    #   note       SubtractDaysQ answers the object so calls chain
+    #   see        AddDays, SubtractWeeks
+    def SubtractDays(nDays)
+        this.AddDays(-nDays)
+    end
+	    def SubtractDaysQ(nDays)
+	        this.SubtractDays(nDays)
+	        return this
+	    end
+    # Moves the date back by n weeks of 7 days, or forward when n is negative.
+    #
+    #   nWeeks     the number of weeks to subtract
+    #   returns    nothing; the object changes in place
+    #   note       SubtractWeeksQ answers the object so calls chain
+    #   see        AddWeeks, SubtractDays
+    def SubtractWeeks(nWeeks)
+        this.AddDays(StzTimes(-nWeeks, 7))
+    end
+	    def SubtractWeeksQ(nWeeks)
+	        this.SubtractWeeks(nWeeks)
+	        return this
+	    end
+    # Moves the date back by n calendar months, or forward when n is negative, cutting the day to the end of a shorter month.
+    #
+    #   nMonths    the number of whole months to subtract
+    #   returns    nothing; the object changes in place
+    #   note       31 March minus 1 month is 28 February; SubtractMonthsQ answers the object so
+    #              calls chain
+    #   warning    a fractional count leaves a non-integer month in the date
+    #   see        AddMonths, SubtractYears
+    def SubtractMonths(nMonths)
+        this.AddMonths(-nMonths)
+    end
+	    def SubtractMonthsQ(nMonths)
+	        this.SubtractMonths(nMonths)
+	        return this
+	    end
+    # Moves the date back by n calendar years, or forward when n is negative, keeping 29 February only in leap years.
+    #
+    #   nYears     the number of whole years to subtract
+    #   returns    nothing; the object changes in place
+    #   note       SubtractYearsQ answers the object so calls chain
+    #   warning    a fractional count leaves a non-integer year in the date
+    #   see        AddYears, SubtractMonths
+    def SubtractYears(nYears)
+        this.AddYears(-nYears)
+    end
+	    def SubtractYearsQ(nYears)
+	        this.SubtractYears(nYears)
+	        return this
+	    end
+
+# Returns the day after the date as dd/MM/yyyy text, leaving the object unchanged.
+#
+#   returns    a date text such as 16/03/2026
+#   note       European order whatever the object holds; AddDays moves the object itself
+#   see        PreviousDay, NextWeekday
+#@ aka  SMART NAVIGATION METHODS
+def NextDay
+	oCopy = this.Copy()
+	oCopy.AddDays(1)
+	return oCopy.Date()
+end
+# Returns the day before the date as dd/MM/yyyy text, leaving the object unchanged.
+#
+#   returns    a date text such as 14/03/2026
+#   note       European order; SubtractDays moves the object itself
+#   see        NextDay, PreviousWeekday
+def PreviousDay
+	oCopy = this.Copy()
+	oCopy.SubtractDays(1)
+	return oCopy.Date()
+end
+# Returns the next Monday-to-Friday day after the date as dd/MM/yyyy text, skipping the weekend.
+#
+#   returns    a date text such as 16/03/2026
+#   note       a Friday, Saturday or Sunday gives the following Monday; the object is unchanged
+#   see        PreviousWeekday, NextMonday
+def NextWeekday
+    nCurrentDay = this.DayOfWeek()
+    oCopy = this.Copy()
+
+    if nCurrentDay < 5
+        oCopy.AddDays(1)
+    else
+        oCopy.AddDays(8 - nCurrentDay)
+    end
+    return oCopy.ToString()
+end
+# Returns the day before the date as dd/MM/yyyy text, meant to skip the weekend, leaving the object unchanged.
+#
+#   returns    a date text such as 06/03/2026
+#   note       a Monday gives the Friday before it, a Tuesday to Saturday gives the day before
+#   warning    a Sunday gives the Saturday before it (08/03/2026 gives 07/03/2026) because only a
+#              Monday steps back 3 days
+#   see        NextWeekday, PreviousDay
+def PreviousWeekday
+    nCurrentDay = this.DayOfWeek()
+    oCopy = this.Copy()
+
+    if nCurrentDay = 7
+        oCopy.SubtractDays(2)
+    elseif nCurrentDay > 1
+        oCopy.SubtractDays(1)
+    else
+        oCopy.SubtractDays(3)
+    end
+    return oCopy.ToString()
+end
+# Returns the first Monday strictly after the date as dd/MM/yyyy text, leaving the object unchanged.
+#
+#   returns    a date text such as 16/03/2026
+#   note       a Monday gives the Monday a week later
+#   see        NextWeekday
+def NextMonday
+    nDaysToAdd = 8 - this.DayOfWeek()
+    if nDaysToAdd = 8
+        nDaysToAdd = 7
+    end
+
+    oCopy = this.Copy()
+    oCopy.AddDays(nDaysToAdd)
+    return oCopy.ToString()
+end
+# Returns the first day of the date's month as dd/MM/yyyy text, leaving the object unchanged.
+#
+#   returns    a date text such as 01/03/2026
+#   note       same answer as StartOfMonth
+#   see        LastDayOfMonth, StartOfMonth
+def FirstDayOfMonth
+    oCopy = this.Copy()
+    oCopy.SetDate([ @nYear, @nMonth, 1 ])
+    return oCopy.ToString()
+end
+# Returns the last day of the date's month as dd/MM/yyyy text, leaving the object unchanged.
+#
+#   returns    a date text such as 31/03/2026
+#   note       leap years are honoured: 29/02/2024
+#   see        FirstDayOfMonth, EndOfMonth
+def LastDayOfMonth
+    oCopy = this.Copy()
+    oCopy.SetDate([ @nYear, @nMonth, _DaysInMonth(@nYear, @nMonth) ])
+    return oCopy.ToString()
+end
+# Returns the first day of the date's month as dd/MM/yyyy text; the Q form answers a new date object instead.
+#
+#   returns    a date text such as 01/03/2026
+#   note       StartOfMonthQ answers a copy and leaves the object unchanged, like the text form
+#   see        EndOfMonth, FirstDayOfMonth
+def StartOfMonth
+    oCopy = this.Copy()
+    oCopy.SetDate([ @nYear, @nMonth, 1 ])
+    return oCopy.ToString()
+end
+    def StartOfMonthQ
+        oCopy = this.Copy()
+        oCopy.SetDate([ @nYear, @nMonth, 1 ])
+        return oCopy
+    end
+# Returns the last day of the date's month as dd/MM/yyyy text; the Q form answers a new date object instead.
+#
+#   returns    a date text such as 31/03/2026
+#   note       EndOfMonthQ answers a copy and leaves the object unchanged
+#   see        StartOfMonth, LastDayOfMonth
+def EndOfMonth
+    oCopy = this.Copy()
+    oCopy.SetDate([ @nYear, @nMonth, _DaysInMonth(@nYear, @nMonth) ])
+    return oCopy.ToString()
+end
+    def EndOfMonthQ
+        oCopy = this.Copy()
+        oCopy.SetDate([ @nYear, @nMonth, _DaysInMonth(@nYear, @nMonth) ])
+        return oCopy
+    end
+# Returns 1 January of the date's year as dd/MM/yyyy text; the Q form answers a new date object instead.
+#
+#   returns    a date text such as 01/01/2026
+#   note       StartOfYearQ answers a copy and leaves the object unchanged
+#   see        EndOfYear, StartOfMonth
+def StartOfYear
+    oCopy = this.Copy()
+    oCopy.SetDate([ @nYear, 1, 1 ])
+    return oCopy.ToString()
+end
+    def StartOfYearQ
+        oCopy = this.Copy()
+        oCopy.SetDate([ @nYear, 1, 1 ])
+        return oCopy
+    end
+# Returns 31 December of the date's year as dd/MM/yyyy text; the Q form answers a new date object instead.
+#
+#   returns    a date text such as 31/12/2026
+#   note       EndOfYearQ answers a copy and leaves the object unchanged
+#   see        StartOfYear, EndOfMonth
+def EndOfYear
+    oCopy = this.Copy()
+    oCopy.SetDate([ @nYear, 12, 31 ])
+    return oCopy.ToString()
+end
+    def EndOfYearQ
+        oCopy = this.Copy()
+        oCopy.SetDate([ @nYear, 12, 31 ])
+        return oCopy
+    end
+# Returns the first day of the following month as dd/MM/yyyy text, leaving the object unchanged.
+#
+#   returns    a date text such as 01/04/2026
+#   note       the Q form answers a new date object
+#   see        DayBeforeMonthStart, NextStartOfMonth
+def DayAfterMonthEnd
+    oCopy = this.Copy()
+    oCopy.SetDate([ @nYear, @nMonth, _DaysInMonth(@nYear, @nMonth) ])
+    oCopy.AddDays(1)
+    return oCopy.ToString()
+end
+    def DayAfterMonthEndQ
+        oCopy = this.Copy()
+        oCopy.SetDate([ @nYear, @nMonth, _DaysInMonth(@nYear, @nMonth) ])
+        oCopy.AddDays(1)
+        return oCopy
+    end
+# Returns the last day of the previous month as dd/MM/yyyy text, leaving the object unchanged.
+#
+#   returns    a date text such as 28/02/2026
+#   note       the Q form answers a new date object
+#   see        DayAfterMonthEnd, PreviousEndOfMonth
+def DayBeforeMonthStart
+    oCopy = this.Copy()
+    oCopy.SetDate([ @nYear, @nMonth, 1 ])
+    oCopy.SubtractDays(1)
+    return oCopy.ToString()
+end
+    def DayBeforeMonthStartQ
+        oCopy = this.Copy()
+        oCopy.SetDate([ @nYear, @nMonth, 1 ])
+        oCopy.SubtractDays(1)
+        return oCopy
+    end
+# Returns 1 January of the following year as dd/MM/yyyy text, leaving the object unchanged.
+#
+#   returns    a date text such as 01/01/2027
+#   note       the Q form answers a new date object
+#   see        DayBeforeYearStart
+def DayAfterYearEnd
+    oCopy = this.Copy()
+    oCopy.SetDate([ @nYear, 12, 31 ])
+    oCopy.AddDays(1)
+    return oCopy.ToString()
+end
+    def DayAfterYearEndQ
+        oCopy = this.Copy()
+        oCopy.SetDate([ @nYear, 12, 31 ])
+        oCopy.AddDays(1)
+        return oCopy
+    end
+# Returns 31 December of the previous year as dd/MM/yyyy text, leaving the object unchanged.
+#
+#   returns    a date text such as 31/12/2025
+#   note       the Q form answers a new date object
+#   see        DayAfterYearEnd
+def DayBeforeYearStart
+    oCopy = this.Copy()
+    oCopy.SetDate([ @nYear, 1, 1 ])
+    oCopy.SubtractDays(1)
+    return oCopy.ToString()
+end
+    def DayBeforeYearStartQ
+        oCopy = this.Copy()
+        oCopy.SetDate([ @nYear, 1, 1 ])
+        oCopy.SubtractDays(1)
+        return oCopy
+    end
+# Returns the last day of the month after the date's month as dd/MM/yyyy text, leaving the object unchanged.
+#
+#   returns    a date text such as 30/04/2026
+#   note       the Q form answers a new date object
+#   see        PreviousEndOfMonth, EndOfMonth
+def NextEndOfMonth
+    oCopy = this.Copy()
+    oCopy.AddMonths(1)
+    oCopy.SetDate([ oCopy.Year(), oCopy.MonthN(), oCopy.DaysInMonthN() ])
+    return oCopy.ToString()
+end
+    def NextEndOfMonthQ
+        oCopy = this.Copy()
+        oCopy.AddMonths(1)
+        oCopy.SetDate([ oCopy.Year(), oCopy.MonthN(), oCopy.DaysInMonthN() ])
+        return oCopy
+    end
+# Returns the last day of the month before the date's month as dd/MM/yyyy text, leaving the object unchanged.
+#
+#   returns    a date text such as 28/02/2026
+#   note       the Q form answers a new date object
+#   see        NextEndOfMonth, EndOfMonth
+def PreviousEndOfMonth
+    oCopy = this.Copy()
+    oCopy.SubtractMonths(1)
+    oCopy.SetDate([ oCopy.Year(), oCopy.MonthN(), oCopy.DaysInMonthN() ])
+    return oCopy.ToString()
+end
+    def PreviousEndOfMonthQ
+        oCopy = this.Copy()
+        oCopy.SubtractMonths(1)
+        oCopy.SetDate([ oCopy.Year(), oCopy.MonthN(), oCopy.DaysInMonthN() ])
+        return oCopy
+    end
+# Returns the first day of the month after the date's month as dd/MM/yyyy text, leaving the object unchanged.
+#
+#   returns    a date text such as 01/04/2026
+#   note       the Q form answers a new date object
+#   see        PreviousStartOfMonth, StartOfMonth
+def NextStartOfMonth
+    oCopy = this.Copy()
+    oCopy.AddMonths(1)
+    oCopy.SetDate([ oCopy.Year(), oCopy.MonthN(), 1 ])
+    return oCopy.ToString()
+end
+    def NextStartOfMonthQ
+        oCopy = this.Copy()
+        oCopy.AddMonths(1)
+        oCopy.SetDate([ oCopy.Year(), oCopy.MonthN(), 1 ])
+        return oCopy
+    end
+# Returns the first day of the month before the date's month as dd/MM/yyyy text, leaving the object unchanged.
+#
+#   returns    a date text such as 01/02/2026
+#   note       the Q form answers a new date object
+#   see        NextStartOfMonth, StartOfMonth
+def PreviousStartOfMonth
+    oCopy = this.Copy()
+    oCopy.SubtractMonths(1)
+    oCopy.SetDate([ oCopy.Year(), oCopy.MonthN(), 1 ])
+    return oCopy.ToString()
+end
+    def PreviousStartOfMonthQ
+        oCopy = this.Copy()
+        oCopy.SubtractMonths(1)
+        oCopy.SetDate([ oCopy.Year(), oCopy.MonthN(), 1 ])
+        return oCopy
+    end
+# Returns the middle day of the date's month, the day number rounded up from half the month length, as dd/MM/yyyy text.
+#
+#   returns    a date text such as 16/03/2026
+#   note       the 16th for 31 days, the 15th for 30 days and for 29 days, the 14th for 28 days; the
+#              object is unchanged
+#   see        StartOfMonth, EndOfMonth
+def MidMonth
+    oCopy = this.Copy()
+    nMid = Ceil(StzDivide(oCopy.DaysInMonthN(), 2))
+    oCopy.SetDate([ oCopy.Year(), oCopy.MonthN(), nMid ])
+    return oCopy.ToString()
+end
+    def MidMonthQ
+        oCopy = this.Copy()
+        nMid = Ceil(StzDivide(oCopy.DaysInMonthN(), 2))
+        oCopy.SetDate([ oCopy.Year(), oCopy.MonthN(), nMid ])
+        return oCopy
+    end
+# Returns the first Monday-to-Friday day of the date's month as dd/MM/yyyy text, leaving the object unchanged.
+#
+#   returns    a date text such as 02/03/2026
+#   note       the Q form answers a new date object
+#   see        LastWeekdayOfMonth, StartOfMonth
+def FirstWeekdayOfMonth
+    oCopy = this.Copy()
+    oCopy.SetDate([ oCopy.Year(), oCopy.MonthN(), 1 ])
+
+    while StzIsTrue(oCopy.IsWeekend())
+        oCopy.AddDays(1)
+    end
+
+    return oCopy.ToString()
+end
+    def FirstWeekdayOfMonthQ
+        oCopy = this.Copy()
+        oCopy.SetDate([ oCopy.Year(), oCopy.MonthN(), 1 ])
+
+        while StzIsTrue(oCopy.IsWeekend())
+            oCopy.AddDays(1)
+        end
+
+        return oCopy
+    end
+# Returns the last Monday-to-Friday day of the date's month as dd/MM/yyyy text, leaving the object unchanged.
+#
+#   returns    a date text such as 31/03/2026
+#   note       the Q form answers a new date object
+#   see        FirstWeekdayOfMonth, EndOfMonth
+def LastWeekdayOfMonth
+    oCopy = this.Copy()
+    oCopy.SetDate([ oCopy.Year(), oCopy.MonthN(), oCopy.DaysInMonthN() ])
+
+    while StzIsTrue(oCopy.IsWeekend())
+        oCopy.SubtractDays(1)
+    end
+
+    return oCopy.ToString()
+end
+    def LastWeekdayOfMonthQ
+        oCopy = this.Copy()
+        oCopy.SetDate([ oCopy.Year(), oCopy.MonthN(), oCopy.DaysInMonthN() ])
+
+        while StzIsTrue(oCopy.IsWeekend())
+            oCopy.SubtractDays(1)
+        end
+
+        return oCopy
+    end
+    # Applies one of the operators + - < <= > >= = between the date and a number, a text or another date.
+    #
+    #   xOp        the operator text: + - < <= > >= =
+    #   xV         the right-hand value: a number of days, a phrase such as 2 weeks, a date text or
+    #              a stzDate object
+    #   returns    for + and - with a number or text, the new date as dd/MM/yyyy text; for - with a
+    #              date, the number of days between; for a comparison, TRUE or FALSE
+    #   note       a number means days: date + 3 moves 3 days; comparisons accept a date object or a
+    #              date text
+    #   warning    + and - change the object itself, unlike arithmetic on numbers; date minus date
+    #              is the absolute number of days, never negative; a unit other than days, weeks,
+    #              months or years raises Invalid unit!; a list as right-hand side of - or a
+    #              comparison raises Unsupported value!; + with a list and any other operator answer
+    #              nothing
+    #   see        ParseOperation, DaysTo
+    #@ aka  ENHANCED OPERATOR OVERLOADING
+    def operator(xOp, xV)
+
+	    if xOp = "+"
+	        if IsNumber(xV)
+	            this.AddDays(xV)
+	            return this.Content()
+
+	        elseif IsString(xV)
+	            this.ParseOperation(xV, "+")
+	            return this.Content()
+	        end
+
+	    elseif xOp = "-"
+
+	        if IsNumber(xV)
+	            this.SubtractDays(xV)
+	            return this.Content()
+
+	        elseif IsString(xV)
+	            this.ParseOperation(xV, "-")
+	            return this.Content()
+
+	        elseif IsObject(xV) and StzIsTrue(xV.IsAStzDate())
+	            return Abs(this.DaysTo(xV))
+
+	        else
+	            StzRaise("Unsupported value! Only a stzDate object or a date in string can be provided.")
+	        end
+
+		elseif xOp = "<"
+
+			if (IsObject(xV) and StzIsTrue(xV.IsAStzDate())) or
+				(IsString(xV) and StzIsDate(xV))
+
+				return this.IsBefore(xV)
+
+			else
+				StzRaise("Unsupported value! Only a stzDate onject or a date in string can be provided.")
+			end
+
+		elseif xOp = "<="
+
+			if (IsObject(xV) and StzIsTrue(xV.IsAStzDate())) or
+				(IsString(xV) and StzIsDate(xV))
+
+				return StzIsTrue(this.IsBefore(xV)) or StzIsTrue(this.IsEqualTo(xV))
+
+			else
+				StzRaise("Unsupported value! Only a stzDate onject or a date in string can be provided.")
+			end
+
+		elseif xOp = ">"
+			if (IsObject(xV) and StzIsTrue(xV.IsAStzDate())) or
+				(IsString(xV) and StzIsDate(xV))
+
+				return this.IsAfter(xV)
+
+			else
+				StzRaise("Unsupported value! Only a stzDate onject or a date in string can be provided.")
+			end
+
+		elseif xOp = ">="
+			if (IsObject(xV) and StzIsTrue(xV.IsAStzDate())) or
+				(IsString(xV) and StzIsDate(xV))
+
+				return StzIsTrue(this.IsAfter(xV)) or StzIsTrue(this.IsEqualTo(xV))
+
+			else
+				StzRaise("Unsupported value! Only a stzDate onject or a date in string can be provided.")
+			end
+
+		elseif xOp = "="
+			if (IsObject(xV) and StzIsTrue(xV.IsAStzDate())) or
+				(IsString(xV) and StzIsDate(xV))
+
+				return this.IsEqualTo(xV)
+			else
+				StzRaise("Unsupported value! Only a stzDate onject or a date in string can be provided.")
+			end
+        end
+    end
+
+	# Adds or subtracts an amount written as a number and a unit, such as 3 days or 2 weeks.
+	#
+	#   xOperation   the amount: a number and a unit, such as 3 days or 1 year, with units day,
+	#                week, month or year in singular or plural
+	#   tOperator    the operator text: - subtracts, anything else adds
+	#   returns      nothing; the object changes in place
+	#   note         does not return the new date
+	#   warning      raises Invalid operation format when the text is only a number, and Invalid
+	#                unit! for hours or fortnights; a space doubled between number and unit reads as
+	#                an empty unit
+	#   see          operator, AddDays
+	def ParseOperation(xOperation, tOperator)
+	    xValueUnit = ExtractValueAndUnit(xOperation)
+
+	    if IsString(xValueUnit)
+	        StzRaise("Invalid operation format. Use 'n days/weeks/months/years'")
+	    end
+
+	    nValue = xValueUnit[1]
+	    tUnit = xValueUnit[2]
+
+	    if tOperator = "-"
+	        nValue = -nValue
+	    end
+
+	    switch tUnit
+	        case "day"
+	            this.AddDays(nValue)
+
+	        case "days"
+	            this.AddDays(nValue)
+
+	        case "week"
+	            this.AddWeeks(nValue)
+
+	        case "weeks"
+	            this.AddWeeks(nValue)
+
+	        case "month"
+	            this.AddMonths(nValue)
+
+	        case "months"
+	            this.AddMonths(nValue)
+
+	        case "year"
+	            this.AddYears(nValue)
+
+	        case "years"
+	            this.AddYears(nValue)
+
+	        else
+	            StzRaise("Invalid unit! Use 'days', 'weeks', 'months', or 'years'.")
+	    end
+	end
+    # Returns the signed number of days from the date to another one, negative when the other date is earlier.
+    #
+    #   pxOtherDate   the other date: a stzDate object, a date text, a list [ y, m, d ] or a hash
+    #                 with :Year, :Month and :Day
+    #   returns       a number of days; 10 from 2026-03-15 to 2026-03-25
+    #   note          works across 1970: 25822 days from 1955-07-04 to 2026-03-15
+    #   warning       a list or hash held in a variable is REPLACED in the caller by a stzDate
+    #                 object (the call assigns to its own parameter, which is shared with the
+    #                 caller); a number raises Parameter must be a stzDate object or date string
+    #   see           WeeksTo, MonthsTo, IsBefore
+    #@ aka  COMPARISON METHODS
+    def DaysTo(pxOtherDate)
+        oOther = _StzDateArg(pxOtherDate)
+
+        nHandle1 = StzEngineDateNew(@nYear, @nMonth, @nDay)
+        nHandle2 = StzEngineDateNew(oOther.Year(), oOther.MonthN(), oOther.DayN())
+        # Engine's stz_date_diff_days(a, b) returns a - b. The semantic
+        # of DaysTo is "days from this to other", which is other - this
+        # -- so call with args swapped.
+        nResult = StzEngineDateDiffDays(nHandle2, nHandle1)
+        StzEngineDateFree(nHandle1)
+        StzEngineDateFree(nHandle2)
+	return nResult
+    end
+	def DaysToN(pxOtherDate)
+		return this.DaysTo(pxOtherDate)
+	end
+	def DaysToDate(pxOtherDate)
+		return this.DaysTo(pxOtherDate)
+	end
+	def DaysToDateN(pxOtherDate)
+		return this.DaysTo(pxOtherDate)
+	end
+    # Returns the number of whole weeks from the date to another one, rounded down, so negative counts round away from zero.
+    #
+    #   pxOtherDate   the other date: a stzDate object, a date text, a list or a hash
+    #   returns       a number of weeks; 1 for 10 days, -2 for -9 days
+    #   note          floor of days divided by 7
+    #   warning       a list or hash variable is replaced in the caller by a stzDate object, as in
+    #                 DaysTo
+    #   see           DaysTo, MonthsTo
+    def WeeksTo(pxOtherDate)
+        return Floor(StzDivide(this.DaysTo(pxOtherDate), 7))
+    end
+	def WeeksToN(pxOtherDate)
+		return this.WeeksTo(pxOtherDate)
+	end
+	def WeeksToDate(pxOtherDate)
+		return this.WeeksTo(pxOtherDate)
+	end
+	def WeeksToDateN(pxOtherDate)
+		return this.WeeksTo(pxOtherDate)
+	end
+    # Returns the number of calendar months from the date to another one, counting month and year numbers only, not days.
+    #
+    #   pxOtherDate   the other date as a stzDate object
+    #   returns       a number of months; 2 from March to May
+    #   note          2026-01-31 to 2026-02-01 is 1
+    #   warning       raises Can't create the stzDate object for a text, a list or a hash (the
+    #                 parameter is overwritten by the object being built, which then reads it);
+    #                 only a stzDate object works
+    #   see           YearsTo, DaysTo
+    def MonthsTo(pxOtherDate)
+        oOther = _StzDateArg(pxOtherDate)
+        nYears = StzMinus(oOther.Year(), this.Year())
+        nMonths = StzMinus(oOther.MonthN(), this.MonthN())
+
+        return StzPlus(StzTimes(nYears, 12), nMonths)
+    end
+	def MonthsToN(pxOtherDate)
+		return this.MonthsTo(pxOtherDate)
+	end
+	def MonthsToDate(pxOtherDate)
+		return this.MonthsTo(pxOtherDate)
+	end
+	def MonthsToDateN(pxOtherDate)
+		return this.MonthsTo(pxOtherDate)
+	end
+    # Returns the difference of the year numbers from the date to another one, ignoring month and day.
+    #
+    #   pxOtherDate   the other date as a stzDate object
+    #   returns       a number of years; 1 from 2026-12-31 to 2027-01-01
+    #   note          a difference of one calendar day over New Year is 1 year
+    #   warning       raises for a text, a list or a hash, as MonthsTo does; only a stzDate object
+    #                 works
+    #   see           MonthsTo, Age
+    def YearsTo(pxOtherDate)
+        oOther = _StzDateArg(pxOtherDate)
+        return StzMinus(oOther.Year(), this.Year())
+    end
+	def YearsToN(pxOtherDate)
+		return this.YearsTo(pxOtherDate)
+	end
+	def YearsToDate(pxOtherDate)
+		return this.YearsTo(pxOtherDate)
+	end
+	def YearsToDateN(pxOtherDate)
+		return this.YearsTo(pxOtherDate)
+	end
+
+    # TRUE if the date comes strictly before the other date, compared by calendar day.
+    #
+    #   pxOtherDate   the other date: a stzDate object, a date text, a list [ y, m, d ] or a hash
+    #                 with :Year, :Month and :Day
+    #   returns       TRUE or FALSE
+    #   note          the same day gives FALSE
+    #   warning       a list or hash variable is replaced in the caller by a stzDate object, as in
+    #                 DaysTo
+    #   see           IsAfter, IsEqualTo, DaysTo
+    def IsBefore(pxOtherDate)
+        return this.DaysTo(pxOtherDate) > 0
+    end
+    # TRUE if the date comes strictly after the other date, compared by calendar day.
+    #
+    #   pxOtherDate   the other date: a stzDate object, a date text, a list or a hash
+    #   returns       TRUE or FALSE
+    #   note          the same day gives FALSE
+    #   warning       a list or hash variable is replaced in the caller by a stzDate object, as in
+    #                 DaysTo
+    #   see           IsBefore, IsEqualTo
+    def IsAfter(pxOtherDate)
+        return this.DaysTo(pxOtherDate) < 0
+    end
+    # TRUE if both dates fall on the same calendar day.
+    #
+    #   pxOtherDate   the other date: a stzDate object, a date text, a list or a hash
+    #   returns       TRUE or FALSE
+    #   note          15/03/2026 and 2026-03-15 are equal
+    #   warning       a list or hash variable is replaced in the caller by a stzDate object, as in
+    #                 DaysTo
+    #   see           IsBefore, IsAfter
+    def IsEqualTo(pxOtherDate)
+        return this.DaysTo(pxOtherDate) = 0
+    end
+		# TRUE if both dates fall on the same calendar day, as IsEqualTo does.
+		#
+		#   pxOtherDate   the other date: a stzDate object, a date text, a list or a hash
+		#   returns       TRUE or FALSE
+		#   warning       same list and hash caveat as DaysTo
+		#   see           IsEqualTo
+		def IsEqual(pxOtherDate)
+			return this.DaysTo(pxOtherDate) = 0
+		end
+    # TRUE if both dates share the week number and the year number, the week being the one WeekNumber reports.
+    #
+    #   pxOtherDate   the other date as a stzDate object
+    #   returns       TRUE or FALSE
+    #   note          weeks start on Monday and the week holding 1 January is week 1, so a week
+    #                 that straddles New Year counts as two
+    #   warning       raises Can't create the stzDate object for a text, a list or a hash; only a
+    #                 stzDate object works
+    #   see           IsSameMonth, WeekNumber
+    def IsSameWeek(pxOtherDate)
+        oOther = _StzDateArg(pxOtherDate)
+        return this.WeekNumber() = oOther.WeekNumber() and this.YearN() = oOther.YearN()
+    end
+    # TRUE if both dates fall in the same month of the same year.
+    #
+    #   pxOtherDate   the other date as a stzDate object
+    #   returns       TRUE or FALSE
+    #   note          the same month of another year gives FALSE
+    #   warning       raises for a text, a list or a hash; only a stzDate object works
+    #   see           IsSameYear, IsSameWeek
+    def IsSameMonth(pxOtherDate)
+        oOther = _StzDateArg(pxOtherDate)
+        return StzNumbersAreEqual(this.MonthN(), oOther.MonthN()) and StzNumbersAreEqual(this.YearN(), oOther.YearN())
+    end
+    # TRUE if both dates fall in the same year.
+    #
+    #   pxOtherDate   the other date as a stzDate object
+    #   returns       TRUE or FALSE
+    #   warning       raises for a text, a list or a hash; only a stzDate object works
+    #   see           IsSameMonth
+    def IsSameYear(pxOtherDate)
+        oOther = _StzDateArg(pxOtherDate)
+        return StzNumbersAreEqual(this.YearN(), oOther.YearN())
+    end
+    # TRUE if the date is a Saturday or a Sunday.
+    #
+    #   returns    TRUE or FALSE
+    #   note       2026-03-14 and 2026-03-15 are weekend days
+    #   see        IsWeekday, DayOfWeek
+    #@ aka  UTILITY CHECKS
+    def IsWeekend
+        nDay = this.DayOfWeek()
+        return (nDay = 6 or nDay = 7)
+    end
+    # TRUE if the date is a Monday, Tuesday, Wednesday, Thursday or Friday.
+    #
+    #   returns    TRUE or FALSE
+    #   note       holidays are not looked at
+    #   see        IsWeekend
+    def IsWeekday
+        return not this.IsWeekend()
+    end
+    # TRUE if the date is today's date, read from the clock.
+    #
+    #   returns    TRUE or FALSE
+    #   note       follows StzFreezeClock, so a test can pin today
+    #   see        IsYesterday, IsTomorrow
+    def IsToday
+        xToday = _TodayYMD()
+        if StzNumbersAreEqual(@nYear, xToday[1]) and StzNumbersAreEqual(@nMonth, xToday[2]) and @nDay = xToday[3]
+			return 1
+		else
+			return 0
+		end
+    end
+    # TRUE if the date is the day before today, read from the clock.
+    #
+    #   returns    TRUE or FALSE
+    #   note       follows StzFreezeClock
+    #   see        IsToday, IsTomorrow
+    def IsYesterday
+        xToday = _TodayYMD()
+        nHandle = StzEngineDateNew(xToday[1], xToday[2], xToday[3])
+        nYesterday = StzEngineDateAddDays(nHandle, -1)
+        nY = StzEngineDateYear(nYesterday)
+        nM = StzEngineDateMonth(nYesterday)
+        nD = StzEngineDateDay(nYesterday)
+        StzEngineDateFree(nYesterday)
+        StzEngineDateFree(nHandle)
+        return StzNumbersAreEqual(@nYear, nY) and StzNumbersAreEqual(@nMonth, nM) and @nDay = nD
+    end
+    # TRUE if the date is the day after today, read from the clock.
+    #
+    #   returns    TRUE or FALSE
+    #   note       follows StzFreezeClock
+    #   see        IsToday, IsYesterday
+    def IsTomorrow
+        xToday = _TodayYMD()
+        nHandle = StzEngineDateNew(xToday[1], xToday[2], xToday[3])
+        nTomorrow = StzEngineDateAddDays(nHandle, 1)
+        nY = StzEngineDateYear(nTomorrow)
+        nM = StzEngineDateMonth(nTomorrow)
+        nD = StzEngineDateDay(nTomorrow)
+        StzEngineDateFree(nTomorrow)
+        StzEngineDateFree(nHandle)
+        return StzNumbersAreEqual(@nYear, nY) and StzNumbersAreEqual(@nMonth, nM) and @nDay = nD
+    end
+    # Returns the number of calendar years between the date's year and the current year, never negative.
+    #
+    #   returns    a number of years
+    #   note       follows StzFreezeClock
+    #   warning    counts year numbers only, so someone born on 1990-12-31 is 36 on 2026-03-15
+    #              though 35 years old, and a date in the future also gives a positive count
+    #   see        YearsTo, ToRelative
+    def Age
+        oToday = new stzDate("")
+        nYears = this.YearsTo(oToday)
+        if StzIsLess(nYears, 0)
+            nYears = -nYears
+        end
+        return nYears
+    end
+    # Returns the year of the date as a number.
+    #
+    #   returns    a number such as 2026
+    #   note       same as YearN
+    #   see        Month, Day
+    #@ aka  ENHANCED GETTERS
+    def Year
+        return @nYear
+    end
+    	# Returns the year of the date as a number.
+    	#
+    	#   returns    a number such as 2026
+    	#   see        Year
+    	def YearN
+        	return @nYear
+    	end
+    # Returns the English name of the date's month, such as March.
+    #
+    #   returns    a month name as text
+    #   note       not the month number: MonthN gives that
+    #   see        MonthN, MonthInLanguage
+    def Month
+        return GetMonthName(@nMonth)
+    end
+	# Returns the English name of the date's month, such as March.
+	#
+	#   returns    a month name as text
+	#   see        Month, MonthN
+	def MonthName
+		return GetMonthName(@nMonth)
+	end
+    # Returns the month of the date as a number from 1 to 12.
+    #
+    #   returns    a number from 1 to 12
+    #   see        Month, MonthNumberInString
+    def MonthN
+        return @nMonth
+    end
+	    # Returns the month of the date as a number from 1 to 12.
+	    #
+	    #   returns    a number from 1 to 12
+	    #   see        MonthN
+	    def MonthNumber
+	        return @nMonth
+	    end
+    # Returns the month number as two characters with a leading zero, such as 03.
+    #
+    #   returns    a text of two digits
+    #   see        MonthN
+    def MonthNumberInString
+        return _PadLeft(StzRoundText(@nMonth), 2, "0")
+    end
+    # Returns the name of the date's month in the given language.
+    #
+    #   tLanguage   the language as a lowercase text such as french, or a symbol such as :French
+    #   returns     a month name as text
+    #   note        march is Mars in French
+    #   warning     a text that is not all lowercase (French, Arabic) and any other language
+    #               answer the English name; an empty text uses the current language, English
+    #   see         MonthIn, DayInLanguage
+    def MonthInLanguage(tLanguage)
+        return GetMonthNameXT(@nMonth, tLanguage)
+    end
+    def MonthIn(tLanguage)
+        return this.MonthInLanguage(tLanguage)
+    end
+    # Returns the first three letters of the English month name, such as Mar.
+    #
+    #   returns    a text of three letters
+    #   see        Month, DayShort
+    def MonthShort
+        tMonth = this.Month()
+        return StzLeft(tMonth, 3)
+    end
+    # Returns the English name of the weekday, such as Thursday.
+    #
+    #   returns    a weekday name as text
+    #   note       the NAME of the day, not the day of the month: DayN gives that
+    #   see        DayN, DayOfWeek
+    def Day
+        return GetDayName(this.DayOfWeek())
+    end
+	def DayName
+		return this.Day()
+	end
+    # Returns the day of the month as a number from 1 to 31.
+    #
+    #   returns    a number from 1 to 31
+    #   see        Day, DayOfWeek
+    def DayN
+        return @nDay
+    end
+   	 	# Returns the day of the month as a number from 1 to 31.
+   	 	#
+   	 	#   returns    a number from 1 to 31
+   	 	#   see        DayN
+   	 	def DayNumber
+        	return @nDay
+   	 	end
+    # Returns the name of the weekday in the given language.
+    #
+    #   tLanguage   the language as a lowercase text such as french, or a symbol such as :French
+    #   returns     a weekday name as text
+    #   note        sunday is Dimanche in French
+    #   warning     a text that is not all lowercase (French, Arabic) and any other language
+    #               answer the English name; an empty text uses English
+    #   see         DayIn, MonthInLanguage
+    def DayInLanguage(tLanguage)
+        return GetDayNameXT(this.DayOfWeek(), tLanguage)
+    end
+    # Returns the name of the weekday in the given language.
+    #
+    #   tLanguage   the language as a lowercase text such as french, or a symbol such as :French
+    #   returns     a weekday name as text
+    #   warning     same language rules as DayInLanguage
+    #   see         DayInLanguage
+    def DayIn(tLanguage)
+        return DayInLanguage(tLanguage)
+    end
+    # Returns the first three letters of the English weekday name, such as Thu.
+    #
+    #   returns    a text of three letters
+    #   see        Day, MonthShort
+    def DayShort
+        tDay = this.Day()
+        return StzLeft(tDay, 3)
+    end
+    # Returns the position of the weekday in the week, 1 for Monday up to 7 for Sunday.
+    #
+    #   returns    a number from 1 to 7
+    #   note       Monday is 1 and Sunday is 7, not the other way
+    #   see        Day, IsWeekend
+    def DayOfWeek
+        nHandle = StzEngineDateNew(@nYear, @nMonth, @nDay)
+        nResult = StzEngineDateDayOfWeek(nHandle)
+        StzEngineDateFree(nHandle)
+        return nResult
+    end
+    	def DayOfWeekN
+        	return this.DayOfWeek()
+    	end
+    # Returns the position of the date in its year, 1 for 1 January.
+    #
+    #   returns    a number from 1 to 366
+    #   note       15 March 2026 is day 74
+    #   see        WeekNumber, DaysInYear
+    def DayOfYear
+        nHandle = StzEngineDateNew(@nYear, @nMonth, @nDay)
+        nResult = StzEngineDateDayOfYear(nHandle)
+        StzEngineDateFree(nHandle)
+        return nResult
+    end
+    	def DayOfYearN
+       		 return this.DayOfYear()
+    	end
+    # Returns the week of the year, with weeks starting on Monday and the week holding 1 January numbered 1.
+    #
+    #   returns    a number from 1 to 53
+    #   note       2026-03-15 is week 11
+    #   warning    not the ISO 8601 week: 2025-12-31 is week 53 here and week 1 of 2026 in ISO
+    #   see        DayOfYear, IsSameWeek
+    def WeekNumber
+        nHandle = StzEngineDateNew(@nYear, @nMonth, @nDay)
+        nDayOfYear = StzEngineDateDayOfYear(nHandle)
+        StzEngineDateFree(nHandle)
+
+        nJan1 = StzEngineDateNew(@nYear, 1, 1)
+        nJan1DayOfWeek = StzEngineDateDayOfWeek(nJan1)
+        StzEngineDateFree(nJan1)
+
+        nWeek = Floor(StzDivide(nDayOfYear + nJan1DayOfWeek - 2, 7)) + 1
+
+        if nWeek = 0
+            nWeek = 52
+            nDec31 = StzEngineDateNew(StzMinus(@nYear, 1), 12, 31)
+            nDec31Dow = StzEngineDateDayOfWeek(nDec31)
+            StzEngineDateFree(nDec31)
+            if StzNumbersAreEqual(nDec31Dow, 4)
+                nWeek = 53
+            end
+        end
+
+        return nWeek
+    end
+    # Returns the number of days in the date's month, 29 for February of a leap year.
+    #
+    #   returns    a number from 28 to 31
+    #   note       the century rule is applied: 1900 is not a leap year
+    #   see        DaysInYear, IsLeapYear
+    def DaysInMonth
+        return _DaysInMonth(@nYear, @nMonth)
+    end
+    	# Returns the number of days in the date's month, 29 for February of a leap year, as a number.
+    	#
+    	#   returns    a number from 28 to 31
+    	#   note       same answer as DaysInMonth; N marks a numeric result
+    	#   see        DaysInMonth, DaysInYearN
+    	def DaysInMonthN
+        	return _DaysInMonth(@nYear, @nMonth)
+    	end
+    # Returns 366 for a leap year and 365 otherwise.
+    #
+    #   returns    365 or 366
+    #   see        DaysInMonth, IsLeapYear
+    def DaysInYear
+        if StzIsTrue(_IsLeapYear(@nYear)) return 366 else return 365 end
+    end
+    	# Returns 366 for a leap year and 365 otherwise, as a number.
+    	#
+    	#   returns    365 or 366
+    	#   note       same answer as DaysInYear; N marks a numeric result
+    	#   see        DaysInYear, DaysInMonthN
+    	def DaysInYearN
+        	if StzIsTrue(_IsLeapYear(@nYear)) return 366 else return 365 end
+    	end
+    # TRUE if the date's year is a leap year, by the Gregorian rule of 4, 100 and 400.
+    #
+    #   returns    TRUE or FALSE
+    #   note       2000 and 2024 are leap years, 1900 and 2026 are not
+    #   see        DaysInYear
+    def IsLeapYear
+        return _IsLeapYear(@nYear)
+    end
+		# TRUE if the date's year is a leap year, as IsLeapYear says.
+		#
+		#   returns    TRUE or FALSE
+		#   see        IsLeapYear
+		def ISLeap
+			return _IsLeapYear(@nYear)
+		end
+    # Returns today, tomorrow or yesterday for those days, a count of days for the next or last 7, else a long date.
+    #
+    #   returns    text such as tomorrow, in 3 days, 3 days ago or Monday, March 23rd, 2026
+    #   note       follows StzFreezeClock; English only. Every form that starts with a word is
+    #              lower case (today, tomorrow, yesterday, in 3 days) so that it reads inside a
+    #              sentence, and the past form starts with its number (3 days ago); only the long
+    #              form is capitalised, because it begins with a day name. 2 to 7 days away is
+    #              counted in days (the singular never shows: 1 day is tomorrow or yesterday), 8
+    #              days or more away is the long form, whose day has an ordinal (1st, 2nd, 3rd,
+    #              4th, 11th, 21st)
+    #   see        ToRelative, ToLong
+    #@ aka  HUMAN-READABLE FORMATTING
+    def ToHuman
+	    oToday = new stzDate("")
+	    nDays = this.DaysTo(oToday)
+	    nDays = -nDays
+
+	    if nDays = 0
+	        return "today"
+
+	    elseif nDays = 1
+	        return "tomorrow"
+
+	    elseif nDays = -1
+	        return "yesterday"
+
+	    elseif nDays > 0 and nDays <= 7
+	        return "in " + String(nDays) + " day" + iff(nDays=1, "", "s")
+
+	    elseif nDays < 0 and nDays >= -7
+	        return '' + String((-nDays)) + " day" + iff(nDays=-1, "", "s") + " ago"
+
+	    else
+	        nDay = this.DayN()
+	        tDaySuffix = DayOrdinalSuffix(nDay)
+	        tHuman = this.Day() + ", " + this.Month() + " " + StzRoundText(nDay) + tDaySuffix + ", " + StzRoundText(this.Year())
+	        return tHuman
+	    end
+    end
+
+    # Returns today, tomorrow or yesterday, a count of days or weeks within a month of today, else the date as dd/MM/yyyy.
+    #
+    #   returns    text such as in 3 days, in 1 week, 2 weeks ago or 20/04/2026
+    #   note       follows StzFreezeClock; English only; every form is lower case, as in ToHuman.
+    #              2 to 7 days away is counted in days, 8 to 30 days is the whole weeks rounded
+    #              down (8 to 13 days is 1 week, 14 days is 2 weeks, 28 to 30 days is 4 weeks),
+    #              and 31 days or more away, in either direction, is the plain dd/MM/yyyy date. The
+    #              limit is a fixed 30 days, not a calendar month. The singular shows only for
+    #              1 week (never 1 days or 1 weeks)
+    #   see        ToHuman, ToString
+    def ToRelative
+	    oToday = new stzDate("")
+	    nDays = this.DaysTo(oToday)
+	    nDays = -nDays
+
+	    if nDays = 0
+	        return "today"
+
+	    elseif nDays = 1
+	        return "tomorrow"
+
+	    elseif nDays = -1
+	        return "yesterday"
+
+	    elseif nDays > 1 and nDays <= 7
+	        return "in " + String(nDays) + " days"
+
+	    elseif nDays > 7 and nDays <= 30
+	        nWeeks = Floor(StzDivide(nDays, 7))
+	        return "in " + String(nWeeks) + " week" + iff(nWeeks = 1, "", "s")
+
+	    elseif nDays < -1 and nDays >= -7
+	        return '' + String((-nDays)) + " days ago"
+
+	    elseif nDays < -7 and nDays >= -30
+	        nWeeks = Floor(StzDivide(-nDays, 7))
+	        return String(nWeeks) + " week" + iff(nWeeks = 1, "", "s") + " ago"
+
+	    else
+	        return this.ToString()
+	    end
+    end
+
+    # Returns the date as dd/MM/yyyy text, the European order.
+    #
+    #   returns    a text such as 15/03/2026
+    #   note       the year is not padded: year 999 gives 15/03/999; Content and Date give the same
+    #              text, and ToStringXT takes a format
+    #   see        ToISO8601, ToAmerican
+    def ToString
+        return this.ToStringXT("")
+    end
+		def Content
+			return this.ToString()
+		end
+		def Date
+			return this.ToString()
+		end
+    def ToStringXT(xFormat)
+        if xFormat = ""
+            xFormat = $tDefaultDateFormat
+        end
+
+        tLowerFormat = StzLower(xFormat)
+        nDateFormats1Len = Len($vDateFormats)
+        for iLoopDateFormats1 = 1 to nDateFormats1Len
+        	xVFormat = $vDateFormats[iLoopDateFormats1]
+            if StzLower(xVFormat[1]) = tLowerFormat
+                xFormat = xVFormat[2]
+                exit
+            end
+        end
+
+        return _DateFormatString(@nYear, @nMonth, @nDay, xFormat)
+    end
+    # Returns the date as yyyy-MM-dd text.
+    #
+    #   returns    a text such as 2026-03-15
+    #   note       the year is not padded to four digits before 1000
+    #   see        ToString, ToAmerican
+    def ToISO8601
+        return this.ToStringXT("yyyy-MM-dd")
+    end
+    # Returns the date as dd/MM/yyyy text.
+    #
+    #   returns    a text such as 15/03/2026
+    #   see        ToAmerican, ToISO8601
+    def ToEuropean
+        return this.ToStringXT("dd/MM/yyyy")
+    end
+    # Returns the date as MM/dd/yyyy text, month first.
+    #
+    #   returns    a text such as 03/15/2026
+    #   note       the American text is not read back correctly by the constructor, which reads day
+    #              first
+    #   see        ToEuropean, ToISO8601
+    def ToAmerican
+        return this.ToStringXT("MM/dd/yyyy")
+    end
+    # Returns the date as a short English text such as Thu 5 Mar, with weekday, day and month.
+    #
+    #   returns    a text such as Thu 5 Mar
+    #   see        ToLong, ToString
+    def ToShort
+        return this.DayShort() + " " + StzRoundText(this.DayN()) + " " + this.MonthShort()
+    end
+    # Returns the date as a long English text such as Thursday, March 5, 2026.
+    #
+    #   returns    a text such as Thursday, March 5, 2026
+    #   note       the day has no leading zero and no ordinal suffix
+    #   see        ToShort, ToHuman
+    def ToLong
+        return this.Day() + ", " + this.Month() + " " + StzRoundText(this.DayN()) + ", " + StzRoundText(this.Year())
+    end
+    # Returns the Julian day number of the date, the count of days since 4713 BC, from the Gregorian formula.
+    #
+    #   returns    a whole number; 2461115 for 2026-03-15
+    #   note       2000-01-01 is 2451545 and 1970-01-01 is 2440588; works before 1970
+    #   see        FromJulianDay, DayOfYear
+    #@ aka  JULIAN DAY METHODS
+    def ToJulianDay
+        nA = Floor(StzDivide(StzMinus(14, @nMonth), 12))
+        nY = StzMinus(StzPlus(@nYear, 4800), nA)
+        nM = StzMinus(StzPlus(@nMonth, 12 * nA), 3)
+        return StzMinus(StzPlus(StzMinus(StzPlus(StzPlus(StzPlus(@nDay, Floor(StzDivide(StzPlus(StzTimes(153, nM), 2), 5))), StzTimes(365, nY)), Floor(StzDivide(nY, 4))), Floor(StzDivide(nY, 100))), Floor(StzDivide(nY, 400))), 32045)
+    end
+    # Sets the date to the one with the given Julian day number, the inverse of ToJulianDay.
+    #
+    #   nJulianDay   the Julian day number, a whole number such as 2451545
+    #   returns      nothing; the object changes in place
+    #   note         FromJulianDayQ answers the object so calls chain; 2451545 gives 2000-01-01
+    #   warning      a fractional number gives a fractional day (2000-01-1.50)
+    #   see          ToJulianDay
+    def FromJulianDay(nJulianDay)
+        nA = StzPlus(nJulianDay, 32044)
+        nB = Floor(StzDivide(StzPlus(StzTimes(4, nA), 3), 146097))
+        nC = StzMinus(nA, Floor(StzDivide(146097 * nB, 4)))
+        nD = Floor(StzDivide(StzPlus(StzTimes(4, nC), 3), 1461))
+        nE = StzMinus(nC, Floor(StzDivide(1461 * nD, 4)))
+        nM = Floor(StzDivide(StzPlus(StzTimes(5, nE), 2), 153))
+        @nDay = StzPlus(StzMinus(nE, Floor(StzDivide(153 * nM + 2, 5))), 1)
+        @nMonth = nM + 3 - 12 * Floor(StzDivide(nM, 10))
+        @nYear = 100 * nB + nD - 4800 + Floor(StzDivide(nM, 10))
+    end
+	    def FromJulianDayQ(nJulianDay)
+	        this.FromJulianDay(nJulianDay)
+	        return this
+	    end
+    # TRUE if the date falls strictly after the start date and strictly before the end date.
+    #
+    #   pxStartDate   the lower bound as a stzDate object
+    #   pxEndDate     the upper bound as a stzDate object
+    #   returns       TRUE or FALSE
+    #   note          the end bound may be written [ :And, oEnd ]
+    #   warning       both bounds are excluded, a date equal to a bound gives FALSE; a text, a list
+    #                 or a hash as bound raises (Can't create the stzDate object, or Cannot parse
+    #                 date string: --); only stzDate objects work; bounds in the wrong order give
+    #                 FALSE
+    #   see           IsBefore, IsAfter
+    #@ aka  BATCH OPERATIONS
+    def IsBetween(pxStartDate, pxEndDate)
+	xEnd = pxEndDate
+	if StzIsTrue(CheckParams())
+		if IsList(pxEndDate) and IsAndNamedParamList(pxEndDate)
+			xEnd = pxEndDate[2]
+		end
+	end
+
+        oStart = _StzDateArg(pxStartDate)
+        oEnd = _StzDateArg(xEnd)
+
+        return StzIsTrue(this.IsAfter(oStart)) and StzIsTrue(this.IsBefore(oEnd))
+    end
+    # Returns a new stzDate holding the same year, month and day, so the copy can change without the original.
+    #
+    #   returns    a new stzDate object
+    #   see        SetComponents, Components
+    def Copy
+        oCopy = new stzDate([ @nYear, @nMonth, @nDay ])
+        return oCopy
+    end
+    # Sets year, month and day from a list of three numbers, without any check.
+    #
+    #   xDate      a list [ year, month, day ]
+    #   returns    nothing; the object changes in place
+    #   note       SetComponentsQ answers the object so calls chain
+    #   warning    a list of another length is ignored without an error; month 14 or day 99 are
+    #              stored as given, and IsValid then answers FALSE
+    #   see        Components, SetDate
+    #@ aka  UTILITY METHODS
+    def SetComponents(xDate)
+        if IsList(xDate) and Len(xDate) = 3
+            @nYear = xDate[1]
+            @nMonth = xDate[2]
+            @nDay = xDate[3]
+        end
+    end
+    def SetComponentsQ(xDate)
+        this.SetComponents(xDate)
+        return this
+    end
+    # Returns the year, month and day as a list of three numbers.
+    #
+    #   returns    a list [ year, month, day ]
+    #   note       [ 2026, 3, 15 ]
+    #   see        SetComponents, Copy
+    def Components
+        return [ @nYear, @nMonth, @nDay ]
+    end
+    # TRUE if the stored year, month and day form a real calendar date.
+    #
+    #   returns    TRUE or FALSE
+    #   note       leap years are honoured; a list or hash given to the constructor is the usual way
+    #              to get FALSE
+    #   see        Components, SetComponents
+    def IsValid
+        if StzIsTrue(_IsValidDate(@nYear, @nMonth, @nDay))
+            return 1
+        else
+            return 0
+        end
+    end
+    # TRUE if the value is a stzDate, which every stzDate object answers, so other code can tell it from another value.
+    #
+    #   returns    TRUE
+    #   see        IsValid
+    def IsAStzDate
+        return 1
+    end
+   # Splits a phrase such as 3 days into its number and its unit word, both lowercased.
+   #
+   #   xExpression   the phrase: a number, a space and a unit word
+   #   returns       a list [ number, unit ], such as [ 3, "days" ], or an empty text when there
+   #                 is no space
+   #   note          3 Days gives [ 3, "days" ]
+   #   warning       extra words after the unit are ignored; a double space between number and
+   #                 unit gives an empty unit; a number that is not numeric raises R41
+   #   see           ParseOperation
+   def ExtractValueAndUnit(xExpression)
+	    xExpression = StzLower(Trim(xExpression))
+	    xWords = @Split(xExpression, " ")
+	    if Len(xWords) < 2
+
+	        return ""
+	    end
+
+	    nValue = Number(xWords[1])
+	    tUnit = xWords[2]
+
+	    return [ nValue, tUnit ]
+   end
+end

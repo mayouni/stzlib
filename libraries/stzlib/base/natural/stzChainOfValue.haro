@@ -1,0 +1,977 @@
+
+$bRandomPass = true
+$xStopValue = ""
+
+$bExecuteCode = false
+
+$tValueInitiator = ""
+
+$xThisValueSeed = ""
+
+$tOneOrManyLoops = :one
+$bRequiresStopValue = false
+
+func Whatever(xP)
+	$tValueInitiator = :whatever
+
+	$tOneOrManyLoops = :one
+	$bRequiresStopValue = false
+
+	$bExecuteCode = true
+
+	return new stzChainOfValue(xP)
+end
+func OnlyWhen(xP)
+	$tValueInitiator = :onlywhen
+
+	$tOneOrManyLoops = :one
+	$bRequiresStopValue = false
+
+	$bExecuteCode = true
+
+	return new stzChainOfValue(xP)
+end
+func Until(xP)
+	$tValueInitiator = :until
+
+	$tOneOrManyLoops = :many
+	$bRequiresStopValue = false
+
+	$bExecuteCode = true
+
+	return new stzChainOfValue(xP)
+end
+func Since(xP)
+	$tValueInitiator = :since
+
+	$tOneOrManyLoops = :many
+
+	$bRequiresStopValue = true
+	$bExecuteCode = false
+
+	return new stzChainOfValue(xP)
+end
+func SometimesWhen(xP)
+	$tValueInitiator = :sometimeswhen
+
+	$tOneOrManyLoops = :one
+	$bRequiresStopValue = false
+
+	$bRandomPass = StzIsTrue(StzEngineRandomInt(0, 1))
+
+	$bExecuteCode = true
+
+	return new stzChainOfValue(xP)
+end
+# Builds a chain over a value given directly, which the chain reads back from a shared seed variable;
+# the chain keeps its own copy of the value, so a later ThisValue call does not change it.
+func ThisValue(pxValue)
+	$xThisValueSeed = pxValue
+	return new stzChainOfValue("$xThisValueSeed")
+end
+# Watches one variable of the caller and runs a piece of code only if the variable meets a condition, written as a near-natural chain.
+#
+# A chain is born from an initiator function (Whatever, OnlyWhen, Until, Since, SometimesWhen) that
+# names the variable as a symbol, and each link returns the chain itself: Is compares the value,
+# DoThis runs the code. A link that is not satisfied does not raise an error, it stops the chain:
+# ChainStatus then answers stopped, WhyChainStopped carries the reasons as a list of texts, and
+# DoThis on a stopped chain runs nothing. OnlyWhen runs the code once when the values are equal;
+# Until repeats it until the variable equals the stop value; Since waits for Becomes to name where
+# it ends. The loop mode, the run flag and the stop value are shared by every chain of the process,
+# and a new initiator call resets them. The value held is a snapshot taken when the chain is built.
+# The type questions IsANumber, IsAString, IsAList and IsAnObject answer 1 or 0 and exactly one of them
+# holds for any value; ThisValue builds a chain over a value that is not in a variable.
+#
+#   receiver   v = 5; o1 = OnlyWhen(:v).Is(5)
+#   example    ? o1.ChainStatus()
+#              #--> ongoing
+#              o1.DoThis('{ v = v + 10 }')
+#              ? v
+#              #--> 15
+#              ? o1.CodeStatus()
+#              #--> hasbeenexecuted
+#              ? @@( OnlyWhen(:v).Is(6).WhyChainStopped() )
+#              #--> [ "Because value provided is not equal to main value!" ]
+#              Until(:v).Is(20).DoThis('{ v = v + 1 }')
+#              ? v
+#              #--> 20
+#   see        stzChainOfTruth, stzObject
+class stzChainOfValue from stzObject
+	@tVarName
+	@xValue
+	@tType
+
+	Is
+	IsNot
+	_Not
+	_Do
+	Execute
+	Becomes
+
+	@bChainStopped = false
+	@xWhyChainStopped = [ "Because..." ]
+
+	@tCode = ""
+	@bCodeHasBeenCalled = false
+
+	@tCodeStatus = :notyetexecuted # :HasBeenExecuted
+	@vWhyCodeNotExecuted = [ "Because..." ]
+
+	@tCodeCaller = ""
+	@tCodeExecutor = ""
+
+	@bNegateNext = false
+
+	@bBecomesIsUsedBeforeDoThis = false
+
+	# Builds a chain over the caller's variable named by the text, reading its value now; an unknown name starts the chain already stopped.
+	#
+	#   pxVarName   the NAME of the caller's variable the chain watches, as text, such as :v for the
+	#               variable v
+	#   returns     nothing; the object is built
+	#   note        when the variable does not exist the chain is stopped and WhyChainStopped names
+	#               it, so no error is raised
+	#   warning     the initiator functions Whatever, OnlyWhen, Until, Since and SometimesWhen build
+	#               the chain for you and also set the shared flags that decide whether the code
+	#               runs once or in a loop
+	#   see         VarName, Value, ChainStatus
+	#----------------------
+	def init(pxVarName)
+		@tVarName = pxVarName
+
+		# Resolve the wrapped variable from the caller's scope by
+		# evaluating '@pValue = <name>'. If the caller forgot to set
+		# <name> first, Ring raises R24. We catch and start the chain
+		# in 'stopped' state so the user-facing API (Is / DoThis /
+		# WhyChainStopped) can still report a clean diagnostic
+		# instead of bringing the whole process down.
+		# a variable name, with the $ a top-level name carries under Rule A
+		if not StzIsTrue(StzIsPlainIdentifier(StzReplace(@tVarName, "$", "")))  StzRaise("Can't chain the value! It must be named by a plain variable name.")  end
+		tCode = '@xValue = ' + @tVarName
+		try
+			Eval(tCode)
+		catch
+			@xValue = ""
+			@bChainStopped = true
+			@xWhyChainStopped = [
+				"Because the variable " + @tVarName +
+				" is not defined in the caller's scope."
+			]
+		end
+
+		@tType = _StzKindName(@xValue)
+
+		xIs = this
+		xIsNot = this
+		xNot = this
+		xDo = this
+		xExecute = this
+		xBecomes = this
+	end
+	# Returns the name of the caller's variable that this chain watches.
+	#
+	#   returns    a text
+	#   see        Value, Copy
+	#----------------------
+	def VarName
+		return @tVarName
+	end
+	# Returns the value read from the watched variable when the chain was built, or the last value given to Update.
+	#
+	#   returns    the held value, of any type
+	#   note       it is a snapshot: changing the caller's variable afterwards does not change it
+	#   see        Update, VarName
+	def Value
+		return @xValue
+	end
+	def _Type
+		return _StzKindName(@xValue)
+	end
+	# Builds a new chain over the same variable name, reading the variable's current value again.
+	#
+	#   returns    a new stzChainOfValue
+	#   warning    the copy forgets Update: it holds what the caller's variable holds now, not the
+	#              value given to Update; a chain built by ThisValue has no variable, so its copy
+	#              holds the value the chain holds
+	#   see        VarName, Value
+	def Copy
+		if this.VarName() = "$xThisValueSeed"
+			return ThisValue(this.Value())
+		end
+
+		return new stzChainOfValue( this.VarName() )
+	end
+	  #-------------------------------#
+	 #  UPDATING THE CHAIN OF VALUE  #
+	#-------------------------------#
+
+	# Replaces the value the chain holds; the caller's variable is left as it is.
+	#
+	#   pxValue    the new value to hold
+	#   returns    nothing; use UpdateQ to chain
+	#   note       UpdateQ is the same call and returns the chain; the type questions follow the
+	#              new value, and a pair such as [ :With, 7 ] holds its second item
+	#   see        UpdateWith, Updated, Value
+	def Update(pxValue)
+		if StzIsTrue(CheckingParams())
+			if IsList(pxValue) and StzIsTrue(Q(pxValue).IsWithOrByOrUsingNamedParam())
+				pxValue = pxValue[2]
+			end
+		end
+
+		@xValue = pxValue
+
+		if StzIsTrue(KeepingHisto())
+			this.AddHistoricValue(this.Content())  # From the parent stzObject
+		end
+	end
+		#< @FunctionFluentForm
+
+		def UpdateQ(pxValue)
+			this.Update(pxValue)
+			return this
+		end
+		# Replaces the value the chain holds; the caller's variable is left as it is.
+		#
+		#   pxValue    the new value to hold
+		#   returns    nothing; use UpdateWithQ to chain
+		#   note       the same call as Update
+		#   see        Update, UpdateBy
+		#>
+		#< @FunctionAlternativeForms
+		def UpdateWith(pxValue)
+			this.Update(pxValue)
+		end
+			def UpdateWithQ(pxValue)
+				return this.UpdateQ(pxValue)
+			end
+		# Replaces the value the chain holds; the caller's variable is left as it is.
+		#
+		#   pxValue    the new value to hold
+		#   returns    nothing; use UpdateByQ to chain
+		#   note       the same call as Update
+		#   see        Update, UpdateUsing
+		def UpdateBy(pxValue)
+			this.Update(pxValue)
+		end
+			def UpdateByQ(pxValue)
+				return this.UpdateQ(pxValue)
+			end
+		# Replaces the value the chain holds; the caller's variable is left as it is.
+		#
+		#   pxValue    the new value to hold
+		#   returns    nothing; use UpdateUsingQ to chain
+		#   note       the same call as Update
+		#   see        Update, UpdateWith
+		def UpdateUsing(pxValue)
+			this.Update(pxValue)
+		end
+			def UpdateUsingQ(pxValue)
+				return this.UpdateQ(pxValue)
+			end
+	# Returns the value it is given, unchanged, and touches neither the chain nor the caller's variable.
+	#
+	#   pxValue    the value to hand back
+	#   returns    the same value as the argument
+	#   note       UpdatedWith, UpdatedBy and UpdatedUsing are the same call
+	#   see        Update, Value
+		#>
+	def Updated(pxValue)
+		return pxValue
+	end
+		#< @FunctionAlternativeForms
+
+		def UpdatedWith(pxValue)
+			return this.Updated(pxValue)
+		end
+		def UpdatedBy(pxValue)
+			return this.Updated(pxValue)
+		end
+		def UpdatedUsing(pxValue)
+			return this.Updated(pxValue)
+		end
+		#>
+
+	  #------------------------------------------#
+	 #  GETTING THE CODE OF THE CHAIN OF VALUE  #
+	#------------------------------------------#
+
+	# Returns the text of the code given to the last DoThis, with its surrounding braces removed.
+	#
+	#   returns    a text; empty before any DoThis
+	#   see        DoThis, CodeStatus
+	def Code
+		return @tCode
+	end
+	# Returns the value at which a looping chain stops, as last set by Until(...).Is, Becomes or StopWhen.
+	#
+	#   returns    the stop value, of any type; empty text before one is set
+	#   note       it is shared by every chain of the process, not kept per chain
+	#   see        StopWhen, Becomes, OneOrManyLoops
+	def StopValue
+		return $xStopValue
+	end
+	# Returns the chain after switching off negation and one-pass mode; it runs when the Is attribute of the chain is read.
+	#
+	#   returns    the chain itself, so calls chain
+	#   note       reading Whatever(:v).Is and then calling DoThis is the near-natural form of this
+	#              call
+	#   see        Is, getIsNot
+	#----------------------
+	def getIs
+		@bNegateNext = false
+		@tOneOrManyLoops = :one
+
+		return this
+	end
+	# Returns the chain after switching negation on and one-pass mode; it is meant to run when the IsNot attribute is read.
+	#
+	#   returns    the chain itself, so calls chain
+	#   warning    reading the attribute IsNot raises error R12 property not found, because the
+	#              attribute is named _IsNot_; call getIsNot() itself to get the chain
+	#   see        getIs, get_Not
+	def getIsNot
+		@bNegateNext = true
+		@tOneOrManyLoops = :one
+
+		return this
+	end
+	# Returns the chain after switching negation on and one-pass mode; it runs when the _Not attribute is read.
+	#
+	#   returns    the chain itself, so calls chain
+	#   see        getIsNot, getIs
+	def get_Not
+		@bNegateNext = true
+		@tOneOrManyLoops = :one
+
+		return this
+	end
+	# Returns the chain after putting the process in many-loops mode; it runs when the Becomes attribute is read.
+	#
+	#   returns    the chain itself, so calls chain
+	#   note       the loop mode is a flag shared by every chain
+	#   see        Becomes, OneOrManyLoops
+	def getBecomes
+		@bNegateNext = false
+		$tOneOrManyLoops = :many
+
+		return this
+	end
+	#------------------
+
+	def _Which
+		return this.ToStzObject()
+	end
+		#< @FunctionAlternativeForm
+
+	def _That
+		return this.ToStzObject()
+	end
+	def _AND
+		return this.ToStzObject()
+	end
+	def _OR
+		return this.ToStzObject()
+	end
+	def _But
+		return this.ToStzObject()
+	end
+	# Compares the held value with pxValue and stops the chain when the initiator's condition is not met; otherwise lets it go on.
+	#
+	#   pxValue    the value the held value must equal, of the same type
+	#   returns    the chain itself, so calls chain
+	#   note       IsEqualTo and Equals are the same call
+	#   warning    with Whatever the call always stops the chain, with the reason that Whatever does
+	#              not support Is; with Until the chain stops when the values are equal, and
+	#              otherwise remembers pxValue as the stop value
+	#   see        WhyChainStopped, OnlyWhen, Until, Since
+	#-------------------
+	def Is(pxValue)
+
+		@tOneOrManyLoops = :one
+
+		switch this.ValueInitiator()
+		case :whatever
+			this.StopChain([ 'Because there is a semantic error: "Whatever" does not support using "Is()" after it!' ])
+			return this
+
+		case :until
+
+			if not BothHaveSameType( this.Value(), pxValue )	 
+				this.StopChain([ "Because value provided has not same type as main value!" ])
+				return this
+			end
+
+			if StzIsTrue(AreBothEqual( this.Value(), pxValue ))	 
+				this.StopChain([ "Because values are equal and :Until is reatched!" ])
+				return this
+			end
+
+			$xStopValue = pxValue
+			
+		case :onlywhen
+			if not BothHaveSameType( this.Value(), pxValue )	 
+				this.StopChain([ "Because value provided has not same type as main value!" ])
+				return this
+			end
+
+			if not StzIsTrue(AreBothEqual( this.Value(), pxValue ))	 
+				this.StopChain([ "Because value provided is not equal to main value!" ])
+				return this
+			end
+
+		case :sometimeswhen
+
+			if not StzIsTrue(AreBothEqual( this.Value(), pxValue ))
+
+				this.StopChain([ "Because equality will never happen, since values are actually different!" ])
+				return this
+			end
+
+			if not StzIsTrue($bRandomPass)
+				this.StopChain([ "Well, because values are equal but, you'r not lucky ;)!" ])
+				return this
+			end
+
+		case :since
+			if not StzIsTrue(AreBothEqual( this.Value(), pxValue ))
+				this.StopChain([ "This Since() chain is not enclenched because values are different!" ])
+				return this
+			end
+
+			$bExecuteCode = false		
+		end
+
+		return this
+	end
+		#< @FunctionAlternativeForm
+
+		def IsEqualTo(pxValue)
+			return this.Is(pxValue)
+		end
+		def Equals(pxValue)
+			return this.Is(pxValue)
+		end
+	# Sets the value at which the chain stops looping, or, after DoThis on a Since chain, runs the stored code until the variable reaches it.
+	#
+	#   pxValue    the value the variable must reach, of the same type as the held value
+	#   returns    the chain itself, so calls chain
+	#   note       BecomesEqualTo is the same call
+	#   warning    before DoThis, the chain stops when the types differ or when the held value
+	#              already equals pxValue, with the reason in WhyChainStopped
+	#   see        StopWhen, DoThis, Since
+		#>
+	def Becomes(pxValue)
+		if StzIsTrue(this.CodeHasBeenCalled())
+			@bBecomesIsUsedBeforeDoThis = false
+		else
+			@bBecomesIsUsedBeforeDoThis = true
+		end
+
+		$xStopValue = pxValue
+
+		if @bBecomesIsUsedBeforeDoThis
+
+	
+			if not BothHaveSameType( pxValue, this.Value() )
+				this.StopChain([ "Because target value has no same type as main value!" ])
+	
+			end
+	
+			if StzIsTrue(AreBothEqual( this.Value(), $xStopValue ))
+				this.StopChain([ "Because target value has been reatched!" ])
+			end
+			
+			@tOneOrManyLoops = :many
+
+		else #--> Becomes() is used AFTER DoThis()
+
+			if this.ValueInitiator() = :since
+
+				$bExecuteCode = true
+				@tCodeExecutor = :becomes
+
+				@tCode = 'if ' + this.VarName() + ' = this.StopValue()' + Char(10) +
+					Char(9) + 'return this' + Char(10) +
+					'else' + Char(10) +
+					Char(9) + this.Code() + Char(10) +
+				'end'
+	
+				this.DoThis(this.Code())
+			end
+		end
+
+		return this
+	end
+		#< @FunctionAlternativeForm
+
+		def BecomesEqualTo(pxValue)
+			return this.Becomes(pxValue)
+		end
+	# TRUE if Becomes was called before any DoThis, which makes it set the stop value instead of running code.
+	#
+	#   returns    1 or 0
+	#   note       0 until Becomes is called
+	#   see        BecomesIsUsedAfterDoThis, Becomes
+		#>
+	def BecomesIsUsedBeforeDoThis
+		return @bBecomesIsUsedBeforeDoThis
+	end
+	# TRUE if Becomes was not called before DoThis, which is also the answer when it was never called.
+	#
+	#   returns    1 or 0
+	#   see        BecomesIsUsedBeforeDoThis, Becomes
+	def BecomesIsUsedAfterDoThis
+		return not @bBecomesIsUsedBeforeDoThis
+	end
+	# Sets the value at which a looping chain stops, then returns the chain.
+	#
+	#   xP         the stop value, of any type
+	#   returns    the chain itself, so calls chain
+	#   note       the stop value is shared by every chain of the process
+	#   see        StopValue, Becomes
+	#-------------------
+	def StopWhen(xP)
+		# assigned, not rendered to source and run back: the same copy, no code
+		$xStopValue = xP
+		return this
+	end
+	# Runs the code given as text, once or in a loop, when the chain is still ongoing; a stopped chain runs nothing.
+	#
+	#   pxCode     the Ring code to run, as text, usually between braces such as '{ v++ }'
+	#   returns    the chain itself, so calls chain
+	#   note       the braces are removed, the code is evaluated in the caller's scope, and the
+	#              watched variable is re-read after each pass
+	#   warning    the code runs once after OnlyWhen, Whatever or SometimesWhen, and repeats until
+	#              the variable equals the stop value after Until; after it ran once the shared run
+	#              flag is off and a later DoThis only stores its code
+	#   see        Do_, Code, CodeStatus, Until
+	def DoThis(pxCode)
+		@tCode = _StzStripBraces(pxCode)
+
+		@bCodeHasBeenCalled = true
+		@tCodeCaller = :dothis
+
+		if this.ChainStatus() = :ongoing
+
+			if StzIsTrue($bExecuteCode)
+	
+				if $tOneOrManyLoops = :one
+					Eval(this.Code())
+					@tCodeStatus = :hasbeenexecuted
+					@tCodeExecutor = :dothis
+					$bExecuteCode = false
+					
+				else
+					
+					while not StzIsTrue(BothAreEqual(this.Value(), $xStopValue ))		      
+						Eval(this.Code())
+						@tCodeStatus = :hasbeenexecuted
+						@tCodeExecutor = :dothis
+
+						if not StzIsTrue(StzIsPlainIdentifier(StzReplace(this.VarName(), "$", "")))  StzRaise("Can't chain the value! It must be named by a plain variable name.")  end
+						Eval('this.Update(' + this.VarName() + ')')
+					end
+				end
+
+			else #  $bExecuteCode = 0
+
+				 @vWhyCodeNotExecuted = [ 'Because "Since(:v)" requires "DoThis(:v)" not to execute until it knows where it should stop, using "StopWhen().Becomes()"!' ]
+
+			end
+
+		end
+
+		return this
+	end
+		# Runs the code given as text, once or in a loop, when the chain is still ongoing; a stopped chain runs nothing.
+		#
+		#   pxCode     the Ring code to run, as text, usually between braces
+		#   returns    the chain itself, so calls chain
+		#   note       the same call as DoThis
+		#   see        DoThis, Code
+		#< @FunctionAlternativeForms
+		def Do_(pxCode)
+			this.DoThis(pxCode)
+			return this
+		end
+	# Returns the chain after switching on the shared flag that allows code to run.
+	#
+	#   returns    the chain itself, so calls chain
+	#   see        DoThis, This_
+		#>
+	def GetDo_
+		$bExecuteCode = true
+		return this
+	end
+		# Returns the chain after switching on the shared flag that allows code to run.
+		#
+		#   returns    the chain itself, so calls chain
+		#   note       the same call as GetDo_
+		#   see        GetDo_, DoThis
+		#< @FunctionAlternativeForm
+		def GetCodeExecute
+			return GetDo_()
+		end
+	# Runs the code through DoThis only when the shared run flag is on, and does nothing otherwise.
+	#
+	#   xCode      the Ring code to run, as text
+	#   returns    nothing
+	#   see        DoThis, GetDo_
+		#>
+	def This_(xCode)
+		if StzIsTrue($bExecuteCode)
+			DoThis(xCode)
+		end
+	end
+	# Returns the name of the function that opened the chain, in lower case.
+	#
+	#   returns    a text such as whatever, onlywhen, until, since or sometimeswhen
+	#   note       it is a process-wide value: the last initiator called, not a property of this
+	#              chain
+	#   see        OneOrManyLoops, RequiresStopValue
+	#-----------------
+	def ValueInitiator
+		return $tValueInitiator
+	end
+	# Stops the chain and keeps the given reasons, so that nothing later runs.
+	#
+	#   pxStopInfo   the list of reasons, usually one text such as [ "Because ..." ]
+	#   returns      nothing
+	#   note         a stopped chain stays stopped
+	#   see          ChainStatus, WhyChainStopped
+	def StopChain( pxStopInfo )
+		@bChainStopped = true
+		@xWhyChainStopped = pxStopInfo
+	end
+	# Returns whether the chain is still allowed to run code.
+	#
+	#   returns    the text ongoing or stopped
+	#   see        StopChain, WhyChainStopped
+	def ChainStatus
+		if @bChainStopped = true
+			return :stopped
+		else
+			return :ongoing
+		end
+	end
+	# Returns the reasons a chain was stopped, or a text saying it was not.
+	#
+	#   returns    a list of texts when stopped; the text Chain is not stopped! otherwise
+	#   note       WhyChainStopped is the same call
+	#   see        ChainStatus, StopChain
+	def WhyChainIsStopped
+		if this.ChainStatus() = :stopped
+			return @xWhyChainStopped
+		else
+			return "Chain is not stopped!"
+		end
+	end
+		def WhyChainStopped
+			return this.WhyChainIsStopped()
+		end
+	# Returns whether the next DoThis runs the code once or in a loop.
+	#
+	#   returns    the text one or many
+	#   note       it is shared by every chain of the process
+	#   see        ValueInitiator, DoThis
+	def OneOrManyLoops
+		return $tOneOrManyLoops
+	end
+	# Returns 1 when the initiator needs a stop value before its code can run, which only Since does.
+	#
+	#   returns    1 or 0
+	#   note       it is shared by every chain of the process
+	#   see        StopValue, Becomes
+	def RequiresStopValue
+		return $bRequiresStopValue
+	end
+	# Returns whether the code given to DoThis has run.
+	#
+	#   returns    the text notyetexecuted or hasbeenexecuted
+	#   see        CodeHasBeenExecuted, WhyCodeNotYetExecuted
+	def CodeStatus
+		return @tCodeStatus
+	end
+	# Returns the reason the code has not run yet, or a text saying it has run.
+	#
+	#   returns    a list holding one text
+	#   note       WhyCodeHasNotBeenExecuted is the same call
+	#   warning    when DoThis was called on a stopped chain the reason is the placeholder
+	#              Because... and not the reason the chain stopped; ask WhyChainStopped for that
+	#   see        CodeStatus, CodeHasBeenCalled
+	def WhyCodeNotYetExecuted
+		if this.CodeStatus() = :notyetexecuted
+			if @bCodeHasBeenCalled
+				return @vWhyCodeNotExecuted
+			else
+				return [ 'Code has not been called yet (using "DoThis()")' ]
+			end
+		else
+			return [ 'Code has been executed!' ]
+		end
+	end
+		# Returns the reason the code has not run yet, or a text saying it has run.
+		#
+		#   returns    a list holding one text
+		#   note       the same call as WhyCodeNotYetExecuted
+		#   see        WhyCodeNotYetExecuted, CodeStatus
+		def WhyCodeHasNotBeenExecuted
+			return WhyCodeNotYetExecuted()
+		end
+	# TRUE if DoThis was called on this chain, whether or not the code then ran.
+	#
+	#   returns    1 or 0
+	#   see        CodeHasBeenExecuted, DoThis
+	def CodeHasBeenCalled
+		return @bCodeHasBeenCalled
+	end
+	# TRUE if the code given to DoThis has run.
+	#
+	#   returns    1 or 0
+	#   see        CodeStatus, CodeIsStillWaitingForExecution
+	def CodeHasBeenExecuted
+		if this.CodeStatus() = :hasbeenexecuted
+			return 1
+		else
+			return 0
+		end
+	end
+	# TRUE if the code given to DoThis has not run, which includes the case where DoThis was never called.
+	#
+	#   returns    1 or 0
+	#   see        CodeHasBeenExecuted, CodeStatus
+	def CodeIsStillWaitingForExecution
+		if StzIsTrue(this.CodeHasBeenExecuted())
+			return 0
+		else
+			return 1
+		end
+	end
+	# Returns the held value wrapped in the library class of its type: stzNumber, stzString, stzList or stzObject.
+	#
+	#   returns    a stzNumber, a stzString, a stzList or a stzObject
+	#   see        Value
+	#-------------------
+	def ToStzObject
+		switch Upper(_StzKindName(this.Value()))
+		case "NUMBER"
+			return new stzNumber(this.Value())
+		case "STRING"
+			return new stzString(this.Value())
+		case "LIST"
+			return new stzList(this.Value())
+		case "OBJECT"
+			return new stzObject(this.Value())
+		end
+	end
+	# TRUE if the held value is a number; a text such as 12 is a text, not a number.
+	#
+	#   returns    1 or 0
+	#   note       the test is on the type of the value: a numeric text, an empty list and an
+	#              object all answer 0; ANumber is the same call, and IsANumberQ stops the chain
+	#              instead of answering
+	#   see        IsNotANumber, IsAString, IsAList, IsAnObject
+	#   example    ? ThisValue(5).IsANumber()
+	#              #--> 1
+	#              ? ThisValue("5").IsANumber()
+	#              #--> 0
+	#----------------------
+	def IsANumber
+		if StzUpper(this._Type()) = "NUMBER"
+			return 1
+		else
+			return 0
+		end
+	end
+		#< @FunctionFluentForm
+
+		def IsANumberQ
+			bOk = StzIsTrue(this.IsANumber())
+			if @bNegateNext
+				bOk = not bOk
+			end
+
+			if not bOk
+				if @bNegateNext
+					this.StopChain([ "Because the value is a number!" ])
+				else
+					this.StopChain([ "Because the value is not a number!" ])
+				end
+			end
+
+			return this
+		end
+		#>
+
+		#< @FunctionAlternativeForm
+
+		def ANumber
+			return this.IsANumber()
+		end
+			#< @FunctionAlternativeForm
+
+			def ANumberQ
+				return this.IsANumberQ()
+			end
+			#>
+
+		#>
+
+	# TRUE if the held value is not a number, which includes a numeric text such as 12.
+	#
+	#   returns    1 or 0
+	#   note       NotANumber is the same call
+	#   see        IsANumber, IsNotAString
+	#----------------------
+		#< @FunctionNegativeForm
+	def IsNotANumber
+		bIs = StzIsTrue(this.IsANumber())
+		return not bIs
+	end
+		#< @FunctionFluentForm
+
+		def IsNotANumberQ
+			if StzIsTrue(this.IsANumber())
+				this.StopChain([ "Because the value is a number!" ])
+				return this
+			end
+
+			return this
+		end
+		#>
+
+		def NotANumber
+			return this.IsNotANumber()
+		end
+			#< @FunctionFluentForm
+
+			def NotANumberQ
+				return this.IsNotANumberQ()
+			end
+			#>
+
+		#>
+
+	# TRUE if the held value is a text, which includes a numeric text such as 12 and the empty text.
+	#
+	#   returns    1 or 0
+	#   note       AString is the same call, and IsAStringQ stops the chain instead of answering
+	#   see        IsNotAString, IsANumber, IsAList, IsAnObject
+	#   example    ? ThisValue("abc").IsAString()
+	#              #--> 1
+	#              ? ThisValue(7).IsAString()
+	#              #--> 0
+	#----------------------
+	def IsAString
+		if StzUpper(this._Type()) = "STRING"
+			return 1
+		else
+			return 0
+		end
+	end
+		#< @FunctionFluentForm
+
+		def IsAStringQ
+
+			if not @bNegateNext
+				if not IsString(this.Value())
+					this.StopChain([ "Because the value is not a text!" ])
+					return this
+				end
+			else
+				if IsString(this.Value())
+					this.StopChain([ "Because the value is a text!" ])
+					return this
+				end
+
+			end
+
+			return this
+		end
+		#>
+
+		#< @FunctionAlternativeForm
+
+		def AString
+			return this.IsAString()
+		end
+			#< @FunctionAlternativeForm
+
+			def AStringQ
+				return this.IsAStringQ()
+			end
+			#>
+
+		#>
+
+	# TRUE if the held value is not a text.
+	#
+	#   returns    1 or 0
+	#   note       NotAString is the same call
+	#   see        IsAString, IsNotANumber
+	#----------------------
+		#< @FunctionNegativeForm
+	def IsNotAString
+		return not StzIsTrue(this.IsAString())
+	end
+		#< @FunctionFluentForm
+
+		def IsNotAStringQ
+			if IsString(this.Value())
+				this.StopChain([ "Because the value is a text!" ])
+				return this
+			end
+
+			return this
+		end
+		#>
+
+		def NotAString
+			return this.IsNotAString()
+		end
+			#< @FunctionFluentForm
+
+			def NotAStringQ
+				return this.IsNotAStringQ()
+			end
+			#>
+
+		#>
+
+	# TRUE if the held value is a list, which includes the empty list and a list of lists.
+	#
+	#   returns    1 or 0
+	#   note       an object is not a list, and a text is not a list whatever it looks like
+	#   see        IsAnObject, IsANumber, IsAString
+	#   example    ? ThisValue([ 1, 2 ]).IsAList()
+	#              #--> 1
+	#              ? ThisValue("1,2").IsAList()
+	#              #--> 0
+	#----------------------
+	def IsAList
+		if StzUpper(this._Type()) = "LIST"
+			return 1
+		else
+			return 0
+		end
+	end
+	# TRUE if the held value is an object of any class, library or user made.
+	#
+	#   returns    1 or 0
+	#   note       the test is on the type of the value, so it does not depend on which copy of
+	#              the object the chain holds
+	#   see        IsAList, IsANumber, IsAString
+	#   example    ? ThisValue(new stzString("a")).IsAnObject()
+	#              #--> 1
+	#              ? ThisValue([ 1 ]).IsAnObject()
+	#              #--> 0
+	#----------------------
+	def IsAnObject
+		if StzUpper(this._Type()) = "OBJECT"
+			return 1
+		else
+			return 0
+		end
+	end
+end

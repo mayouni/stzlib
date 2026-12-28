@@ -388,10 +388,10 @@ func EduPrepareLanguage(pcLang)
 	if StzLower(pcLang) != "ha"
 		return
 	ok
-	_nL_ = len($aLanguageDefinitions)
+	_nL_ = len($vLanguageDefinitions)
 	for _i_ = 1 to _nL_
-		if StzLower($aLanguageDefinitions[_i_][:code]) = "ha"
-			_aDef_ = $aLanguageDefinitions[_i_]
+		if StzLower($vLanguageDefinitions[_i_][:code]) = "ha"
+			_aDef_ = $vLanguageDefinitions[_i_]
 			_aMap_ = _aDef_[:semantic_mappings]
 			# idempotent: a second call finds the words already there
 			_nM_ = len(_aMap_)

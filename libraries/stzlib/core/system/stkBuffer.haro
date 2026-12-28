@@ -344,7 +344,7 @@ class stkBuffer
         end
         
         @xBuffer = Left(@xBuffer, nOffset) + Right(@xBuffer, Len(@xBuffer) - (nOffset + nLength))
-        @nSize -= nLength
+        @nSize = @nSize - nLength
         @nCapacity = Max([@nCapacity, @nSize])
     end
     def Remove0(nOffset, nLength)

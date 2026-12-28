@@ -1,0 +1,4298 @@
+﻿
+#==========================================================#
+# STZDATETIME CLASS - SOFTANZA LIBRARY - V0.9 (2019-2025)  #
+# BY: MANSOUR AYOUNI - EMAIL: kalidianow@gmail.com         #
+#==========================================================#
+
+/*
+HIERARCHICAL DATETIME FORMAT DESIGN
+-----------------------------------
+
+1. TIME SYSTEM (24h vs 12h)
+   - Default: 24-hour (international standard)
+   - 12-hour: Append "12h" suffix to format name OR use formats with AP marker
+
+2. LOCALIZATION
+   - ISO: Normalized, locale-independent (YYYY-MM-DD format)
+   - Localized: Region-specific (DD/MM/YYYY or MM/DD/YYYY)
+
+3. PRECISION
+   - Minute: HH:mm
+   - Second: HH:mm:ss
+   - Millisecond: HH:mm:ss.zzz
+
+4. VERBOSITY
+   - Compact: Minimal characters (2024-03-15 14:30)
+   - Standard: Common readable (15/03/2024 14:30:45)
+   - Verbose: Full text (Friday, March 15, 2024 at 2:30:45 PM)
+
+Format String Rules:
+- h  = hour 0-23 (or 1-12 if AP present)
+- hh = hour 00-23 (or 01-12 if AP present) with leading zero
+- H  = same as h
+- HH = same as hh
+- AP = AM/PM marker (makes the format 12-hour automatically)
+- ap = am/pm marker (lowercase)
+*/
+
+
+# Global datetime format configurations
+$tDefaultDateTimeFormat = "yyyy-MM-dd HH:mm:ss"
+
+$vDateTimeFormats = [
+
+    # ===== ISO/NORMALIZED FORMATS (Locale-independent) =====
+    # These formats are safe for data interchange and storage
+
+    [ :iso,           "yyyy-MM-dd HH:mm:ss" ],      # 2024-03-15 14:30:45
+    [ :iso24h,        "yyyy-MM-dd HH:mm:ss" ],      # 2024-03-15 14:30:45
+    [ :isominute,     "yyyy-MM-dd HH:mm" ],         # 2024-03-15 14:30
+    [ :isowithms,     "yyyy-MM-dd HH:mm:ss.zzz" ],  # 2024-03-15 14:30:45.123
+    [ :iso8601,       "yyyy-MM-ddTHH:mm:ss" ],      # 2024-03-15T14:30:45
+    [ :iso8601ms,     "yyyy-MM-ddTHH:mm:ss.zzz" ],  # 2024-03-15T14:30:45.123
+
+    [ :iso12h,        "yyyy-MM-dd hh:mm:ss AP" ],   # 2024-03-15 02:30:45 PM
+    [ :iso12hminute,  "yyyy-MM-dd hh:mm AP" ],      # 2024-03-15 02:30 PM
+
+    # ===== COMPACT FORMATS =====
+    # Short, efficient formats for logs and displays
+
+    [ :compact,       "yyyy-MM-dd HH:mm" ],         # 2024-03-15 14:30
+    [ :compact24h,    "yyyy-MM-dd HH:mm" ],         # 2024-03-15 14:30
+    [ :compactsec,    "yyyy-MM-dd HH:mm:ss" ],      # 2024-03-15 14:30:45
+    [ :compactms,     "yyyy-MM-dd HH:mm:ss.zzz" ],  # 2024-03-15 14:30:45.123
+
+    [ :compact12h,    "yyyy-MM-dd hh:mm AP" ],      # 2024-03-15 02:30 PM
+    [ :compact12hsec, "yyyy-MM-dd hh:mm:ss AP" ],   # 2024-03-15 02:30:45 PM
+
+    # ===== STANDARD FORMATS (Region-aware) =====
+    # Common readable formats with slashes
+
+    [ :standard,      "dd/MM/yyyy HH:mm:ss" ],      # 15/03/2024 14:30:45
+    [ :standard24h,   "dd/MM/yyyy HH:mm:ss" ],      # 15/03/2024 14:30:45
+    [ :standardminute,"dd/MM/yyyy HH:mm" ],         # 15/03/2024 14:30
+
+    [ :standard12h,   "dd/MM/yyyy hh:mm:ss AP" ],   # 15/03/2024 02:30:45 PM
+    [ :standard12hmin,"dd/MM/yyyy hh:mm AP" ],      # 15/03/2024 02:30 PM
+
+    # ===== EUROPEAN FORMATS =====
+
+    [ :european,      "dd/MM/yyyy HH:mm:ss" ],      # 15/03/2024 14:30:45
+    [ :european24h,   "dd/MM/yyyy HH:mm:ss" ],      # 15/03/2024 14:30:45
+
+    [ :european12h,   "dd/MM/yyyy hh:mm:ss AP" ],   # 15/03/2024 02:30:45 PM
+
+    # ===== AMERICAN FORMATS =====
+
+    [ :american,      "MM/dd/yyyy HH:mm:ss" ],      # 03/15/2024 14:30:45
+    [ :american24h,   "MM/dd/yyyy HH:mm:ss" ],      # 03/15/2024 14:30:45
+
+    [ :american12h,   "MM/dd/yyyy hh:mm:ss AP" ],   # 03/15/2024 02:30:45 PM
+
+    # ===== VERBOSE FORMATS (Human-readable) =====
+    # Full text representations
+
+    [ :verbose,       "dddd, MMMM d, yyyy HH:mm:ss" ],     # Friday, March 15, 2024 14:30:45
+    [ :verbose24h,    "dddd, MMMM d, yyyy HH:mm:ss" ],     # Friday, March 15, 2024 14:30:45
+    [ :verboseminute, "dddd, MMMM d, yyyy HH:mm" ],        # Friday, March 15, 2024 14:30
+    [ :longdate,      "dddd, MMMM d, yyyy" ],              # Friday, March 15, 2024
+
+    [ :verbose12h,    "dddd, MMMM d, yyyy hh:mm:ss AP" ],  # Friday, March 15, 2024 02:30:45 PM
+    [ :verbose12hmin, "dddd, MMMM d, yyyy hh:mm AP" ],     # Friday, March 15, 2024 02:30 PM
+
+    # ===== NAMED PATTERNS (handled specially in ToStringXT) =====
+    # These are processed with custom logic, not direct format strings
+
+    [ :simple,        "dd/MM/yyyy hh:mm AP" ],      # 15/03/2024 2:30 PM (custom 12h logic)
+    [ :simple12h,     "dd/MM/yyyy hh:mm AP" ],      # 15/03/2024 2:30 PM (custom 12h logic)
+    [ :simple24h,     "dd/MM/yyyy HH:mm" ],         # 15/03/2024 14:30
+
+    [ :long,          "dddd, MMMM d, yyyy hh:mm:ss AP" ],  # Friday, March 15, 2024 2:30:45 PM
+    [ :long12h,       "dddd, MMMM d, yyyy hh:mm:ss AP" ],  # Friday, March 15, 2024 2:30:45 PM
+    [ :long24h,       "dddd, MMMM d, yyyy HH:mm:ss" ],     # Friday, March 15, 2024 14:30:45
+
+    [ :short,         "dd/MM hh:mm AP" ],           # 15/03 2:30 PM (custom logic)
+    [ :short12h,      "dd/MM hh:mm AP" ],           # 15/03 2:30 PM (custom logic)
+    [ :short24h,      "dd/MM HH:mm" ],              # 15/03 14:30
+
+    [ :medium,        "ddd, MMM d hh:mm AP" ],      # Fri, Mar 15 2:30 PM (custom logic)
+    [ :medium12h,     "ddd, MMM d hh:mm AP" ],      # Fri, Mar 15 2:30 PM (custom logic)
+    [ :medium24h,     "ddd, MMM d HH:mm" ],         # Fri, Mar 15 14:30
+
+    # ===== SPECIAL FORMATS =====
+    # Specific use cases
+
+    [ :rfc2822,       "dd MMM yyyy HH:mm:ss" ],     # 15 Mar 2024 14:30:45
+    [ :rfc282212h,    "dd MMM yyyy hh:mm:ss AP" ],  # 15 Mar 2024 02:30:45 PM
+    [ :unixlog,       "MMM d HH:mm:ss" ],           # Mar 15 14:30:45
+    [ :shorttext,     "ddd MMM d HH:mm:ss yyyy" ],  # Fri Mar 15 14:30:45 2024
+    [ :shorttext12h,  "ddd MMM d hh:mm:ss AP yyyy" ] # Fri Mar 15 02:30:45 PM 2024
+
+]
+
+#=================================================================
+# CountingFrom API - Clear datetime epoch alternatives
+#=================================================================
+
+# Reference points (in milliseconds from Unix epoch)
+$vTimeOrigins = [
+    [:unixepoch, 0],                      # 1970-01-01
+    [:yearone, -62135596800000],          # 1 CE
+    [:islamichijra, -42521587200000],  # 622 CE (Hijra)
+    [:usindependence, -6106060800000],    # 1776-07-04
+    [:frenchrevolution, -5594227200000],  # 1792-09-22
+    [:atomicage, -775929600000],          # 1945-07-16
+    [:spaceage, -394416000000],           # 1957-10-04 (Sputnik)
+    [:internetage, -315619200000],        # 1960-01-01
+    [:moderncomputing, -631152000000]     # 1950-01-01
+]
+
+# Quick datetime creation functions
+func StzDateTimeQ(pxDateTime)
+    return new stzDateTime(pxDateTime)
+end
+func IsStzDateTime(xP)
+	if IsObject(xP) and ClassName(xP) = "stzdatetime"
+		return 1
+	else
+		return 0
+	end
+end
+	func @IsStzDateTime(xP)
+		return IsStzDateTime(xP)
+	end
+func StzNowDateTime
+    return StzDateTimeQ("").ToStringXT('yyyy-mm-dd hh:mm:ss')
+end
+    func NowDateTime
+        return StzNowDateTime()
+    end
+    func StzNowXT
+        return StzNowDateTime()
+    end
+    func NowXT
+        return StzNowDateTime()
+    end
+func StzNowXTQ
+	return StzDateTimeQ("")
+end
+	func NowXTQ
+		return StzNowXTQ()
+	end
+func StzIsDateTime(xStr)
+    if not IsString(xStr)
+        return 0
+    end
+
+	xRx = new stzRegex(pat(:datetime) )
+	return xRx.MatchFirst(xStr)
+end
+    func IsDateTime(xStr)
+        return StzIsDateTime(xStr)
+    end
+    func StzIsValidDateTime(xStr)
+        return StzIsDateTime(xStr)
+    end
+    func IsValidDateTime(xStr)
+        return StzIsDateTime(xStr)
+    end
+func StzGetDateTimeFormat(pxFormatNameOrString)
+    if IsString(pxFormatNameOrString)
+        nDateTimeFormats1Len = Len($vDateTimeFormats)
+        for iLoopDateTimeFormats1 = 1 to nDateTimeFormats1Len
+        	xFormat = $vDateTimeFormats[iLoopDateTimeFormats1]
+            if xFormat[1] = pxFormatNameOrString
+                return xFormat[2]
+            end
+        end
+        return pxFormatNameOrString
+    end
+
+    return $tDefaultDateTimeFormat
+end
+	func GetDateTimeFormat(pxFormatNameOrString)
+		return StzGetDateTimeFormat(pxFormatNameOrString)
+	end
+func StzIs12HourFormat(pxFormat)
+    tActualFormat = StzGetDateTimeFormat(pxFormat)
+
+    if StzFindFirst("AP", StzUpper(tActualFormat)) > 0
+        return 1
+    end
+
+    if IsString(pxFormat) and StzRight(StzLower(pxFormat), 3) = "12h"
+        return 1
+    end
+
+    return 0
+end
+	func Is12HourFormat(pxFormat)
+		return StzIs12HourFormat(pxFormat)
+	end
+func StzConvertTo12Hour(nHour)
+    nHour12 = StzRemainder(nHour, 12)
+    if StzNumbersAreEqual(nHour12, 0)
+        nHour12 = 12
+    end
+    return nHour12
+end
+	func ConvertTo12Hour(nHour)
+		return StzConvertTo12Hour(nHour)
+	end
+func StzGetAmPmText(nHour)
+    oLocale = new stzLocale("")
+    if StzIsAtMost(12, nHour)
+        return oLocale.pmText()
+    else
+        return oLocale.amText()
+    end
+end
+	func GetAmPmText(nHour)
+		return StzGetAmPmText(nHour)
+	end
+func _DateTimeFormatString(nYear, nMonth, nDay, nHour, nMinute, nSecond, nMs, pxFormat)
+    tDayName = ""
+    tMonthName = ""
+    # a month or day outside its range cannot reach the engine: its integer cast stops the whole process
+    if StzIsAtMost(1, nMonth) and StzIsAtMost(nMonth, 12) and StzIsAtMost(1, nDay) and StzIsAtMost(nDay, 31)
+        nHandle = StzEngineDateNew(nYear, nMonth, nDay)
+        tDayName = StzEngineDateDayName(nHandle)
+        tMonthName = StzEngineDateMonthName(nHandle)
+        StzEngineDateFree(nHandle)
+    end
+
+    # a lone d (a d with no letter beside it) is the day of the month without padding; it is marked
+    # first so that the names inserted below, which contain the letter d, are never read as a token
+    tResult = ""
+    nFormatLen = Len(pxFormat)
+    for i = 1 to nFormatLen
+        tCh = pxFormat[i]
+        if tCh = "d"
+            bLeftOpen = true
+            bRightOpen = true
+            if i > 1 and IsAlpha(pxFormat[i - 1])
+                bLeftOpen = false
+            end
+            if i < nFormatLen and IsAlpha(pxFormat[i + 1])
+                bRightOpen = false
+            end
+            if bLeftOpen and bRightOpen
+                tCh = Char(2)
+            end
+        end
+        tResult += tCh
+    end
+    tResult = StzReplace(tResult, "dddd", tDayName)
+    tResult = StzReplace(tResult, "ddd", StzLeft(tDayName, 3))
+    tResult = StzReplace(tResult, "dd", _PadLeft(StzRoundText(nDay), 2, "0"))
+    tResult = StzReplace(tResult, "MMMM", tMonthName)
+    tResult = StzReplace(tResult, "MMM", StzLeft(tMonthName, 3))
+    tResult = StzReplace(tResult, "MM", _PadLeft(StzRoundText(nMonth), 2, "0"))
+    tYear = StzRoundText(nYear)
+    if StzIsAtMost(0, nYear)
+        tYear = _PadLeft(tYear, 4, "0")
+    end
+    tResult = StzReplace(tResult, "yyyy", tYear)
+    nYY = StzRemainder(nYear, 100)
+    tResult = StzReplace(tResult, "yy", _PadLeft(StzRoundText(nYY), 2, "0"))
+    tResult = StzReplace(tResult, "zzz", _PadLeft(StzRoundText(nMs), 3, "0"))
+    tResult = StzReplace(tResult, "HH", _PadLeft(StzRoundText(nHour), 2, "0"))
+    tResult = StzReplace(tResult, "mm", _PadLeft(StzRoundText(nMinute), 2, "0"))
+    tResult = StzReplace(tResult, "ss", _PadLeft(StzRoundText(nSecond), 2, "0"))
+    tResult = StzReplace(tResult, Char(2), StzRoundText(nDay))
+    return tResult
+end
+func _SetComponentsFromUnixMs(nMs)
+    nSecs = Floor(StzDivide(nMs, 1000))
+    nRemMs = StzRemainder(nMs, 1000)
+    if StzIsLess(nRemMs, 0)
+        nRemMs = StzPlus(nRemMs, 1000)
+        nSecs = StzMinus(nSecs, 1)
+    end
+    if nSecs < 0
+        return _SetComponentsBeforeEpoch(nSecs, nRemMs)
+    end
+    nHandle = StzEngineDateTimeFromUnix(nSecs)
+    nY = StzEngineDateTimeYear(nHandle)
+    nMo = StzEngineDateTimeMonth(nHandle)
+    nD = StzEngineDateTimeDay(nHandle)
+    nH = StzEngineDateTimeHour(nHandle)
+    nMi = StzEngineDateTimeMinute(nHandle)
+    nS = StzEngineDateTimeSecond(nHandle)
+    StzEngineDateTimeFree(nHandle)
+    return [nY, nMo, nD, nH, nMi, nS, nRemMs]
+end
+# The engine answers no date for an instant before 1970 (its FromUnix takes a count that cannot be
+# negative), so those instants are split here by whole-day arithmetic on the proleptic Gregorian
+# calendar, which reaches year 1 and beyond.
+func _SetComponentsBeforeEpoch(nSecs, nRemMs)
+    nDays = Floor(StzDivide(nSecs, 86400))
+    nDaySecs = StzMinus(nSecs, nDays * 86400)
+    nZ = nDays + 719468
+    nEra = Floor(StzDivide(nZ, 146097))
+    nDoe = nZ - (nEra * 146097)
+    nYoe = Floor(StzDivide(nDoe - Floor(StzDivide(nDoe, 1460)) + Floor(StzDivide(nDoe, 36524)) - Floor(StzDivide(nDoe, 146096)), 365))
+    nY = nYoe + (nEra * 400)
+    nDoy = nDoe - ((365 * nYoe) + Floor(StzDivide(nYoe, 4)) - Floor(StzDivide(nYoe, 100)))
+    nMp = Floor(StzDivide((5 * nDoy) + 2, 153))
+    nD = nDoy - Floor(StzDivide((153 * nMp) + 2, 5)) + 1
+    if nMp < 10
+        nMo = nMp + 3
+    else
+        nMo = nMp - 9
+    end
+    if nMo <= 2
+        nY += 1
+    end
+    nH = Floor(StzDivide(nDaySecs, 3600))
+    nMi = Floor(StzDivide(StzMinus(nDaySecs, nH * 3600), 60))
+    nS = StzMinus(StzMinus(nDaySecs, nH * 3600), nMi * 60)
+    return [nY, nMo, nD, nH, nMi, nS, nRemMs]
+end
+func _ToUnixMs(nYear, nMonth, nDay, nHour, nMinute, nSecond, nMs)
+    # a part outside its range cannot reach the engine: its integer cast stops the whole process
+    if StzIsLess(nMonth, 1) or StzIsLess(12, nMonth) or StzIsLess(nDay, 1) or StzIsLess(31, nDay) or
+       StzIsLess(nHour, 0) or StzIsLess(23, nHour) or StzIsLess(nMinute, 0) or StzIsLess(59, nMinute) or
+       StzIsLess(nSecond, 0) or StzIsLess(59, nSecond)
+        return nMs
+    end
+    nHandle = StzEngineDateTimeNew(nYear, nMonth, nDay, nHour, nMinute, nSecond)
+    nUnix = StzEngineDateTimeToUnix(nHandle)
+    StzEngineDateTimeFree(nHandle)
+    return StzPlus(nUnix * 1000, nMs)
+end
+
+# Holds one date and time, to the millisecond, and adds to it, compares it, measures distances from it and writes it in many formats.
+#
+# A stzDateTime is made of seven numbers (year, month, day, hour, minute, second, millisecond) that
+# read as one instant with no time zone: ToUTC and ToLocalTime change nothing. Build it from a text
+# (2026-03-15 14:30:00, 15/03/2026 2:30 PM, an ISO text with a T), from a number of seconds since
+# 1970, from a hash of parts, or from an empty text for the current clock. The Add and Subtract
+# methods move the object itself and answer the new text; the Q forms answer the object so calls
+# chain. Compare with IsBefore, IsAfter, IsEqualTo and IsBetween; measure with the DurationTo family
+# (against another datetime) and the DurationSince family (against a named origin such as :UnixEpoch
+# or :YearOne). The To... methods write it as text: ToIso for storage, ToStandard and ToAmerican for
+# display, ToHuman and ToRelative in words. Instants before 1970 and origins such as :YearOne
+# are read as dates like any other.
+#
+#   receiver   o1 = new stzDateTime("2026-03-15 14:30:00")
+#   example    ? o1.AddDays(3)
+#              #--> 2026-03-18 14:30:00
+#   see        stzDate, stzTime, stzDuration, stzCalendar
+class stzDateTime from stzObject
+    @nYear
+    @nMonth
+    @nDay
+    @nHour
+    @nMinute
+    @nSecond
+    @nMs
+    @nTotalSeconds
+
+	# Builds the datetime from text, a Unix timestamp in seconds, a hash of parts or a duration hash; an empty text means the current clock.
+	#
+	#   pxDateTime   a date-time text such as 2026-03-15 14:30:00, a number of seconds since 1970, a
+	#                hash such as [ :Year = 2026, :Month = 3 ], or a natural phrase such as 2 days
+	#                since unix
+	#   returns      nothing; the object is built
+	#   note         a text with a 4-digit first part is read year-first, otherwise day-first; a
+	#                missing time means 00:00:00; the current-clock form drops the milliseconds
+	#   warning      raises Invalid date/time provided! when a part is out of range, when the text is
+	#                month-first such as 03/15/2026 (read as day-first); a [ stzDate, stzTime ] list
+	#                raises R41 today
+	#   see          stzDate, stzTime
+	def init(pxDateTime)
+	    @nYear = 2000
+	    @nMonth = 1
+	    @nDay = 1
+	    @nHour = 0
+	    @nMinute = 0
+	    @nSecond = 0
+	    @nMs = 0
+
+	    # the number 0 once equalled "", so only a text can ask for the clock
+	    if IsString(pxDateTime) and pxDateTime = ""
+	        nHandle = StzEngineDateTimeNow()
+	        @nYear = StzEngineDateTimeYear(nHandle)
+	        @nMonth = StzEngineDateTimeMonth(nHandle)
+	        @nDay = StzEngineDateTimeDay(nHandle)
+	        @nHour = StzEngineDateTimeHour(nHandle)
+	        @nMinute = StzEngineDateTimeMinute(nHandle)
+	        @nSecond = StzEngineDateTimeSecond(nHandle)
+	        @nMs = 0
+	        StzEngineDateTimeFree(nHandle)
+
+	    elseif IsString(pxDateTime)
+	        if StzIsTrue(this.IsCountingFromString(pxDateTime))
+	            this.ParseCountingFrom(pxDateTime)
+	        else
+	            if StzIsTrue(this.IsNaturalEpochString(pxDateTime))
+	                this.ParseNaturalEpoch(pxDateTime)
+	            else
+	                this.ParseStringDateTime(pxDateTime)
+	            end
+	        end
+
+	    elseif IsNumber(pxDateTime)
+	        xComps = _SetComponentsFromUnixMs(StzTimes(pxDateTime, 1000))
+	        @nYear = xComps[1]
+	        @nMonth = xComps[2]
+	        @nDay = xComps[3]
+	        @nHour = xComps[4]
+	        @nMinute = xComps[5]
+	        @nSecond = xComps[6]
+	        @nMs = xComps[7]
+
+	    elseif IsList(pxDateTime)
+	        if Len(pxDateTime) = 2 and
+	           IsObject(pxDateTime[1]) and IsObject(pxDateTime[2])
+	            if StzIsTrue(pxDateTime[1].IsAStzDate())
+	                @nYear = pxDateTime[1].Year()
+	                @nMonth = pxDateTime[1].Month()
+	                @nDay = pxDateTime[1].Day()
+	            end
+	            if StzIsTrue(pxDateTime[2].IsAStzTime())
+	                @nHour = pxDateTime[2].Hours()
+	                @nMinute = pxDateTime[2].Minutes()
+	                @nSecond = pxDateTime[2].Seconds()
+	                @nMs = pxDateTime[2].MilliSeconds()
+	            end
+
+	        elseif StzIsTrue(IsHashList(pxDateTime))
+	            if StzIsTrue(HasKey(pxDateTime, :countingfrom))
+	                this.SetCountingFrom(pxDateTime[:countingfrom], pxDateTime[:origin])
+
+	            elseif StzIsTrue(HasKey(pxDateTime, :countingfromunixstart))
+	                this.SetCountingFrom(pxDateTime[:countingfromunixstart], :unixepoch)
+
+	            elseif StzIsTrue(HasKey(pxDateTime, :countingfromyearone))
+	                this.SetCountingFrom(pxDateTime[:countingfromyearone], :yearone)
+
+	            elseif StzIsTrue(HasKey(pxDateTime, :countingfromislamichijra))
+	                this.SetCountingFrom(pxDateTime[:countingfromislamichijra], :islamichijra)
+
+	            elseif StzIsTrue(HasKey(pxDateTime, :countingfromusindependence))
+	                this.SetCountingFrom(pxDateTime[:countingfromusindependence], :usindependence)
+
+	            elseif StzIsTrue(HasKey(pxDateTime, :countingfromspaceage))
+	                this.SetCountingFrom(pxDateTime[:countingfromspaceage], :spaceage)
+
+	            elseif StzIsTrue(HasKey(pxDateTime, :countingfromatomicage))
+	                this.SetCountingFrom(pxDateTime[:countingfromatomicage], :atomicage)
+
+	            elseif StzIsTrue(HasKey(pxDateTime, :naturalduration))
+	                tOrigin = :unixepoch
+	                if StzIsTrue(HasKey(pxDateTime, :origin))
+	                    tOrigin = pxDateTime[:origin]
+	                end
+	                this.SetFromNaturalDuration(pxDateTime[:naturalduration], tOrigin)
+
+	            elseif StzIsTrue(HasKey(pxDateTime, :fromepochseconds))
+	                this._SetFromMsSinceEpoch(StzTimes(pxDateTime[:fromepochseconds], 1000))
+
+	            elseif StzIsTrue(HasKey(pxDateTime, :fromepochmilliseconds))
+	                this._SetFromMsSinceEpoch(pxDateTime[:fromepochmilliseconds])
+
+	            elseif StzIsTrue(HasKey(pxDateTime, :fromepochminutes))
+	                this._SetFromMsSinceEpoch(StzTimes(StzTimes(pxDateTime[:fromepochminutes], 60), 1000))
+
+	            elseif StzIsTrue(HasKey(pxDateTime, :fromepochhours))
+	                this._SetFromMsSinceEpoch(StzTimes(StzTimes(pxDateTime[:fromepochhours], 3600), 1000))
+
+	            elseif StzIsTrue(HasKey(pxDateTime, :fromepochdays))
+	                this._SetFromMsSinceEpoch(StzTimes(StzTimes(pxDateTime[:fromepochdays], 86400), 1000))
+
+	            elseif StzIsTrue(HasKey(pxDateTime, :fromepochweeks))
+	                this._SetFromMsSinceEpoch(StzTimes(StzTimes(pxDateTime[:fromepochweeks], 604800), 1000))
+
+	            elseif StzIsTrue(HasKey(pxDateTime, :fromepochmonths))
+	                this.SetFromEpochMonths(pxDateTime[:fromepochmonths])
+
+	            elseif StzIsTrue(HasKey(pxDateTime, :fromepochyears))
+	                this.SetFromEpochYears(pxDateTime[:fromepochyears])
+
+	            elseif StzIsTrue(HasKey(pxDateTime, :fromnaturalepoch))
+	                this.ParseNaturalEpoch(pxDateTime[:fromnaturalepoch])
+
+	            elseif StzIsTrue(HasKey(pxDateTime, :fromepochduration))
+	                this.SetFromEpochDuration(pxDateTime[:fromepochduration])
+
+	            else
+	                # 2026-11-11: this is the explicit-components form (:Year, :Month, :Day, :Hour,
+	                # :Minute, :Second), and it is ALSO the else of the long HasKey chain above. So a
+	                # hash naming an option that does not exist -- a typo, or a name the library never
+	                # had -- used to land here and be answered 2000-01-01, reporting success. A named
+	                # option that is taken and discarded is a facade: it is refused here instead.
+	                # Found by base/test/datetime/76_example_15_counting_from_islamic_calendar.ring,
+	                # which asks for :CountingFromIslamicCalendar -- the real name is
+	                # :CountingFromIslamicHijra -- and was answered the year 2000 rather than told the
+	                # key is not one of ours. The six names below are the only ones this branch reads;
+	                # :Origin is read only beside :CountingFrom, so :Origin alone is an error too.
+	                bHasComponent = StzIsTrue(HasKey(pxDateTime, :year)) or StzIsTrue(HasKey(pxDateTime, :month)) or StzIsTrue(HasKey(pxDateTime, :day))
+	                if not bHasComponent
+	                    bHasComponent = StzIsTrue(HasKey(pxDateTime, :hour)) or StzIsTrue(HasKey(pxDateTime, :minute)) or StzIsTrue(HasKey(pxDateTime, :second))
+	                end
+
+	                if Len(pxDateTime) > 0 and not bHasComponent
+	                    StzRaise("Unsupported option in stzDateTime(): " + pxDateTime[1][1] + "!")
+	                end
+
+	                nYear = 2000
+	                nMonth = 1
+	                nDay = 1
+	                nHour = 0
+	                nMinute = 0
+	                nSecond = 0
+
+	                if StzIsTrue(HasKey(pxDateTime, :year))
+	                    nYear = Number(pxDateTime[:year])
+	                end
+
+	                if StzIsTrue(HasKey(pxDateTime, :month))
+	                    nMonth = Number(pxDateTime[:month])
+	                end
+
+	                if StzIsTrue(HasKey(pxDateTime, :day))
+	                    nDay = Number(pxDateTime[:day])
+	                end
+
+	                if StzIsTrue(HasKey(pxDateTime, :hour))
+	                    nHour = Number(pxDateTime[:hour])
+	                end
+
+	                if StzIsTrue(HasKey(pxDateTime, :minute))
+	                    nMinute = Number(pxDateTime[:minute])
+	                end
+
+	                if StzIsTrue(HasKey(pxDateTime, :second))
+	                    nSecond = Number(pxDateTime[:second])
+	                end
+
+	                @nYear = nYear
+	                @nMonth = nMonth
+	                @nDay = nDay
+	                @nHour = nHour
+	                @nMinute = nMinute
+	                @nSecond = nSecond
+	                @nMs = 0
+	            end
+	        end
+	    end
+
+	    if not StzIsTrue(this.IsValid())
+	        StzRaise("Invalid date/time provided!")
+	    end
+	end
+    def _SetFromMsSinceEpoch(nMs)
+        xComps = _SetComponentsFromUnixMs(nMs)
+        @nYear = xComps[1]
+        @nMonth = xComps[2]
+        @nDay = xComps[3]
+        @nHour = xComps[4]
+        @nMinute = xComps[5]
+        @nSecond = xComps[6]
+        @nMs = xComps[7]
+    end
+    def _ToMsSinceEpoch
+        return _ToUnixMs(@nYear, @nMonth, @nDay, @nHour, @nMinute, @nSecond, @nMs)
+    end
+    # Sets the object from a date or date-time text such as 2026-03-15T14:30:45.123 or 15/03/2026 2:30 PM; raises on text it cannot split.
+    #
+    #   xDateTime   the text to read, with - or / between the date parts and : between the time
+    #               parts
+    #   returns     nothing; the object changes in place
+    #   note        AM and PM after the time are honoured; a text with no - or / and no space
+    #               raises Cannot parse date/time string
+    #   warning     does not check ranges: a month 13 is stored as given and IsValid then answers
+    #               FALSE; a fraction such as .5 is read as 5 milliseconds
+    #   see         TryManualParse, GuessDateTimeFormat
+    def ParseStringDateTime(xDateTime)
+        xDateTime = Trim(xDateTime)
+
+        if StzFindFirst("T", xDateTime) > 0
+            xParts = ring_split(xDateTime, "T")
+            tDatePart = xParts[1]
+            tTimePart = xParts[2]
+            this._ParseDatePart(tDatePart)
+            this._ParseTimePart(tTimePart)
+            return
+        end
+
+        nSpacePos = StzFindFirst(" ", xDateTime)
+        if nSpacePos > 0
+            tDatePart = StzLeft(xDateTime, nSpacePos - 1)
+            tRest = StzRight(xDateTime, StzLen(xDateTime) - nSpacePos)
+
+            if StzIsTrue(this._LooksLikeDatePart(tDatePart))
+                this._ParseDatePart(tDatePart)
+                this._ParseTimePart(tRest)
+                return
+            end
+        end
+
+        if StzFindFirst("-", xDateTime) > 0 or StzFindFirst("/", xDateTime) > 0
+            this._ParseDatePart(xDateTime)
+            @nHour = 0
+            @nMinute = 0
+            @nSecond = 0
+            @nMs = 0
+            return
+        end
+
+        StzRaise("Cannot parse date/time string: " + xDateTime)
+    end
+    def _LooksLikeDatePart(xStr)
+        return (StzFindFirst("-", xStr) > 0 or StzFindFirst("/", xStr) > 0)
+    end
+    def _ParseDatePart(xDatePart)
+        xDateParts = []
+        if StzFindFirst("/", xDatePart) > 0
+            xDateParts = ring_split(xDatePart, "/")
+        elseif StzFindFirst("-", xDatePart) > 0
+            xDateParts = ring_split(xDatePart, "-")
+        end
+
+        if Len(xDateParts) != 3
+            StzRaise("Cannot parse date part: " + xDatePart)
+        end
+
+        if StzLen(xDateParts[1]) = 4
+            @nYear = Number(xDateParts[1])
+            @nMonth = Number(xDateParts[2])
+            @nDay = Number(xDateParts[3])
+        else
+            @nDay = Number(xDateParts[1])
+            @nMonth = Number(xDateParts[2])
+            @nYear = Number(xDateParts[3])
+        end
+    end
+    def _ParseTimePart(xTimePart)
+        xTimePart = Trim(xTimePart)
+        bPM = false
+        bAM = false
+
+        if StzUpper(StzRight(xTimePart, 2)) = "PM"
+            bPM = true
+            xTimePart = Trim(StzLeft(xTimePart, StzLen(xTimePart) - 2))
+        elseif StzUpper(StzRight(xTimePart, 2)) = "AM"
+            bAM = true
+            xTimePart = Trim(StzLeft(xTimePart, StzLen(xTimePart) - 2))
+        end
+
+        xTimeParts = ring_split(xTimePart, ":")
+        if Len(xTimeParts) < 2
+            @nHour = 0
+            @nMinute = 0
+            @nSecond = 0
+            @nMs = 0
+            return
+        end
+
+        @nHour = Number(xTimeParts[1])
+        @nMinute = Number(xTimeParts[2])
+        @nSecond = 0
+        @nMs = 0
+
+        if Len(xTimeParts) >= 3
+            tSecPart = xTimeParts[3]
+            if StzFindFirst(".", tSecPart) > 0
+                xSecParts = ring_split(tSecPart, ".")
+                @nSecond = Number(xSecParts[1])
+                if Len(xSecParts) >= 2
+                    @nMs = Number(xSecParts[2])
+                end
+            else
+                @nSecond = Number(tSecPart)
+            end
+        end
+
+        if bPM and @nHour < 12
+            @nHour = @nHour + 12
+        end
+        if bAM and StzNumbersAreEqual(@nHour, 12)
+            @nHour = 0
+        end
+    end
+	# Returns the format pattern that fits a date-time text, such as dd/MM/yyyy HH:mm:ss, or an empty text when no date separator is found.
+	#
+	#   xDateTime   the date-time text to examine
+	#   returns     a format pattern as text; empty text when none fits
+	#   note        the pattern uses yyyy, MM, dd, HH, mm, ss, zzz and AP, and the object is not
+	#               changed
+	#   warning     raises R3 today for an ISO text with a T and a time but no milliseconds, such
+	#               as 2026-03-15T14:30:45, because CountOccurrences exists nowhere
+	#   see         ParseStringDateTime
+	def GuessDateTimeFormat(xDateTime)
+	    if StzFindFirst("T", xDateTime) > 0
+	        if StzFindFirst(".", xDateTime) > 0
+	            return "yyyy-MM-ddTHH:mm:ss.zzz"
+	        elseif StzFindFirst(":", xDateTime) > 0
+	            nColons = CountOccurrences(xDateTime, ":")
+	            if StzNumbersAreEqual(nColons, 2)
+	                return "yyyy-MM-ddTHH:mm:ss"
+	            elseif StzNumbersAreEqual(nColons, 1)
+	                return "yyyy-MM-ddTHH:mm"
+	            end
+	        end
+	        return "yyyy-MM-dd"
+	    end
+
+	    tDateSep = ""
+	    if StzFindFirst("/", xDateTime) > 0
+	        tDateSep = "/"
+	    elseif StzFindFirst("-", xDateTime) > 0 and StzFindFirst(" ", xDateTime) = 0
+	        return "yyyy-MM-dd"
+	    elseif StzFindFirst("-", xDateTime) > 0
+	        tDateSep = "-"
+	    end
+
+	    if tDateSep = ""
+	        return ""
+	    end
+
+	    xParts = ring_split(xDateTime, " ")
+	    tDatePart = xParts[1]
+	    tTimePart = ""
+	    tAMPM = ""
+
+	    if Len(xParts) >= 2
+	        tTimePart = xParts[2]
+	        if Len(xParts) >= 3
+	            tAMPM = " AP"
+	        end
+	    end
+
+	    xDateParts = ring_split(tDatePart, tDateSep)
+	    if Len(xDateParts) != 3
+	        return ""
+	    end
+
+	    tDateFormat = ""
+	    if StzLen(xDateParts[1]) = 4
+	        tDateFormat = "yyyy" + tDateSep + "MM" + tDateSep + "dd"
+	    else
+	        tDateFormat = "dd" + tDateSep + "MM" + tDateSep + "yyyy"
+	    end
+
+	    if tTimePart != ""
+	        xTimeParts = ring_split(tTimePart, ":")
+	        tTimeFormat = ""
+
+	        if Len(xTimeParts) >= 3
+	            tTimeFormat = "HH:mm:ss"
+	        elseif Len(xTimeParts) = 2
+	            tTimeFormat = "HH:mm"
+	        end
+
+	        if StzFindFirst(".", tTimePart) > 0
+	            tTimeFormat = tTimeFormat + ".zzz"
+	        end
+
+	        return tDateFormat + " " + tTimeFormat + tAMPM
+	    end
+
+	    return tDateFormat
+	end
+	# Reads a date followed by a time (yyyy-MM-dd HH:mm:ss or dd/MM/yyyy hh:mm PM) into the object and answers whether it worked.
+	#
+	#   xDateTime   the date and time text to read
+	#   returns     TRUE if the text was read and is a valid datetime, FALSE otherwise
+	#   note        a failed read of text that does not look like a date leaves the object
+	#               unchanged
+	#   warning     when the parts read but are out of range (month 13) it answers FALSE and still
+	#               leaves those values in the object; a text with no space is read as a date only
+	#   see         TryManualDateParse, ParseStringDateTime
+	def TryManualParse(xDateTime)
+	    xDateTime = Trim(xDateTime)
+
+	    nSpacePos = StzFindFirst(" ", xDateTime)
+	    if nSpacePos = 0
+	        return this.TryManualDateParse(xDateTime)
+	    end
+
+	    tDatePart = StzLeft(xDateTime, nSpacePos - 1)
+	    tRest = StzRight(xDateTime, StzLen(xDateTime) - nSpacePos)
+
+	    tTimePart = tRest
+	    bPM = false
+	    if StzUpper(StzRight(tRest, 2)) = "PM"
+	        bPM = true
+	        tTimePart = Trim(StzLeft(tRest, StzLen(tRest) - 2))
+	    elseif StzUpper(StzRight(tRest, 2)) = "AM"
+	        tTimePart = Trim(StzLeft(tRest, StzLen(tRest) - 2))
+	    end
+
+	    xDateParts = []
+	    if StzFindFirst("/", tDatePart) > 0
+	        xDateParts = ring_split(tDatePart, "/")
+	    elseif StzFindFirst("-", tDatePart) > 0
+	        xDateParts = ring_split(tDatePart, "-")
+	    else
+	        return 0
+	    end
+
+	    if Len(xDateParts) != 3
+	        return 0
+	    end
+
+	    nYear = 0
+	    nMonth = 0
+	    nDay = 0
+
+	    if StzLen(xDateParts[1]) = 4
+	        nYear = Number(xDateParts[1])
+	        nMonth = Number(xDateParts[2])
+	        nDay = Number(xDateParts[3])
+	    else
+	        nDay = Number(xDateParts[1])
+	        nMonth = Number(xDateParts[2])
+	        nYear = Number(xDateParts[3])
+	    end
+
+	    xTimeParts = ring_split(tTimePart, ":")
+	    if Len(xTimeParts) < 2
+	        return 0
+	    end
+
+	    nHour = Number(xTimeParts[1])
+	    nMinute = Number(xTimeParts[2])
+	    nSecond = 0
+	    nMs = 0
+
+	    if Len(xTimeParts) >= 3
+	        tSecPart = xTimeParts[3]
+	        if StzFindFirst(".", tSecPart) > 0
+	            xSecParts = ring_split(tSecPart, ".")
+	            nSecond = Number(xSecParts[1])
+	            if Len(xSecParts) >= 2
+	                nMs = Number(xSecParts[2])
+	            end
+	        else
+	            nSecond = Number(tSecPart)
+	        end
+	    end
+
+	    if bPM and nHour < 12
+	        nHour = nHour + 12
+	    end
+
+	    try
+	        @nYear = nYear
+	        @nMonth = nMonth
+	        @nDay = nDay
+	        @nHour = nHour
+	        @nMinute = nMinute
+	        @nSecond = nSecond
+	        @nMs = nMs
+
+	        if StzIsTrue(this.IsValid())
+	            return 1
+	        end
+	    catch
+	        return 0
+	    end
+
+	    return 0
+	end
+	# Reads a date text (yyyy-MM-dd or dd/MM/yyyy) into the object with the time reset to 00:00:00, and answers whether it worked.
+	#
+	#   xDate      the date text to read
+	#   returns    TRUE if the text was read and is a valid date, FALSE otherwise
+	#   note       text that is not three parts separated by - or / leaves the object unchanged
+	#   warning    when the parts read but are out of range (February 31) it answers FALSE and still
+	#              leaves those values in the object
+	#   see        TryManualParse
+	def TryManualDateParse(xDate)
+	    xDateParts = []
+
+	    if StzFindFirst("/", xDate) > 0
+	        xDateParts = ring_split(xDate, "/")
+	    elseif StzFindFirst("-", xDate) > 0
+	        xDateParts = ring_split(xDate, "-")
+	    else
+	        return 0
+	    end
+
+	    if Len(xDateParts) != 3
+	        return 0
+	    end
+
+	    nYear = 0
+	    nMonth = 0
+	    nDay = 0
+
+	    if StzLen(xDateParts[1]) = 4
+	        nYear = Number(xDateParts[1])
+	        nMonth = Number(xDateParts[2])
+	        nDay = Number(xDateParts[3])
+	    else
+	        nDay = Number(xDateParts[1])
+	        nMonth = Number(xDateParts[2])
+	        nYear = Number(xDateParts[3])
+	    end
+
+	    try
+	        @nYear = nYear
+	        @nMonth = nMonth
+	        @nDay = nDay
+	        @nHour = 0
+	        @nMinute = 0
+	        @nSecond = 0
+	        @nMs = 0
+
+	        return this.IsValid()
+	    catch
+	        return 0
+	    end
+
+	    return 0
+	end
+	# Sets the object to the instant n seconds after 1970-01-01 00:00:00, read as UTC.
+	#
+	#   nSeconds   the number of seconds since the Unix epoch
+	#   returns    nothing; the object changes in place
+	#   note       FromSecondsSinceEpochXT adds an origin name as second argument
+	#   see        FromMillisecondsSinceEpoch, ToUnixTimeStamp
+	#@ aka  EPOCH-BASED CREATION METHODS
+	def FromSecondsSinceEpoch(nSeconds)
+	    return this.FromSecondsSinceEpochXT(nSeconds, :unixepoch)
+	end
+	    def FromSecondsSinceEpochXT(nSeconds, pxOrigin)
+		if StzIsNullValue(pxOrigin)
+			pxOrigin = :unixepoch
+		end
+
+	        nBaseMs = this.GetOriginBase(pxOrigin)
+	        this._SetFromMsSinceEpoch(StzPlus(nBaseMs, StzTimes(nSeconds, 1000)))
+	    end
+	    def FromEpochSeconds(nSeconds)
+	        return this.FromSecondsSinceEpoch(nSeconds)
+	    end
+	    def FromUnixTimestamp(nSeconds)
+	        return this.FromSecondsSinceEpoch(nSeconds)
+	    end
+	# Sets the object to the instant n milliseconds after 1970-01-01 00:00:00, keeping the milliseconds.
+	#
+	#   nMilliseconds   the number of milliseconds since the Unix epoch
+	#   returns         nothing; the object changes in place
+	#   note            FromMillisecondsSinceEpochXT adds an origin name as second argument
+	#   see             FromSecondsSinceEpoch
+	def FromMillisecondsSinceEpoch(nMilliseconds)
+	    return this.FromMillisecondsSinceEpochXT(nMilliseconds, :unixepoch)
+	end
+	    def FromMillisecondsSinceEpochXT(nMilliseconds, pxOrigin)
+		if StzIsNullValue(pxOrigin)
+			pxOrigin = :unixepoch
+		end
+	        nBaseMs = this.GetOriginBase(pxOrigin)
+	        this._SetFromMsSinceEpoch(StzPlus(nBaseMs, nMilliseconds))
+	    end
+	    def FromEpochMilliseconds(nMilliseconds)
+	        return this.FromMillisecondsSinceEpoch(nMilliseconds)
+	    end
+	# Sets the object to the instant n minutes after 1970-01-01 00:00:00.
+	#
+	#   nMinutes   the number of minutes since the Unix epoch
+	#   returns    nothing; the object changes in place
+	#   note       FromMinutesSinceEpochXT adds an origin name as second argument
+	#   see        FromHoursSinceEpoch
+	def FromMinutesSinceEpoch(nMinutes)
+	    return this.FromMinutesSinceEpochXT(nMinutes, :unixepoch)
+	end
+	    def FromMinutesSinceEpochXT(nMinutes, pxOrigin)
+		if StzIsNullValue(pxOrigin)
+			pxOrigin = :unixepoch
+		end
+	        nBaseMs = this.GetOriginBase(pxOrigin)
+	        this._SetFromMsSinceEpoch(StzPlus(nBaseMs, StzTimes(StzTimes(nMinutes, 60), 1000)))
+	    end
+	    def FromEpochMinutes(nMinutes)
+	        return this.FromMinutesSinceEpoch(nMinutes)
+	    end
+	# Sets the object to the instant n hours after 1970-01-01 00:00:00.
+	#
+	#   nHours     the number of hours since the Unix epoch
+	#   returns    nothing; the object changes in place
+	#   note       FromHoursSinceEpochXT adds an origin name as second argument
+	#   see        FromDaysSinceEpoch
+	def FromHoursSinceEpoch(nHours)
+	    return this.FromHoursSinceEpochXT(nHours, :unixepoch)
+	end
+	    def FromHoursSinceEpochXT(nHours, pxOrigin)
+		if StzIsNullValue(pxOrigin)
+			pxOrigin = :unixepoch
+		end
+	        nBaseMs = this.GetOriginBase(pxOrigin)
+	        this._SetFromMsSinceEpoch(StzPlus(nBaseMs, StzTimes(StzTimes(nHours, 3600), 1000)))
+	    end
+	    def FromEpochHours(nHours)
+	        return this.FromHoursSinceEpoch(nHours)
+	    end
+	# Sets the object to midnight n days after 1970-01-01 (20000 gives 2024-10-04).
+	#
+	#   nDays      the number of days since the Unix epoch
+	#   returns    nothing; the object changes in place
+	#   note       FromDaysSinceEpochXT adds an origin name as second argument
+	#   see        FromWeeksSinceEpoch
+	def FromDaysSinceEpoch(nDays)
+	    return this.FromDaysSinceEpochXT(nDays, :unixepoch)
+	end
+	    def FromDaysSinceEpochXT(nDays, pxOrigin)
+		if StzIsNullValue(pxOrigin)
+			pxOrigin = :unixepoch
+		end
+	        nBaseMs = this.GetOriginBase(pxOrigin)
+	        this._SetFromMsSinceEpoch(StzPlus(nBaseMs, StzTimes(StzTimes(nDays, 86400), 1000)))
+	    end
+	    def FromEpochDays(nDays)
+	        return this.FromDaysSinceEpoch(nDays)
+	    end
+	# Sets the object to midnight n weeks (7 days each) after 1970-01-01.
+	#
+	#   nWeeks     the number of weeks since the Unix epoch
+	#   returns    nothing; the object changes in place
+	#   note       FromWeeksSinceEpochXT adds an origin name as second argument
+	#   see        FromDaysSinceEpoch
+	def FromWeeksSinceEpoch(nWeeks)
+	    return this.FromWeeksSinceEpochXT(nWeeks, :unixepoch)
+	end
+	    def FromWeeksSinceEpochXT(nWeeks, pxOrigin)
+		if StzIsNullValue(pxOrigin)
+			pxOrigin = :unixepoch
+		end
+	        nBaseMs = this.GetOriginBase(pxOrigin)
+	        this._SetFromMsSinceEpoch(StzPlus(nBaseMs, StzTimes(StzTimes(nWeeks, 604800), 1000)))
+	    end
+	    def FromEpochWeeks(nWeeks)
+	        return this.FromWeeksSinceEpoch(nWeeks)
+	    end
+	# Sets the object to the first day of the month n calendar months after January 1970, at 00:00:00.
+	#
+	#   nMonths    the number of months since January 1970
+	#   returns    nothing; the object changes in place
+	#   note       FromMonthsSinceEpochXT adds an origin name as second argument
+	#   see        FromYearsSinceEpoch, SetFromEpochMonths
+	def FromMonthsSinceEpoch(nMonths)
+	    return this.FromMonthsSinceEpochXT(nMonths, :unixepoch)
+	end
+	    def FromMonthsSinceEpochXT(nMonths, pxOrigin)
+		if StzIsNullValue(pxOrigin)
+			pxOrigin = :unixepoch
+		end
+	        nBaseMs = this.GetOriginBase(pxOrigin)
+	        nYears = Floor(StzDivide(nMonths, 12))
+	        nRemainingMonths = StzMinus(nMonths, nYears * 12)
+
+	        @nYear = 1970 + nYears
+	        @nMonth = StzPlus(1, nRemainingMonths)
+	        @nDay = 1
+	        @nHour = 0
+	        @nMinute = 0
+	        @nSecond = 0
+	        @nMs = 0
+
+	        if nBaseMs != 0
+	            nCurrentMs = this._ToMsSinceEpoch()
+	            this._SetFromMsSinceEpoch(StzPlus(nCurrentMs, nBaseMs))
+	        end
+	    end
+	    def FromEpochMonths(nMonths)
+	        return this.FromMonthsSinceEpoch(nMonths)
+	    end
+	# Sets the object to January 1 at 00:00:00 of the year 1970 plus n.
+	#
+	#   nYears     the number of years since 1970
+	#   returns    nothing; the object changes in place
+	#   note       FromYearsSinceEpochXT adds an origin name as second argument
+	#   see        FromMonthsSinceEpoch, SetFromEpochYears
+	def FromYearsSinceEpoch(nYears)
+	    return this.FromYearsSinceEpochXT(nYears, :unixepoch)
+	end
+	    def FromYearsSinceEpochXT(nYears, pxOrigin)
+		if StzIsNullValue(pxOrigin)
+			pxOrigin = :unixepoch
+		end
+	        nBaseMs = this.GetOriginBase(pxOrigin)
+
+	        @nYear = StzPlus(1970, nYears)
+	        @nMonth = 1
+	        @nDay = 1
+	        @nHour = 0
+	        @nMinute = 0
+	        @nSecond = 0
+	        @nMs = 0
+
+	        if nBaseMs != 0
+	            nCurrentMs = this._ToMsSinceEpoch()
+	            this._SetFromMsSinceEpoch(StzPlus(nCurrentMs, nBaseMs))
+	        end
+	    end
+	    def FromEpochYears(nYears)
+	        return this.FromYearsSinceEpoch(nYears)
+	    end
+	# Sets the object to 1970-01-01 plus a duration written in words, such as 2 days 3 hours.
+	#
+	#   xNatural   the duration in words: whole numbers each followed by years, months, weeks,
+	#              days, hours, minutes or seconds
+	#   returns    nothing; the object changes in place
+	#   note       FromNaturalEpochXT adds an origin name as second argument
+	#   warning    a word instead of a number (two days) raises R41; milliseconds are not read; a
+	#              year counts 365 days and a month 30.4 days
+	#   see        FromEpochHash, ParseNaturalDuration
+	#@ aka  NATURAL LANGUAGE EPOCH CREATION
+	def FromNaturalEpoch(xNatural)
+	    return this.FromNaturalEpochXT(xNatural, :unixepoch)
+	end
+	    def FromNaturalEpochXT(xNatural, pxOrigin)
+		if StzIsNullValue(pxOrigin)
+			pxOrigin = :unixepoch
+		end
+	        nDurationMs = this.ParseNaturalDuration(xNatural)
+	        nBaseMs = this.GetOriginBase(pxOrigin)
+	        this._SetFromMsSinceEpoch(nBaseMs + nDurationMs)
+	    end
+	    def FromNaturalSinceEpoch(xNatural)
+	        return this.FromNaturalEpoch(xNatural)
+	    end
+	# Sets the object to 1970-01-01 plus a hash of durations such as [ :days = 3, :hours = 2 ].
+	#
+	#   vHash      a hash whose keys are years, months, weeks, days, hours, minutes or seconds
+	#   returns    nothing; the object changes in place
+	#   note       FromEpochHashXT adds an origin name as second argument
+	#   warning    a :milliseconds key is ignored today
+	#   see        FromNaturalEpoch, SetFromEpochDuration
+	#@ aka  COMBINED EPOCH CREATION WITH HASH
+	def FromEpochHash(vHash)
+	    return this.FromEpochHashXT(vHash, :unixepoch)
+	end
+	    def FromEpochHashXT(vHash, pxOrigin)
+		if StzIsNullValue(pxOrigin)
+			pxOrigin = :unixepoch
+		end
+	        nDurationMs = this.HashToMilliseconds(vHash)
+	        nBaseMs = this.GetOriginBase(pxOrigin)
+	        this._SetFromMsSinceEpoch(StzPlus(nBaseMs, nDurationMs))
+	    end
+	    def FromEpochDuration(vHash)
+	        return this.FromEpochHash(vHash)
+	    end
+    # Returns the date part as yyyy-MM-dd text.
+    #
+    #   returns    a string such as 2026-03-15
+    #   note       the year is padded to 4 digits
+    #   see        Time, DateQ
+    #@ aka  COMPONENT EXTRACTION
+    def Date
+        return _PadLeft(String(@nYear), 4, "0") + "-" + _PadLeft(String(@nMonth), 2, "0") + "-" + _PadLeft(String(@nDay), 2, "0")
+    end
+    def DateQ
+        return new stzDate(this.Date())
+    end
+	# Returns the time part as HH:mm:ss text, without milliseconds.
+	#
+	#   returns    a string such as 14:30:00
+	#   see        Date, TimeQ
+	def Time
+	    return _PadLeft(String(@nHour), 2, "0") + ":" + _PadLeft(String(@nMinute), 2, "0") + ":" + _PadLeft(String(@nSecond), 2, "0")
+	end
+    def TimeQ
+        return new stzTime(this.Time())
+    end
+    # Moves the datetime forward by n days, or back when n is negative, and answers the new datetime as text.
+    #
+    #   nDays      the number of days to add
+    #   returns    the new datetime as text, yyyy-MM-dd HH:mm:ss
+    #   note       changes the object in place; the time of day is kept
+    #   see        SubtractDays, AddMonths
+    #@ aka  ARITHMETIC OPERATIONS
+    def AddDays(nDays)
+        nHandle = StzEngineDateTimeNew(@nYear, @nMonth, @nDay, @nHour, @nMinute, @nSecond)
+        nNew = StzEngineDateTimeAddDays(nHandle, nDays)
+        @nYear = StzEngineDateTimeYear(nNew)
+        @nMonth = StzEngineDateTimeMonth(nNew)
+        @nDay = StzEngineDateTimeDay(nNew)
+        @nHour = StzEngineDateTimeHour(nNew)
+        @nMinute = StzEngineDateTimeMinute(nNew)
+        @nSecond = StzEngineDateTimeSecond(nNew)
+        StzEngineDateTimeFree(nHandle)
+        StzEngineDateTimeFree(nNew)
+        return this.ToString()
+    end
+    def AddDaysQ(nDays)
+        this.AddDays(nDays)
+        return this
+    end
+    # Moves the datetime forward by n calendar months, or back when n is negative, and answers the new datetime as text.
+    #
+    #   nMonths    the number of months to add
+    #   returns    the new datetime as text, yyyy-MM-dd HH:mm:ss
+    #   note       changes the object in place; the day is cut back to the last day of a shorter
+    #              month, so 31 January plus 1 month is 28 February
+    #   see        SubtractMonths, AddYears
+    def AddMonths(nMonths)
+        xResult = _DateAddMonths(@nYear, @nMonth, @nDay, nMonths)
+        @nYear = xResult[1]
+        @nMonth = xResult[2]
+        @nDay = xResult[3]
+        return this.ToString()
+    end
+    def AddMonthsQ(nMonths)
+        this.AddMonths(nMonths)
+        return this
+    end
+    # Moves the datetime forward by n calendar years, or back when n is negative, and answers the new datetime as text.
+    #
+    #   nYears     the number of years to add
+    #   returns    the new datetime as text, yyyy-MM-dd HH:mm:ss
+    #   note       changes the object in place; 29 February moves to 28 February in a common year
+    #   see        SubtractYears, AddMonths
+    def AddYears(nYears)
+        xResult = _DateAddYears(@nYear, @nMonth, @nDay, nYears)
+        @nYear = xResult[1]
+        @nMonth = xResult[2]
+        @nDay = xResult[3]
+        return this.ToString()
+    end
+    def AddYearsQ(nYears)
+        this.AddYears(nYears)
+        return this
+    end
+    # Moves the datetime forward by n seconds, or back when n is negative, and answers the new datetime as text.
+    #
+    #   nSeconds   the number of seconds to add
+    #   returns    the new datetime as text, yyyy-MM-dd HH:mm:ss
+    #   note       changes the object in place; the milliseconds are kept
+    #   see        AddMilliseconds, SubtractSeconds
+    def AddSeconds(nSeconds)
+        nHandle = StzEngineDateTimeNew(@nYear, @nMonth, @nDay, @nHour, @nMinute, @nSecond)
+        nNew = StzEngineDateTimeAddSeconds(nHandle, nSeconds)
+        @nYear = StzEngineDateTimeYear(nNew)
+        @nMonth = StzEngineDateTimeMonth(nNew)
+        @nDay = StzEngineDateTimeDay(nNew)
+        @nHour = StzEngineDateTimeHour(nNew)
+        @nMinute = StzEngineDateTimeMinute(nNew)
+        @nSecond = StzEngineDateTimeSecond(nNew)
+        StzEngineDateTimeFree(nHandle)
+        StzEngineDateTimeFree(nNew)
+        return this.ToString()
+    end
+    def AddSecondsQ(nSeconds)
+        this.AddSeconds(nSeconds)
+        return this
+    end
+    # Moves the datetime forward by n minutes, or back when n is negative, and answers the new datetime as text.
+    #
+    #   nMinutes   the number of minutes to add
+    #   returns    the new datetime as text, yyyy-MM-dd HH:mm:ss
+    #   note       changes the object in place
+    #   see        SubtractMinutes, AddHours
+    def AddMinutes(nMinutes)
+        return this.AddSeconds(StzTimes(nMinutes, 60))
+    end
+    def AddMinutesQ(nMinutes)
+        this.AddMinutes(nMinutes)
+        return this
+    end
+    # Moves the datetime forward by n hours, or back when n is negative, and answers the new datetime as text.
+    #
+    #   nHours     the number of hours to add
+    #   returns    the new datetime as text, yyyy-MM-dd HH:mm:ss
+    #   note       changes the object in place
+    #   see        SubtractHours, AddDays
+    def AddHours(nHours)
+        return this.AddSeconds(StzTimes(nHours, 3600))
+    end
+    def AddHoursQ(nHours)
+        this.AddHours(nHours)
+        return this
+    end
+    # Moves the datetime forward by n milliseconds, carrying into seconds, and answers the new datetime as text with its milliseconds.
+    #
+    #   nMsToAdd   the number of milliseconds to add
+    #   returns    the new datetime as text, yyyy-MM-dd HH:mm:ss.zzz
+    #   note       changes the object in place
+    #   see        SubtractMilliSeconds, AddSeconds
+    def AddMilliseconds(nMsToAdd)
+        nTotalMs = StzPlus(@nMs, nMsToAdd)
+        nExtraSecs = Floor(StzDivide(nTotalMs, 1000))
+        @nMs = StzRemainder(nTotalMs, 1000)
+        if StzIsLess(@nMs, 0)
+            @nMs = StzPlus(@nMs, 1000)
+            nExtraSecs = StzMinus(nExtraSecs, 1)
+        end
+        if nExtraSecs != 0
+            this.AddSeconds(nExtraSecs)
+        end
+        return this.ToStringXT("yyyy-MM-dd HH:mm:ss.zzz")
+    end
+    def AddMillisecondsQ(nMs)
+        this.AddMilliseconds(nMs)
+        return this
+    end
+    # Moves the datetime back by n days and answers the new datetime as text.
+    #
+    #   nDays      the number of days to subtract
+    #   returns    the new datetime as text, yyyy-MM-dd HH:mm:ss
+    #   note       changes the object in place
+    #   see        AddDays
+    def SubtractDays(nDays)
+        return this.AddDays(-nDays)
+    end
+    def SubtractDaysQ(nDays)
+        this.SubtractDays(nDays)
+        return this
+    end
+    # Moves the datetime back by n calendar months and answers the new datetime as text.
+    #
+    #   nMonths    the number of months to subtract
+    #   returns    the new datetime as text, yyyy-MM-dd HH:mm:ss
+    #   note       changes the object in place; the day is cut back to the last day of a shorter
+    #              month
+    #   see        AddMonths
+    def SubtractMonths(nMonths)
+        return this.AddMonths(-nMonths)
+    end
+    def SubtractMonthsQ(nMonths)
+        this.SubtractMonths(nMonths)
+        return this
+    end
+    # Moves the datetime back by n calendar years and answers the new datetime as text.
+    #
+    #   nYears     the number of years to subtract
+    #   returns    the new datetime as text, yyyy-MM-dd HH:mm:ss
+    #   note       changes the object in place
+    #   see        AddYears
+    def SubtractYears(nYears)
+        return this.AddYears(-nYears)
+    end
+    def SubtractYearsQ(nYears)
+        this.SubtractYears(nYears)
+        return this
+    end
+    # Moves the datetime back by n seconds and answers the new datetime as text.
+    #
+    #   nSeconds   the number of seconds to subtract
+    #   returns    the new datetime as text, yyyy-MM-dd HH:mm:ss
+    #   note       changes the object in place
+    #   see        AddSeconds
+    def SubtractSeconds(nSeconds)
+        return this.AddSeconds(-nSeconds)
+    end
+    def SubtractSecondsQ(nSeconds)
+        this.SubtractSeconds(nSeconds)
+        return this
+    end
+    # Moves the datetime back by n milliseconds and answers the new datetime as text with its milliseconds.
+    #
+    #   nMilliSeconds   the number of milliseconds to subtract
+    #   returns         the new datetime as text, yyyy-MM-dd HH:mm:ss.zzz
+    #   note            changes the object in place
+    #   see             AddMilliseconds
+    def SubtractMilliSeconds(nMilliSeconds)
+        return this.AddMilliseconds(-nMilliSeconds)
+    end
+    def SubtractMilliSecondsQ(nMilliSeconds)
+        this.SubtractMilliSeconds(nMilliSeconds)
+        return this
+    end
+    # Moves the datetime back by n hours, changing the object in place.
+    #
+    #   nHours     the number of hours to subtract
+    #   returns    nothing; the object changes in place
+    #   note       unlike the other Subtract methods it answers nothing
+    #   see        AddHours, SubtractMinutes
+    def SubtractHours(nHours)
+	this.AddHours(-nHours)
+    end
+	def SubtractHoursQ(nHours)
+		this.AddHours(-nHours)
+		return this
+	end
+    # Moves the datetime back by n minutes, changing the object in place.
+    #
+    #   nMinutes   the number of minutes to subtract
+    #   returns    nothing; the object changes in place
+    #   note       unlike the other Subtract methods it answers nothing
+    #   see        AddMinutes, SubtractHours
+    def SubtractMinutes(nMinutes)
+	this.AddMinutes(-nMinutes)
+    end
+	def SubtractMinutesQ(nMinutes)
+		this.AddMinutes(-nMinutes)
+		return this
+	end
+	# Adds a duration written in words, such as 2 hours 30 minutes, to the datetime in place.
+	#
+	#   xExpr      the duration in words: numbers each followed by day, month, year, hour, minute,
+	#              second or millisecond (singular or plural)
+	#   returns    nothing; the object changes in place
+	#   note       the words are read in order and each amount is added with the matching Add method
+	#   warning    weeks are silently ignored; a text that looks like a datetime does nothing
+	#   see        SubtractNatural, AddDays
+	def AddNatural(xExpr)
+	    xExpr = StzLower(Trim(xExpr))
+
+		xRx = new stzRegex(pat(:datetime))
+	    if StzIsTrue(xRx.MatchFirst(xExpr))
+	        return
+	    end
+
+	    xParts = ring_split(xExpr, " ")
+
+	    nI = 1
+	    while nI <= Len(xParts)
+	        if IsNumber(Number(xParts[nI]))
+	            nValue = Number(xParts[nI])
+	            if nI < Len(xParts)
+	                tUnit = StzLower(xParts[nI+1])
+
+	                if tUnit = "day" or tUnit = "days"
+	                    this.AddDays(nValue)
+
+	                elseif tUnit = "month" or tUnit = "months"
+	                    this.AddMonths(nValue)
+
+	                elseif tUnit = "year" or tUnit = "years"
+	                    this.AddYears(nValue)
+
+	                elseif tUnit = "hour" or tUnit = "hours"
+	                    this.AddHours(nValue)
+
+	                elseif tUnit = "minute" or tUnit = "minutes"
+	                    this.AddMinutes(nValue)
+
+	                elseif tUnit = "second" or tUnit = "seconds"
+	                    this.AddSeconds(nValue)
+
+	                elseif tUnit = "millisecond" or tUnit = "milliseconds"
+	                    this.AddMilliseconds(nValue)
+	                end
+
+	                nI += 2
+	            else
+	                nI++
+	            end
+	        else
+	            nI++
+	        end
+	    end
+	end
+	# Subtracts a duration written in words, such as 1 year 2 months, from the datetime in place.
+	#
+	#   xExpr      the duration in words: numbers each followed by day, month, year, hour, minute,
+	#              second or millisecond (singular or plural)
+	#   returns    nothing; the object changes in place
+	#   note       the words are read in order and each amount is taken off with the matching
+	#              Subtract method
+	#   warning    weeks are silently ignored; a text that contains - or : does nothing, so a
+	#              negative amount has no effect
+	#   see        AddNatural, SubtractDays
+	def SubtractNatural(xExpr)
+	    xExpr = StzLower(Trim(xExpr))
+
+	    if StzFindFirst("-", xExpr) > 0 or StzFindFirst(":", xExpr) > 0 or StzFindFirst("T", xExpr) > 0
+	        return
+	    end
+
+	    xParts = ring_split(xExpr, " ")
+
+	    nI = 1
+	    while nI <= Len(xParts)
+	        if IsNumber(Number(xParts[nI]))
+	            nValue = Number(xParts[nI])
+	            if nI < Len(xParts)
+	                tUnit = StzLower(xParts[nI+1])
+
+	                if tUnit = "day" or tUnit = "days"
+	                    this.SubtractDays(nValue)
+
+	                elseif tUnit = "month" or tUnit = "months"
+	                    this.SubtractMonths(nValue)
+
+	                elseif tUnit = "year" or tUnit = "years"
+	                    this.SubtractYears(nValue)
+
+	                elseif tUnit = "hour" or tUnit = "hours"
+	                    this.SubtractHours(nValue)
+
+	                elseif tUnit = "minute" or tUnit = "minutes"
+	                    this.SubtractMinutes(nValue)
+
+	                elseif tUnit = "second" or tUnit = "seconds"
+	                    this.SubtractSeconds(nValue)
+
+	                elseif tUnit = "millisecond" or tUnit = "milliseconds"
+	                    this.SubtractMilliSeconds(nValue)
+	                end
+
+	                nI += 2
+	            else
+	                nI++
+	            end
+	        else
+	            nI++
+	        end
+	    end
+	end
+    # TRUE if the datetime is strictly earlier than another one, compared to the millisecond.
+    #
+    #   pxOtherDateTime   the other datetime, as a stzDateTime or as a date-time text
+    #   returns           TRUE or FALSE
+    #   note              equal datetimes answer FALSE
+    #   see               IsAfter, IsBetween
+    #@ aka  COMPARISON METHODS
+    def IsBefore(pxOtherDateTime)
+        if IsString(pxOtherDateTime)
+            oOtherDateTime = new stzDateTime(pxOtherDateTime)
+			return this.IsBefore(oOtherDateTime)
+        end
+        return StzIsLess(0, this.SecsTo(pxOtherDateTime))
+    end
+    # TRUE if the datetime is strictly later than another one, compared to the millisecond.
+    #
+    #   pxOtherDateTime   the other datetime, as a stzDateTime or as a date-time text
+    #   returns           TRUE or FALSE
+    #   note              equal datetimes answer FALSE
+    #   see               IsBefore, IsBetween
+    def IsAfter(pxOtherDateTime)
+        if IsString(pxOtherDateTime)
+            oOtherDateTime = new stzDateTime(pxOtherDateTime)
+			return this.IsAfter(oOtherDateTime)
+        end
+        return StzIsLess(this.SecsTo(pxOtherDateTime), 0)
+    end
+    # TRUE if both datetimes are the same instant, compared to the millisecond.
+    #
+    #   pxOtherDateTime   the other datetime, as a stzDateTime or as a date-time text
+    #   returns           TRUE or FALSE
+    #   note              the object is not changed
+    #   see               IsBefore, IsAfter
+    def IsEqualTo(pxOtherDateTime)
+        if IsString(pxOtherDateTime)
+            oOtherDateTime = new stzDateTime(pxOtherDateTime)
+			return this.IsEqualTo(oOtherDateTime)
+        end
+        return StzNumbersAreEqual(this.SecsTo(pxOtherDateTime), 0)
+    end
+        def IsEqual(pxOtherDateTime)
+            return this.IsEqualTo(pxOtherDateTime)
+        end
+    # TRUE if the datetime lies strictly after the start and strictly before the end.
+    #
+    #   pxStartDateTime   the earlier bound, as a stzDateTime or a date-time text
+    #   pxEndDateTime     the later bound, in the same forms, or written :And = bound
+    #   returns           TRUE or FALSE
+    #   note              both bounds are excluded, and an end earlier than the start answers FALSE
+    #   see               IsBefore, IsAfter
+    def IsBetween(pxStartDateTime, pxEndDateTime)
+        if StzIsTrue(CheckParams())
+            if IsList(pxEndDateTime) and IsAndNamedParamList(pxEndDateTime)
+                pxEndDateTime = pxEndDateTime[2]
+            end
+        end
+
+        if IsString(pxStartDateTime)
+            oStartDateTime = new stzDateTime(pxStartDateTime)
+	    return this.IsBetween(oStartDateTime, pxEndDateTime)
+        end
+
+        if IsString(pxEndDateTime)
+            oEndDateTime = new stzDateTime(pxEndDateTime)
+	    return this.IsBetween(pxStartDateTime, oEndDateTime)
+        end
+
+        return StzIsTrue(this.IsAfter(pxStartDateTime)) and StzIsTrue(this.IsBefore(pxEndDateTime))
+    end
+    # TRUE if the datetime lies within 60 seconds, before or after, of the system clock.
+    #
+    #   returns    TRUE or FALSE
+    #   note       depends on the clock when it is called
+    #   see        IsToday
+    def IsNow
+        xNow = StzEngineDateTimeNow()
+        nNowUnix = StzEngineDateTimeToUnix(xNow)
+        StzEngineDateTimeFree(xNow)
+        xThis = StzEngineDateTimeNew(@nYear, @nMonth, @nDay, @nHour, @nMinute, @nSecond)
+        nThisUnix = StzEngineDateTimeToUnix(xThis)
+        StzEngineDateTimeFree(xThis)
+        nDiff = Abs(nThisUnix - nNowUnix)
+        return nDiff < 60
+    end
+    # TRUE if the date part is today's date by the system clock.
+    #
+    #   returns    TRUE or FALSE
+    #   note       depends on the clock when it is called
+    #   see        IsTomorrow, IsYesterday
+    def IsToday
+        return this.DateQ().IsToday()
+    end
+    # TRUE if the date part is the day after today by the system clock.
+    #
+    #   returns    TRUE or FALSE
+    #   note       depends on the clock when it is called
+    #   see        IsToday
+    def IsTomorrow
+        return this.DateQ().IsTomorrow()
+    end
+    # TRUE if the date part is the day before today by the system clock.
+    #
+    #   returns    TRUE or FALSE
+    #   note       depends on the clock when it is called
+    #   see        IsToday
+    def IsYesterday
+        return this.DateQ().IsYesterday()
+    end
+    # Returns the whole seconds from 1970-01-01 00:00:00 to the datetime, reading its fields as UTC.
+    #
+    #   returns    a number of seconds
+    #   note       no time zone is applied and the milliseconds are dropped
+    #   see        ToSecondsSinceEpochXT, FromSecondsSinceEpoch
+    #@ aka  UNIX TIMESTAMP
+    def ToUnixTimeStamp
+        nHandle = StzEngineDateTimeNew(@nYear, @nMonth, @nDay, @nHour, @nMinute, @nSecond)
+        nUnix = StzEngineDateTimeToUnix(nHandle)
+        StzEngineDateTimeFree(nHandle)
+        return nUnix
+    end
+    def ToUnixTimeStampMs
+        return this._ToMsSinceEpoch()
+    end
+	# Returns the whole seconds from an origin to the datetime; an empty origin means 1970-01-01.
+	#
+	#   pxOrigin   the origin name as a symbol or lowercase text, such as :UnixEpoch, :YearOne,
+	#              :AtomicAge
+	#   returns    a number of seconds
+	#   note       rounds down
+	#   see        ToMillisecondsSinceEpochXT, ToUnixTimeStamp
+	#@ aka  EPOCH CONVERSIONS
+	def ToSecondsSinceEpochXT(pxOrigin)
+		if StzIsNullValue(pxOrigin)
+			pxOrigin = :unixepoch
+		end
+	        nCurrentMs = this._ToMsSinceEpoch()
+	        nOriginMs = this.GetOriginBase(pxOrigin)
+	        return Floor(StzDivide(StzMinus(nCurrentMs, nOriginMs), 1000))
+	end
+	# Returns the milliseconds from an origin to the datetime; an empty origin means 1970-01-01.
+	#
+	#   pxOrigin   the origin name as a symbol or lowercase text, such as :UnixEpoch, :YearOne,
+	#              :AtomicAge
+	#   returns    a number of milliseconds
+	#   see        ToSecondsSinceEpochXT
+	def ToMillisecondsSinceEpochXT(pxOrigin)
+		if StzIsNullValue(pxOrigin)
+			pxOrigin = :unixepoch
+		end
+	        nCurrentMs = this._ToMsSinceEpoch()
+	        nOriginMs = this.GetOriginBase(pxOrigin)
+	        return StzMinus(nCurrentMs, nOriginMs)
+	end
+	# Returns the whole minutes from an origin to the datetime; an empty origin means 1970-01-01.
+	#
+	#   pxOrigin   the origin name as a symbol or lowercase text, such as :UnixEpoch, :YearOne,
+	#              :AtomicAge
+	#   returns    a number of minutes
+	#   note       rounds down
+	#   see        ToSecondsSinceEpochXT, ToHoursSinceEpochXT
+	def ToMinutesSinceEpochXT(pxOrigin)
+		if StzIsNullValue(pxOrigin)
+			pxOrigin = :unixepoch
+		end
+	        return Floor(StzDivide(this.ToSecondsSinceEpochXT(pxOrigin), 60))
+	end
+	# Returns the whole hours from an origin to the datetime; an empty origin means 1970-01-01.
+	#
+	#   pxOrigin   the origin name as a symbol or lowercase text, such as :UnixEpoch, :YearOne,
+	#              :AtomicAge
+	#   returns    a number of hours
+	#   note       rounds down
+	#   see        ToMinutesSinceEpochXT, ToDaysSinceEpochXT
+	def ToHoursSinceEpochXT(pxOrigin)
+		if StzIsNullValue(pxOrigin)
+			pxOrigin = :unixepoch
+		end
+	        return Floor(StzDivide(this.ToSecondsSinceEpochXT(pxOrigin), 3600))
+	end
+	# Returns the whole days from an origin to the datetime; an empty origin means 1970-01-01.
+	#
+	#   pxOrigin   the origin name as a symbol or lowercase text, such as :UnixEpoch, :YearOne,
+	#              :AtomicAge
+	#   returns    a number of days
+	#   note       rounds down
+	#   see        ToHoursSinceEpochXT, ToWeeksSinceEpochXT
+	def ToDaysSinceEpochXT(pxOrigin)
+		if StzIsNullValue(pxOrigin)
+			pxOrigin = :unixepoch
+		end
+	        return Floor(StzDivide(this.ToSecondsSinceEpochXT(pxOrigin), 86400))
+	end
+	# Returns the whole weeks of 7 days from an origin to the datetime; an empty origin means 1970-01-01.
+	#
+	#   pxOrigin   the origin name as a symbol or lowercase text, such as :UnixEpoch, :YearOne,
+	#              :AtomicAge
+	#   returns    a number of weeks
+	#   note       rounds down
+	#   see        ToDaysSinceEpochXT
+	def ToWeeksSinceEpochXT(pxOrigin)
+		if StzIsNullValue(pxOrigin)
+			pxOrigin = :unixepoch
+		end
+	        return Floor(StzDivide(this.ToSecondsSinceEpochXT(pxOrigin), 604800))
+	end
+	# Returns the calendar months from an origin's month to the datetime's month, ignoring the day; an empty origin means January 1970.
+	#
+	#   pxOrigin   the origin name as a symbol or lowercase text, such as :UnixEpoch, :YearOne,
+	#              :AtomicAge
+	#   returns    a number of months
+	#   note       counts month numbers, so 31 March to 1 April is 1
+	#   see        ToYearsSinceEpochXT
+	def ToMonthsSinceEpochXT(pxOrigin)
+		if StzIsNullValue(pxOrigin)
+			pxOrigin = :unixepoch
+		end
+	        xOriginComps = _SetComponentsFromUnixMs(this.GetOriginBase(pxOrigin))
+	        nOriginYear = xOriginComps[1]
+	        nOriginMonth = xOriginComps[2]
+
+	        nYears = @nYear - nOriginYear
+	        nMonths = @nMonth - nOriginMonth
+
+	        return (nYears * 12) + nMonths
+	end
+	# Returns the whole calendar years from an origin to the datetime, counting a year only once its month and day are reached.
+	#
+	#   pxOrigin   the origin name as a symbol or lowercase text, such as :UnixEpoch, :YearOne,
+	#              :AtomicAge
+	#   returns    a number of years
+	#   see        ToMonthsSinceEpochXT, ToDecadesSinceEpochXT
+	def ToYearsSinceEpochXT(pxOrigin)
+		if StzIsNullValue(pxOrigin)
+			pxOrigin = :unixepoch
+		end
+	        xOriginComps = _SetComponentsFromUnixMs(this.GetOriginBase(pxOrigin))
+	        nOriginYear = xOriginComps[1]
+	        nOriginMonth = xOriginComps[2]
+	        nOriginDay = xOriginComps[3]
+
+	        nYears = @nYear - nOriginYear
+
+	        if @nMonth < nOriginMonth or
+	           (@nMonth = nOriginMonth and @nDay < nOriginDay)
+	            nYears--
+	        end
+
+	        return nYears
+	end
+	# Returns the whole decades, a tenth of the whole years, from an origin to the datetime.
+	#
+	#   pxOrigin   the origin name as a symbol or lowercase text, such as :UnixEpoch, :YearOne,
+	#              :AtomicAge
+	#   returns    a number of decades
+	#   see        ToYearsSinceEpochXT, ToCenturiesSinceEpochXT
+	def ToDecadesSinceEpochXT(pxOrigin)
+		if StzIsNullValue(pxOrigin)
+			pxOrigin = :unixepoch
+		end
+	        return Floor(StzDivide(this.ToYearsSinceEpochXT(pxOrigin), 10))
+	end
+	# Returns the whole centuries, a hundredth of the whole years, from an origin to the datetime.
+	#
+	#   pxOrigin   the origin name as a symbol or lowercase text, such as :UnixEpoch, :YearOne,
+	#              :AtomicAge
+	#   returns    a number of centuries
+	#   see        ToDecadesSinceEpochXT
+	def ToCenturiesSinceEpochXT(pxOrigin)
+		if StzIsNullValue(pxOrigin)
+			pxOrigin = :unixepoch
+		end
+	        return Floor(StzDivide(this.ToYearsSinceEpochXT(pxOrigin), 100))
+	end
+    #--- TIME ZONE OPERATIONS ---#
+
+    def ToUTCQ
+        oNewDateTime = new stzDateTime("")
+        oNewDateTime.SetComponents([@nYear, @nMonth, @nDay, @nHour, @nMinute, @nSecond, @nMs])
+        return oNewDateTime
+    end
+		# Returns the datetime text unchanged, as yyyy-MM-dd HH:mm:ss; no time-zone shift is applied.
+		#
+		#   returns    a string such as 2026-03-15 14:30:00
+		#   note       the Q form returns a new stzDateTime holding the same fields
+		#   warning    answers the same text as ToLocalTime today: the fields are taken as already
+		#              being UTC
+		#   see        ToUTCQ, ToLocalTime
+		def ToUTC
+			return this.ToUTCQ().Content()
+		end
+    def ToLocalTimeQ
+        oNewDateTime = new stzDateTime("")
+        oNewDateTime.SetComponents([@nYear, @nMonth, @nDay, @nHour, @nMinute, @nSecond, @nMs])
+        return oNewDateTime
+    end
+		# Returns the datetime text unchanged, as yyyy-MM-dd HH:mm:ss; no time-zone shift is applied.
+		#
+		#   returns    a string such as 2026-03-15 14:30:00
+		#   note       the Q form returns a new stzDateTime holding the same fields
+		#   warning    answers the same text as ToUTC today: the fields are never converted
+		#   see        ToLocalTimeQ, ToUTC
+		def ToLocalTime
+			return this.ToLocalTimeQ().Content()
+		end
+
+	# Returns the year as a number such as 2026.
+	#
+	#   returns    a number
+	#   see        Month, Day
+	#--- TIME INFO
+	def Year
+		return @nYear
+	end
+		def YearN
+			return this.Year()
+		end
+	# Returns the month of the year as a number from 1 to 12.
+	#
+	#   returns    a number
+	#   see        Year, Day
+	def Month
+		return @nMonth
+	end
+		# Returns the month of the year as a number from 1 to 12.
+		#
+		#   returns    a number
+		#   see        Month
+		def MonthN
+			return @nMonth
+		end
+	# Returns the day of the month as a number from 1 to 31.
+	#
+	#   returns    a number
+	#   see        Month, DayN
+	def Day
+		return @nDay
+	end
+		# Returns the day of the month as a number from 1 to 31.
+		#
+		#   returns    a number
+		#   see        Day
+		def DayN
+			return @nDay
+		end
+	# Returns the hour of the day on the 24-hour clock, from 0 to 23.
+	#
+	#   returns    a number
+	#   see        Minutes, Seconds
+	def Hours
+		return @nHour
+	end
+		def HoursN
+			return this.Hours()
+		end
+	# Returns the minute of the hour, from 0 to 59.
+	#
+	#   returns    a number
+	#   see        Hours, Seconds
+	def Minutes
+		return @nMinute
+	end
+		def MinutesN
+			return this.Minutes()
+		end
+	# Returns the second of the minute, from 0 to 59.
+	#
+	#   returns    a number
+	#   see        Minutes, MilliSeconds
+	def Seconds
+		return @nSecond
+	end
+		def SecondsN
+			return this.Seconds()
+		end
+	# Returns the millisecond part, from 0 to 999.
+	#
+	#   returns    a number
+	#   see        Seconds
+	def MilliSeconds
+		return @nMs
+	end
+		def MilliSecondsN
+			return this.MilliSeconds()
+		end
+		def MSeconds
+			return this.MilliSeconds()
+		end
+		def MSecondsN
+			return this.MilliSeconds()
+		end
+
+    # Returns the datetime as yyyy-MM-dd HH:mm:ss text, with .zzz added when the milliseconds are not zero.
+    #
+    #   returns    a string such as 2026-03-15 14:30:00
+    #   note       does not change the object; the day and month are zero padded
+    #   see        Content, ToIso
+    #@ aka  FORMATTING
+    def ToString
+        return this.ToStringXT("")
+    end
+		# Returns the held datetime as yyyy-MM-dd HH:mm:ss text, with .zzz added when the milliseconds are not zero.
+		#
+		#   returns    a string such as 2026-03-15 14:30:00
+		#   note       the text form is the content of the object
+		#   see        ToString, Components
+		def Content
+			return this.ToStringXT("")
+		end
+		# Returns the datetime as yyyy-MM-dd HH:mm:ss text, with .zzz added when the milliseconds are not zero.
+		#
+		#   returns    a string such as 2026-03-15 14:30:00
+		#   see        ToString, Content
+		def DateTime
+			return this.ToStringXT("")
+		end
+	def ToStringXT(xFormat)
+	    if not IsString(xFormat)
+	        StzRaise("Incorrect param type! cFormat must be a string.")
+	    end
+
+	    if xFormat = ""
+	        xFormat = $tDefaultDateTimeFormat
+	        if StzIsLess(0, @nMs)
+	            xFormat = "yyyy-MM-dd HH:mm:ss.zzz"
+	        end
+	    end
+
+	    xNamedPatterns = [
+	        "simple", "simple12h", "simple24h",
+	        "long", "long12h", "long24h",
+	        "short", "short12h", "short24h",
+	        "medium", "medium12h", "medium24h",
+	    ]
+
+	    if StzFindFirst(xFormat, xNamedPatterns) > 0
+
+	        if xFormat = "simple" or xFormat = "simple12h"
+	            return this.ToSimple()
+
+	        elseif xFormat = "simple24h"
+	            return _DateTimeFormatString(@nYear, @nMonth, @nDay, @nHour, @nMinute, @nSecond, @nMs, "dd/MM/yyyy HH:mm")
+
+	        elseif xFormat = "long" or xFormat = "long12h"
+	            return this.ToLong()
+
+	        elseif xFormat = "long24h"
+	            return _DateTimeFormatString(@nYear, @nMonth, @nDay, @nHour, @nMinute, @nSecond, @nMs, "dddd, MMMM d, yyyy HH:mm:ss")
+
+	        elseif xFormat = "short" or xFormat = "short12h"
+	            nHour12 = StzConvertTo12Hour(@nHour)
+	            tAMPM = StzGetAmPmText(@nHour)
+	            return _PadLeft(String(@nDay), 2, "0") + "/" + _PadLeft(String(@nMonth), 2, "0") + " " + StzRoundText(nHour12) + ":" +
+	                   _PadLeft(String(@nMinute), 2, "0") + " " + tAMPM
+
+	        elseif xFormat = "short24h"
+	            return _PadLeft(String(@nDay), 2, "0") + "/" + _PadLeft(String(@nMonth), 2, "0") + " " + _PadLeft(String(@nHour), 2, "0") + ":" + _PadLeft(String(@nMinute), 2, "0")
+
+	        elseif xFormat = "medium" or xFormat = "medium12h"
+	            nHour12 = StzConvertTo12Hour(@nHour)
+	            tAMPM = StzGetAmPmText(@nHour)
+	            nHandle = StzEngineDateNew(@nYear, @nMonth, @nDay)
+	            tDayName = StzEngineDateDayName(nHandle)
+	            tMonthName = StzEngineDateMonthName(nHandle)
+	            StzEngineDateFree(nHandle)
+	            return StzLeft(tDayName, 3) + ", " + StzLeft(tMonthName, 3) + " " + String(@nDay) + " " + StzRoundText(nHour12) + ":" +
+	                   _PadLeft(String(@nMinute), 2, "0") + " " + tAMPM
+
+	        elseif xFormat = "medium24h"
+	            nHandle = StzEngineDateNew(@nYear, @nMonth, @nDay)
+	            tDayName = StzEngineDateDayName(nHandle)
+	            tMonthName = StzEngineDateMonthName(nHandle)
+	            StzEngineDateFree(nHandle)
+	            return StzLeft(tDayName, 3) + ", " + StzLeft(tMonthName, 3) + " " + String(@nDay) + " " + _PadLeft(String(@nHour), 2, "0") + ":" + _PadLeft(String(@nMinute), 2, "0")
+	        end
+
+	    end
+
+	    tQtFormat = StzGetDateTimeFormat(xFormat)
+
+	    if StzFindFirst("AP", StzUpper(tQtFormat)) > 0
+	        tFormatWithout12h = StzReplace(tQtFormat, "AP", "")
+	        tFormatWithout12h = StzReplace(tFormatWithout12h, "ap", "")
+	        tFormatWithout12h = Trim(tFormatWithout12h)
+
+	        nHour12 = StzConvertTo12Hour(@nHour)
+
+	        tFormatFinal = StzReplace(tFormatWithout12h, "hh", _PadLeft(StzRoundText(nHour12), 2, "0"))
+	        if tFormatFinal = tFormatWithout12h
+	            tFormatFinal = StzReplace(tFormatWithout12h, "h", StzRoundText(nHour12))
+	        end
+
+	        tResult = _DateTimeFormatString(@nYear, @nMonth, @nDay, @nHour, @nMinute, @nSecond, @nMs, tFormatFinal)
+	        tAMPM = StzGetAmPmText(@nHour)
+
+	        return tResult + " " + tAMPM
+	    else
+	        return _DateTimeFormatString(@nYear, @nMonth, @nDay, @nHour, @nMinute, @nSecond, @nMs, tQtFormat)
+	    end
+	end
+	# Returns day/month and a 12-hour time without seconds, such as 15/03 2:30 PM.
+	#
+	#   returns    a string
+	#   note       the 12-hour form is the default of this family; every 12h, AP and AmPm spelling
+	#              gives the same text
+	#   see        ToShort24h, ToMedium
+	#@ aka  Short formats
+	def ToShort
+	    return this.ToStringXT(:short12h)
+	end
+		# Returns day/month and a 12-hour time without seconds, such as 15/03 2:30 PM, the explicit 12-hour spelling.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToShort24h, ToMedium
+		def ToShort12h
+		    return this.ToStringXT(:short12h)
+		end
+		# Returns day/month and a 12-hour time without seconds, such as 15/03 2:30 PM, spelled with the AP marker.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToShort24h, ToMedium
+		def ToShortAP
+		    return this.ToStringXT(:short12h)
+		end
+		# Returns day/month and a 12-hour time without seconds, such as 15/03 2:30 PM, spelled with the AmPm marker.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToShort24h, ToMedium
+		def ToShortAmPm
+		    return this.ToStringXT(:short12h)
+		end
+		# Returns day/month and a 12-hour time without seconds, such as 15/03 2:30 PM, spelled WithAP.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToShort24h, ToMedium
+		def ToShortWithAP
+		    return this.ToStringXT(:short12h)
+		end
+		# Returns day/month and a 12-hour time without seconds, such as 15/03 2:30 PM, spelled WithAmPm.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToShort24h, ToMedium
+		def ToShortWithAmPm
+		    return this.ToStringXT(:short12h)
+		end
+	# Returns day/month and a 24-hour time without seconds, such as 15/03 14:30.
+	#
+	#   returns    a string
+	#   note       AM/PM is left out; every 24h and WithoutAP spelling gives the same text
+	#   see        ToShort, ToMedium
+	def ToShort24h
+	    return this.ToStringXT(:short24h)
+	end
+		# Returns day/month and a 24-hour time without seconds, such as 15/03 14:30, with no AM/PM marker.
+		#
+		#   returns    a string
+		#   note       same text as the 24h form
+		#   see        ToShort, ToMedium
+		def ToShortWithoutAP
+		    return this.ToStringXT(:short24h)
+		end
+		# Returns day/month and a 24-hour time without seconds, such as 15/03 14:30, with no AmPm marker.
+		#
+		#   returns    a string
+		#   note       same text as the 24h form
+		#   see        ToShort, ToMedium
+		def ToShortWithoutAmPm
+		    return this.ToStringXT(:short24h)
+		end
+	# Returns weekday, month and day with a 12-hour time, such as Sun, Mar 15 2:30 PM.
+	#
+	#   returns    a string
+	#   note       the 12-hour form is the default of this family; every 12h, AP and AmPm spelling
+	#              gives the same text
+	#   see        ToMedium24h, ToCompact
+	#@ aka  Medium formats
+	def ToMedium
+	    return this.ToStringXT(:medium12h)
+	end
+		# Returns weekday, month and day with a 12-hour time, such as Sun, Mar 15 2:30 PM, the explicit 12-hour spelling.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToMedium24h, ToCompact
+		def ToMedium12h
+		    return this.ToStringXT(:medium12h)
+		end
+		# Returns weekday, month and day with a 12-hour time, such as Sun, Mar 15 2:30 PM, spelled with the AP marker.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToMedium24h, ToCompact
+		def ToMediumAP
+		    return this.ToStringXT(:medium12h)
+		end
+		# Returns weekday, month and day with a 12-hour time, such as Sun, Mar 15 2:30 PM, spelled with the AmPm marker.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToMedium24h, ToCompact
+		def ToMediumAmPm
+		    return this.ToStringXT(:medium12h)
+		end
+		# Returns weekday, month and day with a 12-hour time, such as Sun, Mar 15 2:30 PM, spelled WithAP.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToMedium24h, ToCompact
+		def ToMediumWithAP
+		    return this.ToStringXT(:medium12h)
+		end
+		# Returns weekday, month and day with a 12-hour time, such as Sun, Mar 15 2:30 PM, spelled WithAmPm.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToMedium24h, ToCompact
+		def ToMediumWithAmPm
+		    return this.ToStringXT(:medium12h)
+		end
+	# Returns weekday, month and day with a 24-hour time, such as Sun, Mar 15 14:30.
+	#
+	#   returns    a string
+	#   note       AM/PM is left out; every 24h and WithoutAP spelling gives the same text
+	#   see        ToMedium, ToCompact
+	def ToMedium24h
+	    return this.ToStringXT(:medium24h)
+	end
+		# Returns weekday, month and day with a 24-hour time, such as Sun, Mar 15 14:30, with no AM/PM marker.
+		#
+		#   returns    a string
+		#   note       same text as the 24h form
+		#   see        ToMedium, ToCompact
+		def ToMediumWithoutAP
+		    return this.ToStringXT(:medium24h)
+		end
+		# Returns weekday, month and day with a 24-hour time, such as Sun, Mar 15 14:30, with no AmPm marker.
+		#
+		#   returns    a string
+		#   note       same text as the 24h form
+		#   see        ToMedium, ToCompact
+		def ToMediumWithoutAmPm
+		    return this.ToStringXT(:medium24h)
+		end
+	# Returns year-month-day and a 12-hour time without seconds, such as 2026-03-15 02:30 PM.
+	#
+	#   returns    a string
+	#   note       the 12-hour form is the default of this family; every 12h, AP and AmPm spelling
+	#              gives the same text
+	#   see        ToCompact24h, ToStandard
+	def ToCompact
+	    return this.ToStringXT(:compact12h)
+	end
+		# Returns year-month-day and a 12-hour time without seconds, such as 2026-03-15 02:30 PM, the explicit 12-hour spelling.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToCompact24h, ToStandard
+		def ToCompact12h
+		    return this.ToStringXT(:compact12h)
+		end
+		# Returns year-month-day and a 12-hour time without seconds, such as 2026-03-15 02:30 PM, spelled with the AP marker.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToCompact24h, ToStandard
+		def ToCompactAP
+		    return this.ToStringXT(:compact12h)
+		end
+		# Returns year-month-day and a 12-hour time without seconds, such as 2026-03-15 02:30 PM, spelled with the AmPm marker.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToCompact24h, ToStandard
+		def ToCompactAmPm
+		    return this.ToStringXT(:compact12h)
+		end
+		# Returns year-month-day and a 12-hour time without seconds, such as 2026-03-15 02:30 PM, spelled WithAP.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToCompact24h, ToStandard
+		def ToCompactWithAP
+		    return this.ToStringXT(:compact12h)
+		end
+		# Returns year-month-day and a 12-hour time without seconds, such as 2026-03-15 02:30 PM, spelled WithAmPm.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToCompact24h, ToStandard
+		def ToCompactWithAmPm
+		    return this.ToStringXT(:compact12h)
+		end
+	# Returns year-month-day and a 24-hour time without seconds, such as 2026-03-15 14:30.
+	#
+	#   returns    a string
+	#   note       AM/PM is left out; every 24h and WithoutAP spelling gives the same text
+	#   see        ToCompact, ToStandard
+	def ToCompact24h
+	    return this.ToStringXT(:compact24h)
+	end
+		# Returns year-month-day and a 24-hour time without seconds, such as 2026-03-15 14:30, with no AM/PM marker.
+		#
+		#   returns    a string
+		#   note       same text as the 24h form
+		#   see        ToCompact, ToStandard
+		def ToCompactWithoutAP
+		    return this.ToStringXT(:compact24h)
+		end
+		# Returns year-month-day and a 24-hour time without seconds, such as 2026-03-15 14:30, with no AmPm marker.
+		#
+		#   returns    a string
+		#   note       same text as the 24h form
+		#   see        ToCompact, ToStandard
+		def ToCompactWithoutAmPm
+		    return this.ToStringXT(:compact24h)
+		end
+	# Returns day/month/year and a 12-hour time with seconds, such as 15/03/2026 02:30:00 PM.
+	#
+	#   returns    a string
+	#   note       the 12-hour form is the default of this family; every 12h, AP and AmPm spelling
+	#              gives the same text
+	#   see        ToStandard24h, ToEuropean
+	def ToStandard
+	    return this.ToStringXT(:standard12h)
+	end
+		# Returns day/month/year and a 12-hour time with seconds, such as 15/03/2026 02:30:00 PM, the explicit 12-hour spelling.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToStandard24h, ToEuropean
+		def ToStandard12h
+		    return this.ToStringXT(:standard12h)
+		end
+		# Returns day/month/year and a 12-hour time with seconds, such as 15/03/2026 02:30:00 PM, spelled with the AP marker.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToStandard24h, ToEuropean
+		def ToStandardAP
+		    return this.ToStringXT(:standard12h)
+		end
+		# Returns day/month/year and a 12-hour time with seconds, such as 15/03/2026 02:30:00 PM, spelled with the AmPm marker.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToStandard24h, ToEuropean
+		def ToStandardAmPm
+		    return this.ToStringXT(:standard12h)
+		end
+		# Returns day/month/year and a 12-hour time with seconds, such as 15/03/2026 02:30:00 PM, spelled WithAP.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToStandard24h, ToEuropean
+		def ToStandardWithAP
+		    return this.ToStringXT(:standard12h)
+		end
+		# Returns day/month/year and a 12-hour time with seconds, such as 15/03/2026 02:30:00 PM, spelled WithAmPm.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToStandard24h, ToEuropean
+		def ToStandardWithAmPm
+		    return this.ToStringXT(:standard12h)
+		end
+	# Returns day/month/year and a 24-hour time with seconds, such as 15/03/2026 14:30:00.
+	#
+	#   returns    a string
+	#   note       AM/PM is left out; every 24h and WithoutAP spelling gives the same text
+	#   see        ToStandard, ToEuropean
+	def ToStandard24h
+	    return this.ToStringXT(:standard24h)
+	end
+		# Returns day/month/year and a 24-hour time with seconds, such as 15/03/2026 14:30:00, with no AM/PM marker.
+		#
+		#   returns    a string
+		#   note       same text as the 24h form
+		#   see        ToStandard, ToEuropean
+		def ToStandardWithoutAP
+		    return this.ToStringXT(:standard24h)
+		end
+		# Returns day/month/year and a 24-hour time with seconds, such as 15/03/2026 14:30:00, with no AmPm marker.
+		#
+		#   returns    a string
+		#   note       same text as the 24h form
+		#   see        ToStandard, ToEuropean
+		def ToStandardWithoutAmPm
+		    return this.ToStringXT(:standard24h)
+		end
+	# Returns day/month/year and a 12-hour time with seconds, such as 15/03/2026 02:30:00 PM.
+	#
+	#   returns    a string
+	#   note       the layout is the same as the Standard family: the library keeps no separate
+	#              European order
+	#   see        ToEuropean24h, ToAmerican
+	def ToEuropean
+	    return this.ToStringXT(:european12h)
+	end
+		# Returns day/month/year and a 12-hour time with seconds, such as 15/03/2026 02:30:00 PM, the explicit 12-hour spelling.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToEuropean24h, ToAmerican
+		def ToEuropean12h
+		    return this.ToStringXT(:european12h)
+		end
+		# Returns day/month/year and a 12-hour time with seconds, such as 15/03/2026 02:30:00 PM, spelled with the AP marker.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToEuropean24h, ToAmerican
+		def ToEuropeanAP
+		    return this.ToStringXT(:european12h)
+		end
+		# Returns day/month/year and a 12-hour time with seconds, such as 15/03/2026 02:30:00 PM, spelled with the AmPm marker.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToEuropean24h, ToAmerican
+		def ToEuropeanAmPm
+		    return this.ToStringXT(:european12h)
+		end
+		# Returns day/month/year and a 12-hour time with seconds, such as 15/03/2026 02:30:00 PM, spelled WithAP.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToEuropean24h, ToAmerican
+		def ToEuropeanWithAP
+		    return this.ToStringXT(:european12h)
+		end
+		# Returns day/month/year and a 12-hour time with seconds, such as 15/03/2026 02:30:00 PM, spelled WithAmPm.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToEuropean24h, ToAmerican
+		def ToEuropeanWithAmPm
+		    return this.ToStringXT(:european12h)
+		end
+	# Returns day/month/year and a 24-hour time with seconds, such as 15/03/2026 14:30:00.
+	#
+	#   returns    a string
+	#   note       AM/PM is left out; every 24h and WithoutAP spelling gives the same text
+	#   see        ToEuropean, ToAmerican
+	def ToEuropean24h
+	    return this.ToStringXT(:european24h)
+	end
+		# Returns day/month/year and a 24-hour time with seconds, such as 15/03/2026 14:30:00, with no AM/PM marker.
+		#
+		#   returns    a string
+		#   note       same text as the 24h form
+		#   see        ToEuropean, ToAmerican
+		def ToEuropeanWithoutAP
+		    return this.ToStringXT(:european24h)
+		end
+		# Returns day/month/year and a 24-hour time with seconds, such as 15/03/2026 14:30:00, with no AmPm marker.
+		#
+		#   returns    a string
+		#   note       same text as the 24h form
+		#   see        ToEuropean, ToAmerican
+		def ToEuropeanWithoutAmPm
+		    return this.ToStringXT(:european24h)
+		end
+	# Returns month/day/year and a 12-hour time with seconds, such as 03/15/2026 02:30:00 PM.
+	#
+	#   returns    a string
+	#   note       the 12-hour form is the default of this family; every 12h, AP and AmPm spelling
+	#              gives the same text
+	#   see        ToAmerican24h, ToIso
+	def ToAmerican
+	    return this.ToStringXT(:american12h)
+	end
+		# Returns month/day/year and a 12-hour time with seconds, such as 03/15/2026 02:30:00 PM, the explicit 12-hour spelling.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToAmerican24h, ToIso
+		def ToAmerican12h
+		    return this.ToStringXT(:american12h)
+		end
+		# Returns month/day/year and a 12-hour time with seconds, such as 03/15/2026 02:30:00 PM, spelled with the AP marker.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToAmerican24h, ToIso
+		def ToAmericanAP
+		    return this.ToStringXT(:american12h)
+		end
+		# Returns month/day/year and a 12-hour time with seconds, such as 03/15/2026 02:30:00 PM, spelled with the AmPm marker.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToAmerican24h, ToIso
+		def ToAmericanAmPm
+		    return this.ToStringXT(:american12h)
+		end
+		# Returns month/day/year and a 12-hour time with seconds, such as 03/15/2026 02:30:00 PM, spelled WithAP.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToAmerican24h, ToIso
+		def ToAmericanWithAP
+		    return this.ToStringXT(:american12h)
+		end
+		# Returns month/day/year and a 12-hour time with seconds, such as 03/15/2026 02:30:00 PM, spelled WithAmPm.
+		#
+		#   returns    a string
+		#   note       same text as the plain form
+		#   see        ToAmerican24h, ToIso
+		def ToAmericanWithAmPm
+		    return this.ToStringXT(:american12h)
+		end
+	# Returns month/day/year and a 24-hour time with seconds, such as 03/15/2026 14:30:00.
+	#
+	#   returns    a string
+	#   note       AM/PM is left out; every 24h and WithoutAP spelling gives the same text
+	#   see        ToAmerican, ToIso
+	def ToAmerican24h
+	    return this.ToStringXT(:american24h)
+	end
+		# Returns month/day/year and a 24-hour time with seconds, such as 03/15/2026 14:30:00, with no AM/PM marker.
+		#
+		#   returns    a string
+		#   note       same text as the 24h form
+		#   see        ToAmerican, ToIso
+		def ToAmericanWithoutAP
+		    return this.ToStringXT(:american24h)
+		end
+		# Returns month/day/year and a 24-hour time with seconds, such as 03/15/2026 14:30:00, with no AmPm marker.
+		#
+		#   returns    a string
+		#   note       same text as the 24h form
+		#   see        ToAmerican, ToIso
+		def ToAmericanWithoutAmPm
+		    return this.ToStringXT(:american24h)
+		end
+	# Returns the datetime as yyyy-MM-dd HH:mm:ss, the locale-free 24-hour form that is safe to store.
+	#
+	#   returns    a string such as 2026-03-15 14:30:00
+	#   note       milliseconds are left out; ToIsoWithMs keeps them
+	#   see        ToIso8601, ToIsoWithMs
+	def ToIso
+	    return this.ToStringXT(:iso24h)
+	end
+	# Returns the datetime as yyyy-MM-ddTHH:mm:ss, with a T between date and time.
+	#
+	#   returns    a string such as 2026-03-15T14:30:00
+	#   note       no zone suffix is added and the milliseconds are left out
+	#   see        ToIso
+	def ToIso8601
+	    return this.ToStringXT(:iso8601)
+	end
+	# Returns the datetime as yyyy-MM-dd HH:mm:ss.zzz, always showing three digits of milliseconds.
+	#
+	#   returns    a string such as 2026-03-15 14:30:00.250
+	#   note       shows .000 when the milliseconds are zero
+	#   see        ToIso
+	def ToIsoWithMs
+	    return this.ToStringXT(:isowithms)
+	end
+	# Returns the weekday, month name, day, year and a 12-hour time.
+	#
+	#   returns    a string
+	#   note       the day of the month is written without a leading zero
+	#   see        ToLong, ToVerbose24h
+	def ToVerbose
+	    return this.ToStringXT(:verbose12h)
+	end
+		# Returns the weekday, month name, day, year and a 12-hour time.
+		#
+		#   returns    a string
+		#   note       the day of the month is written without a leading zero
+		#   see        ToLong, ToVerbose24h
+		def ToVerbose12h
+		    return this.ToStringXT(:verbose12h)
+		end
+		# Returns the weekday, month name, day, year and a 12-hour time.
+		#
+		#   returns    a string
+		#   note       the day of the month is written without a leading zero
+		#   see        ToLong, ToVerbose24h
+		def ToVerboseAP
+		    return this.ToStringXT(:verbose12h)
+		end
+		# Returns the weekday, month name, day, year and a 12-hour time.
+		#
+		#   returns    a string
+		#   note       the day of the month is written without a leading zero
+		#   see        ToLong, ToVerbose24h
+		def ToVerboseAmPm
+		    return this.ToStringXT(:verbose12h)
+		end
+		# Returns the weekday, month name, day, year and a 12-hour time.
+		#
+		#   returns    a string
+		#   note       the day of the month is written without a leading zero
+		#   see        ToLong, ToVerbose24h
+		def ToVerboseWithAP
+		    return this.ToStringXT(:verbose12h)
+		end
+		# Returns the weekday, month name, day, year and a 12-hour time.
+		#
+		#   returns    a string
+		#   note       the day of the month is written without a leading zero
+		#   see        ToLong, ToVerbose24h
+		def ToVerboseWithAmPm
+		    return this.ToStringXT(:verbose12h)
+		end
+	# Returns the weekday, month name, day, year and a 24-hour time.
+	#
+	#   returns    a string
+	#   note       the day of the month is written without a leading zero
+	#   see        ToLong24h, ToVerbose
+	def ToVerbose24h
+	    return this.ToStringXT(:verbose24h)
+	end
+		# Returns the weekday, month name, day, year and a 24-hour time.
+		#
+		#   returns    a string
+		#   note       the day of the month is written without a leading zero
+		#   see        ToLong24h, ToVerbose
+		def ToVerboseWithoutAP
+		    return this.ToStringXT(:verbose24h)
+		end
+		# Returns the weekday, month name, day, year and a 24-hour time.
+		#
+		#   returns    a string
+		#   note       the day of the month is written without a leading zero
+		#   see        ToLong24h, ToVerbose
+		def ToVerboseWithoutAmPm
+		    return this.ToStringXT(:verbose24h)
+		end
+    # Returns the day, abbreviated month, year and 24-hour time as dd MMM yyyy HH:mm:ss.
+    #
+    #   returns    a string such as 15 Mar 2026 14:30:00
+    #   note       not the full RFC 2822 form: the weekday and the zone offset are absent
+    #   see        ToTextDate, ToIso
+	#----
+    def ToRFC2822
+        return this.ToStringXT("dd MMM yyyy HH:mm:ss")
+    end
+    # Returns the weekday, month and day with a 24-hour time and the year, in ddd MMM d HH:mm:ss yyyy order.
+    #
+    #   returns    a string such as Sun Mar 15 14:30:00 2026
+    #   note       the day of the month is written without a leading zero
+    #   see        ToRFC2822
+    def ToTextDate
+        return this.ToStringXT("ddd MMM d HH:mm:ss yyyy")
+    end
+	# Returns day/month/year with the hour on a 12-hour clock and an AM/PM marker, without seconds.
+	#
+	#   returns    a string such as 15/03/2026 2:30 PM
+	#   note       the hour is not zero padded; the marker texts come from the default locale
+	#   see        ToSimple24h, ToLong
+	def ToSimple
+	    oLocale = new stzLocale("")
+	    nHour12 = @nHour % 12
+	    if nHour12 = 0
+	        nHour12 = 12
+	    end
+
+	    tResult = _PadLeft(String(@nDay), 2, "0") + "/" + _PadLeft(String(@nMonth), 2, "0") + "/" + String(@nYear) + " " + String(nHour12) + ":" +
+	              _PadLeft(String(@nMinute), 2, "0")
+
+	    if @nHour >= 12
+	        tResult += " " + oLocale.pmText()
+	    else
+	        tResult += " " + oLocale.amText()
+	    end
+	    return tResult
+	end
+
+		def ToSimple12h
+			return this.ToSimple()
+		end
+		# Returns day/month/year with a 24-hour time, without seconds.
+		#
+		#   returns    a string such as 15/03/2026 14:30
+		#   see        ToSimple
+		def ToSimple24h
+		    return this.ToStringXT(:simple24h)
+		end
+	# Returns the weekday, month name, day, year and a 12-hour time with seconds and an AM/PM marker.
+	#
+	#   returns    a string such as Sunday, March 15, 2026 2:30:00 PM
+	#   note       the day and month names are English; the hour is not zero padded
+	#   see        ToLong24h, ToSimple
+	def ToLong
+	    oLocale = new stzLocale("")
+	    nHour12 = @nHour % 12
+	    if nHour12 = 0
+	        nHour12 = 12
+	    end
+
+	    nHandle = StzEngineDateNew(@nYear, @nMonth, @nDay)
+	    tDayName = StzEngineDateDayName(nHandle)
+	    tMonthName = StzEngineDateMonthName(nHandle)
+	    StzEngineDateFree(nHandle)
+
+	    tResult = tDayName + ", " + tMonthName + " " + String(@nDay) + ", " + StzRoundText(@nYear) + " " + String(nHour12) + ":" +
+	              _PadLeft(String(@nMinute), 2, "0") + ":" +
+	              _PadLeft(String(@nSecond), 2, "0")
+
+	    if @nHour >= 12
+	        tResult += " " + oLocale.pmText()
+	    else
+	        tResult += " " + oLocale.amText()
+	    end
+	    return tResult
+	end
+		def ToLong12h
+			return this.ToLong()
+		end
+		# Returns the weekday, month name, day, year and a 24-hour time with seconds.
+		#
+		#   returns    a string such as Sunday, March 15, 2026 14:30:00
+		#   note       the day of the month is written without a leading zero
+		#   see        ToLong
+		def ToLong24h
+		    return this.ToStringXT(:long24h)
+		end
+	# Returns the weekday, month name, day and year without a time.
+	#
+	#   returns    a string such as Sunday, March 15, 2026
+	#   note       the day of the month is written without a leading zero
+	#   see        ToLong
+	def ToLongDate
+		return this.ToStringXT(:longdate)
+	end
+	# Returns yyyy-MM-dd with the time on a 12-hour clock, seconds and an AM/PM marker.
+	#
+	#   returns    a string such as 2026-03-15 2:30:00 PM
+	#   note       the hour is not zero padded
+	#   see        ToString, ToSimple
+	def ToString12h
+	    nHour12 = StzConvertTo12Hour(@nHour)
+	    tAMPM = StzGetAmPmText(@nHour)
+
+	    return _PadLeft(String(@nYear), 4, "0") + "-" + _PadLeft(String(@nMonth), 2, "0") + "-" + _PadLeft(String(@nDay), 2, "0") + " " + StzRoundText(nHour12) + ":" +
+	           _PadLeft(String(@nMinute), 2, "0") + ":" +
+	           _PadLeft(String(@nSecond), 2, "0") + " " + tAMPM
+	end
+    # Returns a sentence such as Sunday, March 15th, 2026 at Half past 2 PM, with the time said in words.
+    #
+    #   returns    a string
+    #   note       whole times read 12 o'clock, quarter hours read Quarter past or Quarter to, other
+    #              times read like 9:05 AM
+    #   see        ToRelative, ToLong
+    #@ aka  HUMAN-READABLE
+    def ToHuman
+		tDateHuman = this.DateQ().ToHuman()
+        tTimeHuman = this.TimeQ().ToHuman()
+
+        return tDateHuman + " at " + tTimeHuman
+    end
+	# Returns how far the datetime is from the system clock in words, such as 5 minutes ago, in 3 hours or just now.
+	#
+	#   returns    a string
+	#   note       under 60 seconds is just now; then minutes, hours, days, weeks, months of 30 days
+	#              and years of 365 days, rounded to the nearest unit; depends on the clock when it
+	#              is called
+	#   see        ToHuman, IsNow
+	def ToRelative
+	    oNow = new stzDateTime("")
+
+	    xThis = StzEngineDateTimeNew(@nYear, @nMonth, @nDay, @nHour, @nMinute, @nSecond)
+	    nThisUnix = StzEngineDateTimeToUnix(xThis)
+	    StzEngineDateTimeFree(xThis)
+
+	    xNow = StzEngineDateTimeNew(oNow.Year(), oNow.Month(), oNow.Day(), oNow.Hours(), oNow.Minutes(), oNow.Seconds())
+	    nNowUnix = StzEngineDateTimeToUnix(xNow)
+	    StzEngineDateTimeFree(xNow)
+
+	    nSeconds = nThisUnix - nNowUnix
+
+	    nAbsSecs = Abs(nSeconds)
+
+	    if nAbsSecs < 60
+	        return "just now"
+
+	    elseif nSeconds < 0
+	        if nAbsSecs < 3600
+	            nMinutes = Floor(StzPlus(StzDivide(nAbsSecs, 60.0), 0.5))
+	            return String(nMinutes) + " minute" + iff(nMinutes=1, "", "s") + " ago"
+
+	        elseif nAbsSecs < 86400
+	            nHours = Floor(StzPlus(StzDivide(nAbsSecs, 3600.0), 0.5))
+	            return String(nHours) + " hour" + iff(nHours=1, "", "s") + " ago"
+
+	        elseif nAbsSecs < 604800
+	            nDays = Floor(StzPlus(StzDivide(nAbsSecs, 86400.0), 0.5))
+	            return String(nDays) + " day" + iff(nDays=1, "", "s") + " ago"
+
+	        elseif nAbsSecs < 2592000
+	            nWeeks = Floor(StzPlus(StzDivide(nAbsSecs, 604800.0), 0.5))
+	            return String(nWeeks) + " week" + iff(nWeeks=1, "", "s") + " ago"
+
+	        elseif nAbsSecs < 31536000
+	            nMonths = Floor(StzPlus(StzDivide(nAbsSecs, 2592000.0), 0.5))
+	            return String(nMonths) + " month" + iff(nMonths=1, "", "s") + " ago"
+
+	        else
+	            nYears = Floor(StzPlus(StzDivide(nAbsSecs, 31536000.0), 0.5))
+	            return String(nYears) + " year" + iff(nYears=1, "", "s") + " ago"
+	        end
+
+	    else
+	        if nAbsSecs < 3600
+	            nMinutes = Floor(StzPlus(StzDivide(nAbsSecs, 60.0), 0.5))
+	            return "in " + String(nMinutes) + " minute" + iff(nMinutes=1, "", "s")
+
+	        elseif nAbsSecs < 86400
+	            nHours = Floor(StzPlus(StzDivide(nAbsSecs, 3600.0), 0.5))
+	            return "in " + String(nHours) + " hour" + iff(nHours=1, "", "s")
+
+	        elseif nAbsSecs < 604800
+	            nDays = Floor(StzPlus(StzDivide(nAbsSecs, 86400.0), 0.5))
+	            return "in " + String(nDays) + " day" + iff(nDays=1, "", "s")
+
+	        elseif nAbsSecs < 2592000
+	            nWeeks = Floor(StzPlus(StzDivide(nAbsSecs, 604800.0), 0.5))
+	            return "in " + String(nWeeks) + " week" + iff(nWeeks=1, "", "s")
+
+	        elseif nAbsSecs < 31536000
+	            nMonths = Floor(StzPlus(StzDivide(nAbsSecs, 2592000.0), 0.5))
+	            return "in " + String(nMonths) + " month" + iff(nMonths=1, "", "s")
+
+	        else
+	            nYears = Floor(StzPlus(StzDivide(nAbsSecs, 31536000.0), 0.5))
+	            return "in " + String(nYears) + " year" + iff(nYears=1, "", "s")
+	        end
+	    end
+	end
+    # Returns a new stzDateTime holding the same date and time, so the copy can change without touching this one.
+    #
+    #   returns    a new stzDateTime
+    #   note       the object is not changed
+    #   see        ToUTCQ, Components
+    #@ aka  UTILITY METHODS
+    def Copy
+        oNewDateTime = new stzDateTime("")
+        oNewDateTime.SetComponents([@nYear, @nMonth, @nDay, @nHour, @nMinute, @nSecond, @nMs])
+        return oNewDateTime
+    end
+    # Sets year, month, day, hour, minute, second and optionally millisecond from a list, and answers the object itself.
+    #
+    #   xComponents   a list [ year, month, day, hour, minute, second ] with an optional seventh
+    #                 number for the milliseconds
+    #   returns       the object itself, so calls can be chained
+    #   note          the SetComponentsQ form gives the same result
+    #   warning       does not check ranges, so a month of 13 is stored and IsValid then answers
+    #                 FALSE; a list shorter than 6 numbers is ignored
+    #   see           Components, IsValid
+    def SetComponents(xComponents)
+        if IsList(xComponents) and Len(xComponents) >= 6
+            @nYear = xComponents[1]
+            @nMonth = xComponents[2]
+            @nDay = xComponents[3]
+            @nHour = xComponents[4]
+            @nMinute = xComponents[5]
+            @nSecond = xComponents[6]
+            if Len(xComponents) >= 7
+                @nMs = xComponents[7]
+            else
+                @nMs = 0
+            end
+        end
+        return this
+    end
+    def SetComponentsQ(xComponents)
+        this.SetComponents(xComponents)
+        return this
+    end
+    # Returns the parts as the list [ year, month, day, hour, minute, second, milliseconds ].
+    #
+    #   returns    a list of 7 numbers
+    #   see        SetComponents, Content
+    def Components
+        return [@nYear, @nMonth, @nDay, @nHour, @nMinute, @nSecond, @nMs]
+    end
+    # TRUE if the month is 1-12, the day exists in that month (leap years included) and the time fields are in range.
+    #
+    #   returns    TRUE or FALSE
+    #   note       checks hour 0-23, minute 0-59, second 0-59 and milliseconds 0-999
+    #   see        SetComponents
+    def IsValid
+        if StzIsLess(@nMonth, 1) or StzIsLess(12, @nMonth)
+            return 0
+        end
+        if @nDay < 1 or @nDay > _DaysInMonth(@nYear, @nMonth)
+            return 0
+        end
+        if @nHour < 0 or @nHour > 23
+            return 0
+        end
+        if @nMinute < 0 or @nMinute > 59
+            return 0
+        end
+        if StzIsLess(@nSecond, 0) or StzIsLess(59, @nSecond)
+            return 0
+        end
+        if StzIsLess(@nMs, 0) or StzIsLess(999, @nMs)
+            return 0
+        end
+        return 1
+    end
+    # TRUE if the object is a datetime object, which is always the case here; callers use it to tell classes apart.
+    #
+    #   returns    TRUE
+    #   see        IsValid
+    def IsAStzDateTime
+        return 1
+    end
+	# TRUE if the text contains from epoch or since epoch, in any case.
+	#
+	#   tStr       the text to examine
+	#   returns    TRUE or FALSE
+	#   note       only the phrase is tested, not the amount before it
+	#   see        ParseNaturalEpoch, IsCountingFromString
+	def IsNaturalEpochString(tStr)
+	    tLower = StzLower(tStr)
+
+	    if StzFindFirst("from epoch", tLower) > 0 or
+	       StzFindFirst("since epoch", tLower) > 0
+	        return 1
+	    end
+
+	    return 0
+	end
+	# Sets the object to 1970-01-01 plus a duration in words such as 3 days 2 hours, each unit counted once.
+	#
+	#   xNatural   the duration in words ending with from epoch or since epoch, such as 3 days 2
+	#              hours from epoch
+	#   returns    nothing; the object changes in place
+	#   note       FromNaturalEpoch reads the same words correctly; the constructor uses this
+	#              method for text with from epoch or since epoch
+	#   see        FromNaturalEpoch, IsNaturalEpochString
+	def ParseNaturalEpoch(xNatural)
+	    nTotalMilliseconds = 0
+
+	    xNatural = StzLower(xNatural)
+
+	    xNatural = StzReplace(xNatural, "from epoch", "")
+	    xNatural = StzReplace(xNatural, "since epoch", "")
+	    xNatural = Trim(xNatural)
+
+	    xUnits = [
+	        [:years, 31536000000],
+	        [:year, 31536000000],
+	        [:months, 2628000000],
+	        [:month, 2628000000],
+	        [:weeks, 604800000],
+	        [:week, 604800000],
+	        [:days, 86400000],
+	        [:day, 86400000],
+	        [:hours, 3600000],
+	        [:hour, 3600000],
+	        [:minutes, 60000],
+	        [:minute, 60000],
+	        [:mins, 60000],
+	        [:min, 60000],
+	        [:seconds, 1000],
+	        [:second, 1000],
+	        [:secs, 1000],
+	        [:sec, 1000],
+	        [:milliseconds, 1],
+	        [:millisecond, 1],
+	        [:msecs, 1],
+	        [:msec, 1],
+	        [:ms, 1]
+	    ]
+
+	    # each word that IS a unit takes the number before it; a unit searched for inside the words
+	    # found day inside days, and min and minute inside minutes, and counted them again
+	    xTokens = ring_split(xNatural, " ")
+	    nTokensLen = Len(xTokens)
+	    nUnits2Len = Len(xUnits)
+	    for i = 2 to nTokensLen
+	        for iLoopUnits2 = 1 to nUnits2Len
+	            if xTokens[i] = xUnits[iLoopUnits2][1]
+	                nTotalMilliseconds += ((Number(xTokens[i - 1])) * xUnits[iLoopUnits2][2])
+	                exit
+	            end
+	        end
+	    end
+
+	    this._SetFromMsSinceEpoch(nTotalMilliseconds)
+	end
+	# Sets the object to the first day of the month n calendar months after January 1970, at 00:00:00.
+	#
+	#   nMonths    the number of months since January 1970
+	#   returns    nothing; the object changes in place
+	#   note       the same as FromMonthsSinceEpoch with the Unix origin
+	#   see        FromMonthsSinceEpoch
+	def SetFromEpochMonths(nMonths)
+	    nYears = Floor(StzDivide(nMonths, 12))
+	    nRemainingMonths = StzMinus(nMonths, nYears * 12)
+
+	    @nYear = 1970 + nYears
+	    @nMonth = StzPlus(1, nRemainingMonths)
+	    @nDay = 1
+	    @nHour = 0
+	    @nMinute = 0
+	    @nSecond = 0
+	    @nMs = 0
+	end
+	# Sets the object to January 1 at 00:00:00 of the year 1970 plus n.
+	#
+	#   nYears     the number of years since 1970
+	#   returns    nothing; the object changes in place
+	#   see        FromYearsSinceEpoch
+	def SetFromEpochYears(nYears)
+	    @nYear = StzPlus(1970, nYears)
+	    @nMonth = 1
+	    @nDay = 1
+	    @nHour = 0
+	    @nMinute = 0
+	    @nSecond = 0
+	    @nMs = 0
+	end
+	# Sets the object to 1970-01-01 plus a hash of durations, milliseconds included, such as [ :days = 3, :milliseconds = 250 ].
+	#
+	#   vHash      a hash whose keys are years, months, weeks, days, hours, minutes, seconds or
+	#              milliseconds
+	#   returns    nothing; the object changes in place
+	#   note       unlike FromEpochHash it reads the :milliseconds key
+	#   see        FromEpochHash, HashToMilliseconds
+	def SetFromEpochDuration(vHash)
+	    nTotalMs = 0
+
+	    if StzIsTrue(HasKey(vHash, :years))
+	        nTotalMs = StzPlus(nTotalMs, StzTimes(vHash[:years], 31536000000))
+	    end
+
+	    if StzIsTrue(HasKey(vHash, :months))
+	        nTotalMs = StzPlus(nTotalMs, StzTimes(vHash[:months], 2628000000))
+	    end
+
+	    if StzIsTrue(HasKey(vHash, :weeks))
+	        nTotalMs = StzPlus(nTotalMs, StzTimes(vHash[:weeks], 604800000))
+	    end
+
+	    if StzIsTrue(HasKey(vHash, :days))
+	        nTotalMs = StzPlus(nTotalMs, StzTimes(vHash[:days], 86400000))
+	    end
+
+	    if StzIsTrue(HasKey(vHash, :hours))
+	        nTotalMs = StzPlus(nTotalMs, StzTimes(vHash[:hours], 3600000))
+	    end
+
+	    if StzIsTrue(HasKey(vHash, :minutes))
+	        nTotalMs = StzPlus(nTotalMs, StzTimes(vHash[:minutes], 60000))
+	    end
+
+	    if StzIsTrue(HasKey(vHash, :seconds))
+	        nTotalMs = StzPlus(nTotalMs, StzTimes(vHash[:seconds], 1000))
+	    end
+
+	    if StzIsTrue(HasKey(vHash, :milliseconds))
+	        nTotalMs = StzPlus(nTotalMs, vHash[:milliseconds])
+	    end
+
+	    this._SetFromMsSinceEpoch(nTotalMs)
+	end
+    # TRUE if the text contains counting from, starting from or since, in any case.
+    #
+    #   tStr       the text to examine
+    #   returns    TRUE or FALSE
+    #   note       since alone is enough, so any text with since in it answers TRUE
+    #   see        ParseCountingFrom, IsNaturalEpochString
+    #@ aka  HELPER METHODS FOR COUNTINGFROM
+    def IsCountingFromString(tStr)
+        tLower = StzLower(tStr)
+        return (StzFindFirst("counting from", tLower) > 0) or
+		(StzFindFirst("starting from", tLower) > 0) or
+		(StzFindFirst("since", tLower) > 0)
+    end
+    # Sets the object from a text such as 2 days counting from unix epoch (a duration, a phrase, an origin); does nothing without a phrase.
+    #
+    #   xStr       the text, a duration then counting from, starting from or since, then an origin
+    #              name in words
+    #   returns    nothing; the object changes in place
+    #   note       the origin words are turned into an origin name by MapOriginName
+    #   see        MapOriginName, SetFromNaturalDuration
+    def ParseCountingFrom(xStr)
+        tLower = StzLower(xStr)
+
+        nPos = StzFindFirst("counting from", tLower)
+        if nPos = 0
+		nPos = StzFindFirst("starting from", tLower)
+	end
+
+	if nPos = 0
+		nPos = StzFindFirst("since", tLower)
+	end
+
+        if nPos > 0
+            tDuration = StzLeft(xStr, nPos - 1)
+            tOrigin = StzRight(xStr, StzLen(xStr) - nPos - 12)
+            tOrigin = Trim(tOrigin)
+
+            tOriginKey = this.MapOriginName(tOrigin)
+            this.SetFromNaturalDuration(tDuration, tOriginKey)
+        end
+    end
+    # Returns the origin name that matches words such as year one, atomic age or us independence; unknown words give unixepoch.
+    #
+    #   xName      the origin in words, any case
+    #   returns    an origin name as lowercase text, such as yearone
+    #   note       matching is by phrase: unix, year one or common era, islamic, space age, atomic
+    #              age, us independence, french revolution, internet
+    #   warning    modern computing is not recognised and answers unixepoch like any unknown text
+    #   see        GetOriginBase, ParseCountingFrom
+    def MapOriginName(xName)
+        tLower = StzLower(Trim(xName))
+
+        if StzFindFirst("unix", tLower) > 0
+            return :unixepoch
+
+        elseif StzFindFirst("year one", tLower) > 0 or StzFindFirst("common era", tLower) > 0
+            return :yearone
+
+        elseif StzFindFirst("islamic", tLower) > 0
+            return :islamichijra
+
+        elseif StzFindFirst("space age", tLower) > 0
+            return :spaceage
+
+        elseif StzFindFirst("atomic age", tLower) > 0
+            return :atomicage
+
+        elseif StzFindFirst("us independence", tLower) > 0
+            return :usindependence
+
+        elseif StzFindFirst("french revolution", tLower) > 0
+            return :frenchrevolution
+
+        elseif StzFindFirst("internet", tLower) > 0
+            return :internetage
+
+        elseif StzFindFirst("modern computing", tLower) > 0
+            return :moderncomputing
+
+        else
+            return :unixepoch
+        end
+    end
+    # Sets the object to an origin plus a number of seconds, or plus a hash of durations; an empty origin means 1970-01-01.
+    #
+    #   xValue     the seconds after the origin, or a hash such as [ :hours = 5 ]
+    #   pxOrigin   the origin name as a symbol or lowercase text
+    #   returns    nothing; the object changes in place
+    #   note       seconds may carry a fraction, which becomes the milliseconds
+    #   see        GetOriginBase, SetFromNaturalDuration
+    def SetCountingFrom(xValue, pxOrigin)
+	if StzIsNullValue(pxOrigin)
+		pxOrigin = :unixepoch
+	end
+        nBaseMs = this.GetOriginBase(pxOrigin)
+
+        if IsList(xValue) and StzIsTrue(IsHashList(xValue))
+            nDurationMs = this.HashToMilliseconds(xValue)
+            this._SetFromMsSinceEpoch(StzPlus(nBaseMs, nDurationMs))
+        else
+            this._SetFromMsSinceEpoch(StzPlus(nBaseMs, StzTimes(xValue, 1000)))
+        end
+    end
+    # Returns an origin's distance from 1970-01-01 in milliseconds, negative for earlier origins; 0 when the name is unknown.
+    #
+    #   pxOrigin   the origin name as a symbol or lowercase text, such as :YearOne
+    #   returns    a number of milliseconds
+    #   note       the nine origins are UnixEpoch, YearOne, IslamicHijra, USIndependence,
+    #              FrenchRevolution, AtomicAge, SpaceAge, InternetAge and ModernComputing
+    #   see        MapOriginName, SetCountingFrom
+    def GetOriginBase(pxOrigin)
+        if not IsString(pxOrigin)
+            return 0
+        end
+        tOriginLower = StzLower(pxOrigin)
+        nTimeOrigins1Len = Len($vTimeOrigins)
+        for iLoopTimeOrigins1 = 1 to nTimeOrigins1Len
+        	xOrigin = $vTimeOrigins[iLoopTimeOrigins1]
+            if xOrigin[1] = tOriginLower  # the table keys are symbols, lowercase already
+                return xOrigin[2]
+            end
+        end
+        return 0
+    end
+    # Sets the object to an origin plus a duration in words such as 1 day 1 hour; an empty origin means 1970-01-01.
+    #
+    #   xDuration   the duration in words, numbers each followed by years, months, weeks, days,
+    #               hours, minutes or seconds
+    #   pxOrigin    the origin name as a symbol or lowercase text
+    #   returns     nothing; the object changes in place
+    #   note        a year counts 365 days and a month 30.4 days
+    #   warning     milliseconds are not read
+    #   see         ParseNaturalDuration, SetCountingFrom
+    def SetFromNaturalDuration(xDuration, pxOrigin)
+	if StzIsNullValue(pxOrigin)
+		pxOrigin = :unixepoch
+	end
+        nDurationMs = this.ParseNaturalDuration(xDuration)
+        nBaseMs = this.GetOriginBase(pxOrigin)
+        this._SetFromMsSinceEpoch(nBaseMs + nDurationMs)
+    end
+    # Returns the milliseconds that a duration in words such as 10 minutes 5 seconds adds up to.
+    #
+    #   xDuration   the duration in words, numbers each followed by years, months, weeks, days,
+    #               hours, minutes or seconds
+    #   returns     a number of milliseconds
+    #   note        a year is 365 days and a month 30.4 days; the object is not changed
+    #   warning     a word instead of a number (two days) raises R41; milliseconds are not read;
+    #               only the first amount of each unit counts
+    #   see         HashToMilliseconds, FromNaturalEpoch
+    def ParseNaturalDuration(xDuration)
+        nTotalMs = 0
+        xDuration = StzLower(Trim(xDuration))
+
+        xUnits = [
+            ["years", 31536000000],
+            ["year", 31536000000],
+            ["months", 2628000000],
+            ["month", 2628000000],
+            ["weeks", 604800000],
+            ["week", 604800000],
+            ["days", 86400000],
+            ["day", 86400000],
+            ["hours", 3600000],
+            ["hour", 3600000],
+            ["minutes", 60000],
+            ["minute", 60000],
+            ["seconds", 1000],
+            ["second", 1000]
+        ]
+
+        xTokens = ring_split(xDuration, " ")
+
+        nUnits1Len = Len(xUnits)
+        for iLoopUnits1 = 1 to nUnits1Len
+        	xUnit = xUnits[iLoopUnits1]
+            tUnit = xUnit[1]
+            nMultiplier = xUnit[2]
+
+            nTokensLen = Len(xTokens)
+            for i = 1 to nTokensLen
+                if StzLower(xTokens[i]) = tUnit and i > 1
+                    nValue = Number(xTokens[i-1])
+                    nTotalMs += (nValue * nMultiplier)
+                    exit
+                end
+            end
+        end
+
+        return nTotalMs
+    end
+    # Returns the milliseconds that a hash of durations such as [ :days = 1, :hours = 1 ] adds up to.
+    #
+    #   vHash      a hash whose keys are years, months, weeks, days, hours, minutes or seconds
+    #   returns    a number of milliseconds
+    #   note       a year is 365 days and a month 30.4 days; the object is not changed
+    #   warning    a :milliseconds key is ignored today
+    #   see        SetFromEpochDuration, ParseNaturalDuration
+    def HashToMilliseconds(vHash)
+        nMs = 0
+
+        if StzIsTrue(HasKey(vHash, :years))
+            nMs = StzPlus(nMs, StzTimes(vHash[:years], 31536000000))
+        end
+
+        if StzIsTrue(HasKey(vHash, :months))
+            nMs = StzPlus(nMs, StzTimes(vHash[:months], 2628000000))
+        end
+
+        if StzIsTrue(HasKey(vHash, :weeks))
+            nMs = StzPlus(nMs, StzTimes(vHash[:weeks], 604800000))
+        end
+
+        if StzIsTrue(HasKey(vHash, :days))
+            nMs = StzPlus(nMs, StzTimes(vHash[:days], 86400000))
+        end
+
+        if StzIsTrue(HasKey(vHash, :hours))
+            nMs = StzPlus(nMs, StzTimes(vHash[:hours], 3600000))
+        end
+
+        if StzIsTrue(HasKey(vHash, :minutes))
+            nMs = StzPlus(nMs, StzTimes(vHash[:minutes], 60000))
+        end
+
+        if StzIsTrue(HasKey(vHash, :seconds))
+            nMs = StzPlus(nMs, StzTimes(vHash[:seconds], 1000))
+        end
+
+        return nMs
+    end
+	# Returns the distance from the datetime to a target in one unit, or a hash of all units when the unit is empty.
+	#
+	#   pxTarget   the target datetime, as a stzDateTime or a date-time text
+	#   pxUnit     the unit as text such as days, or written :In = :Days
+	#   returns    a number in the unit, or a hash with keys milliseconds, seconds, minutes, hours,
+	#              days, weeks, months, years, decades and centuries
+	#   note       negative when the target is earlier; days and weeks round down, hours and smaller
+	#              units can carry a fraction, months and years compare calendar numbers
+	#   warning    an unknown unit raises Unsupported unit, and so does in days with a space
+	#   see        DurationSince, DaysTo
+	#@ aka  DURATION CALCULATIONS TO A TARGET DATETIME
+	def DurationTo(pxTarget, pxUnit)
+
+	    if IsList(pxUnit) and IsInNamedParamList(pxUnit)
+		pxUnit = pxUnit[2]
+		if not IsString(pxUnit)
+			StzRaise("Inocrrect param type! pcUnit must be a string.")
+		end
+	    end
+
+	    tUnit = StzLower(pxUnit)
+
+	    if IsString(tUnit) and StzLeft(tUnit, 2) = "in"
+			tUnit = StzRight(tUnit, StzLen(tUnit)-2)
+	    end
+
+	    tTarget = ""
+
+	    if IsObject(pxTarget) and ring_classname(pxTarget) = "stzdatetime"
+		oTarget = pxTarget
+	        tTarget = pxTarget.ToIso()
+	    else
+	        oTarget = StzDateTimeQ(pxTarget)
+		tTarget = oTarget.ToIso()
+	    end
+
+	    nThisMs = this._ToMsSinceEpoch()
+	    nTargetMs = _ToUnixMs(oTarget.Year(), oTarget.Month(), oTarget.Day(), oTarget.Hours(), oTarget.Minutes(), oTarget.Seconds(), oTarget.MilliSeconds())
+	    nMs = StzMinus(nTargetMs, nThisMs)
+
+	    if tUnit = ""
+	        nSec = StzDivide(nMs, 1000)
+	        nMin = StzDivide(nSec, 60)
+	        nHour = StzDivide(nMin, 60)
+	        nDay = Floor(StzDivide(nMs, 86400000))
+	        nWeek = Floor(StzDivide(nDay, 7.0))
+
+	        oThisDate = this.DateQ()
+	        oTargetDate = oTarget.DateQ()
+	        nMonth = oThisDate.MonthsTo(oTargetDate)
+	        nYear = oThisDate.YearsTo(oTargetDate)
+	        nDecade = Floor(StzDivide(nYear, 10.0))
+	        nCentury = Floor(StzDivide(nYear, 100.0))
+
+	        return [
+	            [:milliseconds, nMs],
+	            [:seconds, nSec],
+	            [:minutes, nMin],
+	            [:hours, nHour],
+	            [:days, nDay],
+	            [:weeks, nWeek],
+	            [:months, nMonth],
+	            [:years, nYear],
+	            [:decades, nDecade],
+	            [:centuries, nCentury]
+	        ]
+
+	    else
+
+	        switch tUnit
+	        case :milliseconds
+	            return nMs
+
+	        case :seconds
+	            return StzDivide(nMs, 1000)
+
+	        case :minutes
+	            return StzDivide(nMs, 60000)
+
+	        case :hours
+	            return StzDivide(nMs, 3600000)
+
+	        case :days
+	            return Floor(StzDivide(nMs, 86400000))
+
+	        case :weeks
+	            return Floor(StzDivide(Floor(StzDivide(nMs, 86400000)), 7.0))
+
+	        case :months
+	            oThisDate = this.DateQ()
+	            oTargetDate = oTarget.DateQ()
+	            return oThisDate.MonthsTo(oTargetDate)
+
+	        case :years
+	            oThisDate = this.DateQ()
+	            oTargetDate = oTarget.DateQ()
+	            return oThisDate.YearsTo(oTargetDate)
+
+	        case :decades
+	            oThisDate = this.DateQ()
+	            oTargetDate = oTarget.DateQ()
+	            return Floor(StzDivide(oThisDate.YearsTo(oTargetDate), 10.0))
+
+	        case :centuries
+	            oThisDate = this.DateQ()
+	            oTargetDate = oTarget.DateQ()
+	            return Floor(StzDivide(oThisDate.YearsTo(oTargetDate), 100.0))
+
+	        else
+	            StzRaise("Unsupported unit: " + tUnit + "!")
+	        end
+	    end
+	end
+	# Returns the milliseconds from the datetime to a target datetime, negative when the target is earlier.
+	#
+	#   pxUnit     the target datetime, as a stzDateTime or a date-time text
+	#   returns    a number of milliseconds
+	#   note       the object is not changed
+	#   see        MillisecondsTo, MSecsTo, DurationTo
+	def DurationInMillisecondsTo(pxUnit)
+	    return this.DurationTo(pxUnit, [:in, :milliseconds])
+	end
+	    # Returns the milliseconds from the datetime to a target datetime, negative when the target is earlier.
+	    #
+	    #   pxUnit     the target datetime, as a stzDateTime or a date-time text
+	    #   returns    a number of milliseconds
+	    #   note       the object is not changed
+	    #   see        DurationInMillisecondsTo, MSecsTo, DurationTo
+	    def MillisecondsTo(pxUnit)
+	        return this.DurationTo(pxUnit, [:in, :milliseconds])
+	    end
+	    # Returns the milliseconds from the datetime to a target datetime, negative when the target is earlier.
+	    #
+	    #   pxUnit     the target datetime, as a stzDateTime or a date-time text
+	    #   returns    a number of milliseconds
+	    #   note       the object is not changed
+	    #   see        DurationInMillisecondsTo, MillisecondsTo, DurationTo
+	    def MSecsTo(pxUnit)
+	        return this.DurationTo(pxUnit, [:in, :milliseconds])
+	    end
+	# Returns the seconds from the datetime to a target datetime, negative when the target is earlier.
+	#
+	#   pxUnit     the target datetime, as a stzDateTime or a date-time text
+	#   returns    a number of seconds, with a fraction when the milliseconds differ
+	#   note       a fraction appears when the milliseconds differ
+	#   see        SecondsTo, SecsTo, DurationTo
+	def DurationInSecondsTo(pxUnit)
+	    return this.DurationTo(pxUnit, [:in, :seconds])
+	end
+	    # Returns the seconds from the datetime to a target datetime, negative when the target is earlier.
+	    #
+	    #   pxUnit     the target datetime, as a stzDateTime or a date-time text
+	    #   returns    a number of seconds, with a fraction when the milliseconds differ
+	    #   note       a fraction appears when the milliseconds differ
+	    #   see        DurationInSecondsTo, SecsTo, DurationTo
+	    def SecondsTo(pxUnit)
+	        return this.DurationTo(pxUnit, [:in, :seconds])
+	    end
+	    # Returns the seconds from the datetime to a target datetime, negative when the target is earlier.
+	    #
+	    #   pxUnit     the target datetime, as a stzDateTime or a date-time text
+	    #   returns    a number of seconds, with a fraction when the milliseconds differ
+	    #   note       a fraction appears when the milliseconds differ
+	    #   see        DurationInSecondsTo, SecondsTo, DurationTo
+	    def SecsTo(pxUnit)
+	        return this.DurationTo(pxUnit, [:in, :seconds])
+	    end
+	# Returns the minutes from the datetime to a target datetime, with a fraction, negative when the target is earlier.
+	#
+	#   pxUnit     the target datetime, as a stzDateTime or a date-time text
+	#   returns    a number of minutes, with a fraction
+	#   note       the object is not changed
+	#   see        MinutesTo, DurationTo
+	def DurationInMinutesTo(pxUnit)
+	    return this.DurationTo(pxUnit, [:in, :minutes])
+	end
+	    # Returns the minutes from the datetime to a target datetime, with a fraction, negative when the target is earlier.
+	    #
+	    #   pxUnit     the target datetime, as a stzDateTime or a date-time text
+	    #   returns    a number of minutes, with a fraction
+	    #   note       the object is not changed
+	    #   see        DurationInMinutesTo, DurationTo
+	    def MinutesTo(pxUnit)
+	        return this.DurationTo(pxUnit, [:in, :minutes])
+	    end
+	# Returns the hours from the datetime to a target datetime, with a fraction, negative when the target is earlier.
+	#
+	#   pxUnit     the target datetime, as a stzDateTime or a date-time text
+	#   returns    a number of hours, with a fraction
+	#   note       the object is not changed
+	#   see        HoursTo, DurationTo
+	def DurationInHoursTo(pxUnit)
+	    return this.DurationTo(pxUnit, [:in, :hours])
+	end
+	    # Returns the hours from the datetime to a target datetime, with a fraction, negative when the target is earlier.
+	    #
+	    #   pxUnit     the target datetime, as a stzDateTime or a date-time text
+	    #   returns    a number of hours, with a fraction
+	    #   note       the object is not changed
+	    #   see        DurationInHoursTo, DurationTo
+	    def HoursTo(pxUnit)
+	        return this.DurationTo(pxUnit, [:in, :hours])
+	    end
+	# Returns the whole days from the datetime to a target datetime, rounded down, negative when the target is earlier.
+	#
+	#   pxUnit     the target datetime, as a stzDateTime or a date-time text
+	#   returns    a whole number of days
+	#   note       rounding is toward minus infinity, so 4.2 days earlier gives -5
+	#   see        DaysTo, DurationTo
+	def DurationInDaysTo(pxUnit)
+	    return this.DurationTo(pxUnit, [:in, :days])
+	end
+	    # Returns the whole days from the datetime to a target datetime, rounded down, negative when the target is earlier.
+	    #
+	    #   pxUnit     the target datetime, as a stzDateTime or a date-time text
+	    #   returns    a whole number of days
+	    #   note       rounding is toward minus infinity, so 4.2 days earlier gives -5
+	    #   see        DurationInDaysTo, DurationTo
+	    def DaysTo(pxUnit)
+	        return this.DurationTo(pxUnit, [:in, :days])
+	    end
+	# Returns the whole weeks of 7 days from the datetime to a target datetime, rounded down.
+	#
+	#   pxUnit     the target datetime, as a stzDateTime or a date-time text
+	#   returns    a whole number of weeks
+	#   note       counted from the whole days, rounded down
+	#   see        WeeksTo, DurationTo
+	def DurationInWeeksTo(pxUnit)
+	    return this.DurationTo(pxUnit, [:in, :weeks])
+	end
+	    # Returns the whole weeks of 7 days from the datetime to a target datetime, rounded down.
+	    #
+	    #   pxUnit     the target datetime, as a stzDateTime or a date-time text
+	    #   returns    a whole number of weeks
+	    #   note       counted from the whole days, rounded down
+	    #   see        DurationInWeeksTo, DurationTo
+	    def WeeksTo(pxUnit)
+	        return this.DurationTo(pxUnit, [:in, :weeks])
+	    end
+	# Returns how many calendar months apart the two datetimes are, by month number and ignoring the day.
+	#
+	#   pxUnit     the target datetime, as a stzDateTime or a date-time text
+	#   returns    a whole number of calendar months
+	#   note       15 March to 1 April is 1 month, and 15 March to 14 April is also 1
+	#   see        MonthsTo, DurationTo
+	def DurationInMonthsTo(pxUnit)
+	    return this.DurationTo(pxUnit, [:in, :months])
+	end
+	    # Returns how many calendar months apart the two datetimes are, by month number and ignoring the day.
+	    #
+	    #   pxUnit     the target datetime, as a stzDateTime or a date-time text
+	    #   returns    a whole number of calendar months
+	    #   note       15 March to 1 April is 1 month, and 15 March to 14 April is also 1
+	    #   see        DurationInMonthsTo, DurationTo
+	    def MonthsTo(pxUnit)
+	        return this.DurationTo(pxUnit, [:in, :months])
+	    end
+	# Returns how many calendar years apart the two datetimes are, by year number and ignoring month and day.
+	#
+	#   pxUnit     the target datetime, as a stzDateTime or a date-time text
+	#   returns    a whole number of calendar years
+	#   note       15 March 2026 to 14 March 2027 is 1 year
+	#   see        YearsTo, DurationTo
+	def DurationInYearsTo(pxUnit)
+	    return this.DurationTo(pxUnit, [:in, :years])
+	end
+	    # Returns how many calendar years apart the two datetimes are, by year number and ignoring month and day.
+	    #
+	    #   pxUnit     the target datetime, as a stzDateTime or a date-time text
+	    #   returns    a whole number of calendar years
+	    #   note       15 March 2026 to 14 March 2027 is 1 year
+	    #   see        DurationInYearsTo, DurationTo
+	    def YearsTo(pxUnit)
+	        return this.DurationTo(pxUnit, [:in, :years])
+	    end
+	# Returns the whole decades, a tenth of the calendar years, from the datetime to a target datetime.
+	#
+	#   pxTo       the target datetime, as a stzDateTime or a date-time text
+	#   returns    a whole number of decades
+	#   note       the object is not changed
+	#   see        DecadesTo, DurationTo
+	def DurationInDecadesTo(pxTo)
+	    return this.DurationTo(pxTo, [:in, :decades])
+	end
+	    # Returns a tenth of the calendar years between the two datetimes, rounded down.
+	    #
+	    #   pxUnit     the target datetime, as a stzDateTime or a date-time text
+	    #   returns    a whole number of decades
+	    #   note       built on the year difference
+	    #   see        DurationInDecadesTo, DurationTo
+	    def DecadesTo(pxUnit)
+	        return this.DurationTo(pxUnit, [:in, :decades])
+	    end
+	# Returns a hundredth of the calendar years between the two datetimes, rounded down.
+	#
+	#   pxUnit     the target datetime, as a stzDateTime or a date-time text
+	#   returns    a whole number of centuries
+	#   note       built on the year difference
+	#   see        CenturiesTo, DurationTo
+	def DurationInCenturiesTo(pxUnit)
+	    return this.DurationTo(pxUnit, [:in, :centuries])
+	end
+	    # Returns a hundredth of the calendar years between the two datetimes, rounded down.
+	    #
+	    #   pxUnit     the target datetime, as a stzDateTime or a date-time text
+	    #   returns    a whole number of centuries
+	    #   note       built on the year difference
+	    #   see        DurationInCenturiesTo, DurationTo
+	    def CenturiesTo(pxUnit)
+	        return this.DurationTo(pxUnit, [:in, :centuries])
+	    end
+    # Returns the time elapsed from a named origin up to the datetime in one unit, or a hash of all units when the unit is empty.
+    #
+    #   pxOrigin   the origin name as a symbol or lowercase text, such as :UnixEpoch or :YearOne
+    #   pxUnit     the unit as text such as days, or written :In = :Days
+    #   returns    a number in the unit, or a hash with keys milliseconds, seconds, minutes, hours,
+    #              days, weeks, months, years, decades and centuries
+    #   note       the origin is a name from the list of nine origins, not a datetime
+    #   warning    a datetime text in place of an origin name counts as the Unix epoch
+    #   see        DurationTo, ToSecondsSinceEpochXT
+    #@ aka  DURATION CALCULATIONS FROM A GIVEN ORIGIN OR DATETIME
+    def DurationSince(pxOrigin, pxUnit)
+
+	if StzIsTrue(CheckParams())
+		if IsList(pxUnit) and IsInNamedParamList(pxUnit)
+			pxUnit = pxUnit[2]
+		end
+
+		if not IsString(pxUnit)
+			StzRaise("Incorrect param type! pcUnit must be a string.")
+		end
+	end
+
+        nMs = this.ToMillisecondsSinceEpochXT(pxOrigin)
+
+        if pxUnit = ""
+            nSec = this.ToSecondsSinceEpochXT(pxOrigin)
+            nMin = this.ToMinutesSinceEpochXT(pxOrigin)
+            nHour = this.ToHoursSinceEpochXT(pxOrigin)
+            nDay = this.ToDaysSinceEpochXT(pxOrigin)
+            nWeek = this.ToWeeksSinceEpochXT(pxOrigin)
+            nMonth = this.ToMonthsSinceEpochXT(pxOrigin)
+            nYear = this.ToYearsSinceEpochXT(pxOrigin)
+            nDecade = this.ToDecadesSinceEpochXT(pxOrigin)
+            nCentury = this.ToCenturiesSinceEpochXT(pxOrigin)
+
+            return [
+                [:milliseconds, nMs],
+                [:seconds, nSec],
+                [:minutes, nMin],
+                [:hours, nHour],
+                [:days, nDay],
+                [:weeks, nWeek],
+                [:months, nMonth],
+                [:years, nYear],
+                [:decades, nDecade],
+                [:centuries, nCentury]
+            ]
+
+        else
+            tUnit = StzLower(pxUnit)
+
+            switch tUnit
+            case :milliseconds
+                return nMs
+
+            case :seconds
+                return this.ToSecondsSinceEpochXT(pxOrigin)
+
+            case :minutes
+                return this.ToMinutesSinceEpochXT(pxOrigin)
+
+            case :hours
+                return this.ToHoursSinceEpochXT(pxOrigin)
+
+            case :days
+                return this.ToDaysSinceEpochXT(pxOrigin)
+
+            case :weeks
+                return this.ToWeeksSinceEpochXT(pxOrigin)
+
+            case :months
+                return this.ToMonthsSinceEpochXT(pxOrigin)
+
+            case :years
+                return this.ToYearsSinceEpochXT(pxOrigin)
+
+            case :decades
+                return this.ToDecadesSinceEpochXT(pxOrigin)
+
+            case :centuries
+                return this.ToCenturiesSinceEpochXT(pxOrigin)
+
+            else
+                StzRaise("Unsupported unit: " + tUnit)
+            end
+        end
+    end
+    # Returns the milliseconds elapsed from a named origin such as :UnixEpoch or :YearOne up to the datetime.
+    #
+    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+    #              :InternetAge or :ModernComputing
+    #   returns    a number of milliseconds
+    #   note       the object is not changed
+    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+    #              Unix epoch
+    #   see        MillisecondsFrom, DurationInMillisecondsSince, DurationSince
+    def DurationInMillisecondsFrom(pxOrigin)
+        return this.DurationSince(pxOrigin, [:in, :milliseconds])
+    end
+	# Returns the milliseconds elapsed from a named origin such as :UnixEpoch or :YearOne up to the datetime.
+	#
+	#   pxFrom     the origin name as a symbol or lowercase text, such as :UnixEpoch or :YearOne
+	#   returns    a number of milliseconds
+	#   note       the object is not changed
+	#   see        DurationInMillisecondsFrom, DurationSince
+	def MillisecondsFrom(pxFrom)
+		return this.DurationSince(pxFrom, [:in, :milliseconds])
+	end
+	    # Returns the milliseconds elapsed from a named origin such as :UnixEpoch or :YearOne up to the datetime.
+	    #
+	    #   pxFrom     the origin name as a symbol or lowercase text, such as :UnixEpoch or :YearOne
+	    #   returns    a number of milliseconds
+	    #   note       the object is not changed
+	    #   see        DurationInMillisecondsFrom, DurationSince
+	    def DurationInMillisecondsSince(pxFrom)
+	        return this.DurationSince(pxFrom, [:in, :milliseconds])
+	    end
+	# Returns the milliseconds elapsed from a named origin such as :UnixEpoch or :YearOne up to the datetime.
+	#
+	#   pxFrom     the origin name as a symbol or lowercase text, such as :UnixEpoch or :YearOne
+	#   returns    a number of milliseconds
+	#   note       the object is not changed
+	#   see        DurationInMillisecondsFrom, DurationSince
+	def MillisecondsSince(pxFrom)
+		return this.DurationSince(pxFrom, [:in, :milliseconds])
+	end
+    # Returns the whole seconds elapsed from a named origin such as :UnixEpoch or :YearOne up to the datetime.
+    #
+    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+    #              :InternetAge or :ModernComputing
+    #   returns    a whole number of seconds
+    #   note       the object is not changed; rounds down
+    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+    #              Unix epoch
+    #   see        SecondsFrom, DurationInSecondsSince, DurationSince
+    def DurationInSecondsFrom(pxOrigin)
+        return this.DurationSince(pxOrigin, [:in, :seconds])
+    end
+	    # Returns the whole seconds elapsed from a named origin such as :UnixEpoch or :YearOne up to the datetime.
+	    #
+	    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+	    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+	    #              :InternetAge or :ModernComputing
+	    #   returns    a whole number of seconds
+	    #   note       the object is not changed; rounds down
+	    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+	    #              Unix epoch
+	    #   see        DurationInSecondsFrom, DurationInSecondsSince, DurationSince
+	    def SecondsFrom(pxOrigin)
+	        return this.DurationSince(pxOrigin, [:in, :seconds])
+	    end
+	    # Returns the whole seconds elapsed from a named origin such as :UnixEpoch or :YearOne up to the datetime.
+	    #
+	    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+	    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+	    #              :InternetAge or :ModernComputing
+	    #   returns    a whole number of seconds
+	    #   note       the object is not changed; rounds down
+	    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+	    #              Unix epoch
+	    #   see        DurationInSecondsFrom, SecondsFrom, DurationSince
+	    def DurationInSecondsSince(pxOrigin)
+	        return this.DurationSince(pxOrigin, [:in, :seconds])
+	    end
+	    # Returns the whole seconds elapsed from a named origin such as :UnixEpoch or :YearOne up to the datetime.
+	    #
+	    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+	    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+	    #              :InternetAge or :ModernComputing
+	    #   returns    a whole number of seconds
+	    #   note       the object is not changed; rounds down
+	    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+	    #              Unix epoch
+	    #   see        DurationInSecondsFrom, SecondsFrom, DurationSince
+	    def SecondsSince(pxOrigin)
+	        return this.DurationSince(pxOrigin, [:in, :seconds])
+	    end
+    # Returns the whole minutes elapsed from a named origin such as :UnixEpoch or :YearOne up to the datetime.
+    #
+    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+    #              :InternetAge or :ModernComputing
+    #   returns    a whole number of minutes
+    #   note       the object is not changed; rounds down
+    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+    #              Unix epoch
+    #   see        MinutesFrom, DurationInMinutesSince, DurationSince
+    def DurationInMinutesFrom(pxOrigin)
+         return this.DurationSince(pxOrigin, [:in, :minutes])
+    end
+	    # Returns the whole minutes elapsed from a named origin such as :UnixEpoch or :YearOne up to the datetime.
+	    #
+	    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+	    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+	    #              :InternetAge or :ModernComputing
+	    #   returns    a whole number of minutes
+	    #   note       the object is not changed; rounds down
+	    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+	    #              Unix epoch
+	    #   see        DurationInMinutesFrom, DurationInMinutesSince, DurationSince
+	    def MinutesFrom(pxOrigin)
+	        return this.DurationSince(pxOrigin, [:in, :minutes])
+	    end
+	    # Returns the whole minutes elapsed from a named origin such as :UnixEpoch or :YearOne up to the datetime.
+	    #
+	    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+	    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+	    #              :InternetAge or :ModernComputing
+	    #   returns    a whole number of minutes
+	    #   note       the object is not changed; rounds down
+	    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+	    #              Unix epoch
+	    #   see        DurationInMinutesFrom, MinutesFrom, DurationSince
+	    def DurationInMinutesSince(pxOrigin)
+	        return this.DurationSince(pxOrigin, [:in, :minutes])
+	    end
+	    # Returns the whole minutes elapsed from a named origin such as :UnixEpoch or :YearOne up to the datetime.
+	    #
+	    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+	    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+	    #              :InternetAge or :ModernComputing
+	    #   returns    a whole number of minutes
+	    #   note       the object is not changed; rounds down
+	    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+	    #              Unix epoch
+	    #   see        DurationInMinutesFrom, MinutesFrom, DurationSince
+	    def MinutesSince(pxOrigin)
+	        return this.DurationSince(pxOrigin, [:in, :minutes])
+	    end
+    # Returns the whole hours elapsed from a named origin such as :UnixEpoch or :YearOne up to the datetime.
+    #
+    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+    #              :InternetAge or :ModernComputing
+    #   returns    a whole number of hours
+    #   note       the object is not changed; rounds down
+    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+    #              Unix epoch
+    #   see        HoursFrom, DurationInHoursSince, DurationSince
+    def DurationInHoursFrom(pxOrigin)
+         return this.DurationSince(pxOrigin, [:in, :hours])
+    end
+	    # Returns the whole hours elapsed from a named origin such as :UnixEpoch or :YearOne up to the datetime.
+	    #
+	    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+	    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+	    #              :InternetAge or :ModernComputing
+	    #   returns    a whole number of hours
+	    #   note       the object is not changed; rounds down
+	    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+	    #              Unix epoch
+	    #   see        DurationInHoursFrom, DurationInHoursSince, DurationSince
+	    def HoursFrom(pxOrigin)
+	        return this.DurationSince(pxOrigin, [:in, :hours])
+	    end
+	    # Returns the whole hours elapsed from a named origin such as :UnixEpoch or :YearOne up to the datetime.
+	    #
+	    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+	    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+	    #              :InternetAge or :ModernComputing
+	    #   returns    a whole number of hours
+	    #   note       the object is not changed; rounds down
+	    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+	    #              Unix epoch
+	    #   see        DurationInHoursFrom, HoursFrom, DurationSince
+	    def DurationInHoursSince(pxOrigin)
+	        return this.DurationSince(pxOrigin, [:in, :hours])
+	    end
+	    # Returns the whole hours elapsed from a named origin such as :UnixEpoch or :YearOne up to the datetime.
+	    #
+	    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+	    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+	    #              :InternetAge or :ModernComputing
+	    #   returns    a whole number of hours
+	    #   note       the object is not changed; rounds down
+	    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+	    #              Unix epoch
+	    #   see        DurationInHoursFrom, HoursFrom, DurationSince
+	    def HoursSince(pxOrigin)
+	        return this.DurationSince(pxOrigin, [:in, :hours])
+	    end
+    # Returns the whole days elapsed from a named origin such as :UnixEpoch or :YearOne up to the datetime.
+    #
+    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+    #              :InternetAge or :ModernComputing
+    #   returns    a whole number of days
+    #   note       the object is not changed; rounds down
+    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+    #              Unix epoch
+    #   see        DaysFrom, DurationInDaysSince, DurationSince
+    def DurationInDaysFrom(pxOrigin)
+         return this.DurationSince(pxOrigin, [:in, :days])
+    end
+	    # Returns the whole days elapsed from a named origin such as :UnixEpoch or :YearOne up to the datetime.
+	    #
+	    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+	    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+	    #              :InternetAge or :ModernComputing
+	    #   returns    a whole number of days
+	    #   note       the object is not changed; rounds down
+	    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+	    #              Unix epoch
+	    #   see        DurationInDaysFrom, DurationInDaysSince, DurationSince
+	    def DaysFrom(pxOrigin)
+	        return this.DurationSince(pxOrigin, [:in, :days])
+	    end
+	    # Returns the whole days elapsed from a named origin such as :UnixEpoch or :YearOne up to the datetime.
+	    #
+	    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+	    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+	    #              :InternetAge or :ModernComputing
+	    #   returns    a whole number of days
+	    #   note       the object is not changed; rounds down
+	    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+	    #              Unix epoch
+	    #   see        DurationInDaysFrom, DaysFrom, DurationSince
+	    def DurationInDaysSince(pxOrigin)
+	        return this.DurationSince(pxOrigin, [:in, :days])
+	    end
+	    # Returns the whole days elapsed from a named origin such as :UnixEpoch or :YearOne up to the datetime.
+	    #
+	    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+	    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+	    #              :InternetAge or :ModernComputing
+	    #   returns    a whole number of days
+	    #   note       the object is not changed; rounds down
+	    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+	    #              Unix epoch
+	    #   see        DurationInDaysFrom, DaysFrom, DurationSince
+	    def DaysSince(pxOrigin)
+	        return this.DurationSince(pxOrigin, [:in, :days])
+	    end
+    # Returns the whole weeks of 7 days elapsed from a named origin up to the datetime.
+    #
+    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+    #              :InternetAge or :ModernComputing
+    #   returns    a whole number of weeks
+    #   note       the object is not changed; rounds down
+    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+    #              Unix epoch
+    #   see        WeeksFrom, DurationInWeeksSince, DurationSince
+    def DurationInWeeksFrom(pxOrigin)
+         return this.DurationSince(pxOrigin, [:in, :weeks])
+    end
+	    # Returns the whole weeks of 7 days elapsed from a named origin up to the datetime.
+	    #
+	    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+	    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+	    #              :InternetAge or :ModernComputing
+	    #   returns    a whole number of weeks
+	    #   note       the object is not changed; rounds down
+	    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+	    #              Unix epoch
+	    #   see        DurationInWeeksFrom, DurationInWeeksSince, DurationSince
+	    def WeeksFrom(pxOrigin)
+	        return this.DurationSince(pxOrigin, [:in, :weeks])
+	    end
+	    # Returns the whole weeks of 7 days elapsed from a named origin up to the datetime.
+	    #
+	    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+	    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+	    #              :InternetAge or :ModernComputing
+	    #   returns    a whole number of weeks
+	    #   note       the object is not changed; rounds down
+	    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+	    #              Unix epoch
+	    #   see        DurationInWeeksFrom, WeeksFrom, DurationSince
+	    def DurationInWeeksSince(pxOrigin)
+	        return this.DurationSince(pxOrigin, [:in, :weeks])
+	    end
+	    # Returns the whole weeks of 7 days elapsed from a named origin up to the datetime.
+	    #
+	    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+	    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+	    #              :InternetAge or :ModernComputing
+	    #   returns    a whole number of weeks
+	    #   note       the object is not changed; rounds down
+	    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+	    #              Unix epoch
+	    #   see        DurationInWeeksFrom, WeeksFrom, DurationSince
+	    def WeeksSince(pxOrigin)
+	        return this.DurationSince(pxOrigin, [:in, :weeks])
+	    end
+    # Returns the calendar months from a named origin's month up to the datetime's month, ignoring the day.
+    #
+    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+    #              :InternetAge or :ModernComputing
+    #   returns    a whole number of months
+    #   note       the object is not changed; rounds down
+    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+    #              Unix epoch
+    #   see        MonthsFrom, DurationInMonthsSince, DurationSince
+    def DurationInMonthsFrom(pxOrigin)
+         return this.DurationSince(pxOrigin, [:in, :months])
+    end
+	    # Returns the calendar months from a named origin's month up to the datetime's month, ignoring the day.
+	    #
+	    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+	    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+	    #              :InternetAge or :ModernComputing
+	    #   returns    a whole number of months
+	    #   note       the object is not changed; rounds down
+	    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+	    #              Unix epoch
+	    #   see        DurationInMonthsFrom, DurationInMonthsSince, DurationSince
+	    def MonthsFrom(pxOrigin)
+	        return this.DurationSince(pxOrigin, [:in, :months])
+	    end
+	    # Returns the calendar months from a named origin's month up to the datetime's month, ignoring the day.
+	    #
+	    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+	    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+	    #              :InternetAge or :ModernComputing
+	    #   returns    a whole number of months
+	    #   note       the object is not changed; rounds down
+	    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+	    #              Unix epoch
+	    #   see        DurationInMonthsFrom, MonthsFrom, DurationSince
+	    def DurationInMonthsSince(pxOrigin)
+	        return this.DurationSince(pxOrigin, [:in, :months])
+	    end
+	    # Returns the calendar months from a named origin's month up to the datetime's month, ignoring the day.
+	    #
+	    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+	    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+	    #              :InternetAge or :ModernComputing
+	    #   returns    a whole number of months
+	    #   note       the object is not changed; rounds down
+	    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+	    #              Unix epoch
+	    #   see        DurationInMonthsFrom, MonthsFrom, DurationSince
+	    def MonthsSince(pxOrigin)
+	        return this.DurationSince(pxOrigin, [:in, :months])
+	    end
+    # Returns the whole calendar years from a named origin up to the datetime.
+    #
+    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+    #              :InternetAge or :ModernComputing
+    #   returns    a whole number of years
+    #   note       the object is not changed; rounds down
+    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+    #              Unix epoch
+    #   see        YearsFrom, DurationInYearsSince, DurationSince
+    def DurationInYearsFrom(pxOrigin)
+         return this.DurationSince(pxOrigin, [:in, :years])
+    end
+	    # Returns the whole calendar years from a named origin up to the datetime.
+	    #
+	    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+	    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+	    #              :InternetAge or :ModernComputing
+	    #   returns    a whole number of years
+	    #   note       the object is not changed; rounds down
+	    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+	    #              Unix epoch
+	    #   see        DurationInYearsFrom, DurationInYearsSince, DurationSince
+	    def YearsFrom(pxOrigin)
+	        return this.DurationSince(pxOrigin, [:in, :years])
+	    end
+	    # Returns the whole calendar years from a named origin up to the datetime.
+	    #
+	    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+	    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+	    #              :InternetAge or :ModernComputing
+	    #   returns    a whole number of years
+	    #   note       the object is not changed; rounds down
+	    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+	    #              Unix epoch
+	    #   see        DurationInYearsFrom, YearsFrom, DurationSince
+	    def DurationInYearsSince(pxOrigin)
+	        return this.DurationSince(pxOrigin, [:in, :years])
+	    end
+	    # Returns the whole calendar years from a named origin up to the datetime.
+	    #
+	    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+	    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+	    #              :InternetAge or :ModernComputing
+	    #   returns    a whole number of years
+	    #   note       the object is not changed; rounds down
+	    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+	    #              Unix epoch
+	    #   see        DurationInYearsFrom, YearsFrom, DurationSince
+	    def YearsSince(pxOrigin)
+	        return this.DurationSince(pxOrigin, [:in, :years])
+	    end
+
+    # Returns the whole decades, a tenth of the whole years, from a named origin up to the datetime.
+    #
+    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+    #              :InternetAge or :ModernComputing
+    #   returns    a whole number of decades
+    #   note       the object is not changed; rounds down
+    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+    #              Unix epoch
+    #   see        DecadesFrom, DurationInDecadesSince, DurationSince
+    def DurationInDecadesFrom(pxOrigin)
+         return this.DurationSince(pxOrigin, [:in, :decades])
+    end
+	    # Returns the whole decades, a tenth of the whole years, from a named origin up to the datetime.
+	    #
+	    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+	    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+	    #              :InternetAge or :ModernComputing
+	    #   returns    a whole number of decades
+	    #   note       the object is not changed; rounds down
+	    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+	    #              Unix epoch
+	    #   see        DurationInDecadesFrom, DurationInDecadesSince, DurationSince
+	    def DecadesFrom(pxOrigin)
+	        return this.DurationSince(pxOrigin, [:in, :decades])
+	    end
+	    # Returns the whole decades, a tenth of the whole years, from a named origin up to the datetime.
+	    #
+	    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+	    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+	    #              :InternetAge or :ModernComputing
+	    #   returns    a whole number of decades
+	    #   note       the object is not changed; rounds down
+	    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+	    #              Unix epoch
+	    #   see        DurationInDecadesFrom, DecadesFrom, DurationSince
+	    def DurationInDecadesSince(pxOrigin)
+	        return this.DurationSince(pxOrigin, [:in, :decades])
+	    end
+	    # Returns the whole decades, a tenth of the whole years, from a named origin up to the datetime.
+	    #
+	    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+	    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+	    #              :InternetAge or :ModernComputing
+	    #   returns    a whole number of decades
+	    #   note       the object is not changed; rounds down
+	    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+	    #              Unix epoch
+	    #   see        DurationInDecadesFrom, DecadesFrom, DurationSince
+	    def DecadesSince(pxOrigin)
+	        return this.DurationSince(pxOrigin, [:in, :decades])
+	    end
+
+    # Returns the whole centuries, a hundredth of the whole years, from a named origin up to the datetime.
+    #
+    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+    #              :InternetAge or :ModernComputing
+    #   returns    a whole number of centuries
+    #   note       the object is not changed; rounds down
+    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+    #              Unix epoch
+    #   see        CenturiesFrom, DurationInCenturiesSince, DurationSince
+    def DurationInCenturiesFrom(pxOrigin)
+         return this.DurationSince(pxOrigin, [:in, :centuries])
+    end
+	    # Returns the whole centuries, a hundredth of the whole years, from a named origin up to the datetime.
+	    #
+	    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+	    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+	    #              :InternetAge or :ModernComputing
+	    #   returns    a whole number of centuries
+	    #   note       the object is not changed; rounds down
+	    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+	    #              Unix epoch
+	    #   see        DurationInCenturiesFrom, DurationInCenturiesSince, DurationSince
+	    def CenturiesFrom(pxOrigin)
+	        return this.DurationSince(pxOrigin, [:in, :centuries])
+	    end
+	    # Returns the whole centuries, a hundredth of the whole years, from a named origin up to the datetime.
+	    #
+	    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+	    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+	    #              :InternetAge or :ModernComputing
+	    #   returns    a whole number of centuries
+	    #   note       the object is not changed; rounds down
+	    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+	    #              Unix epoch
+	    #   see        DurationInCenturiesFrom, CenturiesFrom, DurationSince
+	    def DurationInCenturiesSince(pxOrigin)
+	        return this.DurationSince(pxOrigin, [:in, :centuries])
+	    end
+	    # Returns the whole centuries, a hundredth of the whole years, from a named origin up to the datetime.
+	    #
+	    #   pxOrigin   the origin name as a symbol or lowercase text: :UnixEpoch, :YearOne,
+	    #              :IslamicHijra, :USIndependence, :FrenchRevolution, :AtomicAge, :SpaceAge,
+	    #              :InternetAge or :ModernComputing
+	    #   returns    a whole number of centuries
+	    #   note       the object is not changed; rounds down
+	    #   warning    a datetime text in place of an origin name is not recognised and counts as the
+	    #              Unix epoch
+	    #   see        DurationInCenturiesFrom, CenturiesFrom, DurationSince
+	    def CenturiesSince(pxOrigin)
+	        return this.DurationSince(pxOrigin, [:in, :centuries])
+	    end
+    # Sets the object from a hash with the keys :Year, :Month, :Day, :Hour, :Minute and :Second; a missing key takes its 2000-01-01 value.
+    #
+    #   vHash      a hash with any of the keys Year, Month, Day, Hour, Minute and Second, numbers or
+    #              numeric text
+    #   returns    nothing; the object changes in place
+    #   warning    does not check ranges (month 14 is stored and IsValid answers FALSE); the
+    #              milliseconds are reset to 0
+    #   see        SetComponents, Components
+    def SetFromHash(vHash)
+        nYear = 2000
+        nMonth = 1
+        nDay = 1
+        nHour = 0
+        nMinute = 0
+        nSecond = 0
+
+        if StzIsTrue(HasKey(vHash, :year))
+            nYear = Number(vHash[:year])
+        end
+
+        if StzIsTrue(HasKey(vHash, :month))
+            nMonth = Number(vHash[:month])
+        end
+
+        if StzIsTrue(HasKey(vHash, :day))
+            nDay = Number(vHash[:day])
+        end
+
+        if StzIsTrue(HasKey(vHash, :hour))
+            nHour = Number(vHash[:hour])
+        end
+
+        if StzIsTrue(HasKey(vHash, :minute))
+            nMinute = Number(vHash[:minute])
+        end
+
+        if StzIsTrue(HasKey(vHash, :second))
+            nSecond = Number(vHash[:second])
+        end
+
+        @nYear = nYear
+        @nMonth = nMonth
+        @nDay = nDay
+        @nHour = nHour
+        @nMinute = nMinute
+        @nSecond = nSecond
+        @nMs = 0
+    end
+	# Handles the symbols + - < <= > >= = between the datetime and a number, a text or another datetime, for the object's own use.
+	#
+	#   xOp        the operator as text: + - < <= > >= or =
+	#   xV         the right-hand value: a number of seconds, a duration text such as 2 days, a
+	#              date-time text or a stzDateTime
+	#   returns    the object after + with a number or a duration text; seconds after -; TRUE or
+	#              FALSE for a comparison; nothing for other pairs
+	#   note       a number v adds or subtracts that many seconds; a duration text goes through
+	#              AddNatural or SubtractNatural
+	#   warning    adding or subtracting changes the object itself, it does not make a new one; a -
+	#              b answers the seconds from a to b, which is positive when b is later, the
+	#              opposite sign of ordinary subtraction
+	#   see        IsBefore, IsAfter, SecondsTo
+	#@ aka  Operator overloading
+	def operator(xOp, xV)
+
+	    if xOp = "+"
+	        if IsNumber(xV)
+	            this.AddSeconds(xV)
+	            return this
+
+	        elseif IsString(xV)
+	            tLower = StzLower(Trim(xV))
+	            bHasDateTime = (StzFindFirst("-", xV) > 0 and StzFindFirst(":", xV) > 0)
+	            bHasUnits = (StzFindFirst(" day", tLower) > 0 or StzFindFirst(" month", tLower) > 0 or
+	                        StzFindFirst(" year", tLower) > 0 or StzFindFirst(" hour", tLower) > 0 or
+	                        StzFindFirst(" minute", tLower) > 0 or StzFindFirst(" second", tLower) > 0)
+
+	            if not bHasDateTime and bHasUnits
+	                this.AddNatural(xV)
+	                return this
+	            end
+	        end
+
+		elseif xOp = "-"
+
+		    if IsNumber(xV)
+		        this.SubtractSeconds(xV)
+		        return this
+
+		    elseif IsObject(xV) and StzIsTrue(xV.IsAStzDateTime())
+		        return this.SecsTo(xV)
+
+		    elseif IsString(xV)
+
+		        tLower = StzLower(Trim(xV))
+		        bHasDateTime = (StzFindFirst("-", xV) > 0 and StzFindFirst(":", xV) > 0)
+		        bHasUnits = (StzFindFirst(" day", tLower) > 0 or StzFindFirst(" month", tLower) > 0 or
+		                    StzFindFirst(" year", tLower) > 0 or StzFindFirst(" hour", tLower) > 0 or
+		                    StzFindFirst(" minute", tLower) > 0 or StzFindFirst(" second", tLower) > 0)
+
+		        if not bHasDateTime and bHasUnits
+		            this.SubtractNatural(xV)
+		            return this
+
+		        else
+		            oOtherDateTime = new stzDateTime(xV)
+		            return this.SecsTo(oOtherDateTime)
+
+		        end
+		    end
+
+	    elseif xOp = "<"
+	        if IsObject(xV) and StzIsTrue(xV.IsAStzDateTime())
+	            return this.IsBefore(xV)
+
+	        elseif IsString(xV)
+	            return this.IsBefore(new stzDateTime(xV))
+
+	        end
+
+	    elseif xOp = "<="
+
+	        if IsObject(xV) and StzIsTrue(xV.IsAStzDateTime())
+	            return StzIsTrue(this.IsBefore(xV)) or StzIsTrue(this.IsEqualTo(xV))
+
+	        elseif IsString(xV)
+	            oTemp = new stzDateTime(xV)
+	            return StzIsTrue(this.IsBefore(oTemp)) or StzIsTrue(this.IsEqualTo(oTemp))
+	        end
+
+	    elseif xOp = ">"
+	        if IsObject(xV) and StzIsTrue(xV.IsAStzDateTime())
+	            return this.IsAfter(xV)
+
+	        elseif IsString(xV)
+	            return this.IsAfter(new stzDateTime(xV))
+	        end
+
+	    elseif xOp = ">="
+	        if IsObject(xV) and StzIsTrue(xV.IsAStzDateTime())
+	            return StzIsTrue(this.IsAfter(xV)) or StzIsTrue(this.IsEqualTo(xV))
+
+	        elseif IsString(xV)
+	            oTemp = new stzDateTime(xV)
+	            return StzIsTrue(this.IsAfter(oTemp)) or StzIsTrue(this.IsEqualTo(oTemp))
+	        end
+
+	    elseif xOp = "="
+	        if IsObject(xV) and StzIsTrue(xV.IsAStzDateTime())
+	            return this.IsEqualTo(xV)
+
+	        elseif IsString(xV)
+	            return this.IsEqualTo(new stzDateTime(xV))
+	        end
+	    end
+	end
+end

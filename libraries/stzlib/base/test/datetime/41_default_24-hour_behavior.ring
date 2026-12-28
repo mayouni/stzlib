@@ -16,7 +16,7 @@ oDateTime = StzDateTimeQ("2024-03-15 14:30:45")
 #--> 2024-03-15 14:30:45
 
 ? oDateTime.ToStringXT("")
-#--> 2024-03-15 14:30:45 (uses $cDefaultDateTimeFormat)
+#--> 2024-03-15 14:30:45 (uses $tDefaultDateTimeFormat)
 
 ? oDateTime.ToStringXT("yyyy-MM-dd HH:mm:ss")
 #--> 2024-03-15 14:30:45
