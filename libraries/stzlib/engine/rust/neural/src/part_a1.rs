@@ -102,12 +102,10 @@ pub fn neural_compute_smoke() -> i32 {
         g::ggml_build_forward_expand(graph, c);
         g::ggml_graph_plan(graph, 1, std::ptr::null_mut())
     };
-    let mut work: Vec<u8> = Vec::new();
+    let Some(mut work) = crate::ggml_mem::zeroed::<u8>(plan.work_size) else {
+        return 0;
+    };
     if plan.work_size > 0 {
-        if work.try_reserve_exact(plan.work_size).is_err() {
-            return 0;
-        }
-        work.resize(plan.work_size, 0);
         plan.work_data = work.as_mut_ptr();
     }
     // SAFETY: the plan's work buffer, when it asks for one, is `work`, alive until the call returns.

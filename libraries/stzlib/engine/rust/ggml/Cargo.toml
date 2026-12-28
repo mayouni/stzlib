@@ -19,3 +19,6 @@ llamafile = []
 # stz_neural_gpu_try_mul_mat answering 0, the hook the patched traits.cpp calls: every MUL_MAT stays on ggml's CPU
 # kernels, as stz_matrix's stub in neural_matmul.zig does; a library with its own GPU path turns this off
 gpu-hook-stub = []
+# the arithmetic compiled twice, for x86-64-v2 and x86-64-v3, and chosen by what the processor has (src/level.rs): in
+# stz_neural only, so stz_matrix's products keep their bits
+two-levels = []

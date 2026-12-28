@@ -340,3 +340,66 @@ one; and the receive windows are 10 and 16 MiB from the first frame.
 **Next**: stz_http is built and staged with the crypto and stats step that follows part 4a (from this commit or later);
 this desk checks the file; sharing waits on the Principal's word. Of wave 4, stz_neural alone stays open, for its speed.
 Evidence: `guard/results/http-h2.txt`.
+
+## The staged build of 6a6e00b0a, checked (2026-12-28)
+
+The Haro desk staged the six on 2026-12-28. stz_testoor and stz_agentslots are this desk's bytes. stz_gpu, stz_image,
+stz_ws and stz_reactor were not, and **the staged ones are right**: this desk's build copy did not sit in a folder named
+`engine`, so the source paths a C assert names were written `engine/../../vendor/...` where the shared build writes
+`engine/rust/gpu/../../vendor/...` (RUST-REPRO-PATH-01). The code was the same, only those texts were not. The same commit
+built again in a copy whose folder is named `engine` gives the staged bytes, all four. The sums above for those four are
+replaced by:
+
+    0b539c1ebe3a9222e8c72047416d3d834a1e80cbe513e2906e2ee53e29c21d7c  stz_gpu
+    a87aa78e3b987047ba5e5626331d7c0b44171d831cb24149cb3a484560dfc54f  stz_image
+    b3b1323d66925f9306485d11cce9722676ba998aaf7780af7864278ff14517d4  stz_ws
+    21111e980b055ed579a9bb23c35fce1ee9042364e0d69a198a80538e357a98f3  stz_reactor
+
+Guards on copies of the staged files, all green: gpu 1,800, image 558, testoor 176 + 174 + 61 + 70 + 130, ws 258,
+reactor 208, agentslots 264, softanzuter 248. The library programs of the request were not run again: they ran on the
+same code. What is left is the Principal's word.
+
+## stz_neural is as fast as the Zig: SUBSTRATE-CPU-SPEED-01 (2026-12-28)
+
+The Principal was asked "Should I work on the neural library's speed now?" and answered: **"Yes, speed it up"**.
+
+**The arithmetic.** The whole gap in generation was the processor level. ggml's kernels built for x86-64-v2 took 16.2 s
+to read a prompt of 327 tokens where the Zig, built for this machine, took 3.6 s. The library now holds the files of
+`vendor/ggml/src/ggml-cpu` twice, for v2 and for v3 (AVX2, FMA, F16C), and `ggml/src/level.rs` chooses one at the first
+graph by what the processor has. The minimum processor is what it was. The two copies cannot mix: ggml/build.rs gives every
+name the v3 objects define the prefix `stz_v3_` (637 names), C++ templates included, so the linker cannot keep a v3
+function for a v2 caller; no v3 object has start-up code; and only two functions are called across, ggml_graph_plan and
+ggml_graph_compute. `STZ_NEURAL_CPU=v2` keeps the old copy, to compare or to repeat another machine's answer.
+stz_matrix does not have the second level: its products keep their bits.
+
+**The memory.** A short text embedded took 12 ms against the Zig's 3, at any level: the port wrote zeros over the 48 MB
+work pool before each one. `ggml_mem::zeroed` asks the system for memory that is already zero, which costs nothing for the
+part a graph does not use.
+
+**Checked**, the final library, sha256 931e4bed7c77b0a8c1dfe8e199a65ad14edba418d65085ff4744b0500c7bac39, 4,681,728 bytes:
+
+- neural_guard, heavy scene included: 1,338 of 1,338 at v3 and at v2; 107 unit tests.
+- The 26 programs of the neural, ocr and model-file topics, with the real models: the same results, text and
+  scores as the Zig, as printed, on every one; only times and ratios of times differ. They ran on the build just
+  before the final one, which only shortened how six work buffers are asked for.
+- Speed, the best of several runs, the Zig first: 90 generated words 1,853 and 1,849 ms (Qwen3 0.6B), 1,579 and 1,339
+  (Granite 350M); a long prompt 1,290 and 1,294; a short embedding 4.9 to 5.3 ms on both. The machine was shared, and
+  the time of one program moved by more than a factor of two between runs, so the totals over the 26 programs (636 s and
+  768 s in the one round with every program compiled beforehand) measure neither; the repeated figures do.
+- A third level with AVX-VNNI was measured and not kept: 15 per cent faster on one model at best, not on the
+  other. It can be added the same way.
+
+Wave 4 has no open row left. Evidence: `guard/results/neural-two-levels.txt`.
+
+## The next staging build, and its expected bytes (2026-12-28)
+
+Built by this desk in a folder named `engine`, from the commit that adds this section (and, but for stz_neural, the same
+from 222570dd1):
+
+    d8ea61b642f4cd340a94391c42d392c8327adc26db6c7e46348a59195d6af3c5  1154560  stz_crypto
+    3b630f7b72efdb4685391518cd6e0074d28b04043394652c8955358f621152c5  1514496  stz_http
+    931e4bed7c77b0a8c1dfe8e199a65ad14edba418d65085ff4744b0500c7bac39  4681728  stz_neural
+
+stz_http was tested as c698f2de..., and the stz_reactor of the HTTP/2 section is named as be4bf93e...: both were built
+outside such a folder, and differ from the shared build's bytes in the source paths of C asserts, as the four above did.
+stz_stats is stzlib-math's (f1d871ae3), and stz_voice is a rebuild of the Zig (41abe7499).

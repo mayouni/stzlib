@@ -58,8 +58,10 @@ Five of the six were perceived by the Principal on 2026-12-04, at the machine, o
 and 251b11666): both windows seen; the gui display list seen with all five elements; the a11y window seen, and with
 Narrator on, the window and the Save button heard announced; audiodev's tones heard at the same pitch at 22050 and
 48000 Hz, three beeps whole and one rising run; the voice files heard clear, at normal speed, slowed by SSML, and in
-two voices. **None of those five crates has changed since** (no commit touches window, gui, a11y, audiodev or voice
+two voices. **None of those five crates had changed by 2026-12-20** (no commit touched window, gui, a11y, audiodev or voice
 after 251b11666; stz_gui's copy of gpu_text.rs changed only in the glyph-outline numbers, which stz_gui never writes).
+**stz_voice has changed since**: on 2026-12-27 its listener got a speech profile of its own and stopped adapting
+(41abe7499, both engines), so voice_guard and the four voice files are to be run again before this wave.
 Re-measured on 2026-12-20 rather than assumed:
 
 - the gui display list from the wave-5 stz_gui is **byte-identical** to the picture perceived on 12-04

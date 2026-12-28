@@ -3,7 +3,7 @@
 //!
 //! ggml_init allocates a context's pool with ggml's own allocator and ASSERTS that it got it, and a tensor that does
 //! not fit what is left of a pool is an assertion too (ggml_new_tensor_impl, `GGML_ASSERT(obj_new)`): a failed
-//! GGML_ASSERT ends the process. A `Pool` allocates the pool first, fallibly (`try_reserve_exact`), aligned to
+//! GGML_ASSERT ends the process. A `Pool` allocates the pool first, fallibly (`zeroed`), aligned to
 //! GGML_MEM_ALIGN, and hands it to ggml_init, which then allocates nothing but its own small header. The caller sizes
 //! the pool for what it will put there (`for_tensor`), and the context is freed when the Pool is dropped, before its
 //! memory.
@@ -13,7 +13,35 @@ use stz_ggml::ffi as g;
 /// GGML_MEM_ALIGN bytes, aligned to GGML_MEM_ALIGN: the unit a pool is allocated in.
 #[derive(Clone, Copy)]
 #[repr(C, align(16))]
-struct Chunk([u8; g::GGML_MEM_ALIGN]);
+pub struct Chunk([u8; g::GGML_MEM_ALIGN]);
+
+/// A type whose value with every byte 0 is a valid one, and which owns nothing.
+///
+/// # Safety
+/// Implemented only for such types.
+pub unsafe trait ZeroBytes: Copy {}
+// SAFETY: a byte, and an array of bytes.
+unsafe impl ZeroBytes for u8 {}
+// SAFETY: as above.
+unsafe impl ZeroBytes for Chunk {}
+
+/// `n` zeros, or None when the memory cannot be had. The system hands out large blocks already zero, a page at a time as
+/// each is first used, so a pool larger than what a graph needs costs nothing for the rest. Writing the zeros here
+/// instead cost about 9 ms for each short text embedded (a 48 MB pool; SUBSTRATE-CPU-SPEED-01).
+pub fn zeroed<T: ZeroBytes>(n: usize) -> Option<Vec<T>> {
+    let layout = std::alloc::Layout::array::<T>(n).ok()?;
+    if layout.size() == 0 {
+        return Some(Vec::new());
+    }
+    // SAFETY: the layout's size is not 0.
+    let p = unsafe { std::alloc::alloc_zeroed(layout) }.cast::<T>();
+    if p.is_null() {
+        return None;
+    }
+    // SAFETY: a block of the global allocator with exactly the layout a Vec<T> of capacity n has; its n values are all
+    // zero bytes, valid for T by ZeroBytes.
+    Some(unsafe { Vec::from_raw_parts(p, n, n) })
+}
 
 /// A ggml context and the memory it holds its objects in.
 pub struct Pool {
@@ -27,9 +55,7 @@ impl Pool {
     pub fn new(bytes: usize) -> Option<Pool> {
         let n = bytes.div_ceil(g::GGML_MEM_ALIGN).max(1);
         let size = n.checked_mul(g::GGML_MEM_ALIGN)?;
-        let mut mem: Vec<Chunk> = Vec::new();
-        mem.try_reserve_exact(n).ok()?;
-        mem.resize(n, Chunk([0; g::GGML_MEM_ALIGN]));
+        let mut mem: Vec<Chunk> = zeroed(n)?;
         let params = g::GgmlInitParams { mem_size: size, mem_buffer: mem.as_mut_ptr().cast(), no_alloc: false };
         // SAFETY: the buffer is `size` bytes, aligned to GGML_MEM_ALIGN (Chunk), and lives in this Pool as long as the
         // context does: Drop frees the context first. Moving the Vec does not move its heap memory.
@@ -69,6 +95,20 @@ impl Drop for Pool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zeroed_memory_is_zero_and_too_much_is_none() {
+        // a block written, freed and asked for again is zero again, small and large
+        for n in [0usize, 1, 100, 3 << 20] {
+            for _ in 0..3 {
+                let mut v: Vec<u8> = zeroed(n).expect("a few megabytes");
+                assert_eq!((v.len(), v.iter().all(|b| *b == 0)), (n, true));
+                v.fill(0xA5);
+            }
+        }
+        assert!(zeroed::<Chunk>(usize::MAX / 8).is_none());
+        assert!(zeroed::<Chunk>(1 << 56).is_none());
+    }
 
     #[test]
     fn a_pool_sized_for_one_tensor_holds_it() {

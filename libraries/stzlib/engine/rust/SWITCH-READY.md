@@ -20,7 +20,7 @@ at the level of programs: it does not say which group each program loads, so "re
 
 | Group | What stands | Whose move |
 |---|---|---|
-| stz_neural | Built at x86-64-v2, where the shared Zig is built above it. Same answers as a Zig at x86-64-v2; model programs took 2091 s against the shared Zig's 1195 s. The image and ocr model programs run through this library. | Substrate compass, through Central (SUBSTRATE-CPU-SPEED-01) |
+| stz_neural | It was built at x86-64-v2, where the shared Zig is built for the machine it runs on: the model programs took 2091 s against 1195 s. Since 2026-12-28 it holds ggml's arithmetic at two levels and chooses at run time (SUBSTRATE-CPU-SPEED-01, `WAVE-4.md`): the same speed as the Zig, the same answers, and it still loads on a processor without AVX2. | SETTLED 2026-12-28 by this desk; to be built and staged, then the Principal's word |
 | stz_string, stk_string | `reflect/string_defects` and `string/stzStringInserter_defects` read a string handle that `stzStringLines.RemoveEmptyLines()` destroyed. The Zig answers ""; the Rust refuses (RUST-SWITCHREFUSAL-01). | SETTLED 2026-12-27: the library no longer frees the caller's string (`WAVE-3.md`) |
 | stz_number | `excursions/invariants` gives IsEven 2.5. The Rust refuses. | SETTLED by stzlib-math at a942a1df0 |
 | stz_timeline | `common/stzEngineTimeline_defects` gives AddEvent 2.5. The Rust refuses. | Library desk (STZLIB-REFUSEDARGS-01 c) |
