@@ -1,0 +1,540 @@
+#=====================================================================#
+#  STZNUMBERLINEFIGURE -- M1b: a number line is a FIGURE, declared,    #
+#  computed, then solved -- the child's first picture of a number      #
+#=====================================================================#
+/*
+	THE SECOND VISUAL DOOR (base/math/CHARTER.md, level L0): a number is
+	a place on a line, a sum is a jump along it, and a picture of either
+	must be one a child can read and one the gate can convict. A number
+	line is declared -- a range, the numbers to place, the jumps to make
+	-- the builder COMPUTES every position, and the solver PLACES every
+	name where it does not cover a neighbour.
+
+	WHAT A NUMBER LINE IS HERE:
+
+	    DOMAIN     Axis, the line with an arrow at both ends; Tick, a
+	               number the axis names; Point, a number placed on the
+	               line; Note, the name of a point (a constructor over
+	               Point, so a rule binds the two); Jump, an arc from one
+	               point to another (a constructor over Point, Point) that
+	               carries the difference it draws.
+
+	    SUBSTANCE  built from a declaration:
+	                 [ :on = [ -5, 10 ], :points = [ 3, -2, 7.5 ],
+	                   :jumps = [ [ 2, 5 ] ], :label = "..." ]
+	               A point may carry a name: [ 0.5, "half" ]. A jump's
+	               ends become points if they were not declared. Ticks
+	               take a nice step giving at most sixteen. Every position
+	               is a datum in pixels; a point carries its value; a jump
+	               carries the difference its label prints.
+
+	    STYLE      the axis; a tick as a cross-mark with its number
+	               beneath; a point as a dot; a note SOLVED beside its
+	               point, on the side the builder chose (below when a jump
+	               lands there, above otherwise), off the axis, the tick
+	               numbers and the other notes; a jump as an arc above the
+	               line with an arrowhead at its landing and its
+	               difference at its top.
+
+	WHAT THE DOMAIN OWES THE GATE -- claims a drawing cannot show false:
+
+	    jump_lands_where_it_says     a jump's landing value is its start
+	                                 plus the difference it prints
+	    points_keep_their_order      two points stand on the line in the
+	                                 order of their values
+	    note_reads_near_its_point    a note is within reach of its point
+
+	WHAT IS SAID PLAINLY: values are numbers in the author's unit; a
+	number line is one line -- two lines want two pictures; a jump goes
+	above the line and a name of a landed-on point goes below it, which is
+	the one layout choice this domain makes for the author.
+*/
+
+StzRegisterMathRuleSet("numberline", StzNumberLineRuleSet())
+
+#---------------------------------------------------------------------#
+#  THE DOMAIN                                                          #
+#---------------------------------------------------------------------#
+
+func StzNumberLineDomain
+	oO = new stzMathDomain("numberline")
+	oO.AddType("Axis")
+	oO.AddType("Tick")
+	oO.AddType("Point")
+	oO.AddType("Note")
+	oO.AddType("Jump")
+	oO.AddConstructor("Note", [ "Point" ])
+	oO.AddConstructor("Jump", [ "Point", "Point" ])
+	oO.AddPredicate("Named", [ "Point" ])
+	oO.AddPredicate("Backward", [ "Jump" ])
+	return oO
+end
+func StzNumberLineFigureWidth
+	return 900
+end
+func StzNumberLineFigureHeight
+	return 280
+end
+func StzNumberLineFigureLeft
+	return 60
+end
+func StzNumberLineFigureRight
+	return 60
+end
+func StzNumberLineFigureAxisY
+	return 170
+end
+func StzNumberLineFigureTypeSize
+	return 15
+end
+func StzNumberLineFigureTitleSize
+	return 20
+end
+func StzNumberLineFigureLeash
+	return 34
+end
+#---------------------------------------------------------------------#
+#  THE SUBSTANCE, FROM A DECLARATION                                   #
+#---------------------------------------------------------------------#
+
+func StzNumberLineFigureKeys
+	return [ "on", "points", "jumps", "step", "label" ]
+end
+func StzNumberLineFigureFrom(pxSpec)
+	return StzNumberLineFigureFromXT("", pxSpec)
+end
+func StzNumberLineFigureBuildXT(poFont, pxSpec)
+	oS = StzNumberLineFigureFromXT(poFont, pxSpec)
+	oO = new stzMathDiagram(oS.DomainQ(), oS, StzNumberLineStyle())
+	if IsObject(poFont)  oO.SetFont(poFont, StzNumberLineFigureTypeSize())  end
+	oO.SetVariation("numberline")
+	return oO
+end
+func StzNumberLineFigureFromXT(poFont, pxSpec)
+	xD = _NlDeclaration(pxSpec)
+	# THE LAYOUT IS IN FLOATS: the declaration gives every number as a float, and each constant is written as one
+	nA = xD[:on][1]
+	nB = xD[:on][2]
+	nL = Float(StzNumberLineFigureLeft())
+	nR = Float(StzNumberLineFigureWidth() - StzNumberLineFigureRight())
+	nK = (nR - nL) / (nB - nA)
+	nAy = Float(StzNumberLineFigureAxisY())
+
+	oS = new stzMathSubstance(StzNumberLineDomain())
+
+	# the axis, arrowed both ways: a number line goes on past its ends
+	oS.Declare("Axis", "ax")
+	oS.Label("ax", xD[:label])
+	oS.SetData("ax", "x0", nL - 24.0f)  oS.SetData("ax", "x1", nR + 24.0f)
+	oS.SetData("ax", "y", nAy)
+	oS.SetData("ax", "a", nA)  oS.SetData("ax", "b", nB)
+	oS.SetData("ax", "px0", nL)  oS.SetData("ax", "px1", nR)
+	vTb = _FfTitleBox(poFont, xD[:label], StzNumberLineFigureTitleSize())
+	oS.SetData("ax", "tx", nL + Float(_NlTextWidth(poFont, xD[:label], StzNumberLineFigureTitleSize())) / 2.0f)
+	# the larger of 34 and the title box under it; stzlib's Max takes one list, Haro's builtin two
+	xTy = Float(vTb[1]) + 8.0f
+	if xTy < 34.0f  xTy = 34.0f  end
+	oS.SetData("ax", "ty", xTy)
+
+	# the ticks: the author's step, or a nice one giving sixteen or fewer
+	nStep = xD[:step]
+	if nStep <= 0.0f  nStep = Float(_NlNiceStep(nB - nA, 16))  end
+	nK2 = 0
+	for j = Ceil(nA / nStep) to Floor(nB / nStep)
+		xV = Float(j) * nStep
+		nK2++
+		oS.Declare("Tick", "t" + String(nK2))
+		oS.Label("t" + String(nK2), _NlNum(xV, 6))
+		oS.SetData("t" + String(nK2), "v", xV)
+		oS.SetData("t" + String(nK2), "x", nL + (xV - nA) * nK)
+		oS.SetData("t" + String(nK2), "y", nAy)
+		oS.SetData("t" + String(nK2), "ly", nAy + 22.0f)
+	end
+	oS.SetData("ax", "step", nStep)
+	oS.SetData("ax", "ticks", nK2)
+
+	# the points: the author's, and every jump's ends that were not among them
+	vP = []           # [ value, name, fromJump ]
+	for i = 1 to Len(xD[:points])
+		vP + [ xD[:points][i][1], xD[:points][i][2], false ]
+	end
+	for i = 1 to Len(xD[:jumps])
+		for q = 1 to 2
+			xV = xD[:jumps][i][q]
+			if _NlPointIndex(vP, xV) = 0  vP + [ xV, "", true ]  end
+		end
+	end
+	# in the order of their values, so p1 is the leftmost
+	vP = _NlSortPoints(vP)
+	nP = Len(vP)
+	for i = 1 to nP
+		xV = vP[i][1]
+		if xV < nA or xV > nB
+			StzRaise("StzNumberLineFigure: " + _NlNum(xV, 6) + " is not on the line [" +
+				_NlNum(nA, 6) + ", " + _NlNum(nB, 6) + "].")
+		end
+		tP = "p" + String(i)
+		oS.Declare("Point", tP)
+		oS.Label(tP, "")
+		oS.SetData(tP, "v", xV)
+		oS.SetData(tP, "x", nL + (xV - nA) * nK)
+		oS.SetData(tP, "y", nAy)
+		oS.SetData(tP, "rank", i)
+		# the note's side: below when a jump lands or starts here (the arc
+		# is above), else above; and never the side its left neighbour took
+		# when the two are closer than a name
+		nSide = -1
+		if vP[i][3] or _NlJumpTouches(xD[:jumps], xV)  nSide = 1  end
+		if i > 1 and nSide = -1
+			if (xV - vP[i - 1][1]) * nK < 70.0f and oS.DataOf("p" + String(i - 1), "side") = -1
+				nSide = 1
+			end
+		end
+		oS.SetData(tP, "side", nSide)
+		tText = _NlNum(xV, 6)
+		if vP[i][2] != ""
+			oS.Assert("Named", [ tP ])
+			tText = vP[i][2] + " = " + tText
+		end
+		# A POINT ON A TICK IS NAMED BY THE TICK: a note there repeated the
+		# number beneath it ("2 2"), so only a point off the ticks, or one
+		# the author named, gets a note of its own
+		bOnTick = (Abs(xV / nStep - Float(Floor(xV / nStep + 0.5f))) < 0.000000001f)
+		if vP[i][2] != "" or not bOnTick
+			oS.Define("n" + String(i), "Note", [ tP ])
+			oS.Label("n" + String(i), tText)
+		end
+	end
+	oS.SetData("ax", "points", nP)
+
+	# the jumps: an arc above the line from one point to the other, its
+	# difference at its top, an arrowhead where it lands
+	for i = 1 to Len(xD[:jumps])
+		xFrom = xD[:jumps][i][1]
+		xTo = xD[:jumps][i][2]
+		tFrom = "p" + String(_NlPointIndex(vP, xFrom))
+		tTo = "p" + String(_NlPointIndex(vP, xTo))
+		tJ = "j" + String(i)
+		oS.Define(tJ, "Jump", [ tFrom, tTo ])
+		nD = xTo - xFrom
+		tC = "+ " + _NlNum(nD, 6)
+		if nD < 0.0f
+			tC = "- " + _NlNum(-nD, 6)
+			oS.Assert("Backward", [ tJ ])
+		end
+		oS.Label(tJ, tC)
+		oS.SetData(tJ, "d", nD)
+		xX1 = nL + (xFrom - nA) * nK
+		xX2 = nL + (xTo - nA) * nK
+		nH = Abs(xX2 - xX1) / 2.6f
+		if nH > 70.0f  nH = 70.0f  end
+		if nH < 26.0f  nH = 26.0f  end
+		# seven controls on a half-ellipse, drawn as a spline
+		for q = 0 to 6
+			xT = 3.14159265358979f * (1.0f - Float(q) / 6.0f)
+			if xX2 < xX1  xT = 3.14159265358979f * Float(q) / 6.0f  end
+			xCx = (xX1 + xX2) / 2.0f + (Abs(xX2 - xX1) / 2.0f) * Cos(xT)
+			xCy = nAy - 8.0f - nH * Sin(xT)
+			oS.SetData(tJ, "x" + String(q + 1), xCx)
+			oS.SetData(tJ, "y" + String(q + 1), xCy)
+		end
+		oS.SetData(tJ, "lx", (xX1 + xX2) / 2.0f)
+		oS.SetData(tJ, "ly", nAy - 8.0f - nH - 16.0f)
+		oS.SetData(tJ, "top", nAy - 8.0f - nH)
+	end
+	oS.SetData("ax", "jumps", Len(xD[:jumps]))
+	return oS
+end
+# what the figure says about itself: one sentence from the substance
+func StzNumberLineFigureWhy(poSubstance)
+	tC = "a number line from " + _NlNum(poSubstance.DataOf("ax", "a"), 6) + " to " +
+		_NlNum(poSubstance.DataOf("ax", "b"), 6) + ": " + String(poSubstance.DataOf("ax", "ticks")) +
+		" ticks, " + String(poSubstance.DataOf("ax", "points")) + " point(s), " +
+		String(poSubstance.DataOf("ax", "jumps")) + " jump(s)"
+	return tC
+end
+#-- the declaration, read and refused by name -------------------------
+
+func _NlDeclaration(pxSpec)
+	if not IsList(pxSpec) or Len(pxSpec) = 0
+		StzRaise("StzNumberLineFigure: a number line is declared as keys, like " +
+			"[ :on = [ -5, 10 ], :points = [ 3, -2 ] ].")
+	end
+	vtKeys = StzNumberLineFigureKeys()
+	for i = 1 to Len(pxSpec)
+		xE = pxSpec[i]
+		if not IsList(xE) or Len(xE) != 2 or not IsString(xE[1])
+			StzRaise("StzNumberLineFigure: entry " + String(i) + " of the declaration is not a key and a value.")
+		end
+		if not _FfIn(vtKeys, StzLower(xE[1]))
+			StzRaise("StzNumberLineFigure: ':" + xE[1] + "' is not a key of a number line -- " +
+				"the keys are " + @@(vtKeys) + ".")
+		end
+	end
+	vD = [ [:on, []], [:points, []], [:jumps, []], [:step, 0.0f], [:label, ""] ]
+	vR = _FfGet(pxSpec, "on", [])
+	if not IsList(vR) or Len(vR) != 2 or not IsNumber(vR[1]) or not IsNumber(vR[2])
+		StzRaise("StzNumberLineFigure: a number line needs its range, :on = [ a, b ].")
+	end
+	vR = [ Float(vR[1]), Float(vR[2]) ]
+	if vR[2] <= vR[1]
+		StzRaise("StzNumberLineFigure: the range [ " + _NlNum(vR[1], 6) + ", " + _NlNum(vR[2], 6) +
+			" ] runs backwards -- a range is [ a, b ] with a < b.")
+	end
+	vD[:on] = vR
+	vP = _FfGet(pxSpec, "points", [])
+	if IsNumber(vP)  vP = [ vP ]  end
+	if not IsList(vP)
+		StzRaise("StzNumberLineFigure: :points is a list of numbers, or of [ number, name ].")
+	end
+	for i = 1 to Len(vP)
+		xE = vP[i]
+		if IsNumber(xE)
+			vD[:points] + [ Float(xE), "" ]
+		elseif IsList(xE) and Len(xE) = 2 and IsNumber(xE[1]) and IsString(xE[2])
+			vD[:points] + [ Float(xE[1]), xE[2] ]
+		else
+			StzRaise("StzNumberLineFigure: point " + String(i) + " is not a number or a [ number, name ].")
+		end
+	end
+	for i = 1 to Len(vD[:points])
+		for j = 1 to i - 1
+			if not (vD[:points][i][1] < vD[:points][j][1] or vD[:points][i][1] > vD[:points][j][1])
+				StzRaise("StzNumberLineFigure: " + _NlNum(vD[:points][i][1], 6) +
+					" is placed twice -- one point stands at one number.")
+			end
+		end
+	end
+	vJ = _FfGet(pxSpec, "jumps", [])
+	if not IsList(vJ)
+		StzRaise("StzNumberLineFigure: :jumps is a list of [ from, to ].")
+	end
+	for i = 1 to Len(vJ)
+		xE = vJ[i]
+		if not IsList(xE) or Len(xE) != 2 or not IsNumber(xE[1]) or not IsNumber(xE[2])
+			StzRaise("StzNumberLineFigure: jump " + String(i) + " is not [ from, to ].")
+		end
+		xE = [ Float(xE[1]), Float(xE[2]) ]
+		if not (xE[1] < xE[2] or xE[1] > xE[2])
+			StzRaise("StzNumberLineFigure: jump " + String(i) + " goes from " + _NlNum(xE[1], 6) +
+				" to itself -- a jump is a difference.")
+		end
+		vD[:jumps] + [ xE[1], xE[2] ]
+	end
+	xS = _FfGet(pxSpec, "step", 0)
+	if not IsNumber(xS)
+		StzRaise("StzNumberLineFigure: :step is a positive number, the distance between ticks.")
+	end
+	nS = Float(xS)
+	if nS < 0.0f
+		StzRaise("StzNumberLineFigure: :step is a positive number, the distance between ticks.")
+	end
+	if nS > 0.0f and (vR[2] - vR[1]) / nS > 60.0f
+		StzRaise("StzNumberLineFigure: a step of " + _NlNum(nS, 6) + " gives more than sixty ticks -- " +
+			"a line that dense cannot be read.")
+	end
+	vD[:step] = nS
+	tL = _FfGet(pxSpec, "label", "")
+	if not IsString(tL)
+		StzRaise("StzNumberLineFigure: :label is text.")
+	end
+	vD[:label] = tL
+	return vD
+end
+func _NlPointIndex(pxP, pnV)
+	for i = 1 to Len(pxP)
+		if Abs(pxP[i][1] - pnV) < 0.000000001f  return i  end
+	end
+	return 0
+end
+func _NlSortPoints(pxP)
+	xA = []
+	for i = 1 to Len(pxP)  xA + [ pxP[i][1], i ]  end
+	xA = Sort(xA, 1)
+	vOut = []
+	for i = 1 to Len(xA)  vOut + pxP[xA[i][2]]  end
+	return vOut
+end
+func _NlJumpTouches(pxJumps, pnV)
+	for i = 1 to Len(pxJumps)
+		if Abs(pxJumps[i][1] - pnV) < 0.000000001f or Abs(pxJumps[i][2] - pnV) < 0.000000001f
+			return true
+		end
+	end
+	return false
+end
+func _NlNiceStep(pnRange, pnTicks)
+	return _FfNiceStep(pnRange, pnTicks)
+end
+func _NlNum(xPn, pnDec)
+	return _FfNum(xPn, pnDec)
+end
+func _NlTextWidth(poFont, ptText, pnSize)
+	return _FfTextWidth(poFont, ptText, pnSize)
+end
+#---------------------------------------------------------------------#
+#  THE STYLE                                                           #
+#---------------------------------------------------------------------#
+
+func StzNumberLineStyle
+	oO = new stzMathStyle()
+	oO.SetCanvas(StzNumberLineFigureWidth(), StzNumberLineFigureHeight())
+	oO.SetMargin(6)
+	nT = StzNumberLineFigureTypeSize()
+	oO.ForAll("Axis a", [
+		[ :shape, "a.icon", :line, [ [:x1, "a.x0"], [:y1, "a.y"], [:x2, "a.x1"], [:y2, "a.y"],
+		                             [:stroke, "neutral"], [:strokeWidth, 2], [:arrow, "both"] ] ],
+		[ :shape, "a.text", :text, [ [:cx, "a.tx"], [:cy, "a.ty"], [:size, StzNumberLineFigureTitleSize()],
+		                             [:fill, [ :on, "paper" ]] ] ] ])
+	oO.ForAll("Tick k", [
+		[ :shape, "k.icon", :line, [ [:x1, "k.x"], [:y1, "k.y - 6"], [:x2, "k.x"], [:y2, "k.y + 6"],
+		                             [:stroke, "neutral"], [:strokeWidth, 1.5] ] ],
+		[ :shape, "k.text", :text, [ [:cx, "k.x"], [:cy, "k.ly"], [:size, nT], [:fill, "neutral"] ] ] ])
+	oO.ForAll("Point p", [
+		[ :shape, "p.icon", :circle, [ [:cx, "p.x"], [:cy, "p.y"], [:r, 6],
+		                               [:fill, "primary"], [:stroke, "background"], [:strokeWidth, 1.5] ] ] ])
+	# A NOTE STARTS WHERE IT CAN END: an offset from its own point, on the
+	# side the builder chose, and it settles off the axis, the tick numbers
+	# and the other notes
+	oO.ForAllWhere("Note n; Point p", "n := Note(p)", [
+		[ :unknown, "n.ox", -30, 30 ],
+		[ :unknown, "n.oy", 22, 40 ],
+		[ :shape, "n.text", :text, [ [:cx, "p.x + n.ox"], [:cy, "p.y + p.side * n.oy"],
+		                             [:size, nT + 1], [:fill, [ :on, "paper" ]] ] ],
+		[ :encourage, "near", [ "n.text", "p.icon", 24 ] ],
+		[ :ensure, "lessThan", [ "dist(n.text, p.icon)", String(StzNumberLineFigureLeash()) + " + n.text.w / 2" ] ],
+		[ :ensure, "disjoint", [ "n.text", "p.icon", 4 ] ],
+		[ :layer, "n.text", :above, "p.icon" ] ])
+	oO.ForAll("Note n; Axis a", [
+		[ :ensure, "disjoint", [ "n.text", "a.icon", 4 ] ] ])
+	oO.ForAll("Note n; Tick k", [
+		[ :ensure, "disjoint", [ "n.text", "k.text", 4 ] ],
+		[ :ensure, "disjoint", [ "n.text", "k.icon", 3 ] ] ])
+	oO.ForAll("Note n; Note m", [
+		[ :ensure, "disjoint", [ "n.text", "m.text", 5 ] ] ])
+	oO.ForAll("Note n; Point q", [
+		[ :ensure, "disjoint", [ "n.text", "q.icon", 4 ] ] ])
+	# A JUMP is an arc above the line, its difference at its top, an
+	# arrowhead on its last chord where it lands
+	oO.ForAllWhere("Jump j; Point p; Point q", "j := Jump(p, q)", [
+		[ :shape, "j.icon", :spline, [ [:n, 7], [:samples, 6],
+		    [:x1, "j.x1"], [:y1, "j.y1"], [:x2, "j.x2"], [:y2, "j.y2"], [:x3, "j.x3"], [:y3, "j.y3"],
+		    [:x4, "j.x4"], [:y4, "j.y4"], [:x5, "j.x5"], [:y5, "j.y5"], [:x6, "j.x6"], [:y6, "j.y6"],
+		    [:x7, "j.x7"], [:y7, "j.y7"], [:stroke, "info"], [:strokeWidth, 2.5] ] ],
+		[ :shape, "j.head", :line, [ [:x1, "j.x6"], [:y1, "j.y6"], [:x2, "j.x7"], [:y2, "j.y7"],
+		                             [:stroke, "info"], [:strokeWidth, 2.5], [:arrow, "end"] ] ],
+		[ :shape, "j.text", :text, [ [:cx, "j.lx"], [:cy, "j.ly"], [:size, nT + 2], [:fill, [ :on, "paper" ]] ] ],
+		[ :layer, "j.head", :above, "j.icon" ] ])
+	oO.ForAll("Note n; Jump j", [
+		[ :ensure, "disjoint", [ "n.text", "j.text", 4 ] ] ])
+	return oO
+end
+#---------------------------------------------------------------------#
+#  THE RULES, INTO THE ONE GATE                                        #
+#---------------------------------------------------------------------#
+
+func _NlIsNumberLine(poDg)
+	if not IsObject(poDg)  return false  end
+	if StzLower(ClassName(poDg)) != "stzmathdiagram"  return false  end
+	return StzLower("" + poDg.Substance().DomainQ().Name_()) = "numberline"
+end
+func _NlScope(poDg, ptType, ptPrefix)
+	vR = []
+	if not _NlIsNumberLine(poDg)  return vR  end
+	xAc = poDg.Substance().ObjectsOfType(ptType)
+	for i = 1 to Len(xAc)  vR + (ptPrefix + xAc[i])  end
+	return vR
+end
+func _NlCounter(poDg, ptPrefix)
+	vR = []
+	if not IsObject(poDg) or _NlIsNumberLine(poDg)  return vR  end
+	if StzLower(ClassName(poDg)) != "stzmathdiagram"  return vR  end
+	xAc = poDg.Substance().ObjectNames()
+	for i = 1 to Len(xAc)  vR + (ptPrefix + xAc[i])  end
+	return vR
+end
+func _NlDefinitionArgs(poSubstance, ptName)
+	vD = poSubstance.Definitions()
+	for i = 1 to Len(vD)
+		if vD[i][1] = ptName  return vD[i][3]  end
+	end
+	return []
+end
+func StzNumberLineRuleSet
+	vAo = []
+
+	xO1 = StzPlasticRule("jump_lands_where_it_says")
+	xO1.SetClaim("a jump's landing value is its start plus the difference it prints")
+	xO1.SetOrder(73)
+	xO1.SetReads([ "substance" ])
+	xO1.SetScope(func(oDg) { return _NlScope(oDg, "Jump", "jump:") })
+	xO1.SetCounter(func(oDg) { return _NlCounter(oDg, "jump:") })
+	xO1.SetClaimCheck(func(oDg, tSub) {
+		tJ = StzStringSection(tSub, 6, Len(tSub))
+		oS = oDg.Substance()
+		vA = _NlDefinitionArgs(oS, tJ)
+		if Len(vA) < 2  return [ true, "" ]  end
+		# a datum a caller may have set from a .ring program is read as a float, whatever number it is
+		nFrom = Float(oS.DataOf("" + vA[1], "v"))
+		nTo = Float(oS.DataOf("" + vA[2], "v"))
+		nD = Float(oS.DataOf(tJ, "d"))
+		if Abs(nFrom + nD - nTo) > 0.000000001f
+			return [ false, "the jump from " + _NlNum(nFrom, 6) + " prints '" + oS.LabelOf(tJ) +
+				"' and lands on " + _NlNum(nTo, 6) + ", which is " + _NlNum(nTo - nFrom, 6) + " away" ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO1
+
+	xO2 = StzPlasticRule("points_keep_their_order")
+	xO2.SetClaim("two points stand on the line in the order of their values")
+	xO2.SetOrder(74)
+	xO2.SetReads([ "substance" ])
+	xO2.SetScope(func(oDg) { return _NlScope(oDg, "Point", "point:") })
+	xO2.SetCounter(func(oDg) { return _NlCounter(oDg, "point:") })
+	xO2.SetClaimCheck(func(oDg, tSub) {
+		tP = StzStringSection(tSub, 7, Len(tSub))
+		oS = oDg.Substance()
+		nV = Float(oS.DataOf(tP, "v"))
+		nX = Float(oS.DataOf(tP, "x"))
+		xAc = oS.ObjectsOfType("Point")
+		for i = 1 to Len(xAc)
+			if xAc[i] = tP  loop  end
+			nV2 = Float(oS.DataOf(xAc[i], "v"))
+			nX2 = Float(oS.DataOf(xAc[i], "x"))
+			if (nV2 > nV and nX2 < nX) or (nV2 < nV and nX2 > nX)
+				return [ false, "the point at " + _NlNum(nV, 6) + " stands " + _NlNum(nX, 1) +
+					" px along the line and the point at " + _NlNum(nV2, 6) + " stands " +
+					_NlNum(nX2, 1) + " px -- the order is wrong" ]
+			end
+		end
+		return [ true, "" ]
+	})
+	vAo + xO2
+
+	xO3 = StzPlasticRule("note_reads_near_its_point")
+	xO3.SetClaim("a note stands within reach of the point it names")
+	xO3.SetOrder(75)
+	xO3.SetReads([ "picture" ])
+	xO3.SetScope(func(oDg) { return _NlScope(oDg, "Note", "note:") })
+	xO3.SetCounter(func(oDg) { return _NlCounter(oDg, "note:") })
+	xO3.SetClaimCheck(func(oDg, tSub) {
+		tN = StzStringSection(tSub, 6, Len(tSub))
+		oS = oDg.Substance()
+		vA = _NlDefinitionArgs(oS, tN)
+		if Len(vA) < 1  return [ true, "" ]  end
+		vT = oDg.ShapeOf(tN + ".text")
+		vP = oDg.ShapeOf("" + vA[1] + ".icon")
+		if Len(vT) = 0 or Len(vP) = 0  return [ true, "" ]  end
+		nD = Sqrt(Pow(Float(vT[:cx]) - Float(vP[:cx]), 2.0f) + Pow(Float(vT[:cy]) - Float(vP[:cy]), 2.0f))
+		nR = Float(StzNumberLineFigureLeash()) + Float(vT[:w]) / 2.0f + 1.0f
+		if nD > nR
+			return [ false, "the note '" + oS.LabelOf(tN) + "' stands " + _NlNum(nD, 1) +
+				" px from its point, past its leash of " + _NlNum(nR, 1) ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO3
+
+	return vAo
+end
