@@ -357,7 +357,12 @@ replaced by:
 
 Guards on copies of the staged files, all green: gpu 1,800, image 558, testoor 176 + 174 + 61 + 70 + 130, ws 258,
 reactor 208, agentslots 264, softanzuter 248. The library programs of the request were not run again: they ran on the
-same code. What is left is the Principal's word.
+same code. 
+
+**RUST-D05, the Principal's ruling on WAVE4-SHARE-01, 2026-12-28 15:16.** Asked by this desk "Share the six checked wave 4
+libraries in the shared engine?", the Principal answered: **"Yes, share all six"**. The six are stz_gpu, stz_image,
+stz_testoor, stz_ws, stz_agentslots and stz_reactor, with the staged bytes: the four sums above, and for the other two the
+sums of the request. The copy is the Haro desk's; this desk then compares the shared files.
 
 ## stz_neural is as fast as the Zig: SUBSTRATE-CPU-SPEED-01 (2026-12-28)
 
