@@ -1,0 +1,70 @@
+# polyglot_time.haro -- the host guard of the time a broken source may take, on haro.exe (SECURITY-PARSECOST-01)
+#
+# WHAT THIS IS. tree-sitter reads any source, and recovers where it is broken.
+#   1  Brackets never closed put tens of thousands of nodes under one. They are read in one pass: 60,000 bytes took 8
+#      seconds when each was counted from the first, and now take under a tenth of one.
+#   2  Some broken sources cost tree-sitter itself more at each step: 60,000 quotes read as JavaScript took 15 seconds. A
+#      source is given 5 seconds and 5 microseconds a byte, about fifty times what working code takes; past that the call
+#      is refused, with an error a program catches.
+#   3  Working code, and a short broken source, are read.
+# The sources are written here. Before the repair, scenes 1 and 2 take minutes: a red run is best stopped.
+#
+# RUN, from this folder:   STZ_POLYGLOT_DLL=<library under test> haro polyglot_time.haro
+# The exit code is the number of assertions that failed or did not run.
+
+$tDll = SysGet("STZ_POLYGLOT_DLL")
+$nExpected = 7
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_POLYGLOT_DLL names no file"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+$nPass = 0
+$nFail = 0
+
+func Chk(tWhat, tGot, tWant)
+	if tGot = tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [" + tWant + "]"
+	end
+end
+
+# "read" or "refused", then whether it took under nMax seconds
+func Timed(tLang, tSource, nMax)
+	nT = Clock()
+	tGot = "read"
+	try
+		stzenginepolyglotparse(tLang, tSource)
+	catch e
+		tGot = "refused"
+		if SubStr(e, "was not read in 5.6 s") = 0
+			tGot = "refused for another reason: " + e
+		end
+	end
+	nT = (Clock() - nT) / ClocksPerSecond()
+	? "       " + tLang + ", " + String(Len(tSource)) + " bytes: " + String(nT) + " s"
+	if nT < nMax
+		return tGot + " in time"
+	end
+	return tGot + " too late"
+end
+
+$tNL = Char(10)
+? "1. brackets never closed"
+Chk("python, 100,000 of them, under 3 seconds", Timed("python", Copy("[1,", 100000), 3), "read in time")
+Chk("javascript", Timed("javascript", Copy("[1,", 100000), 3), "read in time")
+? "2. a source with no quick recovery"
+Chk("javascript, 120,000 quotes, under 15 seconds", Timed("javascript", Copy(Char(34), 120000), 15), "refused in time")
+Chk("the library answers after", stzenginepolyglotparse("javascript", "function f() { g(); }"), "FUNC|f|1" + $tNL + "CALL|f|g" + $tNL)
+? "3. working code"
+$tWant = "FUNC|f|1" + $tNL + "CALL|f|g" + $tNL
+Chk("a short one", stzenginepolyglotparse("python", "def f(a):" + $tNL + "    return g([a, 1])" + $tNL), $tWant)
+Chk("20,000 of them, under 3 seconds", Timed("python", Copy("def f(a):" + $tNL + "    return g([a, 1])" + $tNL, 20000), 3), "read in time")
+Chk("a short source that is broken", Timed("python", "def f():" + $tNL + "  g(" + $tNL + "  [1,", 3), "read in time")
+
+nNotRun = $nExpected - $nPass - $nFail
+? "polyglot_time: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " did not run, of " + String($nExpected)
+Shutdown($nFail + nNotRun)
