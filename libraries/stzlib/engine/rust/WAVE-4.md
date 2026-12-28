@@ -459,3 +459,8 @@ code: the client's one user in the library is base/reactive/stzReactor.ring (Sub
 speaks HTTP/1.1 to a client that does not offer HTTP/2; connections are kept and used again in both versions, and pages
 asked together open one each in both. The same client measured the same time in either (the HTTP/2 section above). Only a
 server that refuses HTTP/1.1 would fail.
+
+**RUST-D06, the Principal's ruling on NEXT5-SHARE-01, 2026-12-28 17:45.** Asked by this desk "Share the staged crypto,
+maths, web, reactor and voice libraries in the shared engine?", the Principal answered: **"Yes, share all five"**. The five
+are stz_crypto, stz_stats, stz_http, stz_reactor and stz_voice (Zig), with the bytes staged from 5a6884771, read again at
+the ruling. stz_neural is not in it. The copy is the Haro desk's; this desk then compares the shared files.
