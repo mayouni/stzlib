@@ -363,6 +363,7 @@ same code.
 libraries in the shared engine?", the Principal answered: **"Yes, share all six"**. The six are stz_gpu, stz_image,
 stz_testoor, stz_ws, stz_agentslots and stz_reactor, with the staged bytes: the four sums above, and for the other two the
 sums of the request. The copy is the Haro desk's; this desk then compares the shared files.
+**Done, read 2026-12-28 17:12**: all six in the shared engine are the checked bytes. 85 of the 97 groups run in Rust.
 
 ## stz_neural is as fast as the Zig: SUBSTRATE-CPU-SPEED-01 (2026-12-28)
 
@@ -428,3 +429,20 @@ neural_guard with the heavy scene 1,338 of 1,338 at v3 and at v2, its count of n
 the Rust library's own; the seam gate, 204 names in place and one after. One sentence embedded twice at each level gave
 -0.092033 at v3 and -0.091820 at v2 as its first number, the same both times, with the right name beside it.
 These bytes replace 931e4bed... in the list above, for the next build of stz_neural.
+
+## The staged build of 5a6884771, checked (2026-12-28 17:12)
+
+All five staged files have the bytes expected: stz_crypto, stz_http and stz_neural this desk's, stz_stats stzlib-math's
+(ae150d4d...), and stz_voice, the Zig one, holds the profile of its own that 41abe7499 gives the listener. The six of wave
+4 were built again with the same bytes.
+
+- Guards on copies: crypto 309 + 51 + 103 of all; stats 1,262 of 1,262; http 283 of 283 and HTTP/2 107 of 107; neural
+  1,338 of 1,338 (the same bytes, checked before). voice: 133 of 143, and the ten are the looser input rule of the Zig, the
+  same ten on the shared stz_voice; its listener program 21 of 21.
+- 124 library programs (security, system, network, math, stats and others), each on the shared five and on the staged five,
+  haro 0.97.1: 91 print the same text, 26 differ in numbers only, 7 in times, random identifiers, folder names or a note of
+  the runtime; no program has another count of failures or another exit code. Every number that
+  differs is a time or a port.
+- stz_neural is better taken from the next build, which has the level's name (the section above).
+
+What is left is the Principal's word on stz_crypto, stz_stats, stz_http and stz_voice, and one more staging of stz_neural.
