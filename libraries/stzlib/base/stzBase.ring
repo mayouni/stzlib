@@ -797,7 +797,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "file/stzJson.ring"
     load "file/stzXmlFuncs.ring"
     load "file/stzXml.ring"
-    load "file/stzCSV.ring"
+    load "file/stzCSV.haro"
     load "file/stzHtml.ring"     # Engine-backed HTML parser (Zig)
     load "file/stzPdf.ring"      # Engine-backed PDF text-layer reader (Zig)
     load "file/stzPdfLetterhead.ring"  # the letterhead decision, a measured faculty above the reader
