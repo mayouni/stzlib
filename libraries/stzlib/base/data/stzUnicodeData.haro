@@ -663,7 +663,7 @@ func CharsNamesContaining(pxPartOfName)
 		if xLines[i] != ""
 			nSemicolon = ring_substr1(xLines[i], ";")
 			if nSemicolon > 0
-				vtResult + ring_substr2(xLines[i], nSemicolon + 1)
+				vtResult + StzMidToEnd(xLines[i], nSemicolon + 1)
 			end
 		end
 	end

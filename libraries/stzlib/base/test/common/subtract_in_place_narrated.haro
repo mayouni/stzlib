@@ -76,7 +76,7 @@ func SipShortForms(tFolder)
 			if ring_substr1(tText, "-" + "= ") > 0
 				xLines = Str2List(tText)
 				for j = 1 to Len(xLines)
-					tLine = Trim(ring_substr2(xLines[j], Char(9), " "))
+					tLine = Trim(StzReplace(xLines[j], Char(9), " "))
 					nAt = ring_substr1(tLine, " -" + "= ")
 					if nAt > 0 and Left(tLine, 1) != "#" and ring_substr1(Left(tLine, nAt), Char(34)) = 0 and ring_substr1(tLine, "<") = 0
 						xFound + (tPath + ":" + String(j))
