@@ -27,7 +27,7 @@ Scenario("1. a direct engine call, with no ledger open and no Ring door, writes 
 	Then("one model.run record", len(aRun), 1)
 	Then("...written by stz_neural", _Last("model.run")[:actor], "stz_neural")
 	Then("...naming the model file, lowercase, without its folder", _Last("model.run")[:subject], "all-minilm-l6-v2.q8_0.gguf")
-	Then("...and what ran on how much", _Last("model.run")[:reason], "embed: 31 bytes in")
+	Then("...and what ran on how much", _RunText(_Last("model.run")[:reason]), "embed: 31 bytes in")
 	Then("no model.call: nothing governed was asked", len(_Kind("model.call")), 0)
 EndScenario()
 
@@ -53,7 +53,7 @@ Scenario("3. the record is written BEFORE the model file is read")
 	Then("the run found no model", len(aOut), 0)
 	Then("...and its record was written first", len(_Kind("model.run")), n0 + 1)
 	Then("...naming the file it was asked to read", _Last("model.run")[:subject], "crafted.gguf")
-	Then("...as a classify run", _Last("model.run")[:reason], "classify: 3 bytes in")
+	Then("...as a classify run", _RunText(_Last("model.run")[:reason]), "classify: 3 bytes in")
 	StzEngineNeuralModelFree()
 	n1 = len(_Kind("model.run"))
 	StzEngineNeuralEmbed("no model in the slot")
@@ -116,6 +116,14 @@ func _RunRecords()
 	catch
 	done
 	return _a_
+
+# An engine built from stzlib cdf2e3225 on ends the text in "; arithmetic x86-64-v3"; the text before it is the same.
+func _RunText(cText)
+	_nAt_ = StzFindFirst("; arithmetic ", cText)
+	if _nAt_ = 0
+		return cText
+	ok
+	return left(cText, _nAt_ - 1)
 
 func _Last(pcKind)
 	_a_ = _Kind(pcKind)

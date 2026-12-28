@@ -1,0 +1,171 @@
+load "../../stzBase.ring"
+
+# WHICH ARITHMETIC ANSWERED -- SUBSTRATE-CPULEVEL-RECORD-01, narrated
+#
+# The engine computes a model with one of two copies of its arithmetic, by what the processor has. They round
+# differently, so one model and one prompt can answer differently on two machines. Every model.call record says which one
+# answered, and says so too when the graphics card worked.
+#
+#   Scene 1   the name, asked of the engine
+#   Scene 2   a generation and an embedding: each record ends with the name
+#   Scene 3   an answer read from a journal names the arithmetic that answered FIRST: another program answered with v2
+#   Scene 4   a journal written before the name was kept still opens, and its answer says "unknown"
+#   Scene 5   the graphics card: named when it worked on the run, and not on the next run without it
+#
+# RUNS ON haro.exe with STZ_ENGINE_DIR naming a built engine, STZ_MODELS_DIR holding smollm2-135m-instruct-q8_0.gguf and
+# all-MiniLM-L6-v2.Q8_0.gguf, and HARO_EXE naming the haro.exe that runs scene 3's other program. An engine built before
+# stzlib cdf2e3225 cannot say the name: "unknown" is expected there, and scene 3 is not run.
+# Run from base/test/neural:  haro model_arithmetic_narrated.haro
+
+$nPass = 0
+$nFail = 0
+$vNotRun = []
+tGen = StzModelsDir() + "/smollm2-135m-instruct-q8_0.gguf"
+tEmb = StzModelsDir() + "/all-MiniLM-L6-v2.Q8_0.gguf"
+tAsk = "The capital of France is"
+
+# the other program of scene 3 is this file, run with a journal's name in the environment
+tChild = SysGet("STZ_ARITHMETIC_GUARD_JOURNAL")
+if tChild != ""
+	oC = StzNeuralModelQ(tGen)
+	StzOpenModelJournal(tChild)
+	StzGenerate(tAsk, 4)
+	StzCloseModelJournal()
+	Shutdown(0)
+end
+if not FExists(tGen) or not FExists(tEmb)
+	? "NOT RUN: the two models are not in " + StzModelsDir()
+	Shutdown(1)
+end
+tDir = StzReplace(SysGet("TEMP"), Char(92), "/") + "/stz_model_arithmetic_" + StzEngineCryptoRandomHex(6)
+StzEngineDirCreatePath(tDir)
+
+Scenario("1. the name")
+tName = StzModelArithmetic()
+? "  this engine, on this processor: " + tName
+Then("it is one of three", tName = "x86-64-v3" or tName = "x86-64-v2" or tName = "unknown", true)
+Then("asked again, it is the same", StzModelArithmetic(), tName)
+if SysGet("STZ_NEURAL_CPU") = "v2" and tName != "unknown"
+	Then("v2 was asked for, and is what answers", tName, "x86-64-v2")
+end
+
+Scenario("2. a generation and an embedding")
+oG = StzNeuralModelQ(tGen)
+tPlain = StzGenerate(tAsk, 4)
+Then("the generation's record ends with the name", EndsWithText(LastCall(), ", arithmetic " + tName), true)
+tOld = tDir + "/old.journal"
+StzOpenModelJournal(tOld)
+StzGenerate(tAsk, 4)
+StzCloseModelJournal()
+
+Scenario("3. an answer another program computed with v2")
+tExe = SysGet("HARO_EXE")
+if tName = "unknown"
+	Add($vNotRun, "scene 3: this engine cannot say its arithmetic")
+elseif tExe = ""
+	Add($vNotRun, "scene 3: HARO_EXE is not set")
+else
+	tOther = tDir + "/v2.journal"
+	tBefore = SysGet("STZ_NEURAL_CPU")
+	SysSet("STZ_ARITHMETIC_GUARD_JOURNAL", tOther)
+	SysSet("STZ_NEURAL_CPU", "v2")
+	StzSystem(tExe + " model_arithmetic_narrated.haro")
+	SysSet("STZ_ARITHMETIC_GUARD_JOURNAL", "")
+	SysSet("STZ_NEURAL_CPU", tBefore)
+	Then("its journal opens here", StzOpenModelJournal(tOther), 1)
+	StzGenerate(tAsk, 4)
+	Then("the answer is read from it", StzModelJournalReport()[:replayed], 1)
+	Then("the record says the model did not run", HasText(LastCall(), "the model not run"), true)
+	Then("...and names v2, whatever this processor is", EndsWithText(LastCall(), "first answered with arithmetic x86-64-v2"), true)
+	StzCloseModelJournal()
+end
+
+Scenario("4. a journal written before the name was kept")
+# the model field of the line is written again without the name, and the line linked again
+vLines = Str2List(StzEngineFileRead(tOld))
+vF = StzSplit(vLines[2], Char(9))
+tField = StzEngineCryptoHexDecode(Right(vF[4], Len(vF[4]) - 1))
+Then("a new line keeps the name after the model", EndsWithText(tField, Char(9) + tName), true)
+tBody = vF[1] + Char(9) + vF[2] + Char(9) + vF[3] + Char(9) + "x" + StzEngineCryptoHexEncode(StzSplit(tField, Char(9))[1]) +
+	Char(9) + vF[5] + Char(9) + vF[6] + Char(9) + vF[7] + Char(9) + vF[8]
+StzEngineFileWrite(tOld, vLines[1] + Char(10) + tBody + Char(9) + StzEngineCryptoSha256("|" + tBody) + Char(10))
+Then("the old journal opens", StzOpenModelJournal(tOld), 1)
+Then("its answer is read", StzGenerate(tAsk, 4), tPlain)
+Then("...and its record does not guess", EndsWithText(LastCall(), "first answered with arithmetic unknown"), true)
+StzCloseModelJournal()
+
+Scenario("5. the graphics card")
+oE = StzNeuralModelQ(tEmb)
+tWithCard = tName + "+gpu"
+if tName = "unknown"
+	tWithCard = tName
+end
+tLong = Copy("a red bus crosses the old bridge while the river moves slowly to the sea. ", 8)
+tCard = StzReplace(SysGet("STZ_ENGINE_DIR"), Char(92), "/") + "/zig-out/bin/wgpu_native.dll"
+if FExists(tCard)
+	StzEngineNeuralGpuRuntimePath(tCard)
+end
+# two routes lead to the card: one product at a time past a size of work, and the whole pass past a number of tokens
+nLine = StzEngineNeuralGpuThreshold()
+nLeast = StzEngineNeuralBackboneMinTokens()
+StzEngineNeuralGpuSetThreshold(1000000000000000)
+StzEngineNeuralBackboneSetMinTokens(1000000)
+StzNeuralEmbeddingOf(tLong)
+Then("an embedding on the processor: the name alone", EndsWithText(LastCall(), ", arithmetic " + tName), true)
+StzEngineNeuralGpuSetThreshold(1000000)
+StzNeuralEmbeddingOf(tLong)
+if StzEngineNeuralGpuState() = 1
+	Then("the same one, its products on the card", EndsWithText(LastCall(), ", arithmetic " + tWithCard), true)
+	StzEngineNeuralGpuSetThreshold(1000000000000000)
+	StzEngineNeuralBackboneSetMinTokens(2)
+	StzNeuralEmbeddingOf(tLong)
+	Then("the same one, its whole pass on the card", EndsWithText(LastCall(), ", arithmetic " + tWithCard), true)
+	StzEngineNeuralBackboneSetMinTokens(1000000)
+	StzNeuralEmbeddingOf(tLong)
+	Then("the next one without the card: the name alone again", EndsWithText(LastCall(), ", arithmetic " + tName), true)
+else
+	Add($vNotRun, "scene 5, three assertions: the graphics card is absent, or another program holds it")
+end
+StzEngineNeuralGpuSetThreshold(nLine)
+StzEngineNeuralBackboneSetMinTokens(nLeast)
+Then("the ledger's chain holds", StzSecurityLedgerQ().Verify()[:intact], 1)
+
+StzDirDeleteAll(tDir)
+? ""
+for tNot in $vNotRun
+	? "NOT RUN: " + tNot
+end
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+if $nFail > 0
+	Shutdown(1)
+end
+
+func LastCall
+	vR = StzSecurityLedgerQ().OfKind("model.call")
+	return vR[Len(vR)][:reason]
+end
+func EndsWithText(tText, tEnd)
+	return Right(tText, Len(tEnd)) = tEnd
+end
+func HasText(tText, tPart)
+	return Len(StzFindCS(tPart, tText, 1)) > 0
+end
+func Scenario(tName)
+	? ""
+	? "SCENARIO: " + tName
+end
+func Then(tWhat, xGot, xExpected)
+	bSame = false
+	if Type(xGot) = Type(xExpected)
+		bSame = (xGot = xExpected)
+	end
+	if bSame
+		$nPass = $nPass + 1
+		? "  THEN  " + tWhat + "  [PASS]"
+	else
+		$nFail = $nFail + 1
+		? "  THEN  " + tWhat + "  [FAIL]"
+		? "    expected: " + String(xExpected)
+		? "    got:      " + String(xGot)
+	end
+end

@@ -40,7 +40,32 @@ func _StzNeuralDoor(ptFaculty, ptWhat)
 	if not StzSecurityLedgerIsOpen()
 		StzOpenSecurityLedger(4096)
 	end
-	StzNoteFact("model.call", "stzNeuralModel", String(StzEngineNeuralModelArch()), ptFaculty + ": " + ptWhat)
+	StzNoteFact("model.call", "stzNeuralModel", String(StzEngineNeuralModelArch()), ptFaculty + ": " + ptWhat +
+		_StzModelArithmeticNote())
+end
+# THE ARITHMETIC (SUBSTRATE-CPULEVEL-RECORD-01): the engine computes a model with one of two copies of its arithmetic,
+# by what the processor has, and the two round differently: one model and one prompt can answer differently on two
+# machines. So every model.call record says which one answered.
+
+# Returns the name of the arithmetic that computed the last model run.
+#
+#   returns    "x86-64-v3" or "x86-64-v2", with "+gpu" when the graphics card computed a part; "system" when the reader
+#              was the operating system's own; "unknown" for an engine built before stzlib cdf2e3225, which cannot say
+#   note       before any run it is the processor's name
+#   note       STZ_NEURAL_CPU=v2 in the environment, set before the program starts, repeats a v2 answer on any
+#              processor; a v3 answer repeats only on a processor that has v3
+#   see        StzGenerate, StzNeuralEmbeddingOf
+func StzModelArithmetic
+	try
+		return StzEngineNeuralArithmetic()
+	catch oErr
+		return "unknown"
+	end
+end
+# The end of a model.call record's text. A streamed generation is recorded when it starts, so its record names the
+# processor's arithmetic alone.
+func _StzModelArithmeticNote
+	return ", arithmetic " + StzModelArithmetic()
 end
 # THE GATE (SECURITY-MODELDOOR-01): every body that runs the model in the engine's slot calls this BEFORE the run, so
 # a shut door refuses the run itself -- a crafted model or a loader bug is reached by the run, and withholding only the
