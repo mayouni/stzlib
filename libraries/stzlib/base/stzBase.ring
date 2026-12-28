@@ -1048,6 +1048,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "security/stzTargetAdmission.haro"     # may an acting agent's effect go to this target (SPILLWAY part C)
     load "agentic/stzTriggerAdmission.haro"    # untrusted text sets off no governed act (RADAR-DECIDEDREUSE-02)
     load "agentic/stzTargetClause.haro"         # the target named before the gate, pia 3 (SPILLWAY part B)
+    load "agentic/stzActingFunction.haro"       # a function that acts stands only behind its gate (SECURITY-SLOTGATE-01)
     load "agentic/stzAgentFolderRules.haro"     # what holds for every agent of a folder (RADAR-FOLDERRULES-01)
     load "agentic/stzAgentFolder.ring"
     # the roster: the estate's own PowerShell mechanisms as ring:

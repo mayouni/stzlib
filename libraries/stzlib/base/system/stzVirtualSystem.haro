@@ -243,6 +243,8 @@ class stzCommitScope from stzObject
 	#   returns    the scope itself, so calls chain
 	#   warning    the match is on text, not on folders: /w also admits /work/z, so end a folder
 	#              prefix with a slash
+	#   note       a path that goes up a folder (..) after the prefix is refused: as text it begins
+	#              with the prefix, and the file it names is elsewhere (SECURITY-SCOPEUP-01)
 	#   see        AllowedPrefixes, Reason
 	def AllowUnder(ptPrefix)
 		@vAllowedPrefixes + ("" + ptPrefix)
@@ -318,6 +320,21 @@ class stzCommitScope from stzObject
 		nN = Len(@vAllowedPrefixes)
 		for i = 1 to nN
 			if StzFindFirst(@vAllowedPrefixes[i], ptPath) = 1
+				if not this._GoesUp(SubStr("" + ptPath, Len(@vAllowedPrefixes[i]) + 1))
+					return true
+				end
+			end
+		end
+		return false
+	end
+	# TRUE if a part of the path between two slashes is "..", however Windows would write it: a name of dots and
+	# blanks alone, two dots or more, is read there as ".."
+	def _GoesUp(ptRest)
+		vParts = StzSplit(StzReplace(ptRest, Char(92), "/"), "/")
+		nN = Len(vParts)
+		for i = 1 to nN
+			tPart = "" + vParts[i]
+			if StzFindFirst("..", tPart) > 0 and Trim(StzReplace(tPart, ".", "")) = ""
 				return true
 			end
 		end
