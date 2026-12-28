@@ -1,0 +1,55 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# A cell with a line break comes back equal (RADAR-LOSSLIST-01). It needs the engine's CSV reader of
+# 2026-12-28, whose quoted cells run over line breaks.
+
+$tLF = Char(10)
+$tCR = Char(13)
+
+func Trips(pvCols, ptSep)
+	try
+		return @@(CSVToListXT(ListToCSVXT(pvCols, ptSep), ptSep)) = @@(pvCols)
+	catch
+		return false
+	end
+end
+
+func Everywhere(ptCell, ptSep)
+	for i = 1 to 3
+		vCols = [ [ "p", [ "u", "v" ] ], [ "q", [ "w", "x" ] ], [ "r", [ "y", "z" ] ] ]
+		vCols[i][2][1] = ptCell
+		if not Trips(vCols, ptSep)
+			return false
+		end
+		vCols[i][2][1] = "k"
+		vCols[i][2][2] = ptCell
+		if not Trips(vCols, ptSep)
+			return false
+		end
+	end
+	return true
+end
+
+if StzEngineCSVIsValid("a;b" + $tLF + '"1' + $tLF + '";2', ";") != 1
+	? "NOT RUN: this engine's CSV reader is older than 2026-12-28 and ends every row at a line break."
+	Shutdown(0)
+end
+
+Scenario("Line breaks inside a cell, in every column and row")
+	vCells = [ [ "one break", "a" + $tLF + "b" ], [ "a Windows break", "a" + $tCR + $tLF + "b" ], [ "a break alone", $tLF ],
+		[ "an empty line inside", "a" + $tLF + $tLF + "b" ], [ "a separator before the break", "a;" + $tLF + "b" ],
+		[ "two colons before the break", "a::" + $tLF + "b" ], [ "quotes around the break", '"' + $tLF + '"' ],
+		[ "a break first", $tLF + "a" ], [ "a break last", "a" + $tLF ] ]
+	for i = 1 to Len(vCells)
+		Then(vCells[i][1], Everywhere(vCells[i][2], ";") and Everywhere(vCells[i][2], ",") and Everywhere(vCells[i][2], "::"), true)
+	end
+	Then("a table of one column", Trips([ [ "note", [ "a" + $tLF + "b", "c" ] ] ], ";"), true)
+	Then("a column name with a break", Trips([ [ "a" + $tLF + "b", [ "x" ] ], [ "c", [ "y" ] ] ], ";"), true)
+EndScenario()
+
+Scenario("A quote that never closes stays on its line")
+	Then("NEGATIVE: the row is short, so the text is refused and not misread", IsCSV("size;n" + $tLF + '"5;1' + $tLF + "6;2"), 0)
+EndScenario()
+
+Summary()
