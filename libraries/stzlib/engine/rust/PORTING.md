@@ -74,3 +74,5 @@ Rust. It writes them itself, and no Zig twin.
 - Asked of this desk at the end: a read of the diff. Then the build of the shared library and its check go as for a switch.
 - **What it costs, to say in the commit**: the group's Zig library no longer covers it. Going back to the kept Zig file
   loses these calls, so the face that uses them answers that the engine lacks them, and says so in words.
+- An answer whose length the caller names (a width, a count) takes its memory from `stz_seam::room`, never
+  `Vec::with_capacity` or `repeat`: memory that cannot be had is then a refusal, not the end of the program.

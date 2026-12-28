@@ -1,4 +1,4 @@
-memory_refusals.haro and polyglot_time.haro, 2026-12-28 (haro v0.97.1)
+memory_refusals.haro and polyglot_time.haro, 2026-12-28 (haro v0.97.2)
 
 BEFORE (the staged libraries of stzlib 5a6884771):
   FAIL repeat -- got [STOPPED: code 9], wanted [REFUSED yes AFTER ok]

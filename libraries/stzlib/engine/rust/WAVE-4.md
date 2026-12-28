@@ -464,3 +464,59 @@ server that refuses HTTP/1.1 would fail.
 maths, web, reactor and voice libraries in the shared engine?", the Principal answered: **"Yes, share all five"**. The five
 are stz_crypto, stz_stats, stz_http, stz_reactor and stz_voice (Zig), with the bytes staged from 5a6884771, read again at
 the ruling. stz_neural is not in it. The copy is the Haro desk's; this desk then compares the shared files.
+
+## Text from outside, and requests too large: ten libraries repaired, one rebuilt (2026-12-28)
+
+stzlib-security's audit of the engine boundary found calls that a page, a JSON text or a number from outside could make
+freeze or end a program. It repaired five sources (55627f17d, 0242890d4); this desk read those repairs, and settled the
+four questions left to it (2cd60d0ed):
+
+1. **A request larger than the memory** (SECURITY-HUGEASK-01). A width or a count whose answer has no memory ended the
+   program (0xC0000409), which no `try` catches. `stz_seam::room(bytes)` asks for the memory and answers a refusal; the
+   padding, centring, repeating and indenting of string, stk_string and stringart, the bars and rulers of display, the fill
+   and resize of bytes, and the regular-expression replacement use it. A refused fill or resize leaves the buffer as it was.
+   A new function whose answer has a length its caller names uses `room`, not `Vec::with_capacity`.
+2. **`Args::release` does not ask whether the object is lent.** Nothing to repair: every function that releases an argument
+   takes that argument alone, so no other argument can be reading the object (28 seam.decl files and the written ones read),
+   and a destroy function may read its own argument first. A function that would release one argument and read another needs
+   the check first.
+3. **A text answer past 4,294,967,295 bytes was cut without a word** (SECURITY-CUTTEXT-01). It is refused, in the seam and
+   in the yielder's lists.
+4. **Broken source code** (SECURITY-PARSECOST-01). The slowness was in the walk over the tree, not in tree-sitter: each
+   child of a node was counted again from the first. Read in one pass, 60,000 bytes of brackets never closed take 34 ms,
+   where they took 8 s. Some other broken sources are slow inside tree-sitter (60,000 quotes read as JavaScript, 15 s): past
+   5 seconds and 5 microseconds a byte, about fifty times what working code takes, the call is refused.
+
+The Zig twins are not repaired: no new Zig (the ruling of 2026-12-28).
+
+**The bytes a build of 2cd60d0ed gives.** The seam changed, so every library's bytes change at its next build; the ones
+whose behaviour changes are these ten, and stz_neural, which waits for a staging that names its arithmetic:
+
+    780bc7c261f31bb5a1b33b61bb2dba2c7a8303c8a06b510146c66c641e32802b    332800  stz_html
+    e755b961d56cd8cd6733efb37218009b5c1156ab10a1b1bf1aa68a67140e85ee   1127936  stz_list
+    9d230d418a6132f093465e4498018022a35a7a6f749cd123baacc03f2f881740    336896  stz_yielder
+    d8020d49d8ee14a138a64814a5a7623aa0b640a83e288cad940f638f9d707ebb  22464512  stz_string
+    e0ff4d3138a9676053103fb923bbbfb0c8cf483846c2bdd935e118fc9ba59b27  22465024  stk_string
+    b68c459f91163035911417992bf23b2040b0eb9a6809389b92da95c83cc4814b   1557504  stz_stats
+    9f73d39da0e3083452d629e14f86b7878111d5c1ee006f77228ef113bf12b075    300032  stz_stringart
+    949567c227e323c415951c0ef81b649370cd3736e2c2da76aea96860549617b0    307712  stz_display
+    1def37857612203569947033eef79ce0b863abb991521c0f163b159af81134dd    332288  stz_bytes
+    d73e4587dd47081483daa0bba78002b2091c84d23cf0075c6f6a5f7ef9ce2d47   1331200  stz_polyglot
+    978ae95265af2d3b077ab1a64d777252a724d151b1e5853f308a30465c7fa5f3   4684800  stz_neural
+
+**Order.** The five of RUST-D06 are copied first, from the staging of 5a6884771 the Principal approved; only then is a new
+staging made. This stz_stats replaces the one of RUST-D06 when the Principal approves it. db0ed24c... above is what
+stz_neural gives from cdf2e3225, before the seam changed.
+
+**Checked** on haro v0.97.2: the frozen guards on these bytes, html 145, list 462, yielder 132, string 2,588 on stz_string
+and on stk_string, stats 1,262, stringart 82, display 116, bytes 173, polyglot 50, all of all; memory_refusals.haro 58 of 58
+on both string libraries (28 of 58 before) and polyglot_time.haro 7 of 7, new guards
+([results](guard/results/memory-and-time.txt)); neural 1,338 of 1,338 at v3 and at v2 and neural_arithmetic 18 of 18; the
+same names in the same order as before in the ten; names_check 0 missing.
+
+527 library programs ran on the staged libraries and on these ten: 506 gave the same output but for numbers such as times.
+The other 21 were read one by one. outside_text_narrated.haro is 18 of 18 where the staged fail 10; os_boundary_shared
+passed here, and failed 7 on the staged in its one run, on a busy machine; the rest are times, folder names, random values,
+or programs that needed longer than the first limit and then agreed, among them four checks of claim_narrated and five of
+builder_narrated that fail on both. Not run on these bytes: the 26 programs that load a model, owed when stz_neural is
+staged, and the graphics-card, sound, window and network programs.
