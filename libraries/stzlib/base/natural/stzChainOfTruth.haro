@@ -491,8 +491,8 @@ class stzChainOfTruth from stzObject
 		#              where the first should be true
 		#   see        Is, IsNotThe, IsNotAn
 		#< @FunctionNegativeForm
-		def IsNot(pxThing2)
-			xResult = this.Is(pxThing2)
+		def IsNot(pxThing)
+			xResult = this.Is(pxThing)
 			return not StzIsTrue(xResult)
 		end
 		#>
@@ -512,18 +512,18 @@ class stzChainOfTruth from stzObject
 	#              other letters) was never built. Until 2026-11-08 the same form raised error R3,
 	#              from helpers that do not exist, before reaching the two evals it would have run.
 	#   see        Is, IsNotA, IsNotAn
-	def IsA(pxThing2)
+	def IsA(pxThing)
 
-		if IsString(pxThing2) and StzRight(pxThing2, 1) = ")" and
-		   StzFindFirst("(", pxThing2) > 1
+		if IsString(pxThing) and StzRight(pxThing, 1) = ")" and
+		   StzFindFirst("(", pxThing) > 1
 
-			tName = StzLower(StzLeft(pxThing2, StzFindFirst("(", pxThing2) - 1))
+			tName = StzLower(StzLeft(pxThing, StzFindFirst("(", pxThing) - 1))
 			if StzRight(tName, 2) = "of" or StzRight(tName, 2) = "in"
-				StzRaise("Can't test IsA('" + pxThing2 + "')! The form Name(value) ending in Of or In is not built; test the parts with Is().")
+				StzRaise("Can't test IsA('" + pxThing + "')! The form Name(value) ending in Of or In is not built; test the parts with Is().")
 			end
 		end
 
-		return this.Is(pxThing2)
+		return this.Is(pxThing)
 	end
 		# Returns 0 whatever it is given, like IsNot, because IsA answers with the chain and not with a verdict.
 		#
@@ -546,8 +546,8 @@ class stzChainOfTruth from stzObject
 		#   returns    0
 		#   warning    tested with :Object and with :String, and both answered 0
 		#   see        IsA, IsNot
-		def IsNotAn(pxThing2)
-			xResult = this.IsAn(pxThing2)
+		def IsNotAn(pxThing)
+			xResult = this.IsAn(pxThing)
 			return not StzIsTrue(xResult)
 		end
 	def IsThe(pxThing)
@@ -560,8 +560,8 @@ class stzChainOfTruth from stzObject
 	#   warning    tested against "rang" and against "ring" for the value "ring", and both answered
 	#              0
 	#   see        Is, IsNot
-	def IsNotThe(pxThing2)
-		xResult = this.IsThe(pxThing2)
+	def IsNotThe(pxThing)
+		xResult = this.IsThe(pxThing)
 		return not StzIsTrue(xResult)
 	end
 	def IsTheOnly(pxThing)

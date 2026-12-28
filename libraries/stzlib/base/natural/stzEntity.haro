@@ -126,7 +126,7 @@ class stzEntity from stzObject
 	end
 		# Sets the entity type to a single word, keeping its case.
 		#
-		#   ptType     the new type, one word
+		#   pxType     the new type, one word
 		#   returns    nothing
 		#   warning    raises an error for a text of more than one word and for a value that is not
 		#              text
@@ -291,13 +291,13 @@ class stzEntity from stzObject
 		#   pxValue     the value
 		#   returns    nothing
 		#   see        SetProperty
-		def SetProp(pxProp, pxValue2)
-			this.SetProperty(pxProp, pxValue2)
+		def SetProp(pxProp, pxValue)
+			this.SetProperty(pxProp, pxValue)
 		end
 		# Sets a property, as SetProperty does, in the symbol form.
 		#
 		#   pxProp     the property name
-		#   pxValue2     the value
+		#   pxValue     the value
 		#   returns    nothing
 		#   see        SetProperty
 		def Set@(pxProp, pxValue)
@@ -309,8 +309,8 @@ class stzEntity from stzObject
 		#   pxValue     the value
 		#   returns    nothing
 		#   see        SetProperty
-		def @Set(pxProp, pxValue2)
-			this.SetProperty(pxProp, pxValue2)
+		def @Set(pxProp, pxValue)
+			this.SetProperty(pxProp, pxValue)
 		end
 	# Returns the position of a property among the properties.
 	#
@@ -419,7 +419,7 @@ class stzEntity from stzObject
 	end
 	# Tells whether the entity type is the given type, without regard to case.
 	#
-	#   ptType     the type to test; Person and person are one type, and so are accented capitals
+	#   pxType     the type to test; Person and person are one type, and so are accented capitals
 	#              and their small forms
 	#   returns    TRUE or FALSE; FALSE for a value that is not a text, and for a type that only
 	#              starts like the stored one
@@ -442,7 +442,7 @@ class stzEntity from stzObject
 	end
 	# Tells whether the entity name is the given name, without regard to case.
 	#
-	#   ptName     the name to test; Ana and ana are one name, and so are accented capitals and
+	#   pxName     the name to test; Ana and ana are one name, and so are accented capitals and
 	#              their small forms
 	#   returns    TRUE or FALSE; FALSE for a value that is not a text, and for a name that only
 	#              starts like the stored one

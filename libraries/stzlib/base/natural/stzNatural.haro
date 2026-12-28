@@ -544,7 +544,7 @@ class stzNaturalEngine from stzObject
 	end
 	# Returns the narration with every {key} hole replaced by its context value written in Ring form.
 	#
-	#   xCode      the narration with {key} or {a.b.c} holes
+	#   tCode      the narration with {key} or {a.b.c} holes
 	#   xContext   the list of [ key, value ] pairs
 	#   returns    a text
 	#   note       text values arrive quoted, so write {name} without quotes: '{name}' makes the
@@ -682,7 +682,7 @@ class stzNaturalEngine from stzObject
 	# Returns the value of the first [ key, value ] pair whose normalised key equals the given one.
 	#
 	#   xList      the list of [ key, value ] pairs
-	#   xKey       the key, already normalised
+	#   tKey       the key, already normalised
 	#   returns    the value, or the marker not_found
 	#   note       the key must be given in normalised form (Name, not name); the source marks it
 	#              for review
@@ -924,7 +924,7 @@ class stzNaturalEngine from stzObject
 	end
 	# Returns the narration with the language's own digits turned into ASCII digits outside quoted text.
 	#
-	#   xCode      the narration
+	#   tCode      the narration
 	#   returns    a text
 	#   note       an Arabic-Indic three becomes 3 when the engine runs ar; the same text for
 	#              English, which declares no digit map
