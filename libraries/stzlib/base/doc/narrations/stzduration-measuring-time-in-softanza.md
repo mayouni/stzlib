@@ -184,7 +184,7 @@ Choose between technical precision (`ToString()`) and user-friendly text (`ToHum
 ```ring
 # Global pattern container (defined once in your application)
 
-? @@NL($aDurationPatterns) + NL
+? @@NL($vDurationPatterns) + NL
 #--> [
 #    [365, 23, 59, 59, "1 year"],
 #    [183, 23, 59, 59, "6 months"],
@@ -208,8 +208,8 @@ o1 = new stzDuration("8 days")
 #--> 8 days
 
 # Add domain-specific patterns for your application
-$aDurationPatterns + [90, 0, 0, 0, "1 quarter"]
-$aDurationPatterns + [1, 0, 0, 0, "1 business day"]
+$vDurationPatterns + [90, 0, 0, 0, "1 quarter"]
+$vDurationPatterns + [1, 0, 0, 0, "1 business day"]
 
 o1 = new stzDuration("90 days")
 ? o1.ToHuman()
@@ -230,7 +230,7 @@ o1 = new stzDuration("90 days")
 
 ```ring
 # Global unit container
-$aUnitNames = [
+$vUnitNames = [
     [:Days, "day", "days"],
     [:Hours, "hour", "hours"],
     [:Minutes, "minute", "minutes"],
@@ -238,7 +238,7 @@ $aUnitNames = [
 ]
 
 # Change to abbreviated forms
-$aUnitNames = [
+$vUnitNames = [
     [:Days, "d", "d"],
     [:Hours, "h", "h"],
     [:Minutes, "m", "m"],

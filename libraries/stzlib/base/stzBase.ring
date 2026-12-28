@@ -133,6 +133,10 @@ ok
     load "sound/stzListener.ring"
     # :transcribe and :spoken-language -- Whisper small on the engine (WHISPER-CATALOG-01)
     load "sound/stzHearing.haro"
+    # HARNESS-REQS-01: recorded words joined into messages, and spoken instructions with "none of them"
+    load "sound/stzSpokenPart.haro"
+    load "sound/stzPhrasePlayer.haro"
+    load "sound/stzInstructionListener.haro"
     load "sound/stzEarcons.ring"
     # MU1: one note of any of twenty instruments, as a stzSound
     load "sound/stzSoundInstrument.ring"
@@ -793,7 +797,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "file/stzJson.ring"
     load "file/stzXmlFuncs.ring"
     load "file/stzXml.ring"
-    load "file/stzCSV.ring"
+    load "file/stzCSV.haro"
     load "file/stzHtml.ring"     # Engine-backed HTML parser (Zig)
     load "file/stzPdf.ring"      # Engine-backed PDF text-layer reader (Zig)
     load "file/stzPdfLetterhead.ring"  # the letterhead decision, a measured faculty above the reader
@@ -847,14 +851,14 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
 
 # Loading files related to the DATETIME module
 
-    load "datetime/stzDate.ring"
-    load "datetime/stzTime.ring"
-    load "datetime/stzDateTime.ring"
-    load "datetime/stzDuration.ring"
-    load "datetime/stzTimeLine.ring"
-    load "datetime/stzCalendar.ring"
+    load "datetime/stzDate.haro"
+    load "datetime/stzTime.haro"
+    load "datetime/stzDateTime.haro"
+    load "datetime/stzDuration.haro"
+    load "datetime/stzTimeLine.haro"
+    load "datetime/stzCalendar.haro"
 
-    load "datetime/stzListOfTimeLines.ring"
+    load "datetime/stzListOfTimeLines.haro"
 
 # Loading files related to the I18N module
 
@@ -960,21 +964,21 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
 
 # Loading files related to NATURAL module
 
-    load "natural/stzChainOfTruth.ring"
-    load "natural/stzChainOfValue.ring"
+    load "natural/stzChainOfTruth.haro"
+    load "natural/stzChainOfValue.haro"
 
-    load "natural/stzEntity.ring"
-    load "natural/stzListOfEntities.ring"
-    load "natural/stzKnowledgeWorld.ring"
+    load "natural/stzEntity.haro"
+    load "natural/stzListOfEntities.haro"
+    load "natural/stzKnowledgeWorld.haro"
 
-    load "natural/stzNaturalCode.ring"
-    load "natural/stzNNL.ring"
-    load "natural/stzQuestion.ring"
-    load "natural/stzConstraints.ring"
-    load "natural/stzTruthChain.ring"
-    load "natural/stzSemanticResolver.ring"
-    load "natural/stzNatural.ring"
-    load "natural/stzNaturalLangData.ring"
+    load "natural/stzNaturalCode.haro"
+    load "natural/stzNNL.haro"
+    load "natural/stzQuestion.haro"
+    load "natural/stzConstraints.haro"
+    load "natural/stzTruthChain.haro"
+    load "natural/stzSemanticResolver.haro"
+    load "natural/stzNatural.haro"
+    load "natural/stzNaturalLangData.haro"
 
     # conversation/ -- CONVERSATIONAL PROGRAMMING as a domain (R3b):
     # stzConversation (entry) runs the wise-coding loop over the R1
@@ -1109,18 +1113,18 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
 
 # Loading files related to STATS module
 
-    load "stats/stzDataSet.ring"
-    load "stats/stzBarPlot.ring"
-    load "stats/stzHBarPlot.ring"
-    load "stats/stzMBarPlot.ring"
-    load "stats/stzSurfacePlot.ring"
-    load "stats/stzScatterPlot.ring"
-    load "stats/stzHistogram.ring"
-    load "stats/stzHypothesis.ring"
-    load "stats/stzDataWrangler.ring"
-    load "stats/stzCoeffExtractor.ring"
-    load "stats/stzLinearSolver.ring"
-    load "stats/stzStochasticSolver.ring"
+    load "stats/stzDataSet.haro"
+    load "stats/stzBarPlot.haro"
+    load "stats/stzHBarPlot.haro"
+    load "stats/stzMBarPlot.haro"
+    load "stats/stzSurfacePlot.haro"
+    load "stats/stzScatterPlot.haro"
+    load "stats/stzHistogram.haro"
+    load "stats/stzHypothesis.haro"
+    load "stats/stzDataWrangler.haro"
+    load "stats/stzCoeffExtractor.haro"
+    load "stats/stzLinearSolver.haro"
+    load "stats/stzStochasticSolver.haro"
 
     # SPC -- the Shewhart, EWMA and CUSUM control charts, their unbiasing
     # constants, and the capability indices. Guarded against the published

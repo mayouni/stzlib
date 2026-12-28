@@ -1,0 +1,1485 @@
+﻿
+#-------------------------#
+#  HISTOGRAM CHART CLASS  #
+#-------------------------#
+
+# Bins a list of numbers into equal-width classes and draws the counts, or another aggregate, as touching bars.
+#
+# Built from raw measurements, it cuts the range into 5 or more bins by Sturges' rule, or into the
+# number SetBinCount gives, and each bar shows how many values fall in its bin; UseSum, UseAverage,
+# UseMin and UseMax make it show another aggregate. ToString draws the text picture (bin edges in
+# two rows under the bars), ToSVG and ToPNG the pixel picture; Mean, StandardDeviation, Median, Mode
+# and DataCount describe the data. The text picture is drawn by the engine, except when statistics
+# are on or the horizontal axis is off, when the slower Ring renderer takes over and obeys
+# SetHeight, SetMaxWidth and AddValues, which the engine route ignores. SetBinRange gives the wrong
+# number of bins, SetAggregation with an unknown name leaves the histogram unusable, and the X and Y
+# axis names are the reverse of the usual ones; see the warnings. Gallery:
+# doc/gallery/stzHistogram/normal.png (200 values, 9 bins), bins20.png (20 bins) and sums.png
+# (UseSum), each with its script, seen right by stzlib-docs visual pass (a model reading the PNG),
+# 2026-10-05, not a person; terminal.txt is the text picture, read as text and judged right.
+#
+#   receiver   o1 = new stzHistogram([ 12, 15, 18, 22, 23, 25, 26, 27, 28, 30, 31, 33, 35, 38, 41,
+#              45, 52, 58, 61, 70 ])
+#   example    ? o1.DataCount()
+#              #--> 20
+#              ? @@( o1.Mode() )
+#              #--> [ 21.67, 31.33 ]
+#   see        stzBarPlot, stzDataSet, stzListOfNumbers
+class stzHistogram from stzObject
+
+	@bShowVAxis = true      # Vertical axis (was Y-axis)
+	@bShowHAxis = true      # Horizontal axis (was X-axis)
+	@bShowLabels = true
+	@bShowFrequency = false
+	@bShowPercent = false
+	@bShowStats = false  # Show mean, std dev, etc.
+
+	@nBinCount = 0       # Number of bins (0 = auto-calculate)
+	@nBinRange = 0       # Width of each bin (0 = auto-calculate)
+	@nBarWidth = 2
+	@nMaxWidth = 132
+	@nMaxLabelWidth = 12
+	@nBarInterSpace = 1
+	@nLabelInterSpace = 1
+
+	@tBarChar = Char(226) + Char(150) + Char(136)
+	@tFinalBarChar = ""
+
+	# Histogram-specific data
+	@vBinRanges = []     # [min, max] for each bin
+	@vBinCounts = []     # Frequency count for each bin
+	@vBinLabels = []     # Label for each bin (e.g., "20-30")
+	@xRawData  = []      # Original data before binning
+	@xValues   = []       # Processed values for display
+	@xLabels   = []       # Processed labels for display
+
+	# Display canvas and dimensions
+	@xCanvas = []
+	@nWidth = 0
+	@nHeight = 10
+	@nMinValue = 0
+	@nMaxValue = 0
+
+	# Layout constants
+	@nVAxisWidth = 1     # Vertical axis width (was Y-axis)
+	@nAxisPadding = 1
+	@nLabelPadding = 1
+
+	# Axis characters
+	@tVAxisChar = Char(226) + Char(148) + Char(130)
+	@tHAxisChar = Char(226) + Char(148) + Char(128)
+	@tVArrowChar = Char(226) + Char(150) + Char(178)
+	@tHArrowChar = Char(226) + Char(150) + Char(186)
+	@tOriginChar = Char(226) + Char(149) + Char(176)
+	@tAverageChar = "-"
+
+	# Histogram aggregation types
+	@tAggregationType = "frequency"  # frequency, sum, average, min, max
+	@bShowValues = false # General flag to control value display for any aggregation
+
+	# Bins a list of numbers into equal-width classes, 5 or more by Sturges' rule, and prepares them to be drawn as bars.
+	#
+	#   pxData     The raw measurements, a list of numbers
+	#   returns    nothing; the histogram is built
+	#   note       text or a non-list raises "pxData must be a list of numbers"
+	#   warning    An empty list raises "pxData must contain only numbers", which does not say it is
+	#              empty, and a list of equal numbers gives a last bin whose upper edge is below its
+	#              lower edge
+	#   see        SetBinCount, DataCount
+	def init(pxData)
+		
+		# For histogram, we expect a simple list of numbers (raw data)
+		if StzIsTrue(CheckParams())
+			if not IsList(pxData)
+				StzRaise("Can't create stzHistogram! paData must be a list of numbers.")
+			end
+
+			if not StzIsTrue(IsListOfNumbers(pxData))
+				StzRaise("Can't create stzHistogram! paData must contain only numbers.")
+			end
+		end
+
+		@xRawData = pxData
+		_calculateBins()
+		_processBinnedData()
+	end
+	# Draws the bin counts and the bin labels as touching bars on a new canvas and answers it, so the histogram can become SVG or PNG.
+	#
+	#   pxOptions   A list of options [ :Width = , :Height = , :Title = , :Font = an stzFont, :Color
+	#               = , :Background = , :Grid = , :ShowValues = , :Min = , :Max = ]
+	#   returns     an stzCanvas holding the picture
+	#   note        the count above each bar is written unless :ShowValues = 0
+	#   warning     The bins, the aggregation and the labels carry over, while percentages, axis
+	#               switches, characters and spacing do not
+	#   see         ToSVG, ToPNG
+	#@ aka  THE ONE PLACE A BIN EDGE BECOMES TEXT.
+	def ToCanvasQ(pxOptions)
+		return StzPlotCanvasQ(:histogram, @vBinCounts, @vBinLabels, pxOptions)
+	end
+	# Returns the histogram as SVG text, with no graphics device needed.
+	#
+	#   pxOptions   A list of options [ :Width = , :Height = , :Title = , :Font = an stzFont, ... ],
+	#               as for ToCanvasQ
+	#   returns     the SVG document as a string
+	#   note        the default size is 900 by 500 and text needs a Font
+	#   see         ToCanvasQ, ToPNG
+	def ToSVG(pxOptions)
+		# the canvas is TRANSIENT: its engine scene (a target texture on the GPU
+		# tier, vertex buffers, the command list) is freed once the answer is taken --
+		# a picture per call used to leave a texture live per call (found 2026-09-11)
+		oCv = this.ToCanvasQ(pxOptions)
+		tOut = oCv.ToSVG()
+		oCv.Free()
+		return tOut
+	end
+	# Draws the histogram on the graphics device and returns the PNG bytes, writing them to a file when a path is given.
+	#
+	#   ptPath      The file to write, or an empty text to write none
+	#   pxOptions   A list of options [ :Width = , :Height = , :Title = , :Font = an stzFont, ... ],
+	#               as for ToCanvasQ
+	#   returns     the PNG bytes as a string, empty when no device is available
+	#   see         ToSVG, ToCanvasQ
+	def ToPNG(ptPath, pxOptions)
+		# the canvas is TRANSIENT: its engine scene (a target texture on the GPU
+		# tier, vertex buffers, the command list) is freed once the answer is taken --
+		# a picture per call used to leave a texture live per call (found 2026-09-11)
+		oCv = this.ToCanvasQ(pxOptions)
+		tOut = oCv.ToPNG(ptPath)
+		oCv.Free()
+		return tOut
+	end
+	# Whatever this returns is what is measured AND what is drawn, so the two
+	# cannot drift apart again.
+	def _BinLabelFor(nEdge)
+		return StzNumberQ(RoundN(nEdge, 1)).CompactForm()
+	end
+	def _calculateBins
+		
+		if Len(@xRawData) = 0
+			return
+		end
+
+		@nMinValue = Min(@xRawData)
+		@nMaxValue = Max(@xRawData)
+		
+		# Auto-calculate bin count using Sturges' rule if not set
+		if StzNumbersAreEqual(@nBinCount, 0)
+			@nBinCount = Max([5, Ceil(StzPlus(1, StzDivide(Log(Len(@xRawData)), Log(2))))])
+		end
+		
+		# Calculate bin width
+		nRange = StzMinus(@nMaxValue, @nMinValue)
+		if StzNumbersAreEqual(nRange, 0)
+			@nBinRange = 1
+		else
+			@nBinRange = StzDivide(nRange, @nBinCount)
+		end
+
+		# Create bin ranges
+		@vBinRanges = []
+		@vBinLabels = []
+		
+		for i = 1 to @nBinCount
+			nBinMin = StzPlus(@nMinValue, StzTimes(i-1, @nBinRange))
+			nBinMax = StzPlus(@nMinValue, StzTimes(i, @nBinRange))
+			
+			# Last bin includes the maximum value
+			if StzNumbersAreEqual(i, @nBinCount)
+				nBinMax = @nMaxValue
+			end
+			
+			@vBinRanges + [nBinMin, nBinMax]
+			
+			# Create labels
+			tLabel = this._BinLabelFor(nBinMin) + "-" + this._BinLabelFor(nBinMax)
+			@vBinLabels + tLabel
+		end
+	end
+	def _findBinIndex(nValue)
+		nLen = Len(@vBinRanges)
+		for i = 1 to nLen
+			nMin = @vBinRanges[i][1]
+			nMax = @vBinRanges[i][2]
+			
+			# Last bin includes maximum value
+			if i = nLen
+				if StzIsAtMost(nMin, nValue) and StzIsAtMost(nValue, nMax)
+					return i
+				end
+			else
+				if StzIsAtMost(nMin, nValue) and StzIsLess(nValue, nMax)
+					return i
+				end
+			end
+		end
+		
+		return 0  # Should not happen with valid data
+	end
+	# Splits the data into n equal-width bins again; a value of 0 or less is ignored.
+	#
+	#   xN         The number of bins
+	#   returns    nothing; the bins and the picture change
+	#   note       the default is 5 or more by Sturges' rule
+	#   warning    A count that is not a whole number drops the largest values, because the last bin
+	#              then ends before the maximum
+	#   see        SetBinRange, SetBarCount
+	#@ aka  Configuration methods
+	def SetBinCount(xN)
+		if StzIsLess(0, xN)
+			@nBinCount = xN
+			_calculateBins()
+			_processBinnedData()
+		end
+	end
+		# Splits the data into n equal-width bins, under the bar name.
+		#
+		#   xN         The number of bins, ignored when 0 or less
+		#   returns    nothing; the bins and the picture change
+		#   see        SetBinCount
+		def SetBarCount(xN)
+			this.SetBinCount(xN)
+		end
+		# Splits the data into n equal-width bins, under the class name of statistics.
+		#
+		#   xN         The number of bins, ignored when 0 or less
+		#   returns    nothing; the bins and the picture change
+		#   see        SetBinCount
+		def SetClassCount(xN)
+			this.SetBinCount(xN)
+		end
+		# Splits the data into n equal-width bins, worded as a division into classes.
+		#
+		#   xN         The number of bins, ignored when 0 or less
+		#   returns    nothing; the bins and the picture change
+		#   see        SetBinCount
+		def DivideToNClasses(xN)
+			this.SetBinCount(xN)
+		end
+		# Splits the data into n equal-width bins, worded as a division into groups.
+		#
+		#   xN         The number of bins, ignored when 0 or less
+		#   returns    nothing; the bins and the picture change
+		#   see        SetBinCount
+		def DivideToNGroups(xN)
+			this.SetBinCount(xN)
+		end
+	# Cuts the data into ceil((largest count - smallest count) / n) bins, usually one, instead of bins n wide.
+	#
+	#   xN         The wanted width of a bin, ignored when 0 or less
+	#   returns    nothing; the bins change, wrongly
+	#   note       use SetBinCount for a number of bins
+	#   warning    The bin count is worked out from the range of the bar heights, not of the data,
+	#              so SetBinRange(10) on values from 12 to 70 gives one bin and SetBinRange(3) gives
+	#              two
+	#   see        SetBinCount
+	def SetBinRange(xN)
+		if StzIsLess(0, xN)
+			@nBinRange = xN
+			@nBinCount = Ceil(StzDivide(@nMaxValue - @nMinValue, xN))
+			_calculateBins()
+			_processBinnedData()
+		end
+	end
+		# Cuts the data into the same wrong number of classes as SetBinRange does, usually one, instead of classes n wide.
+		#
+		#   xN         The wanted width of a class, ignored when 0 or less
+		#   returns    nothing; the bins change, wrongly
+		#   warning    Same cause: the count comes from the bar heights, so the result is one or two
+		#              bins
+		#   see        SetBinRange
+		def SetClassRange(xN)
+			this.SetBinRange(xN)
+		end
+	# Sets the height the Ring renderer draws, which the engine renderer fixes at 10 rows and so ignores.
+	#
+	#   xN         The height in rows
+	#   returns    nothing; only the Ring renderer changes
+	#   note       the default is 10
+	#   warning    The usual ToString ignores it, and obeys it only when statistics are on or the
+	#              horizontal axis is off, since those use the Ring renderer
+	#   see        ToStringInRing
+	def SetHeight(xN) #TODO //n should be the number of positions in the bar
+		@nHeight = xN
+	end
+	# Shows or hides the count above each bar, but only the Ring renderer draws it.
+	#
+	#   pxShow      1 to write the counts, 0 to stop
+	#   returns    nothing; only the Ring renderer changes
+	#   note       the counts appear when statistics are on or the horizontal axis is off
+	#   warning    ToString never draws the counts because the engine renderer reads a flag nothing
+	#              sets, so use AddPercent or ToStringInRing
+	#   see        AddValues, SetPercent
+	def SetValues(pxShow)
+		@bShowValues = StzIsTrue(pxShow)
+	end
+		# Turns the count above each bar on, but only the Ring renderer draws it.
+		#
+		#   returns    nothing; only the Ring renderer changes
+		#   warning    ToString never draws the counts
+		#   see        SetValues
+		def IncludeValues
+			@bShowValues = true
+		end
+		# Turns the count above each bar on, but only the Ring renderer draws it.
+		#
+		#   returns    nothing; only the Ring renderer changes
+		#   warning    ToString never draws the counts
+		#   see        SetValues
+		def AddValues
+			@bShowValues = true
+		end
+		# Turns the count above each bar off.
+		#
+		#   returns    nothing; the flag changes
+		#   see        SetValues
+		def WithoutValues
+			@bShowValues = false
+		end
+	# Chooses what each bar shows: the count of values in the bin or their sum, mean, smallest or largest.
+	#
+	#   tType      The aggregation, in lower case: "frequency", "sum", "average", "min" or "max"
+	#   returns    nothing; the bars change
+	#   note       an empty bin shows 0
+	#   warning    Any other text, "SUM" with capitals included, raises R2 from max() and leaves the
+	#              histogram empty, so ToString then raises too
+	#   see        AggregationTypes, AggregationType
+	def SetAggregation(tType)
+		@tAggregationType = tType
+		_processBinnedData()
+	end
+	# Returns which aggregation the bars show now.
+	#
+	#   returns    the text "frequency", "sum", "average", "min" or "max"
+	#   note       the default is "frequency"
+	#   see        SetAggregation, AggregationTypes
+	def AggregationType
+		return @tAggregationType
+	end
+		# Returns which aggregation the bars show now, under a shorter name.
+		#
+		#   returns    the text "frequency", "sum", "average", "min" or "max"
+		#   see        AggregationType
+		def Aggregation
+			return @tAggregationType
+		end
+	# Returns the five aggregations a histogram accepts.
+	#
+	#   returns    a list of text [ "frequency", "sum", "average", "min", "max" ]
+	#   see        SetAggregation
+	def AggregationTypes
+		return [ "frequency", "sum", "average", "min", "max" ]
+	end
+	# Makes each bar show how many values fall in its bin.
+	#
+	#   returns    nothing; the bars change
+	#   note       this is the default
+	#   see        SetAggregation, UseSum
+	def UseFrequency
+		@tAggregationType = "frequency"
+		_processBinnedData()
+	end
+		# Makes each bar show how many values fall in its bin, under a shorter name.
+		#
+		#   returns    nothing; the bars change
+		#   see        UseFrequency
+		def UseFreq
+			this.UseFrequency()
+		end
+	# Makes each bar show the sum of the values in its bin.
+	#
+	#   returns    nothing; the bars change
+	#   note       Mode then names the bin with the largest sum
+	#   see        SetAggregation, UseFrequency
+	def UseSum
+		@tAggregationType = "sum"
+		_processBinnedData()
+	end
+	# Makes each bar show the mean of the values in its bin, 0 for an empty bin.
+	#
+	#   returns    nothing; the bars change
+	#   see        SetAggregation, UseSum
+	def UseAverage
+		@tAggregationType = "average"
+		_processBinnedData()
+	end
+	# Makes each bar show the smallest value in its bin, 0 for an empty bin.
+	#
+	#   returns    nothing; the bars change
+	#   see        SetAggregation, UseMax
+	def UseMin
+		@tAggregationType = "min"
+		_processBinnedData()
+	end
+	# Makes each bar show the largest value in its bin, 0 for an empty bin.
+	#
+	#   returns    nothing; the bars change
+	#   see        SetAggregation, UseMin
+	def UseMax
+		@tAggregationType = "max"
+		_processBinnedData()
+	end
+	# Shows or hides four lines under the picture giving the mean, standard deviation, median and count of the data.
+	#
+	#   pxShow      1 to add the lines, 0 to remove them
+	#   returns    nothing; the picture changes
+	#   note       it switches the drawing to the Ring renderer, which obeys SetHeight and SetValues
+	#   see        AddStats, Mean
+	def SetStats(pxShow) # Displays a recap of stats line at the bottom
+		@bShowStats = StzIsTrue(pxShow)
+	end
+		# Adds four lines under the picture giving the mean, standard deviation, median and count of the data.
+		#
+		#   returns    nothing; the picture changes
+		#   see        SetStats
+		def AddStats
+			@bShowStats = true
+		end
+		# Adds the statistics lines under the picture, under the Include name.
+		#
+		#   returns    nothing; the picture changes
+		#   see        SetStats
+		def IncludeStats
+			@bShowStats = true
+		end
+	# Shows or hides the vertical axis with its arrow, the one that runs up beside the bars.
+	#
+	#   pxShow      1 to show it, 0 to hide it
+	#   returns    nothing; the picture changes
+	#   note       the bars and labels keep their place
+	#   see        AddVAxis, WithoutVAxis, SetHAxis
+	#@ aka  Vertical axis methods (with X aliases for compatibility)
+	def SetVAxis(pxShow)
+		@bShowVAxis = StzIsTrue(pxShow)
+	end
+		# Shows the vertical axis with its arrow.
+		#
+		#   returns    nothing; the picture changes
+		#   see        SetVAxis
+		def AddVAxis
+			@bShowVAxis = true
+		end
+		# Shows the vertical axis with its arrow, under the Include name.
+		#
+		#   returns    nothing; the picture changes
+		#   see        SetVAxis
+		def IncludeVAxis
+			@bShowVAxis = true
+		end
+		# Hides the vertical axis and its arrow.
+		#
+		#   returns    nothing; the picture changes
+		#   see        SetVAxis
+		def WithoutVAxis
+			@bShowVAxis = false
+		end
+		# Shows or hides the VERTICAL axis, under the X name kept for old code.
+		#
+		#   pxShow      1 to show it, 0 to hide it
+		#   returns    nothing; the picture changes
+		#   note       SetYAxis is the horizontal one
+		#   warning    The X name here means the vertical axis, the reverse of the usual X for the
+		#              horizontal axis
+		#   see        SetVAxis
+		#@ aka  X-axis aliases for backward compatibility
+		def SetXAxis(pxShow)
+			this.SetVAxis(pxShow)
+		end
+		# Shows the VERTICAL axis, under the X name kept for old code.
+		#
+		#   returns    nothing; the picture changes
+		#   warning    The X name here means the vertical axis
+		#   see        SetXAxis
+		def AddXAxis
+			this.AddVAxis()
+		end
+		# Shows the VERTICAL axis, under the X name and the Include name.
+		#
+		#   returns    nothing; the picture changes
+		#   warning    The X name here means the vertical axis
+		#   see        SetXAxis
+		def IncludeXAxis
+			this.IncludeVAxis()
+		end
+		# Hides the VERTICAL axis, under the X name kept for old code.
+		#
+		#   returns    nothing; the picture changes
+		#   warning    The X name here means the vertical axis
+		#   see        SetXAxis
+		def WithoutXAxis
+			this.WithoutVAxis()
+		end
+	# Shows or hides the horizontal axis line under the bars, with its arrow and the origin mark.
+	#
+	#   pxShow      1 to show it, 0 to hide it
+	#   returns    nothing; the picture changes
+	#   note       hiding it switches the drawing to the Ring renderer and keeps the bin labels
+	#   see        AddHAxis, WithoutHAxis, SetVAxis
+	#@ aka  Horizontal axis methods (with Y aliases for compatibility)
+	def SetHAxis(pxShow)
+		@bShowHAxis = StzIsTrue(pxShow)
+	end
+		# Shows the horizontal axis line under the bars.
+		#
+		#   returns    nothing; the picture changes
+		#   see        SetHAxis
+		def AddHAxis
+			@bShowHAxis = true
+		end
+		# Shows the horizontal axis line under the bars, under the Include name.
+		#
+		#   returns    nothing; the picture changes
+		#   see        SetHAxis
+		def IncludeHAxis
+			@bShowHAxis = true
+		end
+		# Hides the horizontal axis line, its arrow and its origin mark.
+		#
+		#   returns    nothing; the picture changes
+		#   see        SetHAxis
+		def WithoutHAxis
+			@bShowHAxis = false
+		end
+		# Shows or hides the HORIZONTAL axis, under the Y name kept for old code.
+		#
+		#   pxShow      1 to show it, 0 to hide it
+		#   returns    nothing; the picture changes
+		#   note       SetXAxis is the vertical one
+		#   warning    The Y name here means the horizontal axis, the reverse of the usual Y for the
+		#              vertical axis
+		#   see        SetHAxis
+		#@ aka  Y-axis aliases for backward compatibility
+		def SetYAxis(pxShow)
+			this.SetHAxis(pxShow)
+		end
+		# Shows the HORIZONTAL axis, under the Y name kept for old code.
+		#
+		#   returns    nothing; the picture changes
+		#   warning    The Y name here means the horizontal axis
+		#   see        SetYAxis
+		def AddYAxis
+			this.AddHAxis()
+		end
+		# Shows the HORIZONTAL axis, under the Y name and the Include name.
+		#
+		#   returns    nothing; the picture changes
+		#   warning    The Y name here means the horizontal axis
+		#   see        SetYAxis
+		def IncludeYAxis
+			this.IncludeHAxis()
+		end
+		# Hides the HORIZONTAL axis, under the Y name kept for old code.
+		#
+		#   returns    nothing; the picture changes
+		#   warning    The Y name here means the horizontal axis
+		#   see        SetYAxis
+		def WithoutYAxis
+			this.WithoutHAxis()
+		end
+	# Shows or hides the two rows of bin labels under the bars, each giving a bin's lower and upper edge.
+	#
+	#   pxShow      1 to show the labels, 0 to hide them
+	#   returns    nothing; the picture changes
+	#   note       an edge is rounded to one decimal
+	#   see        AddLabels, WithoutLabels
+	def SetLabels(pxShow)
+		@bShowLabels = StzIsTrue(pxShow)
+	end
+		# Shows the two rows of bin labels under the bars.
+		#
+		#   returns    nothing; the picture changes
+		#   see        SetLabels
+		def AddLabels
+			@bShowLabels = true
+		end
+		# Shows the two rows of bin labels under the bars, under the Include name.
+		#
+		#   returns    nothing; the picture changes
+		#   see        SetLabels
+		def IncludeLabels
+			@bShowLabels = true
+		end
+		# Hides the two rows of bin labels under the bars.
+		#
+		#   returns    nothing; the picture changes
+		#   see        SetLabels
+		def WithoutLabels
+			@bShowLabels = false
+		end
+	# Shows or hides each bar's share of all the data above it, such as 40%.
+	#
+	#   pxShow      1 to write the percentages, 0 to stop
+	#   returns    nothing; the picture changes
+	#   note       the share is of the total of all the bars, so after UseSum it is each bin's share
+	#              of the overall sum
+	#   see        AddPercent, SetValues
+	def SetPercent(pxShow)
+		@bShowPercent = StzIsTrue(pxShow)
+	end
+		# Writes each bar's share of all the data above it.
+		#
+		#   returns    nothing; the picture changes
+		#   see        SetPercent
+		def AddPercent
+			@bShowPercent = true
+		end
+		# Writes each bar's share of all the data above it, under the Include name.
+		#
+		#   returns    nothing; the picture changes
+		#   see        SetPercent
+		def IncludePercent
+			@bShowPercent = true
+		end
+	# Sets how many characters wide each bar is drawn.
+	#
+	#   nWidth     The width of a bar in characters, raised to 1 when smaller
+	#   returns    nothing; the picture changes
+	#   note       the default is 2
+	#   see        SetBarInterSpace
+	def SetBarWidth(nWidth)
+		@nBarWidth = Max([1, nWidth])
+	end
+	# Sets the widest picture the Ring renderer accepts, which the engine renderer does not check.
+	#
+	#   nWidth     The largest total width in characters
+	#   returns    nothing; the limit changes
+	#   note       the default is 132
+	#   warning    The usual ToString ignores it, while a wider Ring-rendered picture (statistics
+	#              on, or no horizontal axis) raises "Histogram width (n) exceeds maximum (m)"
+	#   see        SetStats
+	def SetMaxWidth(nWidth)
+		@nMaxWidth = nWidth
+	end
+	# Sets the blank columns between neighbouring bars, which add to the label spacing.
+	#
+	#   xN         The number of blank columns
+	#   returns    nothing; the picture changes
+	#   note       the default is 1
+	#   see        SetLabelInterSpace, SetBarWidth
+	def SetBarInterSpace(xN)
+		@nBarInterSpace = xN  # 0 = auto-calculate, >0 = fixed spacing
+	end
+	# Sets the character the bars are drawn with; a text of more than one character raises an error.
+	#
+	#   xC         The single character to draw bars with
+	#   returns    nothing; the picture changes
+	#   note       the default is a full block
+	#   warning    Raises "Incorrect param type! c must be a char." for a longer text
+	#   see        SetFinalBarChar
+	def SetBarChar(xC)
+		if StzIsTrue(CheckParams())
+			if not StzIsTrue(IsChar(xC))
+				StzRaise("Incorrect param type! c must be a char.")
+			end
+		end
+		@tBarChar = xC
+	end
+	# Sets the character that draws the top row of each bar; a text of more than one character raises an error.
+	#
+	#   xC         The single character for the top row
+	#   returns    nothing; the picture changes
+	#   note       an empty top character, the default, uses the bar character
+	#   warning    Raises "Incorrect param type! c must be a char." for a longer text
+	#   see        SetBarChar, SetTopBarChar
+	def SetFinalBarChar(xC)
+		if StzIsTrue(CheckParams())
+			if not StzIsTrue(IsChar(xC))
+				StzRaise("Incorrect param type! c must be a char.")
+			end
+		end
+		@tFinalBarChar = xC
+	end
+		# Sets the character that draws the top row of each bar, under the Top name.
+		#
+		#   xC         The single character for the top row
+		#   returns    nothing; the picture changes
+		#   see        SetFinalBarChar
+		def SetTopBarChar(xC)
+			this.SetFinalBarChar(xC)
+		end
+	# Sets the extra blank columns kept between neighbouring bin labels, which add to the bar spacing.
+	#
+	#   xN         The number of blank columns
+	#   returns    nothing; the picture changes
+	#   note       the default is 1
+	#   see        SetBarInterSpace
+	def SetLabelInterSpace(xN)
+	    @nLabelInterSpace = xN
+	end
+	# Returns the arithmetic mean of the raw data.
+	#
+	#   returns    a number
+	#   see        StandardDeviation, Median
+	#@ aka  Statistical methods for histogram
+	def Mean
+		nLen = Len(@xRawData)
+
+		if nLen = 0
+			return 0
+		end
+
+		nSum = 0
+
+		for i = 1 to nLen
+			nSum = StzPlus(nSum, @xRawData[i])
+		end
+
+		return StzDivide(nSum, nLen)
+	end
+	# Returns the sample standard deviation of the raw data, dividing by n minus 1.
+	#
+	#   returns    a number
+	#   note       0 for one value or none
+	#   see        Mean, Median
+	def StandardDeviation
+		nLen = Len(@xRawData)
+
+		if nLen <= 1
+			return 0
+		end
+		
+		nMean = this.Mean()
+		nSumSquares = 0
+		
+		for i = 1 to nLen
+			nSumSquares = StzPlus(nSumSquares, Pow(StzMinus(@xRawData[i], nMean), 2))
+		end
+		
+		return Sqrt(StzDivide(nSumSquares, nLen - 1))
+	end
+	# Returns the middle value of the raw data, or the mean of the two middle ones.
+	#
+	#   returns    a number
+	#   see        Mean, Mode
+	def Median
+		nLen = Len(@xRawData)
+		if nLen = 0
+			return 0
+		end
+		
+		xSorted = Sort(@xRawData)
+		
+		if nLen % 2 = 1
+			return xSorted[Ceil(StzDivide(nLen, 2))]
+
+		else
+			nMid1 = xSorted[Floor(StzDivide(nLen, 2))]
+			nMid2 = xSorted[Floor(StzPlus(StzDivide(nLen, 2), 1))]
+			return StzDivide(StzPlus(nMid1, nMid2), 2)
+		end
+	end
+	# Returns the lower and upper edge of the bin with the largest bar, the first one when several tie.
+	#
+	#   returns    a list of two numbers [ low, high ]
+	#   note       it reads the bar heights, so after UseSum it names the bin with the largest sum
+	#   see        Median, UseFrequency
+	def Mode
+		# Find the bin with highest frequency
+		nMaxFreq = Max(@vBinCounts)
+		nModeIndex = StzFindFirst(nMaxFreq, @vBinCounts)
+		
+		if nModeIndex > 0
+			return @vBinRanges[nModeIndex]
+		else
+			return [0, 0]
+		end
+	end
+	# Returns how many values the histogram was built from.
+	#
+	#   returns    a number
+	#   see        Mean
+	def DataCount
+		return Len(@xRawData)
+	end
+		def DataSize
+			return this.DataCount()
+		end
+		def Count
+			return this.DataCount()
+		end
+	def _processBinnedData
+
+		# Initialize bin data based on aggregation type
+		@vBinCounts = []
+		
+		for i = 1 to @nBinCount
+
+			switch @tAggregationType
+			case "frequency"
+				@vBinCounts + 0
+
+			case "sum"
+				@vBinCounts + 0
+
+			case "average"
+				@vBinCounts + 0
+
+			case "min"
+				@vBinCounts + 0
+
+			case "max"
+				@vBinCounts + 0
+
+			end
+		end
+
+		# Process each data point
+		nLen = Len(@xRawData)
+		for i = 1 to nLen
+
+			nBinIndex = _findBinIndex(@xRawData[i])
+
+			if nBinIndex > 0
+
+				switch @tAggregationType
+				case "frequency"
+					@vBinCounts[nBinIndex]++
+
+				case "sum"
+					@vBinCounts[nBinIndex] = StzPlus(@vBinCounts[nBinIndex], @xRawData[i])
+
+				case "average"
+					# Store sum first, calculate average later
+					@vBinCounts[nBinIndex] = StzPlus(@vBinCounts[nBinIndex], @xRawData[i])
+
+				case "min"
+					if StzNumbersAreEqual(@vBinCounts[nBinIndex], 0)
+						@vBinCounts[nBinIndex] = @xRawData[i]
+
+					else
+						@vBinCounts[nBinIndex] = Min([@vBinCounts[nBinIndex], @xRawData[i]])
+					end
+
+				case "max"
+					@vBinCounts[nBinIndex] = Max([@vBinCounts[nBinIndex], @xRawData[i]])
+
+				end
+			end
+		end
+		
+		# Post-process for average
+		if @tAggregationType = "average"
+			for i = 1 to @nBinCount
+				nCount = _getFrequencyForBin(i)
+				if nCount > 0
+					@vBinCounts[i] = StzDivide(@vBinCounts[i], nCount)
+				else
+					@vBinCounts[i] = 0
+				end
+			end
+		end
+		
+		# Set up processed data
+		@xValues = @vBinCounts
+		@xLabels = @vBinLabels
+		@nMaxValue = Max(@vBinCounts)
+		@nMinValue = Min(@vBinCounts)
+	end
+	# Helper method to get frequency count for a bin (needed for average calculation)
+	def _getFrequencyForBin(nBinIndex)
+
+		nCount = 0
+		nLen = Len(@xRawData)
+
+		for i = 1 to nLen
+			if _findBinIndex(@xRawData[i]) = nBinIndex
+				nCount++
+			end
+		end
+
+		return nCount
+	end
+	# Canvas management methods
+	def _initCanvas
+		@xCanvas = []
+		for i = 1 to @nHeight
+			xRow = []
+			for j = 1 to @nWidth
+				xRow + " "
+			end
+			@xCanvas + xRow
+		end
+	end
+	def _finalizeCanvas
+		tResult = ""
+		nLen = Len(@xCanvas)
+		for i = 1 to nLen
+			tLine = ""
+			nLenCurrent = Len(@xCanvas[i])
+			for j = 1 to nLenCurrent
+				tLine += @xCanvas[i][j]
+			end
+			# Trim trailing spaces
+			while StzLen(tLine) > 0 and StzRight(tLine, 1) = " "
+				tLine = StzLeft(tLine, StzLen(tLine) - 1)
+			end
+			tResult += tLine + Char(10)
+		end
+		
+		# Remove final newline
+		if StzLen(tResult) > 0 and StzRight(tResult, 1) = Char(10)
+			tResult = StzLeft(tResult, StzLen(tResult) - 1)
+		end
+		
+		return tResult
+	end
+	# Prints the histogram as text on the console.
+	#
+	#   returns    nothing; the histogram is printed
+	#   see        ToString
+	#--- DISPLAY
+	def Show
+		? this.ToString()
+	end
+	# Returns the histogram as text, with bars that follow the bins, a vertical axis, and the bin edges written in two rows.
+	#
+	#   returns    a multi-line string
+	#   note       it hands over to the Ring renderer when statistics are on or the horizontal axis
+	#              is off
+	#   warning    Raises an error when the engine cannot render the histogram
+	#   see        Show, ToStringInRing, ToSVG
+	#@ aka  THE PICTURE, rendered by the engine.
+	def ToString
+		this._EnsureBins()
+		nB = Len(@vBinRanges)
+		if nB = 0
+			return ""
+		end
+
+		# TWO CONFIGURATIONS THE ENGINE RENDERER DOES NOT COVER YET, and it says so
+		# rather than drawing them differently.
+		#
+		# ShowStats appends mean/stddev/median/count, which are computed from the RAW
+		# DATA -- and the engine renderer is handed bins, not samples, so it cannot
+		# produce them without a wider signature. Hiding the horizontal axis triggers
+		# a post-processing step in the Ring renderer that strips a leading line.
+		#
+		# Falling back keeps the picture right. A renderer that quietly drew something
+		# close would be the worst outcome, because a wrong plot raises nothing.
+		if @bShowStats or (not @bShowHAxis)
+			return this.ToStringInRing()
+		end
+
+		xEdges = []
+		for i = 1 to nB
+			xEdges + @vBinRanges[i][1]
+		end
+		xEdges + @vBinRanges[nB][2]
+
+		vOpts = [
+			@nBarWidth, 10, @nMaxLabelWidth,
+			@nBarInterSpace, @nLabelInterSpace, @nAxisPadding, @nVAxisWidth,
+			iff(@bShowHAxis, 1, 0), iff(@bShowVAxis, 1, 0),
+			iff(@bShowLabels, 1, 0),
+			iff(@bShowFrequency, 1, 0), iff(@bShowPercent, 1, 0),
+		# THE CHARACTERS THE CALLER CHOSE, as codepoints on the end of the options.
+		# They were dropped when this renderer moved to the engine: SetBarChar and
+		# its siblings went on setting an attribute nothing read any more, so they
+		# silently did nothing. The Ring renderer below still honoured them, which
+		# is how the parity guard would have caught it -- had any case set one.
+			StzCharCode(@tBarChar), StzCharCode(@tFinalBarChar)
+		]
+
+		tOut = StzEnginePlotHistogram(@xValues, xEdges, vOpts)
+		if not IsString(tOut) or tOut = ""
+			StzRaise("stzHistogram: the engine could not render this histogram.")
+		end
+		return tOut
+	end
+	# Returns the histogram as text drawn by the Ring code the engine renderer was ported from.
+	#
+	#   returns    a multi-line string
+	#   note       it honours SetHeight, SetValues and SetStats, which ToString only does by falling
+	#              back to it
+	#   see        ToString
+	#@ aka  THE RING RENDERER THIS WAS PORTED FROM, verbatim, so the guard can prove the two agree character for character.
+	def ToStringInRing
+		
+		# Use the same layout logic as bar chart
+		xLayout = _calculateLayout()
+		
+		@nWidth = xLayout[:total_width]
+		@nHeight = xLayout[:chart_height]
+		_initCanvas()
+		
+		# Draw components
+		if @bShowVAxis
+			_drawVAxis(xLayout)
+		end
+		
+		if @bShowHAxis  
+			_drawHAxis(xLayout)
+		end
+		
+		_drawBars(xLayout)
+	
+		if @bShowValues
+			_drawValues(xLayout)
+		elseif @bShowPercent
+			_drawPercent(xLayout)
+		end
+		
+		if @bShowLabels
+			_drawLabels(xLayout)
+		end
+		
+		tResult = _finalizeCanvas()
+
+		# A hack to remove an unnecessary empty line from the top
+		if @bShowHAxis = false
+
+			oStrTemp = new stzString(tResult)
+			nPos = oStrTemp.FindFirst(Char(10))
+			oStrTemp.RemoveSection(1, nPos)
+			tResult = oStrTemp.Content()
+		end
+
+		# A hack to add an empty at the top of the H Axis
+
+		if ring_substr1(tResult, @tVArrowChar) > 0
+
+			oStrTemp = new stzString(tResult)
+			nPos = oStrTemp.FindNth(1, Char(10))
+			bFirstLineIsEmpty = @trim(oStrTemp.Section(4, nPos-1)) = ""
+
+			if not bFirstLineIsEmpty # then add an empty line
+				tResult = StzReplace(tResult, @tVArrowChar, @tVAxisChar)
+				tResult = @tVArrowChar + Char(10) + tResult
+			end
+
+		end
+
+		# Add statistics if requested
+		if @bShowStats
+
+			tStats = Char(10) + Char(10) +
+				"Mean:   " + RoundN(this.Mean(), 2) + Char(10) +
+			    "StdDev: " + RoundN(this.StandardDeviation(), 2) + Char(10) +
+			    "Median: " + RoundN(this.Median(), 2) + Char(10) +
+			    "Count:  " + String(this.DataCount())
+
+			tResult += tStats
+		end
+	
+		return tResult
+	end
+	# Bins are computed once, lazily -- the engine can also do this on its own via
+	# StzEngineBinValues, which is what a host that only wants the distribution
+	# calls.
+	def _EnsureBins
+		if Len(@vBinRanges) = 0
+			_calculateBins()
+		end
+	end
+	def _calculateLayout
+		# Calculate layout for histogram display
+		nBars = Len(@xValues)
+		xLayout = new stzHashList([])
+		
+		# First calculate all element widths
+		xElementWidths = []
+		nSum = this.DataCount()  # Total data points for percentage
+		
+		for i = 1 to nBars
+		    nBarWidth = @nBarWidth
+		    nLabelWidth = 0
+		    nValueWidth = 0
+		    
+		    if @bShowLabels and i <= Len(@xLabels)
+		        # Calculate width for two-line labels (use the longer of the two values)
+		        # measured with the SAME formatter the drawer uses, so the space
+		        # reserved is the space needed
+		        tLabel1 = this._BinLabelFor(@vBinRanges[i][1])
+		        tLabel2 = this._BinLabelFor(@vBinRanges[i][2])
+		        nLabelWidth = Max([StzLen(tLabel1), StzLen(tLabel2)])
+		        if nLabelWidth > @nMaxLabelWidth
+		            nLabelWidth = @nMaxLabelWidth
+		        end
+		    end
+		    
+		    if @bShowFrequency
+		        nValueWidth = StzLen(String(@xValues[i]))
+		    elseif @bShowPercent
+		        xPercent = RoundN(StzTimes(StzDivide(@xValues[i], nSum), 100), 1)
+		        nValueWidth = StzLen(String(xPercent) + '%')
+		    end
+		    
+		    # Use bar width as minimum, but allow labels to determine spacing
+		    nElementWidth = Max([nBarWidth, nLabelWidth, nValueWidth])
+		    xElementWidths + nElementWidth
+		end
+		
+		# Then calculate bar spacing using the calculated element widths
+		xBarSpacing = []
+		for i = 1 to nBars - 1
+		    xBarSpacing + (@nBarInterSpace + @nLabelInterSpace)
+		end
+		
+		nBarsAreaWidth = 0
+		nLen = Len(xElementWidths)
+		for i = 1 to nLen
+			nBarsAreaWidth += xElementWidths[i]
+		end
+
+		nLen = Len(xBarSpacing)
+		for i = 1 to nLen
+			nBarsAreaWidth += xBarSpacing[i]
+		end
+		
+		nVAxisStart = 1
+		nVAxisEnd = nVAxisStart + @nVAxisWidth - 1
+		
+		nBarsStart = nVAxisEnd + 1
+		if @bShowVAxis
+			nBarsStart += @nAxisPadding
+		end
+		
+		nBarsEnd = nBarsStart + nBarsAreaWidth - 1
+		nHAxisStart = nVAxisStart
+		if @bShowVAxis
+			nHAxisStart = nVAxisEnd + @nAxisPadding
+		end
+		nHAxisEnd = nBarsEnd + @nAxisPadding
+		nTotalWidth = nHAxisEnd + 1
+		
+		if nTotalWidth > @nMaxWidth
+			StzRaise("Histogram width (" + String(nTotalWidth) + ") exceeds maximum (" + String(@nMaxWidth) + ")")
+		end
+		
+		# Estimate initial height for calculation
+		nEstimatedHeight = @nHeight
+		if nEstimatedHeight = 0
+			nEstimatedHeight = 20  # Default estimate
+		end
+		
+		# Calculate chart height based on requirements
+		if @bShowLabels
+			nChartHeight = nEstimatedHeight + 1  # Add one more row for two-line labels
+			nHAxisRow = nEstimatedHeight - 1
+			nLabelsRow = nEstimatedHeight + 1
+		else
+			nChartHeight = nEstimatedHeight
+			nHAxisRow = StzMinus(nEstimatedHeight, 1)  
+			nLabelsRow = nEstimatedHeight
+		end
+		
+		# Calculate bars area height
+		nBarsAreaHeight = nHAxisRow - 1
+		if @bShowValues or @bShowPercent
+			nBarsAreaHeight = nHAxisRow - 2
+		end
+		
+		# Now calculate required height based on actual bar heights
+		nRequiredHeight = this._getRequiredHeight(nBarsAreaHeight)
+		
+		# Recalculate final positions with correct height
+		if @bShowLabels
+			nChartHeight = nRequiredHeight + 1
+			nHAxisRow = nRequiredHeight - 1
+			nLabelsRow = nRequiredHeight + 1
+		else
+			nChartHeight = nRequiredHeight
+			nHAxisRow = StzMinus(nRequiredHeight, 1)
+			nLabelsRow = nRequiredHeight
+		end
+		
+		# Update @nHeight to match calculated height
+		@nHeight = nChartHeight
+		
+		# Recalculate bars area height with final positions
+		nBarsAreaHeight = nHAxisRow - 1
+		if @bShowValues or @bShowPercent
+			nBarsAreaHeight = nHAxisRow - 2
+		end
+		
+		xLayout.AddPair([:v_axis_col, nVAxisStart])
+		xLayout.AddPair([:bars_start_col, nBarsStart]) 
+		xLayout.AddPair([:bars_end_col, nBarsEnd])
+		xLayout.AddPair([:h_axis_start_col, nHAxisStart])
+		xLayout.AddPair([:h_axis_end_col, nHAxisEnd])
+		xLayout.AddPair([:h_axis_row, nHAxisRow])
+		xLayout.AddPair([:labels_row, nLabelsRow])
+		xLayout.AddPair([:chart_height, nChartHeight])
+		xLayout.AddPair([:bars_area_height, nBarsAreaHeight])
+		xLayout.AddPair([:total_width, nTotalWidth])
+		xLayout.AddPair([:element_widths, xElementWidths])
+		xLayout.AddPair([:bar_spacing, xBarSpacing])
+		
+		return xLayout
+	end
+	def _drawVAxis(xLayout)
+		nAxisCol = xLayout[:v_axis_col]
+		nAxisRow = xLayout[:h_axis_row]
+		
+		# Draw axis from row 2 to avoid overwriting arrow
+		for i = 2 to nAxisRow - 1
+			@xCanvas[i][nAxisCol] = @tVAxisChar
+		end
+		
+		# Place arrow at the top (row 1)
+		@xCanvas[1][nAxisCol] = @tVArrowChar
+	end
+	def _drawHAxis(xLayout)
+		nAxisRow = xLayout[:h_axis_row]
+		nStartCol = xLayout[:h_axis_start_col]
+		nEndCol = xLayout[:h_axis_end_col]
+		nVAxisCol = xLayout[:v_axis_col]
+		
+		for i = nStartCol to nEndCol
+			@xCanvas[nAxisRow][i] = @tHAxisChar
+		end
+		
+		if @bShowVAxis
+			@xCanvas[nAxisRow][nVAxisCol] = @tOriginChar
+		end
+		
+		@xCanvas[nAxisRow][nEndCol] = @tHArrowChar
+	end
+	def _drawBars(xLayout)
+		# Same logic as bar chart but with improved height calculation for histograms
+		nBars = Len(@xValues)
+		nBarsStartCol = xLayout[:bars_start_col] 
+		nAxisRow = xLayout[:h_axis_row]
+		nBarsAreaHeight = xLayout[:bars_area_height]
+		xElementWidths = xLayout[:element_widths]
+		xBarSpacing = xLayout[:bar_spacing]
+		
+		nCurrentX = nBarsStartCol
+		
+		for i = 1 to nBars
+			nElementWidth = xElementWidths[i]
+			nVal = @xValues[i]  # This is frequency count
+			
+			# Improved height calculation for histograms
+			if nVal = 0
+				nBarHeight = 0
+			else
+				# Use 1:1 mapping if frequencies fit within available height
+				if @nMaxValue <= nBarsAreaHeight
+					nBarHeight = nVal  # Direct mapping: frequency 2 = height 2
+				else
+					# Only use proportional scaling when frequencies exceed available space
+					nBarHeight = Max([1, Ceil(StzDivide(StzTimes(nBarsAreaHeight, nVal), @nMaxValue))])
+				end
+			end
+			
+			nBarStartX = nCurrentX + Floor(StzDivide(nElementWidth - @nBarWidth, 2))
+
+			if nBarHeight > 0
+				for j = 1 to nBarHeight
+					for k = 1 to @nBarWidth
+						nCol = nBarStartX + k - 1
+						nRow = nAxisRow - j
+						if nCol <= @nWidth and nRow >= 1
+							if j = nBarHeight and @tFinalBarChar != ""
+								@xCanvas[nRow][nCol] = @tFinalBarChar
+							else
+								@xCanvas[nRow][nCol] = @tBarChar
+							end
+						end
+					end
+				end
+			end
+
+			if i < nBars
+				nCurrentX += nElementWidth + xBarSpacing[i]
+			end
+		end
+	end
+	# Helper method to calculate actual required height
+	def _getRequiredHeight(nBarsAreaHeight)
+		nMaxBarHeight = 0
+		nLen = Len(@xValues)
+		for i = 1 to nLen
+			nVal = @xValues[i]
+			if nVal > 0
+				if @nMaxValue <= nBarsAreaHeight
+					nBarHeight = nVal
+				else
+					nBarHeight = Max([1, Ceil(StzDivide(StzTimes(nBarsAreaHeight, nVal), @nMaxValue))])
+				end
+				nMaxBarHeight = Max([nMaxBarHeight, nBarHeight])
+			end
+		end
+		
+		# Add space for values above bars + axis + labels
+		nRequiredHeight = nMaxBarHeight + 2  # +1 for values above, +1 for axis
+		if @bShowLabels
+			nRequiredHeight += 2  # +2 for two-line labels
+		end
+		
+		return nRequiredHeight
+	end
+	def _drawValues(xLayout)
+		nBars = Len(@xValues)
+		nBarsStartCol = xLayout[:bars_start_col]
+		nAxisRow = xLayout[:h_axis_row] 
+		nBarsAreaHeight = xLayout[:bars_area_height]
+		xElementWidths = xLayout[:element_widths]
+		xBarSpacing = xLayout[:bar_spacing]
+		
+		nCurrentX = nBarsStartCol
+		
+		for i = 1 to nBars
+			nElementWidth = xElementWidths[i]
+			nVal = @xValues[i]
+			
+			# Use same height calculation as bars
+			if nVal = 0
+				nBarHeight = 0
+			else
+				if @nMaxValue <= nBarsAreaHeight
+					nBarHeight = nVal
+				else
+					nBarHeight = Max([1, Ceil(StzDivide(StzTimes(nBarsAreaHeight, nVal), @nMaxValue))])
+				end
+			end
+			
+			# Position value above the bar (one row above)
+			nValueRow = nAxisRow - nBarHeight - 1
+			if nValueRow < 1
+				nValueRow = 1
+			end
+			
+			# Format value based on aggregation type
+			switch @tAggregationType
+			case "frequency"
+			    tValue = String(nVal)
+			case "sum"
+			    nRounded = StzValueOf(RoundN(nVal, 1))
+			    tValue = iff(StzNumbersAreEqual(nRounded, Floor(nRounded)), (String(Floor(nRounded))), (String(nRounded)))
+			case "average"
+			    nRounded = StzValueOf(RoundN(nVal, 2))
+			    tValue = iff(StzNumbersAreEqual(nRounded, Floor(nRounded)), (String(Floor(nRounded))), (String(nRounded)))
+			case "min"
+			    nRounded = StzValueOf(RoundN(nVal, 1))
+			    tValue = iff(StzNumbersAreEqual(nRounded, Floor(nRounded)), (String(Floor(nRounded))), (String(nRounded)))
+			case "max"
+			    nRounded = StzValueOf(RoundN(nVal, 1))
+			    tValue = iff(StzNumbersAreEqual(nRounded, Floor(nRounded)), (String(Floor(nRounded))), (String(nRounded)))
+			end
+			
+			nValueLen = StzLen(tValue)
+			nValueStartX = nCurrentX + Floor(StzDivide(nElementWidth - nValueLen, 2))
+			
+			for k = 1 to nValueLen
+				nCol = nValueStartX + k - 1
+				if nCol <= @nWidth and nCol >= 1 and nValueRow >= 1
+					@xCanvas[nValueRow][nCol] = tValue[k]
+				end
+			end
+			
+			if i < nBars
+				nCurrentX += nElementWidth + xBarSpacing[i]
+			end
+		end
+	end
+	def _drawPercent(xLayout)
+		nBars = Len(@xValues)
+		nBarsStartCol = xLayout[:bars_start_col]
+		nAxisRow = xLayout[:h_axis_row] 
+		nBarsAreaHeight = xLayout[:bars_area_height]
+		xElementWidths = xLayout[:element_widths]
+		xBarSpacing = xLayout[:bar_spacing]
+		
+		nTotalCount = this.DataCount()
+		nCurrentX = nBarsStartCol
+		
+		for i = 1 to nBars
+			nElementWidth = xElementWidths[i]
+			nVal = @xValues[i]
+			
+			# Use same height calculation as bars
+			if StzNumbersAreEqual(nVal, 0)
+				nBarHeight = 0
+			else
+				if StzIsAtMost(@nMaxValue, nBarsAreaHeight)
+					nBarHeight = nVal
+				else
+					nBarHeight = Max([1, Ceil(StzDivide(StzTimes(nBarsAreaHeight, nVal), @nMaxValue))])
+				end
+			end
+			
+			# Position percentage above the bar (one row above)
+			nValueRow = StzMinus(StzMinus(nAxisRow, nBarHeight), 1)
+			if StzIsLess(nValueRow, 1)
+				nValueRow = 1
+			end
+			
+			# Calculate percentage based on frequency, not scaled bar height
+			nPercent = StzValueOf(RoundN(StzTimes(StzDivide(nVal, nTotalCount), 100), 1))
+			if StzNumbersAreEqual(nPercent, Floor(nPercent))
+			    tValue = String(Floor(nPercent)) + '%'
+			else
+			    tValue = String(nPercent) + '%'
+			end
+			
+			nValueLen = StzLen(tValue)
+			nValueStartX = StzPlus(nCurrentX, Floor(StzDivide(StzMinus(nElementWidth, nValueLen), 2)))
+			
+			for k = 1 to nValueLen
+				nCol = StzMinus(StzPlus(nValueStartX, k), 1)
+				if StzIsAtMost(nCol, @nWidth) and StzIsAtMost(1, nCol) and StzIsAtMost(1, nValueRow)
+					@xCanvas[nValueRow][nCol] = tValue[k]
+				end
+			end
+			
+			if i < nBars
+				nCurrentX = StzPlus(nCurrentX, StzPlus(nElementWidth, xBarSpacing[i]))
+			end
+		end
+	end
+
+	def _drawLabels(xLayout)
+		# Draw bin range labels in two rows
+		nBars = Len(@xValues)
+		nBarsStartCol = xLayout[:bars_start_col]
+		nLabelsRow = xLayout[:labels_row]
+		xElementWidths = xLayout[:element_widths]
+		xBarSpacing = xLayout[:bar_spacing]
+	
+		nCurrentX = nBarsStartCol
+		nLenCanvas = Len(@xCanvas)
+	
+		for i = 1 to nBars
+			if i <= Len(@vBinRanges)
+				nElementWidth = xElementWidths[i]
+				
+				# First row: start values
+				tLabel1 = this._BinLabelFor(@vBinRanges[i][1])
+				nLenLabel1 = StzLen(tLabel1)
+				nLabelStartX1 = nCurrentX + Floor(StzDivide(nElementWidth - nLenLabel1, 2))
+	
+				for j = 1 to nLenLabel1
+					nCol = nLabelStartX1 + j - 1
+					if nCol <= @nWidth and (nLabelsRow - 1) <= nLenCanvas
+						@xCanvas[nLabelsRow - 1][nCol] = tLabel1[j]
+					end
+				end
+	
+				# Second row: end values  
+				tLabel2 = this._BinLabelFor(@vBinRanges[i][2])
+				nLenLabel2 = StzLen(tLabel2)
+				nLabelStartX2 = nCurrentX + Floor(StzDivide(nElementWidth - nLenLabel2, 2))
+	
+				for j = 1 to nLenLabel2
+					nCol = nLabelStartX2 + j - 1
+					if nCol <= @nWidth and nLabelsRow <= nLenCanvas
+						@xCanvas[nLabelsRow][nCol] = tLabel2[j]
+					end
+				end
+			end
+	
+			if i < nBars
+				nCurrentX += xElementWidths[i] + xBarSpacing[i]
+			end
+		end
+	end
+
+	def _formatNumber(nNumber)
+	    if StzIsAtMost(1000, nNumber)
+	        return String(RoundN(StzDivide(nNumber, 1000), 1)) + "K"
+	    else
+	        return String(RoundN(nNumber, 0))
+	    end
+	end
+end

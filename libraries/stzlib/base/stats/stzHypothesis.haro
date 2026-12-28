@@ -1,0 +1,252 @@
+#--------------------------------------------------------------#
+#        SOFTANZA LIBRARY (V0.9) - STZHYPOTHESIS                #
+#   An accelerative library for Ring applications, and more!   #
+#                                                              #
+#   Description  : Hypothesis tests -- t, chi-square, ANOVA,    #
+#                  correlation -- over the Softanza Engine.     #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#--------------------------------------------------------------#
+
+/*
+PHASE 5 OF THE NUMERIC FOUNDATION, first slice: INFERENTIAL STATISTICS.
+
+The library could not perform a single hypothesis test. stzDataSet had correlation,
+covariance, regression coefficients, z-scores and (since phase 4) a correct t-based
+confidence interval -- all DESCRIPTIVE, all answering "what does this data look
+like?". Nothing answered "could this have happened by chance?", because until
+phase 4's special.zig there was no way to compute a tail probability at all.
+
+    ? StzTTestOneSample([ 5.1, 4.9, 5.6, 5.2, 5.0, 5.3, 4.8, 5.4 ], 5)
+    #--> [ :statistic = 1.72, :df = 7, :pvalue = 0.13, :effect = 0.61,
+    #      :n = 8, :test = "one-sample t", :significant = FALSE, ... ]
+
+WHY A RECORD AND NEVER A BARE p-VALUE
+------------------------------------
+A p-value is the most misread number in statistics. It is the probability of seeing
+data at least this extreme IF THE "" HYPOTHESIS WERE 1 -- and nothing else. It
+is NOT the probability that the "" is 1; a large p does NOT mean "no effect";
+and a small p says NOTHING about whether the effect matters.
+
+That last one is not a quibble. The same underlying difference, tested at four
+sample sizes:
+
+    n        p             Cohen's d
+    10       8.37e-1       0.067
+    100      4.83e-1       0.070
+    1000     2.56e-2       0.071
+    10000    1.64e-12      0.071
+
+Eleven orders of magnitude in the p-value, and the effect size does not move -- and
+d = 0.07 is NEGLIGIBLE by any convention (0.2 is the threshold for "small"). At
+n = 10000 you get p < 1e-11 for a difference that does not matter at all.
+
+So every test here returns the statistic, the degrees of freedom, the p-value, the
+SAMPLE SIZE, an EFFECT SIZE, and the NAME of the test that actually ran. That is the
+same instinct as ConfidenceIntervalXT reporting its `:method` and stzNumber's
+`IsExact()` / `Why()`: say what you did, and give the reader what they need to judge
+it.
+*/
+
+# The conventional significance threshold. Named rather than buried, because 0.05 is
+# a convention and not a law of nature -- and because a caller who wants 0.01 should
+# not have to guess where to change it.
+$nStzDefaultAlpha = 0.05
+
+
+func StzHypothesisResult(pxRaw, tTestName, tAlternative)
+	# The engine hands back [ statistic, df, pvalue, effect, n, ok ].
+	if not IsList(pxRaw) or Len(pxRaw) < 6
+		StzRaise("StzHypothesisResult: the engine returned an unusable result.")
+	end
+
+	if pxRaw[6] = 0
+		# NO TEST WAS RUN. Every field is zero, and the zero p-value must not be read
+		# as overwhelming significance -- which is exactly what a caller would do if
+		# this looked like an ordinary result.
+		return [
+			[:test, tTestName],
+			[:ran, 0],
+			[:why, "the test could not be run on this data -- too few observations, " +
+			       "no variation to test, or mismatched inputs"],
+			[:statistic, 0], [:df, 0], [:pvalue, 1], [:effect, 0], [:n, 0],
+			[:significant, 0], [:alpha, $nStzDefaultAlpha],
+			[:alternative, tAlternative],
+			[:conclusion, "no test was performed"]
+		]
+	end
+
+	nP = pxRaw[3]
+	bSig = (StzIsLess(nP, $nStzDefaultAlpha))
+
+	tConc = ""
+	if bSig
+		tConc = "the data would be unusual if there were no effect (p = " +
+		          StzRoundText(StzRoundTo(nP, 4)) + " < " + StzRoundText($nStzDefaultAlpha) + "); " +
+		          "this does NOT say how large the effect is -- see :effect"
+	else
+		tConc = "the data is consistent with there being no effect (p = " +
+		          StzRoundText(StzRoundTo(nP, 4)) + "); this does NOT establish that there " +
+		          "is none -- absence of evidence is not evidence of absence"
+	end
+
+	return [
+		[:test, tTestName],
+		[:ran, 1],
+		[:statistic, pxRaw[1]],
+		[:df, pxRaw[2]],
+		[:pvalue, nP],
+		[:effect, pxRaw[4]],
+		[:n, pxRaw[5]],
+		[:significant, bSig],
+		[:alpha, $nStzDefaultAlpha],
+		[:alternative, tAlternative],
+		[:conclusion, tConc]
+	]
+end
+func StzRoundTo(xN, nPlaces)
+	nF = Pow(10, nPlaces)
+	return StzDivide(Ceil(StzMinus(StzTimes(xN, nF), 0.5)), nF)
+end
+
+#---------------------------------------------------------------#
+#  THE TESTS                                                    #
+#---------------------------------------------------------------#
+
+# Is the mean of this sample different from a hypothesised value?
+func StzTTestOneSample(pxData, nMu0)
+	_CheckNumericList(pxData, "StzTTestOneSample")
+	return StzHypothesisResult(
+		StzEngineTOneSample(pxData, nMu0),
+		"one-sample t",
+		"the true mean differs from " + StzRoundText(nMu0))
+end
+# Do two INDEPENDENT samples have different means?
+#
+# WELCH BY DEFAULT, and that is a deliberate choice rather than an accident. Student's
+# two-sample t assumes the two populations have equal variances -- an assumption that
+# is usually untestable and usually wrong, and when it fails Student's test reports
+# significance that is not there. Welch drops it, costs almost nothing when the
+# variances ARE equal, and is what R's t.test does by default.
+func StzTTestTwoSamples(pxA, pxB)
+	_CheckNumericList(pxA, "StzTTestTwoSamples")
+	_CheckNumericList(pxB, "StzTTestTwoSamples")
+	return StzHypothesisResult(
+		StzEngineTWelch(pxA, pxB),
+		"Welch two-sample t",
+		"the two means differ")
+end
+	func StzTTestWelch(pxA, pxB)
+		return StzTTestTwoSamples(pxA, pxB)
+	end
+# Student's pooled-variance version. Use it only when equal variance is KNOWN rather
+# than hoped; otherwise prefer StzTTestTwoSamples above.
+func StzTTestTwoSamplesPooled(pxA, pxB)
+	_CheckNumericList(pxA, "StzTTestTwoSamplesPooled")
+	_CheckNumericList(pxB, "StzTTestTwoSamplesPooled")
+	return StzHypothesisResult(
+		StzEngineTStudent(pxA, pxB),
+		"Student two-sample t (pooled variance)",
+		"the two means differ")
+end
+# The SAME subjects measured twice -- before and after. Mathematically a one-sample
+# test on the differences, and implemented as exactly that, so the two cannot drift
+# apart.
+func StzTTestPaired(pxBefore, pxAfter)
+	_CheckNumericList(pxBefore, "StzTTestPaired")
+	_CheckNumericList(pxAfter, "StzTTestPaired")
+	if Len(pxBefore) != Len(pxAfter)
+		StzRaise("StzTTestPaired: a paired test needs the same number of " +
+		         "observations in both lists (got " + String(Len(pxBefore)) + " and " +
+		         String(Len(pxAfter)) + "). For independent samples use StzTTestTwoSamples.")
+	end
+	return StzHypothesisResult(
+		StzEngineTPaired(pxBefore, pxAfter),
+		"paired t",
+		"the mean difference is not zero")
+end
+# Do observed counts match expected ones?
+func StzChiSquareGoodnessOfFit(pxObserved, pxExpected)
+	_CheckNumericList(pxObserved, "StzChiSquareGoodnessOfFit")
+	_CheckNumericList(pxExpected, "StzChiSquareGoodnessOfFit")
+	if Len(pxObserved) != Len(pxExpected)
+		StzRaise("StzChiSquareGoodnessOfFit: one expected count per observed " +
+		         "count (got " + String(Len(pxObserved)) + " and " + String(Len(pxExpected)) + ").")
+	end
+	return StzHypothesisResult(
+		StzEngineChi2Gof(pxObserved, pxExpected),
+		"chi-square goodness of fit",
+		"the observed counts differ from the expected ones")
+end
+# Are the two factors of a contingency table related? Give it a list of rows.
+func StzChiSquareIndependence(pxTable)
+	if not IsList(pxTable) or Len(pxTable) < 2 or not IsList(pxTable[1])
+		StzRaise("StzChiSquareIndependence: give me a contingency table as a " +
+		         "list of rows, at least 2 by 2.")
+	end
+	nRows = Len(pxTable)
+	nCols = Len(pxTable[1])
+	for iCi = 1 to nRows
+		if Len(pxTable[iCi]) != nCols
+			StzRaise("StzChiSquareIndependence: every row must have the same " +
+			         "number of columns.")
+		end
+	end
+	# THE FLATTENING TAX (2026-09-10): the table goes as rows; the bridge walks
+	# them (ANOVA's groups are ragged and stay flat)
+	return StzHypothesisResult(
+		StzEngineChi2Independence(pxTable, nRows, nCols),
+		"chi-square test of independence",
+		"the two factors are related")
+end
+# Do k groups have different means? Give it a list of groups.
+func StzAnovaOneWay(pxGroups)
+	if not IsList(pxGroups) or Len(pxGroups) < 2
+		StzRaise("StzAnovaOneWay: give me at least two groups. For two groups " +
+		         "StzTTestTwoSamples answers the same question.")
+	end
+	xFlat = []
+	vSizes = []
+	nG = Len(pxGroups)
+	for iAv = 1 to nG
+		if not IsList(pxGroups[iAv]) or Len(pxGroups[iAv]) = 0
+			StzRaise("StzAnovaOneWay: every group must be a non-empty list of numbers.")
+		end
+		vSizes + Len(pxGroups[iAv])
+		nLenG = Len(pxGroups[iAv])
+		for iJAv = 1 to nLenG
+			xFlat + pxGroups[iAv][iJAv]
+		end
+	end
+	return StzHypothesisResult(
+		StzEngineAnova(xFlat, vSizes),
+		"one-way ANOVA",
+		"at least one group mean differs from the others")
+end
+# Is the correlation between two variables different from zero?
+func StzCorrelationTest(pxA, pxB)
+	_CheckNumericList(pxA, "StzCorrelationTest")
+	_CheckNumericList(pxB, "StzCorrelationTest")
+	if Len(pxA) != Len(pxB)
+		StzRaise("StzCorrelationTest: both lists must be the same length (got " +
+		         String(Len(pxA)) + " and " + String(Len(pxB)) + ").")
+	end
+	return StzHypothesisResult(
+		StzEngineCorrelationTest(pxA, pxB),
+		"Pearson correlation",
+		"the true correlation is not zero")
+end
+
+#---------------------------------------------------------------#
+
+func _CheckNumericList(pxList, tWho)
+	if not IsList(pxList)
+		StzRaise(tWho + ": give me a list of numbers.")
+	end
+	nLen = Len(pxList)
+	for iCk = 1 to nLen
+		if not IsNumber(pxList[iCk])
+			StzRaise(tWho + ": every item must be a number (item " + String(iCk) +
+			         " is not).")
+		end
+	end
+end

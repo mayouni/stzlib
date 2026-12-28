@@ -94,7 +94,8 @@ class stzXml from stzObject
 	#
 	#   returns    TRUE or FALSE
 	#   note       a document with a DOCTYPE or an ENTITY declaration is refused on purpose (it
-	#              closes XXE), so it answers FALSE, as does an unclosed tag or plain text
+	#              closes XXE), so it answers FALSE, as do an unclosed tag, plain text, a second
+	#              root, text outside the root, and an attribute given twice
 	#   see        Root, Pretty
 	def IsValid()
 		return StzXmlIsValid(@tText)

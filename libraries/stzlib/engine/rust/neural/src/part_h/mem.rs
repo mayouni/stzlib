@@ -3,12 +3,8 @@
 //! with ggml's own allocator asserts that it got its memory, which ends the process; here a context that cannot have
 //! its memory is an OutOfMemory answer.
 
-use crate::ggml_mem::Pool;
+use crate::ggml_mem::{Chunk, Pool, zeroed};
 use stz_ggml::ffi as g;
-
-#[derive(Clone, Copy)]
-#[repr(C, align(16))]
-struct Chunk([u8; g::GGML_MEM_ALIGN]);
 
 /// A no_alloc ggml context: its tensors' and its graph's headers, in memory this module allocated.
 pub struct MetaCtx {
@@ -21,9 +17,7 @@ impl MetaCtx {
     pub fn new(bytes: usize) -> Option<MetaCtx> {
         let n = bytes.div_ceil(g::GGML_MEM_ALIGN).max(1);
         let size = n.checked_mul(g::GGML_MEM_ALIGN)?;
-        let mut mem: Vec<Chunk> = Vec::new();
-        mem.try_reserve_exact(n).ok()?;
-        mem.resize(n, Chunk([0; g::GGML_MEM_ALIGN]));
+        let mut mem: Vec<Chunk> = zeroed(n)?;
         let params = g::GgmlInitParams { mem_size: size, mem_buffer: mem.as_mut_ptr().cast(), no_alloc: true };
         // SAFETY: the buffer is `size` bytes, aligned to GGML_MEM_ALIGN, and lives in this struct as long as the
         // context: Drop frees the context first. Moving the Vec does not move its heap memory.

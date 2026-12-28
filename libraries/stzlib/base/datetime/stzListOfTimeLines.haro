@@ -1,0 +1,857 @@
+
+/*
+	stzTimeLines - Collection of Timelines in Softanza
+	Manages multiple parallel timelines (lanes) for 2D time space modeling
+	Extends stzTimeLine's philosophy to multi-lane scenarios
+	String-first design: methods accept/return strings, ...Q() returns objects
+*/
+
+func StzTimeLinesQ(xP)
+	return new stzTimeLines(xP)
+end
+	func stzListOfTimeLinesQ(xP)
+		return new stzTimeLines(xP)
+	end
+func TimeLines(xP)
+	return new stzTimeLines(xP)
+end
+class stzTimeLines from stzListOfTimeLines
+end
+# Holds several named lanes of events on one shared time axis, to ask what happens when across all of them.
+#
+# Build one with new stzListOfTimeLines([ :Lanes = [ ... ], :Start = ..., :End = ... ]); it is also
+# reached as stzTimeLines, TimeLines(p) and StzTimeLinesQ(p). Each lane is a stzTimeLine over the
+# shared bounds. Lane names are stored in upper case and every lookup ignores case, and the dates
+# are read as text, a bare date meaning midnight. The lane management (AddLane, RemoveLane, Lanes,
+# HasLane), the adding calls (AddPointToLane and its alias AddMomentToLane, AddPointsToLane,
+# AddSpanToLane, AddPeriodToLane, AddSpansToLane, AddBlockedSpanToLane, AddBlockedPointToLane), the
+# editing calls (RemovePointFromLane, RenameLabelInLane, BlockSpanInLane, BlockPointInLane) and the
+# reads (WhatsAt, HasOverlapsInLane, CrossLaneOverlaps, UncoveredPeriodsPerLane, ToTimeLine,
+# Content) all work on the lanes stored in the set. Lane(name) returns a copy of a lane's timeline,
+# so editing that copy changes nothing in the set. Copy gives an independent set that keeps the
+# lanes, the bounds, the points, the spans and the blocks. Show, ShowShort, ShowUncovered, ShowXT
+# and VizFind return a text drawing of every lane under its name; they print nothing. Lane names of
+# any script (Hebrew, Arabic, emoji) work.
+#
+#   receiver   o1 = new stzListOfTimeLines([ :Lanes = [ "Team A", "Team B" ], :Start = "2026-01-01",
+#              :End = "2026-12-31" ])
+#   example    ? @@( o1.Lanes() )
+#              #--> [ "TEAM A", "TEAM B" ]
+#              ? o1.Duration()
+#              #--> 31449600
+#              o1.AddPointToLane("team a", "Kickoff", "2026-02-01")
+#              ? @@( o1.WhatsAt("2026-02-01") )
+#              #--> [ [ [ "lane", "TEAM A" ], [ "events", [ [ "KICKOFF", "point" ] ] ] ] ]
+#              o2 = new stzListOfTimeLines([ :Lanes = [ "צוות", "فريق", "😀" ], :Start = "2026-01-01 08:00:00", :End = "2026-01-01 18:00:00" ])
+#              o2.AddPointToLane("فريق", "اجتماع", "2026-01-01 09:30:00")
+#              ? o2.NumberOfLanes()
+#              #--> 3
+#              ? o2.Duration()
+#              #--> 36000
+#   see        stzTimeLine, stzDateTime, stzDuration
+class stzListOfTimeLines from stzObject
+	@vLanes = []       # List of lane names: ["Team A", "Team B", ...]
+	@vTimeLines = []   # Corresponding list of stzTimeLine objects
+
+	@tGlobalStart = ""
+	@tGlobalEnd = ""
+
+	# Visualization properties (extended from stzTimeLine)
+	@nVizWidth = 52
+	@nVizMinWidth = 30
+	@nVizLaneHeight = 5  # Per lane, will auto-adjust
+
+	# Shared chars with stzTimeLine
+	@tAxisChar = "─"
+	@tPointChar = "●"
+	@tMultiPointChar = "◉"
+	@tBoundaryEndChar = "○"
+	@tSpanChar = "="
+	@tSpanStartChar = "╞"
+	@tSpanEndChar = "╡"
+	@tBoundaryStartChar = "|"
+	@tHighlightChar = "█"
+	@tArrowChar = "►"
+	@tUncoveredChar = "/"
+	@tBlockChar = "X"
+
+	@bShowDates = true
+	@bShowLabels = true
+	@tHighlight = ""  # Can highlight across lanes
+
+	# Multi-lane layout
+	@nLabelWidth = 15  # For lane labels on the left
+	@vtVizCanvas = []  # Global canvas for all lanes
+
+	# Builds a set of parallel timelines, one lane per name, all sharing a start and an end.
+	#
+	#   xP         a hash list with :Lanes = a list of lane names, :Start = the first moment and
+	#              :End = the last moment (:From and :To also work), any other value, or a missing
+	#              key, raises an error
+	#   returns    nothing; the object is built with every lane empty
+	#   note       lane names are stored in upper case, so Team A is read back as TEAM A, and every
+	#              lookup ignores case; Hebrew, Arabic and emoji names work; the class is also
+	#              reached as stzTimeLines, TimeLines(p) and StzTimeLinesQ(p)
+	#   warning    a start or end that is only a time, or not a date, raises an error; a date
+	#              without a time becomes midnight
+	#   see        AddLane, GlobalStart
+	def init(xP)
+		if IsList(xP) and StzIsTrue(IsHashList(xP))
+			# Assume named params like :Lanes = [...], :Start = ..., :End = ...
+			if StzIsTrue(HasKey(xP, :lanes))
+				# Uppercase here -- Lane() and HasLane() lookup
+				# with StzUpper(pcLane), but init was storing the
+				# names as the user passed them. The mismatch made
+				# every init-set lane unreachable.
+				xLnsTmp = xP[:lanes]
+				@vLanes = []
+				nALnsTmpLen = Len(xLnsTmp)
+				for iLn = 1 to nALnsTmpLen
+					@vLanes + StzUpper(xLnsTmp[iLn])
+				end
+			else
+				StzRaise("Missing required param! :Lanes must be provided as a list of strings.")
+			end
+
+			if StzIsTrue(HasKey(xP, :start))
+				@tGlobalStart = this._normalizeDateTime(xP[:start])
+
+			elseif StzIsTrue(HasKey(xP, :from))
+				@tGlobalStart = this._normalizeDateTime(xP[:from])
+
+			else
+				StzRaise("Missing required param! :Start must be provided.")
+			end
+
+			# Case-normalised the keys here. HasKey is
+			# actually case-insensitive, so the bug was symptomatic
+			# rather than literal -- but the case inconsistency made
+			# the intent ambiguous (line checked :end but read :End).
+			if StzIsTrue(HasKey(xP, :end))
+				@tGlobalEnd = this._normalizeDateTime(xP[:end])
+
+			elseif StzIsTrue(HasKey(xP, :to))
+				@tGlobalEnd = this._normalizeDateTime(xP[:to])
+
+			else
+				StzRaise("Missing required param! :End must be provided.")
+			end
+		else
+			StzRaise("Incorrect init params! Provide a hashlist with :Lanes, :Start, and :End.")
+		end
+
+		# Initialize each lane as a stzTimeLine with global bounds
+		# Removed stray debug print: `? @@([@cGlobalStart, @cGlobalEnd])`
+		nLen = Len(@vLanes)
+		for i = 1 to nLen
+			oLaneTL = new stzTimeLine(@tGlobalStart, @tGlobalEnd)
+			@vTimeLines + oLaneTL
+		end
+	end
+	# Returns the whole set as data: the start, the end, the lane names and each lane's content.
+	#
+	#   returns    a hash list with the keys start, end, lanes and timelines
+	#   note       each timeline entry holds the lane name and that lane's start, end, points and
+	#              spans; the keys read back in lower case
+	#   see        Lanes, GlobalStart
+	def Content
+		xResult = [
+			[:start, @tGlobalStart],
+			[:end, @tGlobalEnd],
+			[:lanes, @vLanes],
+			[:timelines, []]
+		]
+
+		nLen = Len(@vTimeLines)
+		for i = 1 to nLen
+			xResult[:timelines] + [
+				[:lane, @vLanes[i]],
+				[:content, @vTimeLines[i].Content()]
+			]
+		end
+
+		return xResult
+	end
+	# Returns the first moment shared by every lane.
+	#
+	#   returns    a text such as 2026-01-01 00:00:00
+	#   note       GlobalStartQ returns it as a stzDateTime
+	#   see        GlobalEnd, SetGlobalStart
+	#@ aka  Global Boundaries
+	def GlobalStart
+		return @tGlobalStart
+	end
+		def GlobalStartQ
+			if @tGlobalStart != ""
+				return new stzDateTime(@tGlobalStart)
+			end
+			return ""
+		end
+	# Returns the last moment shared by every lane.
+	#
+	#   returns    a text such as 2026-12-31 00:00:00
+	#   note       GlobalEndQ returns it as a stzDateTime
+	#   see        GlobalStart, SetGlobalEnd
+	def GlobalEnd
+		return @tGlobalEnd
+	end
+		def GlobalEndQ
+			if @tGlobalEnd != ""
+				return new stzDateTime(@tGlobalEnd)
+			end
+			return ""
+		end
+	# Moves the shared start and applies it to every lane, keeping the points already there.
+	#
+	#   xP         the new first moment, a date or a date and time as text
+	#   returns    nothing; the bounds change. SetGlobalStartQ returns the set for chaining
+	#   note       a date alone becomes midnight
+	#   see        SetGlobalEnd, GlobalStart
+	def SetGlobalStart(xP)
+		@tGlobalStart = this._normalizeDateTime(xP)
+		this._updateAllLanesBounds()
+	end
+		def SetGlobalStartQ(xP)
+			this.SetGlobalStart(xP)
+			return this
+		end
+	# Moves the shared end and applies it to every lane, keeping the points already there.
+	#
+	#   xP         the new last moment, a date or a date and time as text
+	#   returns    nothing; the bounds change. SetGlobalEndQ returns the set for chaining
+	#   see        SetGlobalStart, GlobalEnd
+	def SetGlobalEnd(xP)
+		@tGlobalEnd = this._normalizeDateTime(xP)
+		this._updateAllLanesBounds()
+	end
+		def SetGlobalEndQ(xP)
+			this.SetGlobalEnd(xP)
+			return this
+		end
+	def _updateAllLanesBounds
+		nLen = Len(@vTimeLines)
+		for i = 1 to nLen
+			@vTimeLines[i].SetStart(@tGlobalStart)
+			@vTimeLines[i].SetEnd(@tGlobalEnd)
+		end
+	end
+	# Returns the time from the shared start to the shared end, in seconds.
+	#
+	#   returns    a number of seconds
+	#   note       2026-01-01 to 2026-12-31 is 31449600 seconds, 364 days; DurationQ returns it as a
+	#              stzDuration
+	#   see        GlobalStart, GlobalEnd
+	def Duration
+		return this.GlobalStartQ().DurationTo(@tGlobalEnd, :inseconds)
+	end
+		def DurationQ
+			if not StzNumbersAreEqual(this.Duration(), 0)
+				return new stzDuration(this.Duration())
+			end
+			return ""
+		end
+	# Returns the lane names, in the order they were added.
+	#
+	#   returns    a list of texts, in upper case
+	#   see        NumberOfLanes, HasLane
+	#@ aka  Lane Management
+	def Lanes
+		return @vLanes
+	end
+	# Returns how many lanes there are.
+	#
+	#   returns    a number
+	#   see        Lanes
+	def NumberOfLanes
+		return Len(@vLanes)
+	end
+	# Returns the timeline of one lane, as a copy.
+	#
+	#   pxLane     the lane name, without regard to case
+	#   returns    a stzTimeLine; an error is raised for an unknown name
+	#   note       reading it with Points or Spans works; LaneQ is the same call
+	#   warning    the object returned is a copy: adding to it or editing it changes nothing in the
+	#              set, so use the AddPointToLane family to change a lane
+	#   see        Lanes, HasLane
+	def Lane(pxLane)
+		nIndex = StzFindFirst(StzUpper(pxLane), @vLanes)
+		if nIndex > 0
+			return @vTimeLines[nIndex]
+		else
+			StzRaise("No lane found with name: " + pxLane)
+		end
+	end
+		def LaneQ(pxLane)
+			return this.Lane(pxLane)  # Already a stzTimeLine object
+		end
+	# the position of a lane in the stored list; every method that edits a lane goes through it and
+	# edits @aTimeLines[position] in place, because Lane() hands out a copy
+	def _laneIndex(pxLane)
+		nIndex = StzFindFirst(StzUpper(pxLane), @vLanes)
+		if nIndex = 0
+			StzRaise("No lane found with name: " + pxLane)
+		end
+		return nIndex
+	end
+	# TRUE if a lane of that name exists.
+	#
+	#   pxLane     the lane name, without regard to case
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   see        Lanes, AddLane
+	def HasLane(pxLane)
+		return StzFindFirst(StzUpper(pxLane), @vLanes) > 0
+	end
+	# Adds an empty lane with the shared start and end.
+	#
+	#   pxLane     the new lane name, stored in upper case, a name already used raises an error
+	#   returns    nothing; a lane is added. AddLaneQ returns the set for chaining
+	#   see        RemoveLane, HasLane
+	def AddLane(pxLane)
+		if StzIsTrue(this.HasLane(pxLane))
+			StzRaise("Lane already exists: " + pxLane)
+		end
+		@vLanes + StzUpper(pxLane)
+		oNewTL = new stzTimeLine(@tGlobalStart, @tGlobalEnd)
+		@vTimeLines + oNewTL
+	end
+		def AddLaneQ(pxLane)
+			this.AddLane(pxLane)
+			return this
+		end
+	# Removes a lane and all it holds; a name that is not there changes nothing.
+	#
+	#   pxLane     the lane name, without regard to case
+	#   returns    nothing; the lane is gone. RemoveLaneQ returns the set for chaining
+	#   see        AddLane, Lanes
+	def RemoveLane(pxLane)
+		nIndex = StzFindFirst(StzUpper(pxLane), @vLanes)
+		if nIndex > 0
+			Del(@vLanes, nIndex)
+			Del(@vTimeLines, nIndex)
+		end
+	end
+		def RemoveLaneQ(pxLane)
+			this.RemoveLane(pxLane)
+			return this
+		end
+	# Adds a labelled point in time to a lane.
+	#
+	#   pxLane       the lane name
+	#   pxLabel      the label of the point, stored in upper case
+	#   pxDateTime   when it happens, inside the shared bounds, otherwise an error is raised
+	#   returns      nothing; the lane changes. AddPointToLaneQ returns the set for chaining
+	#   note         AddMomentToLane is the same call; the other lanes are not touched
+	#   warning      an unknown lane raises an error
+	#   see          AddMomentToLane, WhatsAt, AddPointsToLane
+	#@ aka  Adding to Specific Lanes (Delegates to stzTimeLine methods)
+	def AddPointToLane(pxLane, pxLabel, pxDateTime)
+		# the runtime returns a COPY of a stzTimeLine read into a local, so the
+		# stored timeline is edited in place through its index.
+		nIndex = this._laneIndex(pxLane)
+		@vTimeLines[nIndex].AddPoint(pxLabel, pxDateTime)
+	end
+		def AddPointToLaneQ(pxLane, pxLabel, pxDateTime)
+			this.AddPointToLane(pxLane, pxLabel, pxDateTime)
+			return this
+		end
+		# Adds a labelled point in time to a lane.
+		#
+		#   pxLane       the lane name
+		#   pxLabel      the label of the point
+		#   pxDateTime   when it happens
+		#   returns      nothing; the lane changes
+		#   note         the same call as AddPointToLane
+		#   see          AddPointToLane, WhatsAt
+		def AddMomentToLane(pxLane, pxLabel, pxDateTime)
+			this.AddPointToLane(pxLane, pxLabel, pxDateTime)
+		end
+	# Adds several labelled points to one lane at once, each given as a label and a moment.
+	#
+	#   pxLane     the lane name, without regard to case
+	#   pxPoints   a list of [ label, moment ] pairs, each moment inside the shared bounds
+	#   returns    nothing; the lane changes
+	#   note       the labels are stored in upper case; the other lanes are not touched
+	#   warning    an unknown lane raises an error; so does a moment outside the bounds or on a blocked
+	#              moment, and the pairs before it are kept
+	#   see        AddPointToLane, AddSpansToLane
+	def AddPointsToLane(pxLane, pxPoints)
+		nIndex = this._laneIndex(pxLane)
+		@vTimeLines[nIndex].AddPoints(pxPoints)
+	end
+	# Adds a labelled span of time to one lane, between a start and an end inside the shared bounds.
+	#
+	#   pxLane     the lane name, without regard to case
+	#   pxLabel    the label of the span, kept as given (a span label is not turned to upper case)
+	#   pxStart    when it starts
+	#   pxEnd      when it ends, after the start
+	#   returns    nothing; the lane changes. AddSpanToLaneQ returns the set for chaining
+	#   note       AddPeriodToLane is the same call; the other lanes are not touched
+	#   warning    an unknown lane raises an error; so does an end that is not after the start, a span
+	#              outside the bounds, or one over a blocked stretch
+	#   see        AddPointToLane, AddSpansToLane, AddBlockedSpanToLane
+	def AddSpanToLane(pxLane, pxLabel, pxStart, pxEnd)
+		nIndex = this._laneIndex(pxLane)
+		@vTimeLines[nIndex].AddSpan(pxLabel, pxStart, pxEnd)
+	end
+		def AddSpanToLaneQ(pxLane, pxLabel, pxStart, pxEnd)
+			this.AddSpanToLane(pxLane, pxLabel, pxStart, pxEnd)
+			return this
+		end
+		# Adds a labelled period of time to one lane; another spelling of the span-adding call.
+		#
+		#   pxLane     the lane name, without regard to case
+		#   pxLabel    the label of the period, kept as given
+		#   pxStart    when it starts
+		#   pxEnd      when it ends, after the start
+		#   returns    nothing; the lane changes
+		#   note       it is AddSpanToLane under another name
+		#   see        AddSpanToLane
+		def AddPeriodToLane(pxLane, pxLabel, pxStart, pxEnd)
+			this.AddSpanToLane(pxLane, pxLabel, pxStart, pxEnd)
+		end
+	# Adds several labelled spans to one lane at once, each given as a label, a start and an end.
+	#
+	#   pxLane     the lane name, without regard to case
+	#   pxSpans    a list of [ label, start, end ] triples
+	#   returns    nothing; the lane changes
+	#   warning    an unknown lane raises an error; so does a span that fails as AddSpanToLane does, and
+	#              the triples before it are kept
+	#   see        AddSpanToLane, AddPointsToLane
+	def AddSpansToLane(pxLane, pxSpans)
+		nIndex = this._laneIndex(pxLane)
+		@vTimeLines[nIndex].AddSpans(pxSpans)
+	end
+	# Blocks a stretch of one lane, so that no point or span can be added over it afterwards.
+	#
+	#   pxLane     the lane name, without regard to case
+	#   pxLabel    the label of the blocked stretch, stored in upper case
+	#   pxStart    when it starts
+	#   pxEnd      when it ends, after the start
+	#   returns    nothing; the lane changes
+	#   note       points and spans already in the lane are not checked against it
+	#   warning    an unknown lane raises an error; so does an end that is not after the start or a
+	#              stretch outside the bounds
+	#   see        AddBlockedPointToLane, BlockSpanInLane, IsBlockedInLane
+	#@ aka  Blocking in Lanes
+	def AddBlockedSpanToLane(pxLane, pxLabel, pxStart, pxEnd)
+		nIndex = this._laneIndex(pxLane)
+		@vTimeLines[nIndex].AddBlockedSpan(pxLabel, pxStart, pxEnd)
+	end
+	# Blocks one moment of a lane, so that no point or span can be added over it afterwards.
+	#
+	#   pxLane       the lane name, without regard to case
+	#   pxDateTime   the moment to block, inside the shared bounds
+	#   returns      nothing; the lane changes
+	#   warning      an unknown lane raises an error; so does a moment outside the bounds
+	#   see          AddBlockedSpanToLane, BlockPointInLane, IsBlockedInLane
+	def AddBlockedPointToLane(pxLane, pxDateTime)
+		nIndex = this._laneIndex(pxLane)
+		@vTimeLines[nIndex].AddBlockedPoint(pxDateTime)
+	end
+	# Blocks the stretch of every span of a lane that carries a given label.
+	#
+	#   pxLane     the lane name, without regard to case
+	#   pxLabel    the label of the span or spans to block, without regard to case
+	#   returns    nothing; the lane changes, the spans themselves stay
+	#   note       the blocked stretch takes the label in upper case, as AddBlockedSpanToLane does
+	#   warning    an unknown lane raises an error; so does a label that no span of the lane carries
+	#   see        AddBlockedSpanToLane, BlockPointInLane, IsBlockedInLane
+	def BlockSpanInLane(pxLane, pxLabel)
+		nIndex = this._laneIndex(pxLane)
+		if not IsString(pxLabel)
+			StzRaise("Incorrect param type! pcLabel must be a string.")
+		end
+
+		tLabel = StzUpper(pxLabel)
+		xSpans = @vTimeLines[nIndex].Spans()
+		nLen = ring_len(xSpans)
+		nBlocked = 0
+		for i = 1 to nLen
+			if StzUpper(xSpans[i][1]) = tLabel
+				@vTimeLines[nIndex].AddBlockedSpan(xSpans[i][1], xSpans[i][2], xSpans[i][3])
+				nBlocked += 1
+			end
+		end
+
+		if nBlocked = 0
+			StzRaise("No span found with label: " + pxLabel)
+		end
+	end
+	# Blocks the moment of every point of a lane that carries a given label.
+	#
+	#   pxLane     the lane name, without regard to case
+	#   pxLabel    the label of the point or points to block, without regard to case
+	#   returns    nothing; the lane changes, the points themselves stay
+	#   warning    an unknown lane raises an error; so does a label that no point of the lane carries
+	#   see        AddBlockedPointToLane, BlockSpanInLane, IsBlockedInLane
+	def BlockPointInLane(pxLane, pxLabel)
+		nIndex = this._laneIndex(pxLane)
+		if not IsString(pxLabel)
+			StzRaise("Incorrect param type! pcLabel must be a string.")
+		end
+
+		xMoments = @vTimeLines[nIndex].FindPoint(pxLabel)
+		nLen = ring_len(xMoments)
+		if nLen = 0
+			StzRaise("No point found with label: " + pxLabel)
+		end
+
+		for i = 1 to nLen
+			@vTimeLines[nIndex].AddBlockedPoint(xMoments[i])
+		end
+	end
+	# TRUE if a moment is blocked in a lane.
+	#
+	#   pxLane     the lane name, without regard to case
+	#   xP         the moment to test
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       a moment is blocked when it is a blocked point or lies inside a blocked stretch,
+	#              edges included (see AddBlockedPointToLane, AddBlockedSpanToLane)
+	#   warning    an unknown lane raises an error
+	#   see        AddBlockedPointToLane, BlockSpanInLane
+	def IsBlockedInLane(pxLane, xP)
+		nIndex = this._laneIndex(pxLane)
+		return @vTimeLines[nIndex].IsBlocked(xP)
+	end
+	# Returns, lane by lane, what happens at a given moment; a lane with nothing is left out.
+	#
+	#   pxDateTime   the moment to look at, a date or a date and time as text
+	#   returns      a list of [ :Lane, :Events ] pairs, each event being [ label, kind ]; empty when
+	#                nothing happens
+	#   note         a point shows as [ KICKOFF, point ], and a span as [ Build, span ]
+	#   see          AddPointToLane, Lane
+	#@ aka  Querying Across Lanes
+	def WhatsAt(pxDateTime)
+		tDateTime = this._normalizeDateTime(pxDateTime)
+		xResult = []
+
+		nLen = Len(@vTimeLines)
+		for i = 1 to nLen
+			xLaneEvents = @vTimeLines[i].WhatsAt(tDateTime)
+			if Len(xLaneEvents) > 0
+				xResult + [ [:lane, @vLanes[i]], [:events, xLaneEvents] ]
+			end
+		end
+
+		return xResult
+	end
+	# TRUE if two spans of a lane overlap.
+	#
+	#   pxLane     the lane name
+	#   returns    TRUE or FALSE, as 1 or 0
+	#   note       it answers FALSE for a lane with no span, or whose spans do not overlap
+	#   warning    an unknown lane raises an error
+	#   see        CrossLaneOverlaps, AddSpanToLane
+	def HasOverlapsInLane(pxLane)
+		nIndex = this._laneIndex(pxLane)
+		return @vTimeLines[nIndex].HasOverlaps()
+	end
+	# Returns the overlaps between spans of different lanes: the two lanes, the two labels and the overlap in seconds.
+	#
+	#   returns    a list of rows [ [ lane, lane ], label, label, seconds ]; empty when no spans of
+	#              two lanes overlap
+	#   note       it reads the spans stored in the lanes (see AddSpanToLane); the last figure is the
+	#              length of the overlap in seconds
+	#   see        HasOverlapsInLane, UncoveredPeriodsPerLane
+	def CrossLaneOverlaps
+		# Detect overlaps between events in different lanes at the same time
+		xResult = []
+		nLen = Len(@vTimeLines)
+
+		for i = 1 to nLen - 1
+			xSpansI = @vTimeLines[i].Spans()
+			for j = i + 1 to nLen
+				xSpansJ = @vTimeLines[j].Spans()
+				# Check for overlapping spans between lane i and j
+				nSpansI1Len = Len(xSpansI)
+				for iLoopSpansI1 = 1 to nSpansI1Len
+					xS1 = xSpansI[iLoopSpansI1]
+					oStart1 = new stzDateTime(xS1[2])
+					oEnd1 = new stzDateTime(xS1[3])
+					nSpansJ1Len = Len(xSpansJ)
+					for iLoopSpansJ1 = 1 to nSpansJ1Len
+						xS2 = xSpansJ[iLoopSpansJ1]
+						oStart2 = new stzDateTime(xS2[2])
+						oEnd2 = new stzDateTime(xS2[3])
+						if oStart1 < oEnd2 and oStart2 < oEnd1
+							nOverlapDur = Min([oEnd1.ToUnixTimeStamp(), oEnd2.ToUnixTimeStamp()]) - Max([oStart1.ToUnixTimeStamp(), oStart2.ToUnixTimeStamp()])
+							xResult + [ [@vLanes[i], @vLanes[j]], xS1[1], xS2[1], nOverlapDur ]
+						end
+					end
+				end
+			end
+		end
+
+		return xResult
+	end
+	# Returns, for each lane, the periods of the shared bounds that no span covers.
+	#
+	#   returns    a list of [ :Lane, :Uncovered ] pairs
+	#   note       it reads the spans stored in the lanes (see AddSpanToLane)
+	#   warning    a lane with no span at all answers an empty list, although all of it is uncovered;
+	#              this is how the lane's timeline answers (see stzTimeLine UncoveredPeriods)
+	#   see        CrossLaneOverlaps, Lane
+	def UncoveredPeriodsPerLane
+		xResult = []
+		nLen = Len(@vTimeLines)
+		for i = 1 to nLen
+			xUncovered = @vTimeLines[i].UncoveredPeriods()
+			xResult + [ [:lane, @vLanes[i]], [:uncovered, xUncovered] ]
+		end
+		return xResult
+	end
+	# Returns a text drawing of every lane, one after the other, each under its name with its table of dates.
+	#
+	#   returns    a text, empty when the set has no lane
+	#   note       each lane is drawn by its own timeline; nothing is printed or opened, so the text
+	#              can be written to a file; the drawing uses box characters and needs a console that
+	#              shows UTF-8
+	#   warning    the span bars of the lane drawing are known to run a few columns off (see
+	#              stzTimeLine ToString); the table of dates is right
+	#   see        ShowShort, ShowUncovered, VizFind, ShowXT
+	#@ aka  Visualization (Multi-Lane)
+	def Show
+		return this._drawLanes(:normal, "")
+	end
+	# Returns a text drawing of every lane under its name, without the tables of dates.
+	#
+	#   returns    a text, empty when the set has no lane
+	#   note       nothing is printed
+	#   see        Show
+	def ShowShort
+		return this._drawLanes(:short, "")
+	end
+	# Returns a text drawing of every lane under its name, drawn with the options given.
+	#
+	#   pxOptions   a list of [ key, value ] pairs read by the lane timelines: :Width, :Height,
+	#               :Highlight, :ShowTable and :TableType (:Statistical for a table of figures)
+	#   returns     a text, empty when the set has no lane
+	#   note        each lane is drawn from a copy, so the options leave the stored lanes as they were;
+	#               nothing is printed
+	#   see         Show, ShowShort
+	def ShowXT(pxOptions)
+		return this._drawLanes(:extended, pxOptions)
+	end
+	# Returns a text drawing of every lane under its name, the uncovered periods marked with slashes.
+	#
+	#   returns    a text, empty when the set has no lane
+	#   note       a lane that no gap leaves open is answered by the sentence that it is fully covered;
+	#              nothing is printed
+	#   warning    a lane with no span at all is answered by that same sentence, although nothing
+	#              covers it (the timeline's own answer)
+	#   see        Show, UncoveredPeriodsPerLane
+	def ShowUncovered
+		return this._drawLanes(:uncovered, "")
+	end
+	# Returns a text drawing of every lane under its name, the points or spans of one label marked.
+	#
+	#   pxLabel    the label to highlight, without regard to case, a point or a span of any lane
+	#   returns    a text; a lane with no such label is drawn as Show draws it
+	#   note       a label carried by a point of a lane is marked as a point there, otherwise as a
+	#              span; nothing is printed
+	#   see        Show
+	def VizFind(pxLabel)
+		return this._drawLanes(:highlight, pxLabel)
+	end
+		def VizFindQ(pxLabel)
+			this.VizFind(pxLabel)
+			return this
+		end
+	def _drawLanes(pxMode, pxParam)
+		tResult = ""
+		nLen = ring_len(@vTimeLines)
+		for i = 1 to nLen
+			if i > 1
+				tResult += Char(10) + Char(10)
+			end
+			tResult += "== " + @vLanes[i] + " ==" + Char(10)
+			if pxMode = :short
+				tResult += @vTimeLines[i].ToStringShort()
+			elseif pxMode = :uncovered
+				tResult += @vTimeLines[i].ToStringUncovered()
+			elseif pxMode = :extended
+				# a copy on purpose: the :Highlight and :Height options stay on the timeline they are given to
+				oLaneCopy = @vTimeLines[i]
+				tResult += oLaneCopy.ToStringXT(pxParam)
+			elseif pxMode = :highlight
+				tResult += this._drawLaneHighlighted(i, pxParam)
+			else
+				tResult += @vTimeLines[i].ToString()
+			end
+		end
+		return tResult
+	end
+	def _drawLaneHighlighted(nLane, pxLabel)
+		if not IsString(pxLabel)
+			StzRaise("Incorrect param type! pcLabel must be a string.")
+		end
+
+		tLabel = StzUpper(pxLabel)
+		if ring_len(@vTimeLines[nLane].FindPoint(tLabel)) > 0
+			return @vTimeLines[Floor(nLane)].VizFindMoments(tLabel)
+		end
+
+		# spans keep the case they were given, so the stored spelling is looked up
+		xSpans = @vTimeLines[nLane].Spans()
+		nLen = ring_len(xSpans)
+		for i = 1 to nLen
+			if StzUpper(xSpans[i][1]) = tLabel
+				return @vTimeLines[nLane].VizFindSpans(xSpans[i][1])
+			end
+		end
+
+		return @vTimeLines[nLane].ToString()
+	end
+	# Normalization (Delegated from stzTimeLine)
+
+	def _normalizeDateTime(pxDateTime)
+		# Was an empty stub ("// Copy from stzTimeLine's
+		# _normalizeDateTime") -- every call returned NULL, so init's
+		# @cGlobalStart and @cGlobalEnd both wound up empty and the
+		# class could not construct. Ported the impl from stzTimeLine.
+		tDateTime = ""
+
+		if IsString(pxDateTime)
+			tDateTime = Trim(pxDateTime)
+			if tDateTime = ""
+				StzRaise("Invalid format! Empty strings are not allowed for datevalue!")
+			end
+		else
+			tDateTime = new stzDateTime(pxDateTime).ToString()
+		end
+
+		if StzIsTrue(this._isTimeOnly(tDateTime))
+			StzRaise("Invalid format! Time specified without a date")
+		elseif StzIsTrue(this._isDateOnly(tDateTime))
+			tDateTime += " 00:00:00"
+		end
+
+		try
+			new stzDateTime(tDateTime)
+		catch
+			StzRaise("Invalid datetime format (" + tDateTime + ")!")
+		end
+
+		return tDateTime
+	end
+		def _isDateOnly(xDateTime)
+			# Was an empty stub. Ported from stzTimeLine.
+			if StzLen(xDateTime) = 10 and StzMid(xDateTime, 5, 1) = "-" and StzMid(xDateTime, 8, 1) = "-"
+				return 1
+			else
+				return 0
+			end
+		end
+		def _isTimeOnly(xDateTime)
+			# Was an empty stub. Ported from stzTimeLine.
+			if StzLen(xDateTime) = 8 and StzMid(xDateTime, 3, 1) = ":" and StzMid(xDateTime, 6, 1) = ":"
+				return 1
+			else
+				return 0
+			end
+		end
+	# Removes the first point of a lane that carries a label.
+	#
+	#   pxLane              the lane name, without regard to case
+	#   pxLabelOrDateTime   the label of the point to remove, without regard to case
+	#   returns             nothing; the lane changes
+	#   note                a label that no point carries changes nothing and raises nothing; the other
+	#                       lanes are not touched
+	#   warning             an unknown lane raises an error; a moment given instead of a label removes
+	#                       nothing, because the timeline removes by label only
+	#   see                 AddPointToLane
+	#@ aka  Other Delegated Methods (with lane param)
+	def RemovePointFromLane(pxLane, pxLabelOrDateTime)
+		nIndex = this._laneIndex(pxLane)
+		@vTimeLines[nIndex].RemovePoint(pxLabelOrDateTime)
+	end
+	# Gives a new name to the points of a lane that carry a label, and to its spans of that label.
+	#
+	#   pxLane       the lane name, without regard to case
+	#   pxLabel      the label to change, without regard to case
+	#   pxNewLabel   the new label, stored in upper case
+	#   returns      nothing; the lane changes
+	#   note         a label that nothing carries changes nothing and raises nothing; the other lanes
+	#                are not touched
+	#   warning      an unknown lane raises an error; a span added with a lowercase letter in its
+	#                label keeps its name, because the timeline compares span labels in upper case
+	#   see          AddPointToLane
+	def RenameLabelInLane(pxLane, pxLabel, pxNewLabel)
+		nIndex = this._laneIndex(pxLane)
+		@vTimeLines[nIndex].RenameLabel(pxLabel, pxNewLabel)
+	end
+	# Merges every lane into one stzTimeLine over the shared bounds, prefixing each label with its lane name.
+	#
+	#   pxStrategy   how to merge, an empty text or :MergeAll merges everything, and no other
+	#                strategy is read
+	#   returns      a stzTimeLine
+	#   note         a point KICKOFF of lane TEAM A becomes TEAM A-KICKOFF; the spans merge the same
+	#                way
+	#   see          Lane, Content
+	def ToTimeLine(pxStrategy)
+		if pxStrategy = ""
+			pxStrategy = :mergeall
+		end
+
+		# Merge all lanes into a single stzTimeLine
+		# Strategy: :MergeAll (combine points/spans with lane prefixes), :SelectLane = "Name", etc.
+		oMerged = new stzTimeLine(@tGlobalStart, @tGlobalEnd)
+		nLen = Len(@vTimeLines)
+		for i = 1 to nLen
+			vPoints = @vTimeLines[i].Points()
+			nPoints1Len = Len(vPoints)
+			for iLoopPoints1 = 1 to nPoints1Len
+				xP = vPoints[iLoopPoints1]
+				oMerged.AddPoint(@vLanes[i] + "-" + xP[1], xP[2])
+			end
+			xSpans = @vTimeLines[i].Spans()
+			nSpans1Len = Len(xSpans)
+			for iLoopSpans1 = 1 to nSpans1Len
+				xS = xSpans[iLoopSpans1]
+				oMerged.AddSpan(@vLanes[i] + "-" + xS[1], xS[2], xS[3])
+			end
+		end
+		return oMerged
+	end
+	# Empties every lane of its points and spans, keeping the lanes and the bounds.
+	#
+	#   returns    nothing; the lanes are emptied
+	#   see        RemoveLane, Lanes
+	def Clear
+		nLen = Len(@vTimeLines)
+		for i = 1 to nLen
+			@vTimeLines[i].Clear()
+		end
+	end
+	# Returns an independent set built from the same lane names and bounds, with their points, spans and blocks.
+	#
+	#   returns    a stzTimeLines whose lanes hold what these lanes hold
+	#   note       changing the copy, or the original afterwards, leaves the other as it was; use
+	#              Content to read everything
+	#   see        Content, Clear
+	def Copy
+		oCopy = new stzTimeLines(this.Content())  # Content() holds the init keys :Lanes, :Start and :End
+
+		nLen = ring_len(@vTimeLines)
+		for i = 1 to nLen
+			tLane = @vLanes[i]
+			oCopy.AddPointsToLane(tLane, @vTimeLines[i].Points())
+			oCopy.AddSpansToLane(tLane, @vTimeLines[i].Spans())
+
+			# blocks go in last: adding over a block is refused
+			xBlockedPoints = @vTimeLines[i].BlockedPoints()
+			nBlockedPoints = ring_len(xBlockedPoints)
+			for j = 1 to nBlockedPoints
+				oCopy.AddBlockedPointToLane(tLane, xBlockedPoints[j])
+			end
+
+			xBlockedSpans = @vTimeLines[i].BlockedSpans()
+			nBlockedSpans = ring_len(xBlockedSpans)
+			for j = 1 to nBlockedSpans
+				oCopy.AddBlockedSpanToLane(tLane, xBlockedSpans[j][1], xBlockedSpans[j][2], xBlockedSpans[j][3])
+			end
+		end
+
+		return oCopy
+	end
+end

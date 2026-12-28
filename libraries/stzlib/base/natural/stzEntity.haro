@@ -1,0 +1,517 @@
+
+func StzEntityQ(pxStr)
+	return new stzEntity(pxStr)
+end
+func IsEntity(xP)
+	try
+		new stzEntity(xP)
+		return 1
+	catch
+		return 0
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func @IsEntity(xP)
+		return IsEntity(xP)
+	end
+	func IsAnEntity(xP)
+		return IsEntity(xP)
+	end
+	func @IsAnEntity(xP)
+		return IsEntity(xP)
+	end
+	#>
+
+# Holds one named thing as a hash-list of properties: it always has a name, a type and a creation stamp, and answers questions about them.
+#
+# Build it from a hash-list such as [ :name = "Ana", :type = "person", :age = 30 ]. A missing name
+# becomes @noname and a missing type becomes undefined, and the created stamp is set to now.
+# Properties are read and set by name without regard to case, so Property("AGE") and Property("age")
+# are one property, and the @ method reads, sets one or sets several in a single door. Name and type
+# are single words that keep their case, but HasName and IsOfType compare without regard to case, so
+# Ana and ana are one name and Person and person are one type. IsEmpty is TRUE when nothing is held
+# beyond the name, the type and the creation stamp. ContainsPropertyOrValue tests a text as a
+# property name first and as a value second, and tests any other argument as a value only.
+#
+#   receiver   o1 = new stzEntity([ :name = "ana", :type = "person", :age = 30 ])
+#   example    ? o1.Property("AGE")
+#              #--> 30
+#              o1.SetProperty("city", "Niamey")
+#              ? o1.ContainsValue("Niamey")
+#              #--> 1
+#              ? o1.HasName("ANA")
+#              #--> 1
+#              ? @@(o1.Properties())
+#              #--> [ "name", "type", "age", "created", "city" ]
+#   see        stzHashList, stzObject
+class stzEntity from stzObject
+	@xEntity
+
+	# Builds an entity from a hash-list of properties, adding the name, the type and a creation stamp when they are missing.
+	#
+	#   pxEntity   a hash-list of properties, such as [ :name = "Ana", :type = "person", :age = 30 ]
+	#   returns    nothing; the object is built
+	#   note       name defaults to @noname and type to undefined; the list you pass is changed in
+	#              place, and the created stamp is always set to now, even if you gave one
+	#   warning    raises an error when the value is not a hash-list
+	#   see        Content, Name
+	def init(pxEntity)
+		if not ( IsList(pxEntity) and StzIsTrue(IsHashList(pxEntity)) )
+			StzRaise("Incorrect param type! paEntity mus tbe a hashlist.")
+		end
+
+		if not StzIsTrue(HasKey(pxEntity, "name"))
+			pxEntity + [ "name", "@noname" ]
+		end
+
+		if not StzIsTrue(HasKey(pxEntity, "type"))
+			pxEntity + [ "type", "undefined" ]
+		end
+
+		# Auto-add creation timestamp
+		if not StzIsTrue(HasKey(pxEntity, "created"))
+			pxEntity + [ "created", StzTimeStamp() ]
+		else
+			pxEntity[:created] = StzTimeStamp()
+		end
+
+		@xEntity = pxEntity
+	end
+	
+	# Returns the whole entity as its hash-list of properties, with name, type and created included.
+	#
+	#   returns    a hash-list
+	#   see        Properties, Values
+	def Content
+		return @xEntity
+	end
+		# Returns the whole entity, as Content does.
+		#
+		#   returns    a hash-list
+		#   see        Content
+		def Value
+			return Content()
+		end
+		def Entity
+			return this.Content()
+		end
+	# Returns the entity name, in the case it was given.
+	#
+	#   returns    a text; @noname when none was given
+	#   see        SetName, HasName
+	def Name
+		return this.Content()[:name]
+	end
+		# Sets the entity name to a single word, keeping its case.
+		#
+		#   pxName     the new name, one word
+		#   returns    nothing
+		#   warning    raises an error for a text of more than one word and for a value that is not
+		#              text
+		#   see        Name, HasName
+		def SetName(pxName)
+			if IsString(pxName) and StzIsTrue(@IsWord(pxName))
+				@xEntity[:name] = pxName
+			else
+				StzRaise("Invalid name! Must be a valid word.")
+			end
+		end
+	# Returns the entity type, in the case it was given.
+	#
+	#   returns    a text; undefined when none was given
+	#   see        SetType, IsOfType
+	def Type
+		return this.Content()[:type]
+	end
+		# Sets the entity type to a single word, keeping its case.
+		#
+		#   pxType     the new type, one word
+		#   returns    nothing
+		#   warning    raises an error for a text of more than one word and for a value that is not
+		#              text
+		#   see        Type, IsOfType
+		def SetType(pxType)
+			if IsString(pxType) and StzIsTrue(@IsWord(pxType))
+				@xEntity[:type] = pxType
+			else
+				StzRaise("Invalid type! Must be a valid word.")
+			end
+		end
+	# Returns the creation stamp, a date and time text set at construction.
+	#
+	#   returns    a text such as 09/10/2026 13:28:08
+	#   see        Copy
+	def Created
+		return @xEntity[:created]
+	end
+	# TRUE if the argument is a property name or a value of the entity.
+	#
+	#   pxPropOrVal   a property name, or a value to look for
+	#   returns      TRUE or FALSE
+	#   note         a text is tested as a property name first, then as a value; any other argument
+	#                is tested as a value only, since a property name is text, and never raises
+	#   see          ContainsProperty, ContainsValue
+	def ContainsPropertyOrValue(pxPropOrVal)
+		if IsString(pxPropOrVal)
+			if StzIsTrue(this.ContainsProperty(pxPropOrVal))
+				return 1
+			end
+		end
+
+		return this.ContainsValue(pxPropOrVal)
+	end
+		#< @FunctionAlternativeForms
+
+		def Contains@(pxPropOrVal)
+			return this.ContainsPropertyOrValue(pxPropOrVal)
+		end
+		def @Contains(pxPropOrVal)
+			return this.ContainsPropertyOrValue(pxPropOrVal)
+		end
+		def ContainsValueOrProperty(pxPropOrVal)
+			return this.ContainsPropertyOrValue(pxPropOrVal)
+		end
+		def ContainsPropOrVal(pxPropOrVal)
+			return this.ContainsPropertyOrValue(pxPropOrVal)
+		end
+		def ContainsValOrPrep(pxPropOrVal)
+			return this.ContainsPropertyOrValue(pxPropOrVal)
+		end
+	# TRUE if the entity has a property of that name.
+	#
+	#   pxProp     the property name, compared without regard to case
+	#   returns    TRUE or FALSE
+	#   warning    raises an error when the name is not a text
+	#   see        ContainsValue, FindProperty
+		#>
+	def ContainsProperty(pxProp)
+		if not IsString(pxProp)
+			StzRaise("Incorrect param type! pcProp must be a string.")
+		end
+
+		if StzIsTrue(HasKey(@xEntity, pxProp))
+			return 1
+		else
+			return 0
+		end
+	end
+	# TRUE if any property holds that value, name, type and created included.
+	#
+	#   pxValue     the value to look for, compared with its exact case
+	#   returns    TRUE or FALSE
+	#   see        ContainsProperty, Values
+	def ContainsValue(pxValue)
+		bResult = false
+		xThisEntity3 = this.Entity()
+		nThisEntity3Len = Len(xThisEntity3)
+		for iLoopThisEntity3 = 1 to nThisEntity3Len
+			xPair = xThisEntity3[iLoopThisEntity3]
+			if StzIsTrue(@AreEqual([ xPair[2], pxValue ]))
+				bResult = true
+				exit
+			end
+		end
+
+		return bResult
+	end
+	# Returns the value of a property.
+	#
+	#   pxProp     the property name, compared without regard to case
+	#   returns    the value, of any type
+	#   warning    raises an error for a property that does not exist and for a name that is not a
+	#              text
+	#   see        SetProperty, ContainsProperty
+	def Property(pxProp)
+		if not IsString(pxProp)
+			StzRaise("Incorrect param type! pcProp must be a string.")
+		end
+
+		pxProp = StzLower(pxProp)
+
+		if StzIsTrue(HasKey(@xEntity, pxProp))
+			return @xEntity[pxProp]
+		else
+			StzRaise("Inexistent property!")
+		end
+	end
+		def Prop(pxProp)
+			return this.Property(pxProp)
+		end
+	# Reads or sets properties in one door: a text reads one, a pair sets one, a list of pairs sets several.
+	#
+	#   xP         a property name to read, a [ name, value ] pair to set, or a list of such pairs
+	#              to set
+	#   returns    the value for a text; nothing for a pair or a list of pairs
+	#   warning    raises an error for any other kind of argument, and for an unknown property name
+	#   see        Property, SetProperty
+	def @(xP)
+		if IsString(xP)
+			return this.Property(xP)
+
+		elseif IsList(xP)
+			if Len(xP) = 2 and IsString(xP[1])
+				this.SetProperty(xP[1], xP[2])
+				return
+
+			elseif StzIsTrue(IsListOfPairs(xP))
+				nLen = Len(xP)
+				for i = 1 to nLen
+					this.SetProperty(xP[i][1], xP[i][2])
+				end
+				return
+			end
+		end
+
+		StzRaise("Incorrect param type! p must be a string or a pair of a string and on other value of any type.")
+	end
+
+	# Sets a property, adding it at the end when it is new.
+	#
+	#   pxProp     the property name, lower-cased before use
+	#   pxValue     the value, of any type
+	#   returns    nothing
+	#   warning    raises an error when the name is not a text
+	#   see        Property, RemoveProperty
+	def SetProperty(pxProp, pxValue)
+		if not IsString(pxProp)
+			StzRaise("Incorrect param type! pcProp must be a string.")
+		end
+
+		pxProp = StzLower(pxProp)
+		if StzIsTrue(HasKey(@xEntity, pxProp))
+			@xEntity[pxProp] = pxValue
+		else
+			@xEntity + [ pxProp, pxValue ]
+		end
+	end
+		# Sets a property, as SetProperty does, under a shorter name.
+		#
+		#   pxProp     the property name
+		#   pxValue     the value
+		#   returns    nothing
+		#   see        SetProperty
+		def SetProp(pxProp, pxValue)
+			this.SetProperty(pxProp, pxValue)
+		end
+		# Sets a property, as SetProperty does, in the symbol form.
+		#
+		#   pxProp     the property name
+		#   pxValue     the value
+		#   returns    nothing
+		#   see        SetProperty
+		def Set@(pxProp, pxValue)
+			this.SetProperty(pxProp, pxValue)
+		end
+		# Sets a property, as SetProperty does, in the other symbol form.
+		#
+		#   pxProp     the property name
+		#   pxValue     the value
+		#   returns    nothing
+		#   see        SetProperty
+		def @Set(pxProp, pxValue)
+			this.SetProperty(pxProp, pxValue)
+		end
+	# Returns the position of a property among the properties.
+	#
+	#   pxProp     the property name
+	#   returns    a number, 1 for the first; 0 when absent
+	#   note       name, type and created count too, so the position is not the position among your
+	#              own properties
+	#   warning    raises an error when the name is not a text
+	#   see        Properties, ContainsProperty
+	def FindProperty(pxProp)
+		if not IsString(pxProp)
+			StzRaise("Incorrect param type! pcProp must be a string.")
+		end
+
+		pxProp = StzLower(pxProp)
+		if not StzIsTrue(HasKey(@xEntity, pxProp))
+			return 0
+		else
+			nLen = Len(@xEntity)
+			for i = 1 to nLen
+				if @xEntity[i][1] = pxProp
+					return i
+				end
+			end
+		end
+	end
+		def FindProp(pxProp)
+			return this.FindProperty(pxProp)
+		end
+		def Find@(pxProp)
+			return this.FindProperty(pxProp)
+		end
+		def @Find(pxProp)
+			return this.FindProperty(pxProp)
+		end
+	# Removes one property from the entity by its name.
+	#
+	#   pxProp     the property name
+	#   returns    nothing
+	#   warning    raises an error for a property that does not exist and for a name that is not a
+	#              text
+	#   see        SetProperty, FindProperty
+	def RemoveProperty(pxProp)
+		if not IsString(pxProp)
+			StzRaise("Incorrect param type! pcProp must be a string.")
+		end
+
+		pxProp = StzLower(pxProp)
+		if StzIsTrue(HasKey(@xEntity, pxProp))
+			Del(@xEntity, this.FindProperty(pxProp))
+		else
+			StzRaise("Property does not exist!")
+		end
+	end
+		# Removes a property, as RemoveProperty does, under a shorter name.
+		#
+		#   pxProp     the property name
+		#   returns    nothing
+		#   see        RemoveProperty
+		def RemoveProp(pxProp)
+			this.RemoveProperty(pxProp)
+		end
+		# Removes a property, as RemoveProperty does, in the symbol form.
+		#
+		#   pxProp     the property name
+		#   returns    nothing
+		#   see        RemoveProperty
+		def Remove@(pxProp)
+			this.RemoveProperty(pxProp)
+		end
+		# Removes a property, as RemoveProperty does, in the other symbol form.
+		#
+		#   pxProp     the property name
+		#   returns    nothing
+		#   see        RemoveProperty
+		def @Remove(pxProp)
+			this.RemoveProperty(pxProp)
+		end
+	# Returns the property names, in order.
+	#
+	#   returns    a list of text, starting with those of name and type
+	#   see        Values, Size
+	def Properties
+		xResult = []
+		xThisEntity2 = this.Entity()
+		nThisEntity2Len = Len(xThisEntity2)
+		for iLoopThisEntity2 = 1 to nThisEntity2Len
+			xProp = xThisEntity2[iLoopThisEntity2]
+			xResult + xProp[1]
+		end
+		return xResult
+	end
+		# Returns the property names, as Properties does, under a shorter name.
+		#
+		#   returns    a list of text
+		#   see        Properties
+		def Props
+			return Properties()
+		end
+	# Returns the property values, in the order of the property names.
+	#
+	#   returns    a list of values
+	#   see        Properties, Content
+	def Values
+		return StzHashListQ( this.Content() ).Values()
+	end
+	# Tells whether the entity type is the given type, without regard to case.
+	#
+	#   pxType     the type to test; Person and person are one type, and so are accented capitals
+	#              and their small forms
+	#   returns    TRUE or FALSE; FALSE for a value that is not a text, and for a type that only
+	#              starts like the stored one
+	#   see        Type, SetType
+	def IsOfType(pxType)
+		if not IsString(pxType)
+			return 0
+		end
+
+		tStoredType = this.Type()
+		if not IsString(tStoredType)
+			return 0
+		end
+
+		if StrCmp( StzLower(tStoredType), StzLower(pxType) ) = 0
+			return 1
+		else
+			return 0
+		end
+	end
+	# Tells whether the entity name is the given name, without regard to case.
+	#
+	#   pxName     the name to test; Ana and ana are one name, and so are accented capitals and
+	#              their small forms
+	#   returns    TRUE or FALSE; FALSE for a value that is not a text, and for a name that only
+	#              starts like the stored one
+	#   see        Name, SetName
+	def HasName(pxName)
+		if not IsString(pxName)
+			return 0
+		end
+
+		tStoredName = this.Name()
+		if not IsString(tStoredName)
+			return 0
+		end
+
+		if StrCmp( StzLower(tStoredName), StzLower(pxName) ) = 0
+			return 1
+		else
+			return 0
+		end
+	end
+	# Returns a new entity with the same properties.
+	#
+	#   returns    a stzEntity
+	#   note       the copy is independent of the original; its created stamp is set to now
+	#   see        Content, Created
+	def Copy
+		return new stzEntity( this.Content() )
+	end
+	# Returns how many properties the entity holds, name, type and created included.
+	#
+	#   returns    a number; 3 at least
+	#   see        Properties, IsEmpty
+	def Size
+		return Len( this.Properties() )
+	end
+		def NumberOfProperties
+			return this.Size()
+		end
+	# Tells whether the entity holds nothing beyond its name, its type and its creation stamp.
+	#
+	#   returns    TRUE or FALSE; TRUE for a fresh entity built with a name and a type only, FALSE
+	#              once any other property is set, and TRUE again when that property is removed
+	#   note       name, type and created are the bookkeeping the entity always carries, and they do
+	#              not count, whatever the case of their keys
+	#   see        Size, RemoveProperty
+	def IsEmpty
+		nEmptyLen = ring_len(@xEntity)
+		for iEmpty = 1 to nEmptyLen
+			tEmptyKey = StzLower( @xEntity[iEmpty][1] )
+			if tEmptyKey != "name" and tEmptyKey != "type" and tEmptyKey != "created"
+				return 0
+			end
+		end
+
+		return 1
+	end
+	# Prints the entity name and type, then one line for each other property.
+	#
+	#   returns    nothing; it prints
+	#   see        Content, Properties
+	def Show
+		? "Entity: " + this.Name() + " (Type: " + this.Type() + ")"
+		xThisEntity1 = this.Entity()
+		nThisEntity1Len = Len(xThisEntity1)
+		for iLoopThisEntity1 = 1 to nThisEntity1Len
+			xProp = xThisEntity1[iLoopThisEntity1]
+			if xProp[1] != "name" and xProp[1] != "type"
+				? "  " + String(xProp[1]) + ": " + String(xProp[2])
+			end
+		end
+	end
+end

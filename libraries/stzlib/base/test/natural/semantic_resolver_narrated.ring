@@ -58,11 +58,11 @@ Scenario("Quoted values are never hijacked (provenance guard)")
 		o4.Result(), "change this")
 EndScenario()
 
-Scenario("$aSemanticOperations grows from the reflect harvest")
+Scenario("$vSemanticOperations grows from the reflect harvest")
 	Given("active-form verbs of stzString/stzList/stzNumber, arity <= 2, construct-and-verified")
 	StzGrowSemanticOperations()
 	Then("the operation table grew far beyond the ~17 hand-authored entries",
-		len($aSemanticOperations) > 1000, TRUE)
+		len($vSemanticOperations) > 1000, TRUE)
 	Then("grown verb 'flatten' resolves by exact method name",
 		StzResolveSemantic("flatten"), "METHOD_FLATTEN")
 	Then("grown verb 'removeduplicates' resolves",

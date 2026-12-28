@@ -1,0 +1,212 @@
+# http_h2.haro -- the frozen host guard of HTTP/2 in the http group, on haro.exe, on the loopback only (RUST-HTTP2-01)
+#
+# WHAT THIS IS. What stz_http does when an https server chooses HTTP/2: the request it writes, the answer it gives back,
+# the connection it keeps, and what it refuses. The expected values are the Zig library's own (libcurl 8.24 with
+# nghttp2, the shared stz_http), read from lib/http2.c, lib/http.c and lib/multi.c and taken from a run of that library
+# on these servers, before a line of the Rust's HTTP/2 was written.
+#
+# THE SERVERS are in http2_server.mjs, which also starts this file: Node's own HTTP/2 server, which is nghttp2, for the
+# scenes 1 to 3, and servers that write frames byte by byte for the scenes 4 and 5. A failed request counts against its
+# host, and ten in a row make the library refuse the host, so scene 5 asks a good page between two bad ones.
+#
+# REVISION 2 (2026-12-27). WHAT CHANGED: one assertion is added at the end of scene 3; the 106 are untouched. WHY: the Rust
+# gave a connection opened without the certificate check to a request that asks for it, over HTTP/1.1 too. The Zig, whose
+# answer is the expected value, never did.
+#
+# RUN, from this folder:
+#   STZ_HTTP_DLL=<library under test> STZ_OPENSSL=<openssl> node http2_server.mjs <haro.exe> http_h2.haro
+# The exit code is the number of assertions that failed or did not run.
+#
+# ASSERTION COUNT: 107
+
+$nPass = 0
+$nFail = 0
+$nExpected = 107
+$tDll = SysGet("STZ_HTTP_DLL")
+$tPorts = SysGet("STZ_H2_PORTS") + ","
+$tLf = Char(10)
+$tCrlf = Char(13) + Char(10)
+if $tDll = "" or not FExists($tDll) or Len($tPorts) < 9
+	? "GUARD CANNOT RUN: STZ_HTTP_DLL does not name a library, or http2_server.mjs did not start this file"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+
+? "scene 1: a page over HTTP/2"
+Chk("the page", Page("good", "/"), "200 ok")
+Chk("the version of the last request is 2", stzenginehttplastversion(), 2)
+Chk("the server was asked in HTTP/2", Page("good", "/version"), "200 2.0")
+Chk("the status line and the headers read as HTTP/1's do", Left(stzenginehttplastheaders(), 39), "HTTP/2 200 " + $tCrlf + "content-type: text/plain" + $tCrlf)
+Chk("...and end with an empty line", Right(stzenginehttplastheaders(), 4), $tCrlf + $tCrlf)
+tNo = Page("good", "/session")
+Chk("the connection is kept: two pages, one session", Page("good", "/session"), tNo)
+Chk("204 has no body", Page("good", "/204"), "204 ")
+Chk("304 has no body", Page("good", "/status/304"), "304 ")
+Chk("404 has its body", Page("good", "/status/404"), "404 s")
+Chk("HEAD: the status and no body", Ask(4, "good", "/", "", "", "", ""), "200 ")
+Chk("302 is followed", Page("good", "/to-root"), "200 ok")
+Chk("...both heads are given", Count(stzenginehttplastheaders(), "HTTP/2 "), 2)
+Chk("...and not followed when told", Ask(0, "good", "/to-root", "", "", "", $tLf + "followredirects=0"), "302 moved")
+Chk("a redirect without end stops", Page("good", "/loop") + stzenginehttplasterror(), "-1 GET failed: Number of redirects hit maximum amount")
+Chk("two cookies are two headers", Count(Heads("/cookies"), "set-cookie: "), 2)
+Chk("a gzipped body comes as it is", Len(Page("good", "/gzip")), 136)
+Chk("...and is read when encodings are asked for", Len(Ask(0, "good", "/gzip", "", "", "", $tLf + "acceptencoding=")), 100004)
+Chk("an early hint comes before the answer", Page("good", "/early"), "200 late")
+Chk("...its head is given too", Left(stzenginehttplastheaders(), 10), "HTTP/2 103")
+Chk("a trailer is given after the head", Count(Heads("/trailers"), $tCrlf + $tCrlf + "x-sum: 42"), 1)
+Chk("300 headers", Count(Heads("/many"), $tCrlf + "x-n"), 300)
+Chk("...the last with its value", Count(Heads("/many"), "x-n299: v299" + $tCrlf), 1)
+Chk("a header of 40,000 bytes, in several frames", Count(Heads("/long"), Copy("q", 40000) + $tCrlf), 1)
+
+? "scene 2: what a request says"
+tHost = "127.0.0.1:" + Port("good")
+Chk("a GET", Page("good", "/echo?a=1"), "200 :method: GET" + $tLf + ":scheme: https" + $tLf + ":authority: " + tHost + $tLf + ":path: /echo?a=1" + $tLf + "user-agent: Softanza-HTTP/2.0" + $tLf + "accept: */*" + $tLf + $tLf)
+tEcho = Ask(1, "good", "/echo", "X-One: 1" + $tLf + "TE: gzip, trailers" + $tLf + "Connection: close" + $tLf + "Upgrade: h9" + $tLf + "Accept:", "text/x", "hello", "")
+Chk("a POST: its method", Count(tEcho, ":method: POST" + $tLf), 1)
+Chk("...names are in small letters", Count(tEcho, $tLf + "x-one: 1" + $tLf), 1)
+Chk("...its type and length", Count(tEcho, $tLf + "content-type: text/x" + $tLf + "content-length: 5" + $tLf), 1)
+Chk("...of TE, only trailers is said", Count(tEcho, $tLf + "te: trailers" + $tLf), 1)
+Chk("...what belongs to HTTP/1's connection is not said", Count(tEcho, "connection") + Count(tEcho, "upgrade"), 0)
+Chk("...nor a header removed by its name", Count(tEcho, "accept"), 0)
+Chk("...its body", Right(tEcho, 7), $tLf + $tLf + "hello")
+Chk("a Host given is the authority", Count(Ask(0, "good", "/echo", "Host: a.example", "", "", ""), $tLf + ":authority: a.example" + $tLf), 1)
+Chk("...and is not said twice", Count(Ask(0, "good", "/echo", "Host: a.example", "", "", ""), "host: "), 0)
+Chk("a name and password", Count(Ask(0, "good", "/echo", "", "", "", $tLf + "userpwd=user:pass"), "authorization: Basic dXNlcjpwYXNz"), 1)
+Chk("PUT with a body", Right(Ask(2, "good", "/echo", "", "", "put", ""), 5), $tLf + $tLf + "put")
+Chk("a POST answered by 307 goes on as a POST", Count(Ask(1, "good", "/again", "", "", "x=1", ""), ":method: POST"), 1)
+Chk("...by 303, as a GET", Count(Ask(1, "good", "/see-echo", "", "", "x=1", ""), ":method: GET"), 1)
+
+? "scene 3: sizes, waiting, and other versions"
+# the numbers after the colon were worked out apart, in python: s = (s * 31 + byte) % 1000003
+tMega = Copy("0123456789", 100000)
+Chk("a body of 1,000,000 bytes is sent", Ask(1, "good", "/upload", "", "", tMega, ""), "200 1000000:424859")
+Chk("...to a server that takes 100 bytes at a time", Ask(1, "small", "/upload", "", "", Left(tMega, 20000), ""), "200 20000:847210")
+Chk("a server that keeps no header table reads the request", Count(Page("small", "/echo"), ":path: /echo"), 1)
+Chk("...the second one too", Count(Page("small", "/echo"), ":path: /echo"), 1)
+Chk("4,194,304 bytes are answered", Len(Page("good", "/big/4194304")), 4194308)
+Chk("...one more is not", Page("good", "/big/4194305") + stzenginehttplasterror(), "-2 response body exceeds output buffer")
+Chk("...and the next page is", Page("good", "/"), "200 ok")
+nT0 = Clock()
+Chk("an answer that takes too long", Wait("good", "/slow", 700) + stzenginehttplasterror(), "-1 GET failed: Timeout was reached")
+Chk("...ends in its time", (Clock() - nT0) / ClocksPerSecond() < 2, true)
+Chk("an answer before its body is read", Ask(1, "good", "/no-body-wanted", "", "", tMega, ""), "413 stop")
+Chk("a server that leaves is asked again on a new connection", Page("good", "/leave") + Page("good", "/"), "200 bye200 ok")
+Chk("a stream refused once is asked again", Page("good", "/refuse-first/g"), "200 taken")
+Chk("...refused each time, it fails", Page("good", "/refuse") + stzenginehttplasterror(), "-1 GET failed: Failure when receiving data from the peer")
+Chk("a stream reset with an error", Page("good", "/reset") + stzenginehttplasterror(), "-1 GET failed: Stream error in the HTTP/2 framing layer")
+Chk("a page that asks for HTTP/1.1 gets it", Page("good", "/old"), "200 over 1.1")
+Chk("...the version says so", stzenginehttplastversion(), 1)
+Chk("a server of HTTP/1.1 only", Page("one", "/version"), "200 1.1")
+Chk("a server that names no protocol", Page("none", "/"), "200 plain")
+Chk("the certificate is still checked", stzenginehttpget("https://127.0.0.1:" + Port("good") + "/") + stzenginehttplasterror(), "GET failed: SSL peer certificate or SSH remote key was not OK")
+Chk("...over HTTP/1.1 too, after a page asked without the check", Page("one", "/") + stzenginehttpget("https://127.0.0.1:" + Port("one") + "/") + stzenginehttplasterror(), "200 okGET failed: SSL peer certificate or SSH remote key was not OK")
+
+? "scene 4: right in unusual ways"
+Good("padded", "padding and a priority", "padded")
+Good("unknown", "frames and settings nobody knows", "ok")
+Good("pings", "500 pings before the answer", "ok")
+Good("pieces", "a head in three pieces", "ok")
+Chk("...its header", Count(stzenginehttplastheaders(), "x-a: b"), 1)
+Good("tiny", "a body one byte at a time", "letters")
+Good("huffman", "a coded header", "ok")
+Chk("...read as RFC 7541's own example", Count(stzenginehttplastheaders(), "x-h: www.example.com"), 1)
+Good("resize", "a header table emptied, grown and read", "ok")
+Chk("...one header said twice", Count(stzenginehttplastheaders(), "x-k: v"), 2)
+Good("push", "a page offered that nobody asked for", "ok")
+Good("resetfull", "a reset without error after the whole body", "full")
+Good("leftonce", "a server that leaves before reading the request", "ok")
+Good("newline", "a header value with a line end in it", "ok")
+Chk("...the value is dropped, not read as a header", Count(stzenginehttplastheaders(), "x-injected") + Count(stzenginehttplastheaders(), "x-a"), 0)
+Chk("...and the next header is kept", Count(stzenginehttplastheaders(), "x-b: 2"), 1)
+
+? "scene 5: wrong"
+Bad("noanswer", "the connection ends before any frame", "Failure when receiving data from the peer")
+Bad("leaves", "it ends after the settings", "Error in the HTTP2 framing layer")
+Bad("notframes", "an HTTP/1.1 answer where frames belong", "Error in the HTTP2 framing layer")
+Bad("upper", "a header name with a capital", "Stream error in the HTTP/2 framing layer")
+Bad("nostatus", "no status", "Weird server reply")
+Bad("twostatus", "two statuses", "Stream error in the HTTP/2 framing layer")
+Bad("latestatus", "a status after a header", "Weird server reply")
+Bad("badstatus", "a status that is not a number", "Stream error in the HTTP/2 framing layer")
+Bad("connection", "a Connection header", "Stream error in the HTTP/2 framing layer")
+Bad("chunked", "a Transfer-Encoding header", "Stream error in the HTTP/2 framing layer")
+Bad("short", "a body shorter than its length", "Stream error in the HTTP/2 framing layer")
+Bad("over", "a body longer than its length", "Stream error in the HTTP/2 framing layer")
+Bad("twolengths", "two lengths", "Stream error in the HTTP/2 framing layer")
+Bad("badindex", "an index past the table", "Error in the HTTP2 framing layer")
+Bad("zeroindex", "the index 0", "Error in the HTTP2 framing layer")
+Bad("hugeint", "a number that never ends", "Error in the HTTP2 framing layer")
+Bad("badhuffman", "a text coded with the end mark", "Error in the HTTP2 framing layer")
+Bad("bigtable", "a table larger than was allowed", "Error in the HTTP2 framing layer")
+Bad("bigframe", "a frame of 16,385 bytes", "Error in the HTTP2 framing layer")
+Bad("datafirst", "a body before its head", "Error in the HTTP2 framing layer")
+Bad("datazero", "a body on stream 0", "Error in the HTTP2 framing layer")
+Bad("zerowindow", "a window grown by 0", "Error in the HTTP2 framing layer")
+Bad("overwindow", "a window past 2^31 - 1", "Error in the HTTP2 framing layer")
+Bad("badpad", "padding longer than the frame", "Error in the HTTP2 framing layer")
+Bad("mixed", "a head cut by a body", "Error in the HTTP2 framing layer")
+Bad("badsettings", "settings of 5 bytes", "Error in the HTTP2 framing layer")
+Bad("otherstream", "an answer on a stream nobody opened", "Error in the HTTP2 framing layer")
+Bad("cut", "the connection ends inside a body", "Transferred a partial file")
+Bad("cutlength", "the same, with the length known", "Transferred a partial file")
+Bad("resetlate", "a stream reset inside its body", "Stream error in the HTTP/2 framing layer")
+Bad("shutdown", "a server that leaves with an error", "Stream error in the HTTP/2 framing layer")
+Bad("bomb", "12 KB of head that stand for 48 MB", "Failure when receiving data from the peer")
+Bad("endless", "a head that never ends", "Failure when receiving data from the peer")
+Chk("and the library goes on", Page("good", "/"), "200 ok")
+
+nNotRun = $nExpected - $nPass - $nFail
+? "http_h2: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " did not run, of " + String($nExpected)
+Shutdown($nFail + nNotRun)
+
+# ---- the scaffolding ------------------------------------------------------------------------------------------------------
+
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + Left(String(xGot), 300) + "], wanted [" + Left(String(xWant), 300) + "]"
+	end
+	FFlush(stdout)
+end
+
+func Port(tName)
+	nAt = SubStr("," + $tPorts, "," + tName + "=")
+	tRest = SubStr($tPorts, nAt + Len(tName) + 1, 6)
+	return Left(tRest, SubStr(tRest, ",") - 1)
+end
+
+# a request to one of the servers: its status, a space and its body
+func Ask(nMethod, tName, tPath, tHeads, tType, tBody, tOpts)
+	tGot = stzenginehttprequestex(nMethod, "https://127.0.0.1:" + Port(tName) + tPath, tHeads, tType, tBody, 3000, 6000, "verifyssl=0" + tOpts)
+	return String(stzenginehttplaststatus()) + " " + tGot
+end
+
+func Page(tName, tPath)
+	return Ask(0, tName, tPath, "", "", "", "")
+end
+
+func Wait(tName, tPath, nMs)
+	tGot = stzenginehttprequestex(0, "https://127.0.0.1:" + Port(tName) + tPath, "", "", "", 3000, nMs, "verifyssl=0")
+	return String(stzenginehttplaststatus()) + " " + tGot
+end
+
+func Heads(tPath)
+	tGot = Page("good", tPath)
+	return stzenginehttplastheaders()
+end
+
+func Count(tIn, tPart)
+	return (Len(tIn) - Len(SubStr(tIn, tPart, ""))) / Len(tPart)
+end
+
+func Good(tName, tWhat, tWant)
+	Chk(tWhat, Page(tName, "/"), "200 " + tWant)
+end
+
+func Bad(tName, tWhat, tWant)
+	tGood = Page("good", "/")
+	Chk(tWhat, Page(tName, "/") + stzenginehttplasterror(), "-1 GET failed: " + tWant)
+end

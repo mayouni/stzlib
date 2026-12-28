@@ -452,14 +452,31 @@ class stzGraph from stzObject
 			StzRaise("Incorrect Id! pcNodeId must be one string without spaces nor new lines.")
 		end
 
-		nLen = Len(@xNodes)
-		for i = 1 to nLen
-			xNode = @xNodes[i]
-			if xNode["id"] = StzLower(pxNodeId)
-				return xNode
-			end
+		nAt = this._NodeAt(StzLower(pxNodeId))
+		if nAt > 0
+			return @xNodes[nAt]
 		end
 		StzRaise("Node '" + pxNodeId + "' does not exist!")
+	end
+	# The position of the node with that lowercase id, or 0. The index answers and the node it names is
+	# checked, so a list changed behind the index still answers right, from a scan.
+	def _NodeAt(ptId)
+		this._EnsureNodeIndex()
+		nLen = Len(@xNodes)
+		if @nNodeIdx != 0
+			nAt = StzEngineHashMapGetInt(@nNodeIdx, ptId)
+			if nAt > 0 and nAt <= nLen
+				if @xNodes[nAt][:id] = ptId
+					return nAt
+				end
+			end
+		end
+		for i = 1 to nLen
+			if @xNodes[i][:id] = ptId
+				return i
+			end
+		end
+		return 0
 	end
 		def NodeById(pxNodeId)
 			return this.Node(pxNodeId)
@@ -519,7 +536,8 @@ class stzGraph from stzObject
 			return
 		end
 
-		for iNi = 1 to nNiLen
+		# from the end: of two nodes given one id by SetNodes, the first is the one answered
+		for iNi = nNiLen to 1 step -1
 			StzEngineHashMapPutInt(@nNodeIdx, @xNodes[iNi][:id], iNi)
 		end
 
@@ -1551,11 +1569,21 @@ class stzGraph from stzObject
 			StzRaise("Incorrect Id! pcToNodeId must be one string without spaces.")
 		end
 
+		tFrom = StzLower(pxFromNodeId)
+		tTo = StzLower(pxToNodeId)
+		this._EnsureEdgeIndex()
 		nLen = Len(@xEdges)
+		if @nEdgeIdx != 0
+			nAt = StzEngineHashMapGetInt(@nEdgeIdx, tFrom + Char(1) + tTo)
+			if nAt > 0 and nAt <= nLen
+				if @xEdges[nAt][:from] = tFrom and @xEdges[nAt][:to] = tTo
+					return @xEdges[nAt]
+				end
+			end
+		end
 		for i = 1 to nLen
-			xEdge = @xEdges[i]
-			if xEdge["from"] = StzLower(pxFromNodeId) and xEdge["to"] = StzLower(pxToNodeId)
-				return xEdge
+			if @xEdges[i][:from] = tFrom and @xEdges[i][:to] = tTo
+				return @xEdges[i]
 			end
 		end
 		StzRaise("Inexistant edge!")
@@ -1635,7 +1663,7 @@ class stzGraph from stzObject
 			return
 		end
 
-		for iEi = 1 to nEiLen
+		for iEi = nEiLen to 1 step -1
 			StzEngineHashMapPutInt(@nEdgeIdx,
 				@xEdges[iEi]["from"] + Char(1) + @xEdges[iEi]["to"], iEi)
 		end

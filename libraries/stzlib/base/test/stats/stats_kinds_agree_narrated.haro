@@ -1,0 +1,120 @@
+# STATISTICS, CHARTS AND SOLVERS ANSWER THE SAME WHATEVER THE KIND OF THE NUMBERS THEY ARE GIVEN. Run from inside test/stats:
+#   STZ_ENGINE_DIR=<engine> haro stats_kinds_agree_narrated.haro
+#
+# Haro keeps whole numbers (4), exact decimals (2.5) and floats (2.5f) apart. One data set, one chart, one cleaning job
+# and one linear programme are run with the numbers as written, then with the same numbers as floats, and must answer
+# the same. The last scenarios hold what stopped, or answered wrongly, before base/stats became .haro files.
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+$bSkFloat = false
+
+# One number as the round asks for it: as written, or as a float
+func Sk(pxV)
+	if $bSkFloat  return Float(pxV)  end
+	return pxV
+end
+
+func SkData
+	return [ Sk(2), Sk(4), Sk(4), Sk(4.5), Sk(5), Sk(5.25), Sk(7), Sk(9) ]
+end
+
+func SkDataSetSaid
+	oSet = new stzDataSet(SkData())
+	oOther = new stzDataSet([ Sk(3), Sk(5), Sk(1.5), Sk(9), Sk(4), Sk(8), Sk(2.25), Sk(6) ])
+	return @@([ oSet.Mean(), oSet.Median(), oSet.StandardDeviation(), oSet.Quartiles(), oSet.Percentile(Sk(62.5)),
+		oSet.Outliers(), oSet.CorrelationWith(oOther), oSet.Insights() ])
+end
+
+func SkChartSaid
+	xV = [ [ "Jan", Sk(34) ], [ "Feb", Sk(58.5) ], [ "Mar", Sk(47) ] ]
+	return new stzBarPlot(xV).ToString() + new stzHBarPlot(xV).ToString() + new stzHistogram(SkData()).ToString() +
+		new stzScatterPlot([ [ Sk(1.5), Sk(4.25) ], [ Sk(2), Sk(9) ] ]).ToString() + new stzSurfacePlot(xV).ToString()
+end
+
+func SkSolverSaid
+	oLin = new stzLinearSolver()
+	oLin.addVariable("x", Sk(0), Sk(4))
+	oLin.addVariable("y", Sk(0), Sk(6.5))
+	oLin.addConstraint("x + y", "<=", Sk(5))
+	oLin.addConstraint("x + 3*y", "<=", Sk(12.5))
+	oLin.maximize("3*x + 2.5*y")
+	oLin.solve("simplex")
+	return @@([ oLin.solution(), oLin.objectiveValue() ])
+end
+
+func SkWranglerSaid
+	oWr = new stzDataWrangler([ [ "Ann", Sk(31), Sk(2.5) ], [ "Bob", Sk(25), "" ], [ "Ann", Sk(31), Sk(2.5) ] ], [ "name", "age", "Score one" ])
+	oWr.ExecutePlan("clean", false)
+	return @@(oWr.GetData())
+end
+
+# Both rounds of one question
+func SkBoth(tWhich)
+	xSaid = []
+	for iRound = 1 to 2
+		$bSkFloat = (iRound = 2)
+		switch tWhich
+		case "set"
+			xSaid + SkDataSetSaid()
+		case "chart"
+			xSaid + SkChartSaid()
+		case "solver"
+			xSaid + SkSolverSaid()
+		case "wrangler"
+			xSaid + SkWranglerSaid()
+		end
+	end
+	$bSkFloat = false
+	return xSaid
+end
+
+Scenario("One question, asked with decimals and with floats, has one answer")
+xSet = SkBoth("set")
+Then("a data set: mean to insights", xSet[2], xSet[1])
+xChart = SkBoth("chart")
+Then("five charts, character for character", xChart[2], xChart[1])
+xSolver = SkBoth("solver")
+Then("a linear programme solved by the simplex method", xSolver[2], xSolver[1])
+xWrangler = SkBoth("wrangler")
+Then("a table cleaned", xWrangler[2], xWrangler[1])
+EndScenario()
+
+Scenario("The answers themselves")
+oSet = new stzDataSet(SkData())
+Then("the mean", StzRoundText(oSet.Mean()), "5.09")
+Then("the median", StzNumbersAreEqual(oSet.Median(), 4.75), true)
+Then("a condition read from a text", oSet._EvaluateCondition("Mean > 3.5"), 1)
+Then("one that does not hold", oSet._EvaluateCondition("Mean < 1"), 0)
+EndScenario()
+
+Scenario("The coefficient of a variable, read by evaluating the expression")
+oCo = new stzCoeffExtractor([ "x", "y", "z" ])
+Then("5 of x", StzNumbersAreEqual(oCo.extract("5*x + 3*y - 2*z", "x"), 5), true)
+Then("minus 2 of z", StzNumbersAreEqual(oCo.extract("5*x + 3*y - 2*z", "z"), -2), true)
+Then("an eighth", StzNumbersAreEqual(oCo.extract("x/8 + y/4", "x"), 0.125), true)
+Then("a number with an exponent", StzNumbersAreEqual(oCo.extract("2e1*x + y", "x"), 20), true)
+Then("a slope, where the expression is no line", StzIsLess(StzAbsOf(StzMinus(oCo.extract("pow(x, 2) + max(y, z)", "x"), 20)), 0.01), true)
+oCo.BraceEnd()
+Then("the display precision is put back", StzCurrentRound(), 2)
+Then("only arithmetic is a formula", @@([ StzIsArithmeticFormula("2 * _aEv_[1]"), StzIsArithmeticFormula("system(1)") ]), "[ 1, 0 ]")
+EndScenario()
+
+Scenario("A chart of decimals is drawn as a picture, which stopped before")
+xV = [ [ "Jan", 34 ], [ "Feb", 58.5 ], [ "Mar", 47 ] ]
+Then("columns", Left(new stzBarPlot(xV).ToSVG([]), 4), "<svg")
+Then("bars", Left(new stzHBarPlot(xV).ToSVG([]), 4), "<svg")
+Then("areas", Left(new stzSurfacePlot(xV).ToSVG([]), 4), "<svg")
+Then("points", Left(new stzScatterPlot([ [ 1.5, 4.25 ], [ 2, 9 ], [ 3.5, 2 ] ]).ToSVG([]), 4), "<svg")
+EndScenario()
+
+Scenario("Dates and column names in a table, which stopped before")
+oWr = new stzDataWrangler([ [ "Ann", 31, "2024/3/7" ] ], [ "name", "age", "date of birth" ])
+Then("a date is told from a text", @@([ StzIsTrue(oWr._IsDate("2024/3/7")), StzIsTrue(oWr._IsDate("Ann")) ]), "[ 1, 0 ]")
+xProfile = oWr.GetDataProfile()
+Then("the profile of the table counts its rows", xProfile[:rows], 1)
+Then("a column name loses its spaces", oWr._CleanHeaderName("date of birth"), "date_of_birth")
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)

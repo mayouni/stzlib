@@ -49,17 +49,54 @@ Scenario("a fault tree's cut sets")
 	Then("the gates give the same", SipNear(oF.TopProbability(), 0.069), true)
 EndScenario()
 
-Scenario("the library's own files")
-	xFiles = [ "number/stzMatrix.haro", "number/stzRandom.haro", "graph/stzFaultTree.haro", "graph/stzGraphPlanner.haro",
-		"graph/stzDiagram.haro", "graph/stzMathDiagram.haro", "list/stzList.haro", "list/stzGrid.haro",
-		"list/stzListWalker.haro", "common/stzSplitter.haro", "meta/stzSelfDoc.haro", "string/stzString.haro" ]
+Scenario("the core number class")
+	oN1 = new stkNumber(10.5)
+	oN1.Substruct(2.25)
+	Then("10.5 less 2.25 leaves 8.25", oN1.Content(), 8.25)
+	oN1.Substract("0.25")
+	Then("a number given as text is taken away too", SipNear(oN1.Content(), 8), true)
+EndScenario()
+
+# every .haro file under a folder whose code takes away with the short form; notes and quoted texts do not count
+func SipShortForms(tFolder)
 	xFound = []
-	for i = 1 to Len(xFiles)
-		if Len(StzFind(" " + "-= ", ring_read("../../" + xFiles[i]))) > 0
-			xFound + xFiles[i]
+	xItems = Dir(tFolder)
+	for i = 1 to Len(xItems)
+		tPath = tFolder + "/" + xItems[i][1]
+		if xItems[i][2] = 1
+			if xItems[i][1] != "test" and xItems[i][1] != "doc" and Left(xItems[i][1], 1) != "."
+				xMore = SipShortForms(tPath)
+				for j = 1 to Len(xMore)
+					xFound + xMore[j]
+				end
+			end
+		elseif Right(tPath, 5) = ".haro"
+			$nSipRead++
+			tText = ring_read(tPath)
+			if ring_substr1(tText, "-" + "= ") > 0
+				xLines = Str2List(tText)
+				for j = 1 to Len(xLines)
+					tLine = Trim(StzReplace(xLines[j], Char(9), " "))
+					nAt = ring_substr1(tLine, " -" + "= ")
+					if nAt > 0 and Left(tLine, 1) != "#" and ring_substr1(Left(tLine, nAt), Char(34)) = 0 and ring_substr1(tLine, "<") = 0
+						xFound + (tPath + ":" + String(j))
+					end
+				end
+			end
 		end
 	end
-	Then("none takes away with the short form", @@(xFound), "[ ]")
+	return xFound
+end
+
+Scenario("the library's own files")
+	$nSipRead = 0
+	xFound = SipShortForms("../..")
+	Then("the whole of base was read", $nSipRead > 200, true)
+	Then("no file of base takes away with the short form", @@(xFound), "[ ]")
+	$nSipRead = 0
+	xFound = SipShortForms("../../../core")
+	Then("the whole of core was read", $nSipRead > 20, true)
+	Then("no file of core does", @@(xFound), "[ ]")
 EndScenario()
 
 Summary()

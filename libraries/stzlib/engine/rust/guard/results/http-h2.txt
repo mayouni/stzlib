@@ -1,0 +1,37 @@
+RUST-HTTP2-01, stz_http with HTTP/2, 2026-12-27, haro 0.97
+library: sha256 c698f2debb7fc7fafb0af317a8e42614ef1a3454d8091588e5b642f1c61ad72d, 1513984 bytes
+
+== the Rust
+http_h2.haro:
+http_h2: 107 passed, 0 failed, 0 did not run, of 107
+
+== the shared Zig
+http_h2.haro:
+http_h2: 107 passed, 0 failed, 0 did not run, of 107
+
+http_guard.haro on the Rust: 283 of 283; unit tests: 23 of 23, 400,000 damaged conversations among them
+
+== 23 library programs, exit code / failed lines
+network_52_http_engine_narrated.ring zig 0/0 rust 0/0
+network_53_stzhttpclient_engine_narrated.ring zig 0/0 rust 0/0
+network_55_http_parallel_narrated.ring zig 0/0 rust 0/0
+network_56_http_hardening_narrated.ring zig 0/0 rust 0/0
+network_63_http_pool_narrated.ring zig 0/0 rust 0/0
+network_64_http_timeouts_engine_narrated.ring zig 0/0 rust 0/0
+network_67_histogram_narrated.ring zig 0/0 rust 0/0
+network_69_pool_drain_narrated.ring zig 0/0 rust 0/0
+network_70_tracecontext_narrated.ring zig 0/0 rust 0/0
+network_71_http2_narrated.ring zig 0/0 rust 0/0
+network_72_http_features_narrated.ring zig 0/0 rust 0/0
+network_73_http_loopback_narrated.ring zig 0/0 rust 0/0
+reactive_51_reactive_harness_narrated.ring zig 0/0 rust 0/0
+reactive_60_reaxis_on_reactor_narrated.ring zig 0/0 rust 0/0
+reactive_62_reactor_https_narrated.ring zig 0/0 rust 0/0
+security_credential_broker_narrated.haro zig 0/0 rust 0/0
+security_domain_manifest_narrated.ring zig 0/0 rust 0/0
+security_exposure_responder_narrated.ring zig 0/0 rust 0/0
+security_found_credential_narrated.haro zig 0/0 rust 0/0
+security_vault_http_narrated.ring zig 0/0 rust 0/0
+system_http_port_narrated.ring zig 0/0 rust 0/0
+system_payments_live_adapter_narrated.ring zig 1/3 rust 1/3
+system_service_delivery_narrated.ring zig 0/0 rust 0/0

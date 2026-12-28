@@ -17,6 +17,11 @@ mod cookies;
 #[allow(dead_code)]
 #[path = "../../http/src/decode.rs"]
 mod decode;
+#[allow(dead_code)]
+#[path = "../../http/src/h2.rs"]
+mod h2;
+#[path = "../../http/src/hpack.rs"]
+mod hpack;
 #[path = "../../http/src/loopback.rs"]
 mod loopback;
 

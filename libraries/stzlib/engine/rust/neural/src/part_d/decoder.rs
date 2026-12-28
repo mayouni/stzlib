@@ -788,12 +788,10 @@ pub fn forward_decode_x(g: &mut Gen, ids: &[i32], embd: Option<&[f32]>) -> bool 
     let threads = if n_new > 1 { g.threads_many } else { g.threads_one };
     // SAFETY: a graph of the pool's context, planned for `threads` threads with no threadpool.
     let mut plan = unsafe { g::ggml_graph_plan(graph, threads, std::ptr::null_mut()) };
-    let mut work: Vec<u8> = Vec::new();
+    let Some(mut work) = crate::ggml_mem::zeroed::<u8>(plan.work_size) else {
+        return false;
+    };
     if plan.work_size > 0 {
-        if work.try_reserve_exact(plan.work_size).is_err() {
-            return false;
-        }
-        work.resize(plan.work_size, 0);
         plan.work_data = work.as_mut_ptr();
     }
     // SAFETY: the graph and its plan, with a work buffer of the plan's size alive for the call.

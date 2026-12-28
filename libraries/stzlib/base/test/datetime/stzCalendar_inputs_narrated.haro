@@ -1,0 +1,41 @@
+# WHAT A CALENDAR CAN BE MADE FROM, AND ASKED WITH. Run from inside test/datetime on haro.exe:
+#   STZ_ENGINE_DIR=<engine> haro stzCalendar_inputs_narrated.haro
+#
+# A calendar is made from a month written as text, from a quarter, or from two dates; and a day is given to it as text
+# or as a stzDate object. Before 2026-12-28 the month text "2024-10" stopped the program, a stzDate object given to a
+# calendar was answered for today's date, and StzEndOfWeek stopped at every call. The answers are held here against
+# dates that can be read on any printed calendar. The clock is frozen on Wednesday 15 April 2026.
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+StzFreezeClock("2026-04-15 10:00:00")
+
+Scenario("a calendar made from a month or a quarter written as text")
+	oCal = new stzCalendar("2024-10")
+	Then("October 2024 starts on its first day", oCal.Start(), "2024-10-01")
+	Then("... and ends on the 31st", oCal.End_(), "2024-10-31")
+	Then("it has 31 days", oCal.TotalDays(), 31)
+	oCal = new stzCalendar("2024-02")
+	Then("February of a leap year ends on the 29th", oCal.End_(), "2024-02-29")
+	oCal = new stzCalendar("2024-Q4")
+	Then("the last quarter starts in October", oCal.Start(), "2024-10-01")
+	Then("... and ends with the year", oCal.End_(), "2024-12-31")
+EndScenario()
+
+Scenario("a day given as a stzDate object is that day, not today")
+	oWeek = new stzCalendar([ "2024-10-07", "2024-10-13" ])
+	Then("the object and the text get the same answer", @@(oWeek.DateInfo(new stzDate("2024-10-09"))), @@(oWeek.DateInfo("2024-10-09")))
+	Then("the hours are those of the day asked for", oWeek.AvailableHoursOn(new stzDate("2024-10-09"))[1], "2024-10-09 09:00:00")
+	oYear = new stzCalendar(2025)
+	oYear.GoTo(new stzDate("2024-02-29"))
+	Then("GoTo moves a year calendar to the year of the object", oYear.Start(), "2024-01-01")
+EndScenario()
+
+Scenario("the week around the frozen day")
+	Then("it starts on Monday the 13th", StzStartOfWeek(), "13/04/2026")
+	Then("it ends on Sunday the 19th", StzEndOfWeek(), "19/04/2026")
+EndScenario()
+
+StzUnfreezeClock()
+Summary()
+Shutdown($nZstFail)

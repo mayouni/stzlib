@@ -960,12 +960,10 @@ unsafe fn compute(ctx: *mut g::GgmlContext, out: *mut g::GgmlTensor) -> bool {
         }
         g::ggml_build_forward_expand(graph, out);
         let mut plan = g::ggml_graph_plan(graph, 4, std::ptr::null_mut());
-        let mut wbuf: Vec<u8> = Vec::new();
+        let Some(mut wbuf) = crate::ggml_mem::zeroed::<u8>(plan.work_size) else {
+            return false;
+        };
         if plan.work_size > 0 {
-            if wbuf.try_reserve_exact(plan.work_size).is_err() {
-                return false;
-            }
-            wbuf.resize(plan.work_size, 0);
             plan.work_data = wbuf.as_mut_ptr();
         }
         let _ = g::ggml_graph_compute(graph, &raw mut plan);

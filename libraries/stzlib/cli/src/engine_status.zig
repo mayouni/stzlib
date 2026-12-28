@@ -208,7 +208,7 @@ pub const domains = [_]Domain{
     .{
         .name = "datetime",
         .engine_module = "engine/src/datetime.zig",
-        .ring_class = "base/datetime/stzDate.ring",
+        .ring_class = "base/datetime/stzDate.haro",
         .bridge = "engine/src/ring_bridge_datetime.zig",
         .engine_fns = 50,
         .ring_methods_bridged = 40,

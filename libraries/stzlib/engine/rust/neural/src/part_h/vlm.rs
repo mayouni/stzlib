@@ -545,10 +545,8 @@ unsafe fn compute_into(graph: *mut g::GgmlCgraph, galloc: g::ggml_gallocr_t, n_t
             return Err("OutOfMemory");
         }
         let mut plan = g::ggml_graph_plan(graph, n_threads, std::ptr::null_mut());
-        let mut work: Vec<u8> = Vec::new();
+        let mut work = crate::ggml_mem::zeroed::<u8>(plan.work_size).ok_or("OutOfMemory")?;
         if plan.work_size > 0 {
-            work.try_reserve_exact(plan.work_size).map_err(|_| "OutOfMemory")?;
-            work.resize(plan.work_size, 0);
             plan.work_data = work.as_mut_ptr();
         }
         if g::ggml_graph_compute(graph, &raw mut plan) != g::GGML_STATUS_SUCCESS {

@@ -222,7 +222,7 @@ pub fn last_version() -> i32 {
 }
 
 pub fn engine_version() -> String {
-    format!("{} (stz_http: Rust std::net, HTTP/1.1 over TCP)", client::USER_AGENT)
+    format!("{} (stz_http: Rust std::net, HTTP/1.1 and HTTP/2 over TCP)", client::USER_AGENT)
 }
 
 // ---- the parallel GET --------------------------------------------------------------------------------------------------------

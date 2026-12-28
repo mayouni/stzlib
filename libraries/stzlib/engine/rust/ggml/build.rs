@@ -14,6 +14,13 @@
 // its dependents ask for, so stz_matrix and stz_neural are built in separate cargo invocations (each lands in its own
 // folder of the target directory): built together, stz_matrix would get llamafile's products.
 //
+// The feature `two-levels` (stz_neural only, SUBSTRATE-CPU-SPEED-01) compiles the files of src/ggml-cpu, ggml's
+// arithmetic, a second time for x86-64-v3 (AVX2, FMA, F16C). Every name those objects define is then given the prefix
+// `stz_v3_` in the object file itself (`rename_defined`), the C++ templates and inline functions included: two
+// functions of one name would let the linker keep the v3 one for both, and a processor without AVX2 would stop on it.
+// The rest of ggml calls into those files by one name, ggml_backend_cpu_reg, and the crate by two, ggml_graph_plan and
+// ggml_graph_compute: src/level.rs chooses a copy for those two, once, by what the processor has.
+//
 // Before anything is compiled, the layout lib.rs declares is checked against the headers: a C file of _Static_asserts
 // (the size and every field offset of struct ggml_tensor, ggml_init_params, ggml_cplan, gguf_init_params and
 // ggml_type_traits, and the value of every constant lib.rs declares) is compiled (and its object left aside). lib.rs asserts the
@@ -26,7 +33,7 @@
 // constructor run at load (build.zig's note: "ctor-independent per-global patches", vendor/ggml/NOTICE), and a Rust
 // cdylib on gnullvm runs them anyway.
 //
-// The driver below the line is stz_asp's, unchanged.
+// The driver below the line is stz_asp's, with the second level added.
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
@@ -124,6 +131,7 @@ fn main() {
     let includes: Vec<PathBuf> =
         ["include", "src", "src/ggml-cpu", "src/ggml-cpu/arch/x86"].iter().map(|i| g.join(i)).collect();
     let tiny = std::env::var_os("CARGO_FEATURE_LLAMAFILE").is_some();
+    let two = std::env::var_os("CARGO_FEATURE_TWO_LEVELS").is_some();
     check_target("ggml");
     check_layout(&includes);
 
@@ -134,6 +142,7 @@ fn main() {
     let mut parts = vec![
         Part {
             compiler: "cc",
+            fast: false,
             flags: &cflags,
             files: files(&[
                 "src/ggml.c",
@@ -143,9 +152,10 @@ fn main() {
                 "src/ggml-cpu/arch/x86/quants.c",
             ]),
         },
-        Part { compiler: "cc", flags: if tiny { &cflags_tiny } else { &cflags }, files: files(&["src/ggml-cpu/ggml-cpu.c"]) },
+        Part { compiler: "cc", fast: false, flags: if tiny { &cflags_tiny } else { &cflags }, files: files(&["src/ggml-cpu/ggml-cpu.c"]) },
         Part {
             compiler: "c++",
+            fast: false,
             flags: &cxxflags,
             files: files(&[
                 "src/ggml.cpp",
@@ -170,9 +180,22 @@ fn main() {
         },
     ];
     if tiny {
-        parts.push(Part { compiler: "c++", flags: &cxxflags, files: files(&["src/ggml-cpu/llamafile/sgemm.cpp"]) });
+        parts.push(Part { compiler: "c++", fast: false, flags: &cxxflags, files: files(&["src/ggml-cpu/llamafile/sgemm.cpp"]) });
+    }
+    if two {
+        let kernels: Vec<Part> = parts
+            .iter()
+            .map(|p| Part {
+                compiler: p.compiler,
+                fast: true,
+                flags: p.flags,
+                files: p.files.iter().filter(|f| f.components().any(|c| c.as_os_str() == "ggml-cpu")).cloned().collect(),
+            })
+            .collect();
+        parts.extend(kernels);
     }
     println!("cargo::rerun-if-env-changed=CARGO_FEATURE_LLAMAFILE");
+    println!("cargo::rerun-if-env-changed=CARGO_FEATURE_TWO_LEVELS");
     build("ggml", &[g], &includes, &parts);
 }
 
@@ -199,16 +222,21 @@ fn check_layout(includes: &[PathBuf]) {
     wait(c, "the layout check of lib.rs against ggml's headers");
 }
 
-// ---- the driver: the same in stz_asp, stz_highs and stz_z3 --------------------------------------------------------------
+// ---- the driver: stz_asp's, stz_highs' and stz_z3's, with a part's `fast` added ------------------------------------------
 
 /// rustc's target of a C++-backed crate, and zig's name for the same ABI: mingw-w64 over the UCRT (RUSTPORT-CPP-01).
 const RUST_TARGET: &str = "x86_64-pc-windows-gnullvm";
 const TARGET: &str = "x86_64-windows-gnu";
 const CPU: &str = "x86_64_v2";
+/// The second level's CPU, and what the names its objects define begin with.
+const FAST_CPU: &str = "x86_64_v3";
+const FAST_PREFIX: &str = "stz_v3_";
 
 /// Files compiled by one compiler ("cc" or "c++") with one set of flags.
 struct Part<'a> {
     compiler: &'a str,
+    /// compiled for FAST_CPU, its defined names given FAST_PREFIX
+    fast: bool,
     flags: &'a [&'a str],
     files: Vec<PathBuf>,
 }
@@ -264,7 +292,7 @@ fn build(name: &str, roots: &[PathBuf], includes: &[PathBuf], parts: &[Part]) {
     println!("cargo::rerun-if-env-changed=STZ_ZIG");
     let obj_dir = out.join(format!("{name}-obj"));
     std::fs::create_dir_all(&obj_dir).expect("object folder");
-    let base: Vec<String> = [String::from("-target"), String::from(TARGET), format!("-mcpu={CPU}"), String::from("-O2"), prefix_map()]
+    let base: Vec<String> = [String::from("-target"), String::from(TARGET), String::from("-O2"), prefix_map()]
         .into_iter()
         .chain(includes.iter().map(|i| format!("-I{}", i.display())))
         .collect();
@@ -272,7 +300,7 @@ fn build(name: &str, roots: &[PathBuf], includes: &[PathBuf], parts: &[Part]) {
     let stamp = obj_dir.join("flags.txt");
     let mut flags_now = base.join("\n");
     for p in parts {
-        flags_now.push_str(&format!("\n[{}] {}", p.compiler, p.flags.join(" ")));
+        flags_now.push_str(&format!("\n[{} {}] {}", p.compiler, if p.fast { FAST_CPU } else { CPU }, p.flags.join(" ")));
     }
     if std::fs::read_to_string(&stamp).ok().as_deref() != Some(flags_now.as_str()) {
         let _ = std::fs::remove_dir_all(&obj_dir);
@@ -280,11 +308,19 @@ fn build(name: &str, roots: &[PathBuf], includes: &[PathBuf], parts: &[Part]) {
         std::fs::write(&stamp, &flags_now).expect("flags stamp");
     }
     let mut objs = Vec::new();
+    let mut fast_objs = Vec::new();
     let mut running: Vec<(Child, String)> = Vec::new();
     for p in parts {
         for src in &p.files {
-            let obj = obj_dir.join(object_name(roots, src));
-            objs.push(obj.clone());
+            let obj = if p.fast {
+                let obj = obj_dir.join(format!("v3_{}", object_name(roots, src)));
+                fast_objs.push(obj.clone());
+                obj
+            } else {
+                let obj = obj_dir.join(object_name(roots, src));
+                objs.push(obj.clone());
+                obj
+            };
             if let (Some(o), Some(s)) = (modified(&obj), modified(src))
                 && o >= s
             {
@@ -293,6 +329,7 @@ fn build(name: &str, roots: &[PathBuf], includes: &[PathBuf], parts: &[Part]) {
             let child = Command::new(zig())
                 .arg(p.compiler)
                 .args(&base)
+                .arg(format!("-mcpu={}", if p.fast { FAST_CPU } else { CPU }))
                 .args(p.flags)
                 .arg("-c")
                 .arg(src)
@@ -310,6 +347,7 @@ fn build(name: &str, roots: &[PathBuf], includes: &[PathBuf], parts: &[Part]) {
     for (c, what) in running {
         wait(c, &what);
     }
+    objs.extend(rename_defined(&fast_objs));
     let archive = out.join(format!("lib{name}.a"));
     let _ = std::fs::remove_file(&archive);
     // a response file: the objects' paths pass the length of one command line
@@ -324,6 +362,72 @@ fn build(name: &str, roots: &[PathBuf], includes: &[PathBuf], parts: &[Part]) {
     // -lc++ means its own libc++, built for the target and CPU of the link; the Rust standard library already asks for
     // -lunwind, which zig cc reads as its own libunwind the same way
     println!("cargo::rustc-link-lib=c++");
+}
+
+/// Copies COFF objects with FAST_PREFIX before every external name that one of them defines, wherever the set defines or
+/// uses it. A name none of them defines (the C runtime, libc++, the rest of ggml) stays as it is, so it is shared.
+fn rename_defined(objs: &[PathBuf]) -> Vec<PathBuf> {
+    const SYMBOL: usize = 18;
+    const EXTERNAL: u8 = 2;
+    const WEAK_EXTERNAL: u8 = 105;
+    let u32_at = |b: &[u8], at: usize| u32::from_le_bytes(b[at..at + 4].try_into().expect("four bytes")) as usize;
+    /// One external symbol: where its record starts, its name, and whether this object defines it.
+    struct Name {
+        at: usize,
+        name: Vec<u8>,
+        defined: bool,
+    }
+    let mut files = Vec::new();
+    let mut defined = std::collections::HashSet::new();
+    for path in objs {
+        let b = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        assert!(b.len() > 20 && b[..2] == [0x64, 0x86], "{}: not a plain x86-64 COFF object", path.display());
+        let table = u32_at(&b, 8);
+        let count = u32_at(&b, 12);
+        let strings = table + count * SYMBOL;
+        assert_eq!(strings + u32_at(&b, strings), b.len(), "{}: the string table is not last", path.display());
+        let mut names = Vec::new();
+        let mut i = 0;
+        while i < count {
+            let at = table + i * SYMBOL;
+            let class = b[at + 16];
+            if class == EXTERNAL || class == WEAK_EXTERNAL {
+                let raw = if b[at..at + 4] == [0; 4] { &b[strings + u32_at(&b, at + 4)..] } else { &b[at..at + 8] };
+                let name = raw.split(|c| *c == 0).next().unwrap_or_default().to_vec();
+                // a weak definition could be kept from either level; clang makes none for this target
+                assert!(class != WEAK_EXTERNAL, "{}: {} is weak", path.display(), String::from_utf8_lossy(&name));
+                // a section number, or a size in no section (a common symbol)
+                let here = b[at + 12..at + 14] != [0, 0] || u32_at(&b, at + 8) != 0;
+                if here {
+                    defined.insert(name.clone());
+                }
+                names.push(Name { at, name, defined: here });
+            }
+            i += 1 + usize::from(b[at + 17]);
+        }
+        files.push((path, b, strings, names));
+    }
+    assert!(files.is_empty() || !defined.is_empty(), "the second level defines nothing");
+    let mut out = Vec::new();
+    for (path, mut b, strings, names) in files {
+        for n in names {
+            if !n.defined && !defined.contains(&n.name) {
+                continue;
+            }
+            let offset = u32::try_from(b.len() - strings).expect("a string table under 4 GB");
+            b.extend_from_slice(FAST_PREFIX.as_bytes());
+            b.extend_from_slice(&n.name);
+            b.push(0);
+            b[n.at..n.at + 4].fill(0);
+            b[n.at + 4..n.at + 8].copy_from_slice(&offset.to_le_bytes());
+        }
+        let size = u32::try_from(b.len() - strings).expect("a string table under 4 GB");
+        b[strings..strings + 4].copy_from_slice(&size.to_le_bytes());
+        let to = path.with_extension("renamed.o");
+        std::fs::write(&to, &b).unwrap_or_else(|e| panic!("{}: {e}", to.display()));
+        out.push(to);
+    }
+    out
 }
 
 /// The engine folder, written as `engine` in every source path the C compiler records (an assert's `__FILE__`), so a

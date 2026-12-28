@@ -652,112 +652,360 @@ class stzKnowledgeGraph from stzGraph
 	#  QUERY INTERFACE  #
 	#-------------------#
 
-	# Answers a pattern [ subject, predicate, object ]: the matching names for one variable, name pairs for two, 1 or 0 when none is a variable.
+	# Answers a pattern [ subject, relation, object ]: the names that fit its variable, or 1 or 0 when it has none.
 	#
-	#   pxPattern   A pattern [ subject, predicate, object ]; a subject or object starting with ? is
-	#               a variable.
-	#   returns     a list of names or of pairs, or 1 or 0
-	#   note        a variable starts with ?; the predicate cannot be a variable; in a pattern
-	#               without variable the predicate must be written in lowercase
-	#   see         QueryPath, Facts, Prove
+	#   pxPattern   A pattern [ subject, relation, object ]; a part starting with ? is a variable, and
+	#               each of the three can be one.
+	#   returns     1 or 0 without a variable; a list of names for one variable; for more, a list of
+	#               rows with one name per variable, in the order the variables are written
+	#   example     ? @@( o1.Query([ "Dog", "?how", "?what" ]) )
+	#               #--> [ [ "is-a", "Animal" ], [ "eats", "Meat" ] ]
+	#   note        case is ignored; a variable written twice stands for one thing, so
+	#               [ "?x", "eats", "?x" ] asks who eats itself; a lone ? is a new variable each
+	#               time; a relation is answered in lowercase
+	#   warning     a relation or a name the graph does not know answers [ ] like one without a match;
+	#               QueryXT tells the two apart
+	#   see         QueryXT, QueryPath, Prove
 	def Query(pxPattern)
-		# Pattern: ["?x", :IsA, "Animals"] or ["Dogs", :Eats, "?what"]
-		# stzGraph stores edge :from / :to / :label all lowercased
-		# for case-insensitive matching; bound terms here have to
-		# be lowercased before comparing so the user-facing pattern
-		# (which uses the original casing) still matches.
-
-		tSubject = pxPattern[1]
-		tPredicate = pxPattern[2]
-		tObject = pxPattern[3]
-
-		xResults = []
-		xEdges = this.Edges()
-		nLen = Len(xEdges)
-
-		bSubjVar = (IsString(tSubject) and StzLeft(tSubject, 1) = "?")
-		bObjVar = (IsString(tObject) and StzLeft(tObject, 1) = "?")
-
-		# Lowercase any bound terms once, up front. StzLower is codepoint-aware
-		# (byte lower() doesn't fold multibyte case, so a 'Café' fact wouldn't
-		# match a 'CAFÉ' query).
-		tSubjLow = ""
-		if IsString(tSubject) and not bSubjVar
-			tSubjLow = StzLower(tSubject)
-		end
-		tObjLow = ""
-		if IsString(tObject) and not bObjVar
-			tObjLow = StzLower(tObject)
-		end
-		tPredLow = tPredicate
-		if IsString(tPredicate)
-			tPredLow = StzLower(tPredicate)
-		end
-
-		if bSubjVar and bObjVar
-			# Both variables: return all subject-object pairs for predicate.
-			# Convert IDs back to original-case node labels.
-			for i = 1 to nLen
-				if xEdges[i][:label] = tPredLow
-					tFromLab = this.Node(xEdges[i][:from])[:label]
-					tToLab   = this.Node(xEdges[i][:to])[:label]
-					xResults + [ tFromLab, tToLab ]
-				end
-			end
-
-		elseif bSubjVar
-			for i = 1 to nLen
-				if xEdges[i][:to] = tObjLow and xEdges[i][:label] = tPredLow
-					tFromLab = this.Node(xEdges[i][:from])[:label]
-					if StzFindFirst(tFromLab, xResults) = 0
-						xResults + tFromLab
-					end
-				end
-			end
-
-		elseif bObjVar
-			for i = 1 to nLen
-				if xEdges[i][:from] = tSubjLow and xEdges[i][:label] = tPredLow
-					tToLab = this.Node(xEdges[i][:to])[:label]
-					if StzFindFirst(tToLab, xResults) = 0
-						xResults + tToLab
-					end
-				end
-			end
-			
-		else
-			# Both bound - check existence
-			if StzIsTrue(this.EdgeExists(tSubject, tObject))
-				xEdge = this.Edge(tSubject, tObject)
-				if xEdge[:label] = tPredicate
-					return 1
-				end
-			end
-			return 0
-		end
-		
-		return xResults
+		return this.QueryPath([ pxPattern ])
 	end
-	# Answers the first pattern of a list of patterns and ignores the rest, so it is no multi-step query yet.
+	# Answers a pattern like Query, and reports which of its names the graph does not know, each with the nearest known one.
 	#
-	#   pvvPatterns   A list of patterns, each [ subject, predicate, object ].
-	#   returns       the answer of the first pattern, as Query gives it; [ ] for an empty list
-	#   note          the binding of a variable across patterns is not implemented
-	#   see           Query
+	#   pxPattern   A pattern [ subject, relation, object ]; a part starting with ? is a variable.
+	#   returns     a hash list [ :answers, :variables, :unknown, :why ], as QueryPathXT gives it
+	#   example     ? o1.QueryXT([ "?x", "eatz", "Meat" ])[:why]
+	#               #--> No fact uses the relation 'eatz'. Did you mean 'eats'?
+	#   see         Query, QueryPathXT
+	def QueryXT(pxPattern)
+		return this.QueryPathXT([ pxPattern ])
+	end
+	# Answers several patterns together: a variable written in more than one stands for the same thing in all of them.
+	#
+	#   pvvPatterns   A list of patterns, each [ subject, relation, object ], in any order.
+	#   returns       1 or 0 without a variable; a list of names for one variable in all; for more, a
+	#                 list of rows with one name per variable, in the order the variables are first
+	#                 written; [ ] for an empty list
+	#   example       ? @@( o1.QueryPath([ [ "?x", "is-a", "Animal" ], [ "?x", "eats", "?food" ] ]) )
+	#                 #--> [ [ "Dog", "Meat" ] ]
+	#   note          patterns that share no variable answer every combination; a question with more
+	#                 than 1,000,000 answers raises an error
+	#   see           Query, QueryPathXT
 	def QueryPath(pvvPatterns)
-		# Multi-hop: [["?x", :IsA, "Animals"], ["?x", :Eats, "?food"]]
-		
 		if Len(pvvPatterns) = 0
 			return []
 		end
-		
-		# Execute first pattern
-		xResults = this.Query(pvvPatterns[1])
-		
-		# For multi-pattern queries, would need variable binding logic
-		# Basic implementation returns first pattern results
-		
-		return xResults
+		vAsked = this._AskParts(pvvPatterns)
+		return this._AskAnswers(vAsked, this._AskRows(vAsked))
+	end
+	# Answers several patterns together like QueryPath, and reports what the graph does not know.
+	#
+	#   pvvPatterns   A list of patterns, each [ subject, relation, object ], in any order.
+	#   returns       a hash list: :answers as QueryPath gives them; :variables, their names in the
+	#                 order of a row; :unknown, one [ :name, :kind, :nearest ] for each name the graph
+	#                 does not know, where the kind is "relation" or "entity" and the nearest is ""
+	#                 when none is close; and :why, the reason in words when nothing is answered, else ""
+	#   example       vSaid = o1.QueryPathXT([ [ "?x", "is-a", "Animal" ], [ "?x", "eatz", "?food" ] ])
+	#                 ? @@( vSaid[:unknown] )
+	#                 #--> [ [ [ "name", "eatz" ], [ "kind", "relation" ], [ "nearest", "eats" ] ] ]
+	#   note          a relation is known when a fact uses it or a law is declared for it
+	#   see           QueryPath, QueryXT, ConstrainRelation
+	def QueryPathXT(pvvPatterns)
+		if Len(pvvPatterns) = 0
+			return [ [:answers, []], [:variables, []], [:unknown, []], [:why, "Nothing was asked."] ]
+		end
+		vAsked = this._AskParts(pvvPatterns)
+		vRows = this._AskRows(vAsked)
+		vUnknown = this._AskUnknown(vAsked[1])
+		tWhy = ""
+		if Len(vRows) = 0
+			nMany = Len(vUnknown)
+			for i = 1 to nMany
+				if i > 1
+					tWhy += " "
+				end
+				if vUnknown[i][:kind] = "relation"
+					tWhy += "No fact uses the relation '" + vUnknown[i][:name] + "'."
+				else
+					tWhy += "The graph does not know '" + vUnknown[i][:name] + "'."
+				end
+				if vUnknown[i][:nearest] != ""
+					tWhy += " Did you mean '" + vUnknown[i][:nearest] + "'?"
+				end
+			end
+			if nMany = 0
+				tWhy = "Every name is known, and no recorded fact fits."
+			end
+		end
+		return [ [:answers, this._AskAnswers(vAsked, vRows)], [:variables, vAsked[2]],
+			[:unknown, vUnknown], [:why, tWhy] ]
+	end
+	# --- how a question is answered ------------------------------------------------------
+	# Patterns as [ patterns, variables, relation flags ]: each part of a pattern is [ n, "" ] for the variable
+	# numbered n and [ 0, name ] for a fixed name, in lowercase as the graph keeps its ids.
+	def _AskParts(pvvPatterns)
+		vParts = []
+		vNames = []
+		vIsRelation = []
+		nLone = 0
+		nMany = Len(pvvPatterns)
+		for i = 1 to nMany
+			if not IsList(pvvPatterns[i])
+				StzRaise("Can't ask: a pattern is a list of three parts, [ subject, relation, object ].")
+			end
+			if Len(pvvPatterns[i]) != 3
+				StzRaise("Can't ask: a pattern is a list of three parts, [ subject, relation, object ].")
+			end
+			vOne = []
+			for j = 1 to 3
+				tPart = StzLower(String(pvvPatterns[i][j]))
+				if Left(tPart, 1) != "?"
+					vOne + [ 0, tPart ]
+				else
+					if tPart = "?"
+						nLone++
+						tPart = "? " + String(nLone)
+					end
+					nAt = ring_find(vNames, tPart)
+					if nAt = 0
+						vNames + tPart
+						vIsRelation + 0
+						nAt = Len(vNames)
+					end
+					if j = 2
+						vIsRelation[nAt] = 1
+					end
+					vOne + [ nAt, "" ]
+				end
+			end
+			vParts + vOne
+		end
+		return [ vParts, vNames, vIsRelation ]
+	end
+	# The facts one pattern fits by itself, as [ subject, relation, object ], in the order they were added.
+	def _AskFits(pvOne)
+		vFits = []
+		bS = pvOne[1][1] = 0
+		bP = pvOne[2][1] = 0
+		bO = pvOne[3][1] = 0
+		tS = pvOne[1][2]
+		tP = pvOne[2][2]
+		tO = pvOne[3][2]
+		bSP = pvOne[1][1] > 0 and pvOne[1][1] = pvOne[2][1]
+		bSO = pvOne[1][1] > 0 and pvOne[1][1] = pvOne[3][1]
+		bPO = pvOne[2][1] > 0 and pvOne[2][1] = pvOne[3][1]
+		nMany = Len(@xEdges)
+		for i = 1 to nMany
+			if (not bP or @xEdges[i][:label] = tP) and (not bS or @xEdges[i][:from] = tS) and
+			   (not bO or @xEdges[i][:to] = tO)
+				vFact = [ @xEdges[i][:from], @xEdges[i][:label], @xEdges[i][:to] ]
+				if (not bSP or vFact[1] = vFact[2]) and (not bSO or vFact[1] = vFact[3]) and
+				   (not bPO or vFact[2] = vFact[3])
+					vFits + vFact
+				end
+			end
+		end
+		return vFits
+	end
+	# Every way to fit all the patterns at once, as rows of ids, one column a variable. A pattern is met with the
+	# rows found before it through a table of the variables they share, so each is read once and not once a row.
+	def _AskRows(pvAsked)
+		vParts = pvAsked[1]
+		nVars = Len(pvAsked[2])
+		vBlank = []
+		vBound = []
+		for i = 1 to nVars
+			vBlank + ""
+			vBound + 0
+		end
+		vRows = []
+		vRows + vBlank
+		nMany = Len(vParts)
+		vDone = []
+		for i = 1 to nMany
+			vDone + 0
+		end
+		for nStep = 1 to nMany
+			# the next pattern: the first that shares a variable with those met, or else the first left
+			nNext = 0
+			bShares = false
+			for i = 1 to nMany
+				if vDone[i] = 0 and not bShares
+					for j = 1 to 3
+						if vParts[i][j][1] > 0
+							if vBound[vParts[i][j][1]] = 1
+								bShares = true
+							end
+						end
+					end
+					if bShares or nNext = 0
+						nNext = i
+					end
+				end
+			end
+			vDone[nNext] = 1
+			vOne = vParts[nNext]
+			vFits = this._AskFits(vOne)
+			vShared = []
+			vFresh = []
+			for j = 1 to 3
+				if vOne[j][1] > 0
+					if vBound[vOne[j][1]] = 1
+						vShared + j
+					else
+						vFresh + j
+					end
+				end
+			end
+			nFits = Len(vFits)
+			nShared = Len(vShared)
+			nFresh = Len(vFresh)
+			# the fits that have one key are chained, the first of them found in the table
+			nTable = StzEngineHashMapNew()
+			vAfter = []
+			for i = 1 to nFits
+				vAfter + 0
+			end
+			for i = nFits to 1 step -1
+				tKey = ""
+				for j = 1 to nShared
+					tKey += vFits[i][vShared[j]] + Char(1)
+				end
+				vAfter[i] = StzEngineHashMapGetInt(nTable, tKey)
+				StzEngineHashMapPutInt(nTable, tKey, i)
+			end
+			vMore = []
+			nMore = 0
+			nRows = Len(vRows)
+			for i = 1 to nRows
+				tKey = ""
+				for j = 1 to nShared
+					tKey += vRows[i][vOne[vShared[j]][1]] + Char(1)
+				end
+				nFit = StzEngineHashMapGetInt(nTable, tKey)
+				while nFit > 0
+					nMore++
+					if nMore > 1000000
+						StzEngineHashMapFree(nTable)
+						StzRaise("Can't answer: this question has more than 1,000,000 answers. Give its patterns a variable in common, or name one more part.")
+					end
+					vRow = vRows[i]
+					for j = 1 to nFresh
+						vRow[vOne[vFresh[j]][1]] = vFits[nFit][vFresh[j]]
+					end
+					vMore + vRow
+					nFit = vAfter[nFit]
+				end
+			end
+			StzEngineHashMapFree(nTable)
+			vRows = vMore
+			for j = 1 to nFresh
+				vBound[vOne[vFresh[j]][1]] = 1
+			end
+		end
+		return vRows
+	end
+	# Rows of ids as the caller sees them: 1 or 0, names, or rows of names, an entity spelled as first written.
+	def _AskAnswers(pvAsked, pvvRows)
+		nVars = Len(pvAsked[2])
+		nRows = Len(pvvRows)
+		if nVars = 0
+			if nRows > 0
+				return 1
+			end
+			return 0
+		end
+		vAnswers = []
+		for i = 1 to nRows
+			vRow = pvvRows[i]
+			for j = 1 to nVars
+				if pvAsked[3][j] = 0
+					nAt = this._NodeAt(vRow[j])
+					if nAt > 0
+						vRow[j] = @xNodes[nAt][:label]
+					end
+				end
+			end
+			if nVars > 1
+				vAnswers + vRow
+			elseif ring_find(vAnswers, vRow[1]) = 0
+				vAnswers + vRow[1]
+			end
+		end
+		return vAnswers
+	end
+	# The fixed names of a question the graph does not know, each once.
+	def _AskUnknown(pvParts)
+		vUnknown = []
+		vSeen = []
+		vRelations = this._KnownRelations()
+		nMany = Len(pvParts)
+		for i = 1 to nMany
+			for j = 1 to 3
+				tName = pvParts[i][j][2]
+				tKind = "entity"
+				if j = 2
+					tKind = "relation"
+				end
+				if pvParts[i][j][1] = 0 and ring_find(vSeen, tKind + " " + tName) = 0
+					vSeen + (tKind + " " + tName)
+					if j = 2
+						if ring_find(vRelations, tName) = 0
+							vUnknown + [ [:name, tName], [:kind, tKind], [:nearest, this._NearestName(tName, vRelations)] ]
+						end
+					elseif this._NodeAt(tName) = 0
+						vUnknown + [ [:name, tName], [:kind, tKind], [:nearest, this._NearestName(tName, this.NodesIds())] ]
+					end
+				end
+			end
+		end
+		return vUnknown
+	end
+	# Every relation a fact uses or the ontology declares, in lowercase, each once.
+	def _KnownRelations
+		vKnown = []
+		nTable = StzEngineHashMapNew()
+		nMany = Len(@xEdges)
+		for i = 1 to nMany
+			if not StzIsTrue(StzEngineHashMapHasKey(nTable, @xEdges[i][:label]))
+				StzEngineHashMapPutInt(nTable, @xEdges[i][:label], 1)
+				vKnown + @xEdges[i][:label]
+			end
+		end
+		nMany = Len(@vOntology)
+		for i = 1 to nMany
+			tName = StzLower(String(@vOntology[i][:property]))
+			if not StzIsTrue(StzEngineHashMapHasKey(nTable, tName))
+				StzEngineHashMapPutInt(nTable, tName, 1)
+				vKnown + tName
+			end
+		end
+		StzEngineHashMapFree(nTable)
+		return vKnown
+	end
+	# The known name nearest to one that is not known: one letter away from three letters on, two from five on; else "".
+	def _NearestName(ptName, pvtKnown)
+		nLetters = StzLen(ptName)
+		if nLetters < 3
+			return ""
+		end
+		nBest = 2
+		if nLetters >= 5
+			nBest = 3
+		end
+		tBest = ""
+		nName = StzEngineString(ptName)
+		nMany = Len(pvtKnown)
+		for i = 1 to nMany
+			nKnown = StzEngineString(pvtKnown[i])
+			nAway = StzEngineStringLevenshteinDistance(nName, nKnown)
+			StzEngineStringFree(nKnown)
+			if nAway < nBest
+				nBest = nAway
+				tBest = pvtKnown[i]
+			end
+		end
+		StzEngineStringFree(nName)
+		return tBest
 	end
 	#-------------------#
 	#  ENTITY ANALYSIS  #

@@ -9,7 +9,7 @@
 # doublons" and its Arabic equivalent both land on METHOD_REMOVEDUPLICATES,
 # a verb no hand ever added to the dictionary.
 #
-# French and Arabic packs ship in natural/stzNaturalLangData.ring; any
+# French and Arabic packs ship in natural/stzNaturalLangData.haro; any
 # language can be added the same way at runtime, no code, no loads.
 # (Test descriptions stay ASCII; French/Arabic live in the code strings.)
 

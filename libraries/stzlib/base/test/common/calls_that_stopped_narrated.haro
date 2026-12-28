@@ -54,5 +54,11 @@ Scenario("a workflow file keeps its hours")
 	Then("the total is a number", IsNumber(oW.TotalDuration()), true)
 EndScenario()
 
+Scenario("the characters whose name holds a word")
+	xNames = CharsNamesContaining("SNOWMAN")
+	Then("the search answers names", Len(xNames) > 0, true)
+	Then("... and SNOWMAN is one of them, without its code", StzFindCS("SNOWMAN", xNames, true) != [], true)
+EndScenario()
+
 Summary()
 Shutdown($nZstFail)

@@ -141,8 +141,8 @@ Failures (all confirmed real findings, not parser artefacts):
 | 08 pr (ToStringXT showcase) | library drift | Several `ToHuman()` formatter outputs changed |
 | 09 task_timer | flaky / non-deterministic | Tests measured real-time elapsed seconds; expected "14 seconds" cannot pass reliably |
 | 11 project_time_estimation | library drift | `ToHuman()` returns "2 weeks" for 14-day duration; doc expects "14 days" |
-| 16 adding_more_patterns_to_tohuman | library drift | Global `$aDurationPatterns` renamed or restructured |
-| 17 customising_unit_names | library drift | Global `$aUnitNames` renamed or restructured |
+| 16 adding_more_patterns_to_tohuman | library drift | Global `$vDurationPatterns` renamed or restructured |
+| 17 customising_unit_names | library drift | Global `$vUnitNames` renamed or restructured |
 
 Skips (06, 07) had narrative blocks with no `#-->` markers — they
 were demos rather than assertions.

@@ -33,7 +33,9 @@
 # WHAT THIS PARSER REFUSES, and why that is the point: any document carrying a
 # DOCTYPE or an ENTITY declaration is rejected outright. That closes XXE and
 # entity expansion BY CONSTRUCTION -- the most common way an XML reader turns into
-# a file-disclosure primitive. It also means no DTD/XSD validation, no XPath, no
+# a file-disclosure primitive. Refused too is a text two readers could take in two
+# ways: a closing tag of another name, a second root, text outside the root, an
+# attribute given twice. A signature must not depend on who reads it. It also means no DTD/XSD validation, no XPath, no
 # XSLT, and UTF-8 only. Those are the price of the guarantee.
 
 func StzXmlIsValid(pcXml)

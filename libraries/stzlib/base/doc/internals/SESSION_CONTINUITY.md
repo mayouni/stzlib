@@ -170,7 +170,7 @@ load "stzlib.ring"             # base (+ core underneath) -- the default
 **Level 3 -- One module:**
 ```ring
 load "base/string/stzString.ring"  # stz_string.dll only
-load "base/datetime/stzDate.ring"  # stz_datetime.dll only
+load "base/datetime/stzDate.haro"  # stz_datetime.dll only
 ```
 
 Each Ring module file loads only the Engine DLL it needs via

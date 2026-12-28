@@ -1,0 +1,340 @@
+#--------------------------------------------------------------#
+#          SOFTANZA LIBRARY (V0.9) - STZCSV                     #
+#--------------------------------------------------------------#
+#
+# A table of named columns to CSV text, and back.
+#
+#   ListToCSV(aCols)          [ [ "name", [ "Ali", "Han" ] ], [ "age", [ 35, 42 ] ] ] -> text
+#   CSVToList(cText)          the text -> the same list
+#   IsCSV(cText)              TRUE when every row has as many cells as the first
+#   ...XT(..., cSep)          the same three with a separator of your own
+#
+# WHAT IS WRITTEN CAN BE READ BACK. A cell that holds the separator, a double quote, a line break
+# or a space at either end is written between double quotes, its own quotes doubled (RFC 4180).
+# So is an empty cell at the end of a row, which many readers would otherwise drop. A number is
+# written with all its digits.
+#
+# WHAT CSV ITSELF CANNOT KEEP: the text "12" comes back as the number 12, since the file holds no
+# types ("007" stays a text, as its zeros would be lost); and a table whose column names look like
+# numbers comes back with names COL1, COL2..., its names read as a first row of data.
+
+$tCSVSep = ";"
+
+func CSVSeparator
+	return $tCSVSep
+end
+
+func CSVSep
+	return $tCSVSep
+end
+
+func DefaultCSVSeparator
+	return $tCSVSep
+end
+
+func DefaultCSVSep
+	return $tCSVSep
+end
+
+func CSVSeperator
+	return $tCSVSep
+end
+
+func DefaultCSVSeperator
+	return $tCSVSep
+end
+
+func SetCSVSeparator(ptSep)
+	if StzIsTrue(CheckParams())
+		if not IsString(ptSep)
+			StzRaise("Incorrect param type! ptSep must be a string.")
+		end
+	end
+	$tCSVSep = ptSep
+end
+
+func SetCSVSep(ptSep)
+	SetCSVSeparator(ptSep)
+end
+
+func SetCSVSeperator(ptSep)
+	SetCSVSeparator(ptSep)
+end
+
+# --- WRITING ---
+
+func ListToCSV(pvCols)
+	return ListToCSVXT(pvCols, CSVSeparator())
+end
+
+func ListToCSVXT(pvCols, ptSep)
+	if StzIsTrue(CheckParams())
+		if not IsList(pvCols)
+			StzRaise("Incorrect param type! pvCols must be a 2D list.")
+		end
+		if not StzIsTrue(IsList2D(pvCols))
+			StzRaise("Incorrect param type! pvCols must be a 2D list.")
+		end
+	end
+
+	nCols = Len(pvCols)
+	if nCols = 0
+		return ""
+	end
+
+	tResult = ""
+	for i = 1 to nCols
+		if i > 1
+			tResult += ptSep
+		end
+		tResult += _CSVCell(pvCols[i][1], ptSep, i = 1 or i = nCols)
+	end
+
+	nRows = Len(pvCols[1][2])
+	for j = 1 to nRows
+		tResult += Char(10)
+		for i = 1 to nCols
+			if i > 1
+				tResult += ptSep
+			end
+			tResult += _CSVCell(pvCols[i][2][j], ptSep, i = nCols)
+		end
+	end
+
+	# A table of names and no row still ends its first line, as it always did.
+	if nRows = 0
+		tResult += Char(10)
+	end
+	return tResult
+end
+
+func List2DToCSVXT(pvCols, ptSep)
+	return ListToCSVXT(pvCols, ptSep)
+end
+
+# One cell as it stands in the text. pbEdge says that it starts the text or ends its row, where a
+# reader may drop an empty cell.
+func _CSVCell(pxCell, ptSep, pbEdge)
+	if IsList(pxCell) or IsObject(pxCell)
+		StzRaise("Can't write this table as CSV! A cell must be a text or a number, and one holds a " + Type(pxCell) + ".")
+	end
+	if not IsString(pxCell)
+		return String(pxCell)
+	end
+	if pxCell = ""
+		if pbEdge
+			return '""'
+		end
+		return ""
+	end
+	if not _CSVNeedsQuotes(pxCell, ptSep)
+		return pxCell
+	end
+	return '"' + StzReplace(pxCell, '"', '""') + '"'
+end
+
+func _CSVNeedsQuotes(ptCell, ptSep)
+	nFirst = Ascii(ptCell[1])
+	nLast = Ascii(ptCell[Len(ptCell)])
+	if nFirst <= 32 or nLast <= 32
+		return true
+	end
+	return _CSVHolds(ptCell, ptSep) or _CSVHolds(ptCell, '"') or _CSVHolds(ptCell, Char(10)) or _CSVHolds(ptCell, Char(13))
+end
+
+func _CSVHolds(ptText, ptPart)
+	return SubStr(ptText, ptPart) > 0
+end
+
+# --- READING ---
+
+func StringToCSVList(ptText)
+	return StringToCSVListXT(ptText, CSVSeparator())
+end
+
+func CSVToList(ptText)
+	return StringToCSVListXT(ptText, CSVSeparator())
+end
+
+func CSVToListXT(ptText, ptSep)
+	return StringToCSVListXT(ptText, ptSep)
+end
+
+func StringToCSVListXT(ptText, ptSep)
+	if StzIsTrue(CheckParams())
+		if not IsString(ptText)
+			StzRaise("Incorrect param type! ptText must be a string.")
+		end
+		# Asked with the separator given. It was asked with the default one, so a table
+		# written with commas was refused as soon as a cell held a semicolon.
+		if not StzIsTrue(IsCSVXT(ptText, ptSep))
+			StzRaise("Can't proceed! The string must be in CSV format.")
+		end
+	end
+
+	vRows = _CSVRows(ptText, ptSep)
+	nLen = Len(vRows)
+	if nLen = 0
+		return 0
+	end
+
+	# The first row holds the column names, unless a cell of it looks like data (a number or a
+	# bracketed list): the columns are then named COL1, COL2...
+	vFirst = vRows[1]
+	nCols = Len(vFirst)
+	bNamed = true
+	for i = 1 to nCols
+		if StzIsTrue(@IsNumberInstring(vFirst[i])) or StzIsTrue(@IsListInString(vFirst[i]))
+			bNamed = false
+			exit
+		end
+	end
+
+	vResult = []
+	for i = 1 to nCols
+		if bNamed
+			vResult + [ vFirst[i], [] ]
+		else
+			vResult + [ "COL" + String(i), [ _CSVValue(vFirst[i]) ] ]
+		end
+	end
+
+	for i = 2 to nLen
+		vRow = vRows[i]
+		nHere = Len(vRow)
+		for j = 1 to nCols
+			if j <= nHere
+				vResult[j][2] + _CSVValue(vRow[j])
+			else
+				vResult[j][2] + ""
+			end
+		end
+	end
+	return vResult
+end
+
+func IsCSV(ptText)
+	return IsCSVXT(ptText, CSVSeparator())
+end
+
+func IsCSVXT(ptText, ptSep)
+	vAsk = _CSVForEngine(ptText, ptSep)
+	return StzEngineCSVIsValid(vAsk[1], vAsk[2])
+end
+
+# The rows of a text, each a list of cell texts, parsed by the engine in one call.
+func _CSVRows(ptText, ptSep)
+	vAsk = _CSVForEngine(ptText, ptSep)
+	if vAsk[1] = ""
+		return []
+	end
+	vRows = StzEngineCSVDump(vAsk[1], vAsk[2])
+
+	# The marks go out of the cells, and a separator inside quotes takes its own form again.
+	tMark = vAsk[3]
+	bSwapped = vAsk[2] != ptSep and _CSVHolds(ptText, '"')
+	if tMark = "" and not bSwapped
+		return vRows
+	end
+	nLen = Len(vRows)
+	for i = 1 to nLen
+		nCols = Len(vRows[i])
+		for j = 1 to nCols
+			if tMark != "" and _CSVHolds(vRows[i][j], tMark)
+				vRows[i][j] = StzReplace(vRows[i][j], tMark, "")
+			end
+			if bSwapped and _CSVHolds(vRows[i][j], vAsk[2])
+				vRows[i][j] = StzReplace(vRows[i][j], vAsk[2], ptSep)
+			end
+		end
+	end
+	return vRows
+end
+
+# What the engine is asked: [ text, separator, mark ].
+#
+# The engine's separator is one byte, so a longer one ("::", an Arabic comma) is replaced by a
+# control character the text does not hold. And the engine drops an empty cell that ends a row: a
+# second such character, the mark, stands in that cell ("" when no row ends that way).
+func _CSVForEngine(ptText, ptSep)
+	tSep = ptSep
+	if tSep = ""
+		tSep = ";"
+	end
+
+	# Spaces around the text do not count, but a tab beside an empty cell does when it is the separator.
+	tText = ptText
+	if Ascii(tSep[1]) > 32
+		tText = @trim(tText)
+	end
+	if tText = ""
+		return [ "", tSep, "" ]
+	end
+
+	if Len(tSep) > 1
+		tFree = _CSVFreeChar(tText)
+		tText = StzReplace(tText, tSep, tFree)
+		tSep = tFree
+	end
+
+	tMark = ""
+	tText += Char(10)
+	if _CSVHolds(tText, tSep + Char(10)) or _CSVHolds(tText, tSep + Char(13))
+		tMark = _CSVFreeChar(tText)
+		tText = StzReplace(tText, tSep + Char(10), tSep + tMark + Char(10))
+		tText = StzReplace(tText, tSep + Char(13), tSep + tMark + Char(13))
+	end
+	return [ tText, tSep, tMark ]
+end
+
+# A control character the text does not hold.
+func _CSVFreeChar(ptText)
+	for i = 31 to 14 step -1
+		if not _CSVHolds(ptText, Char(i))
+			return Char(i)
+		end
+	end
+	StzRaise("Can't read this text as CSV! It holds every control character from 14 to 31, one of which must be free.")
+end
+
+# The value of a cell: a number when its text is what that number would be written as, and the text
+# itself otherwise. So 35 and 3.5 are numbers, "007" keeps its zeros, an empty cell stays empty, and
+# a cell that looks like code is never run.
+#
+# 3.50 is a number too: this file wrote every number with two decimals until 2026-12-28.
+func _CSVValue(ptCell)
+	if not _CSVLooksNumeric(ptCell)
+		return ptCell
+	end
+	nValue = Number(ptCell)
+	if String(nValue) = ptCell or StzRoundText(nValue) = ptCell
+		return nValue
+	end
+	return ptCell
+end
+
+# TRUE for an optional minus sign, digits, and one point at most. A scan of bytes: a pattern compiled
+# for each cell was once the whole cost of reading a file.
+func _CSVLooksNumeric(ptCell)
+	nLen = Len(ptCell)
+	if nLen = 0
+		return false
+	end
+	nFrom = 1
+	if ptCell[1] = "-"
+		nFrom = 2
+	end
+	bPoint = false
+	bDigit = false
+	for k = nFrom to nLen
+		nByte = Ascii(ptCell[k])
+		if nByte >= 48 and nByte <= 57
+			bDigit = true
+		elseif nByte = 46 and not bPoint
+			bPoint = true
+		else
+			return false
+		end
+	end
+	return bDigit
+end

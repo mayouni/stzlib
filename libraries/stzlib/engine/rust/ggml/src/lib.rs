@@ -15,6 +15,8 @@
 //! neural_matmul.zig; a library with its own GPU path (stz_neural) turns the feature off and exports its own.
 
 pub mod ffi;
+#[cfg(feature = "two-levels")]
+pub mod level;
 
 /// The hook the patched traits.cpp calls for each MUL_MAT node (`extern "C" int stz_neural_gpu_try_mul_mat(int ith,
 /// struct ggml_tensor * op)`): 0, "not taken here", so ggml computes the product on the CPU.

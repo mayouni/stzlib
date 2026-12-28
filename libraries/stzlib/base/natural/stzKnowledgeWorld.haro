@@ -1,0 +1,219 @@
+# R1 -- THE KNOWLEDGE INTEGRATION (the north star's first proof)
+#
+# ONE default stzKnowledgeGraph stands BEHIND the natural-language sugar:
+#   StzKnow("paris", "city")            -> world entity + KG fact (is-a)
+#   StzKnowRelation("paris", "capital-of", "france")  -> world edge + KG fact
+#   StzConstrainRelation("married-to", :Symmetric)    -> legacy law + KG law
+#                                          (ontology record + stzGraphRule)
+#   ? WhatIs("paris") / ? AreRelated(...)  -- unchanged surfaces
+#   StzSaveKnowledgeBase("world")          -> world.stzknow  (the format)
+#   StzLoadKnowledgeBase("world.stzknow")  -> KG + world re-hydrated
+#   StzProve([ "piston", "part-of", "car" ]) -> STRUCTURED proof trace
+#
+# DESIGN: DUAL-WRITE. The legacy globals ($vStzRelations & friends) keep
+# every existing behavior byte-identical; the default KG grows alongside
+# as the persistable, provable, rule-governed BRAIN. The new capabilities
+# (Prove, .stzknow save/load, stzGraphRule derivations) read the KG.
+# (SOFTANZA_INTELLIGENCE_ARCHITECTURE.md section 6, step R1.)
+
+$oStzDefaultKG = ""
+
+func DefaultKnowledgeGraph
+	_StzDKGEnsure()
+	return $oStzDefaultKG
+end
+	func DefaultKG
+		return DefaultKnowledgeGraph()
+	end
+	func @DefaultKnowledgeGraph
+		return DefaultKnowledgeGraph()
+	end
+func _StzDKGEnsure
+	if not IsObject($oStzDefaultKG)
+		$oStzDefaultKG = new stzKnowledgeGraph("world")
+	end
+end
+# Add a fact to the default KG unless the very same (s, p, o) edge is
+# already there (AddFact itself never dedupes edges).
+# NOTE: graph node ids are SPACE-FREE by stzGraph's contract, while the
+# world happily knows multi-word names ("new york", NER output). The KG
+# door maps spaces to underscores -- deterministic, round-trip-stable.
+func _StzDKGAddFactOnce(ptS, ptP, ptO)
+	_StzDKGEnsure()
+	tS = StzReplace(StzLower(String(ptS)), " ", "_")
+	tP = StzReplace(StzLower(String(ptP)), " ", "_")
+	tO = StzReplace(StzLower(String(ptO)), " ", "_")
+	xEdges = $oStzDefaultKG.Edges()
+	nLen = Len(xEdges)
+	for i = 1 to nLen
+		if xEdges[i][:from] = tS and xEdges[i][:label] = tP and
+		   xEdges[i][:to] = tO
+			return 0
+		end
+	end
+	$oStzDefaultKG.AddFact(tS, tP, tO)
+	return 1
+end
+# Register a relation LAW on the default KG: the ontology records it
+# (DefineProperty) and, where the law derives facts, a per-relation
+# stzGraphRule Derivation is armed (:Symmetric). :Unique guards through
+# a Constraint rule; :Transitive is a query-time closure (AreRelated and
+# Prove walk it -- deliberately NOT materialized).
+func StzKGConstrainRelation(ptRel, ptLaw)
+	_StzDKGEnsure()
+	tR = StzLower(Trim(String(ptRel)))
+	tL = StzLower(Trim(String(ptLaw)))
+	if tR = "" or tL = ""
+		return 0
+	end
+	if not StzIsTrue($oStzDefaultKG.RelationHasLaw(tR, tL))
+		$oStzDefaultKG.DefineProperty(tR, [ tL ])
+	end
+	if tL = "symmetric"
+		RegisterRule(:world, "sym_" + tR, [
+			[:type, :derivation],
+			[:function, StzKGDerivationSymmetricFor()],
+			[:params, [ [:relation, tR] ]],
+			[:message, "symmetric closure of '" + tR + "'"],
+			[:severity, :info]
+		])
+		$oStzDefaultKG.UseRulesFrom(:world)
+	elseif tL = "unique"
+		RegisterRule(:world, "unq_" + tR, [
+			[:type, :constraint],
+			[:function, StzKGConstraintUniqueFor()],
+			[:params, [ [:relation, tR] ]],
+			[:message, "'" + tR + "' is :Unique -- one edge per subject"],
+			[:severity, :error]
+		])
+		$oStzDefaultKG.UseRulesFrom(:world)
+	end
+	return 1
+end
+# Per-relation SYMMETRIC derivation: every a-R-b without its b-R-a
+# derives the reverse edge (only for THIS relation's label).
+func StzKGDerivationSymmetricFor
+	return func(oGraph, pxRuleParams) {
+		tRel = pxRuleParams[:relation]
+		xNewEdges = []
+		xEdges = oGraph.Edges()
+		nLen = Len(xEdges)
+		for i = 1 to nLen
+			xE = xEdges[i]
+			if xE[:label] = tRel
+				bHasReverse = false
+				for j = 1 to nLen
+					if xEdges[j][:from] = xE[:to] and
+					   xEdges[j][:label] = tRel and
+					   xEdges[j][:to] = xE[:from]
+						bHasReverse = true
+						exit
+					end
+				end
+				if bHasReverse = false
+					xNewEdges + [ xE[:to], xE[:from], tRel, [ [:derived, 1] ] ]
+				end
+			end
+		end
+		return xNewEdges
+	}
+end
+# Per-relation UNIQUE constraint: a subject may bear at most ONE edge of
+# this relation (to one object).
+func StzKGConstraintUniqueFor
+	return func(oGraph, pxRuleParams, pxOperationParams) {
+		tRel = pxRuleParams[:relation]
+		if StzIsTrue(HasKey(pxOperationParams, :from)) and StzIsTrue(HasKey(pxOperationParams, :label))
+			if pxOperationParams[:label] = tRel
+				xEdges = oGraph.Edges()
+				nLen = Len(xEdges)
+				for i = 1 to nLen
+					if xEdges[i][:from] = pxOperationParams[:from] and
+					   xEdges[i][:label] = tRel and
+					   xEdges[i][:to] != pxOperationParams[:to]
+						return [ 1, "'" + pxOperationParams[:from] +
+							"' already bears '" + tRel + "' (to '" +
+							xEdges[i][:to] + "'; the relation is :Unique)" ]
+					end
+				end
+			end
+		end
+		return [ 0, "" ]
+	}
+end
+# Fire the armed derivation rules on the default KG and make every
+# DERIVED fact visible to the natural world too (WhatIs / RelationsOf /
+# AreRelated read $vStzRelations) -- knowledge grows, no code changes.
+func StzApplyKnowledgeDerivations
+	_StzDKGEnsure()
+	xRes = $oStzDefaultKG.ApplyDerivationRulesXT()
+	xAdded = xRes[:edgesadded]
+	nLen = Len(xAdded)
+	for i = 1 to nLen
+		_StzAddRelationTriple(
+			StzLower(String(xAdded[i][1])),
+			xAdded[i][3],
+			StzLower(String(xAdded[i][2]))
+		)
+	end
+	return nLen
+end
+# --- the .stzknow doors ------------------------------------------------
+
+func StzSaveKnowledgeBase(ptFile)
+	_StzDKGEnsure()
+	$oStzDefaultKG.WriteToKnowFile(ptFile)
+	return 1
+end
+func StzLoadKnowledgeBase(pxFile)
+	_StzDKGEnsure()
+	$oStzDefaultKG.ImportKnow(pxFile)
+	# re-hydrate the natural world so WhatIs/AreRelated speak the domain
+	xFacts = $oStzDefaultKG.Facts()
+	nLen = Len(xFacts)
+	nAbsorbed = 0
+	for i = 1 to nLen
+		tS = StzLower(String(xFacts[i][1]))
+		tP = StzLower(String(xFacts[i][2]))
+		tO = StzLower(String(xFacts[i][3]))
+		if tP = "is-a" or tP = "isa" or tP = "is_a"
+			StzKnow(tS, tO)
+		else
+			_StzAddRelationTriple(tS, tP, tO)
+		end
+		nAbsorbed++
+	end
+	# re-arm the LAWS the file carried (ontology section): legacy rules
+	# AND the KG-side stzGraphRule wiring, in one gesture
+	xOnt = $oStzDefaultKG.Ontology()
+	nOnt = Len(xOnt)
+	for i = 1 to nOnt
+		xCons = xOnt[i][:constraints]
+		nC = Len(xCons)
+		for j = 1 to nC
+			StzConstrainRelation(String(xOnt[i][:property]), String(xCons[j]))
+		end
+	end
+	return nAbsorbed
+end
+# --- the proof door -----------------------------------------------------
+
+# StzProve([ subject, relation, object ]) -> the default KG's structured
+# proof trace (see stzKnowledgeGraph.Prove). Deterministic -> CERTAIN.
+func StzProve(pxTriple)
+	_StzDKGEnsure()
+	xProof = $oStzDefaultKG.Prove(pxTriple)
+	$nStzLastCertainty = 1
+	$tStzLastWhyB = xProof[:narration]
+	return xProof
+end
+# Rebuild the default KG from the world when relations are forgotten
+# (called by ForgetRelations -- keeps the two stores in step).
+func _StzDKGRebuildFromWorld
+	$oStzDefaultKG = new stzKnowledgeGraph("world")
+	xAll = $oWorldEntities.Entities()
+	nAll = Len(xAll)
+	for i = 1 to nAll
+		_StzDKGAddFactOnce(xAll[i][:name], "is-a", xAll[i][:type])
+	end
+end

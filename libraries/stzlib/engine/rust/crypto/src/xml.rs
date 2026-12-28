@@ -11,6 +11,8 @@
 //! on one element, are kept, where Zig's fixed tables stopped the host; a numeric character reference too large for
 //! 32 bits is not a reference, where Zig's arithmetic overflowed and stopped the host.
 
+use std::collections::{HashMap, HashSet};
+
 pub const MAX_NODES: usize = 4096;
 pub const MAX_ATTRS: usize = 8192;
 pub const MAX_DEPTH: usize = 64;
@@ -21,7 +23,39 @@ pub enum XmlError {
     Unsupported,
     TooDeep,
     TooMany,
+    TooManyAttrs,
+    TooManyNames,
+    TooLarge,
 }
+
+/// The sizes a reader accepts.
+#[derive(Clone, Copy)]
+pub struct Limits {
+    pub nodes: usize,
+    pub attrs: usize,
+    /// attributes on one element
+    pub element_attrs: usize,
+    /// bytes of the text
+    pub bytes: usize,
+    pub depth: usize,
+    /// namespace names in scope at once: each element and each prefixed attribute is looked up among them
+    pub names: usize,
+    /// refuse a closing tag of another name, a second root, text or CDATA outside the root, and an attribute given twice
+    pub strict: bool,
+}
+
+/// The sizes of every call here and of the signature code. They bound what a text from outside can cost: do not raise
+/// them for a large file, which a held document reads (xmldoc.rs). Strict since 2026-12-27: a text
+/// that two readers can take in two ways is refused before its signature is looked at.
+pub const FIXED: Limits = Limits {
+    nodes: MAX_NODES,
+    attrs: MAX_ATTRS,
+    element_attrs: MAX_ATTRS,
+    bytes: usize::MAX,
+    depth: MAX_DEPTH,
+    names: usize::MAX,
+    strict: true,
+};
 
 #[derive(Clone, Copy)]
 pub struct Attr<'a> {
@@ -103,34 +137,75 @@ pub fn contains(hay: &[u8], needle: &[u8]) -> bool {
     find_from(hay, 0, needle).is_some()
 }
 
-fn resolve_prefix<'a>(bindings: &[(&'a [u8], &'a [u8])], prefix: &[u8]) -> &'a [u8] {
+/// Each distinct name or address, numbered the first time it is met. Two are the same when their numbers are, so a long
+/// one is read once and never compared again: comparing them as texts let a file of 1 MB choose a cost of 15 s.
+#[derive(Default)]
+struct Names<'a>(HashMap<&'a [u8], usize>);
+
+impl<'a> Names<'a> {
+    fn number(&mut self, name: &'a [u8]) -> usize {
+        let next = self.0.len() + 1;
+        *self.0.entry(name).or_insert(next)
+    }
+}
+
+/// A namespace in scope: the number of its prefix, its address, and the address's number.
+#[derive(Clone, Copy)]
+struct Binding<'a> {
+    prefix: usize,
+    uri: &'a [u8],
+    number: usize,
+}
+
+/// The address a prefix stands for, and its number; an empty address and 0 when it is declared nowhere.
+fn resolve_prefix<'a>(bindings: &[Binding<'a>], prefix: &'a [u8], names: &mut Names<'a>) -> (&'a [u8], usize) {
     if prefix == b"xml" {
-        return XML_NS;
+        return (XML_NS, names.number(XML_NS));
     }
-    for (p, u) in bindings.iter().rev() {
-        if *p == prefix {
-            return u;
-        }
-    }
-    &XML_NS[..0]
+    let wanted = names.number(prefix);
+    bindings.iter().rev().find(|b| b.prefix == wanted).map_or((&XML_NS[..0], 0), |b| (b.uri, b.number))
+}
+
+/// Whether what stands outside the root is only blanks, or the byte order mark that may open a file.
+fn is_outside_text(src: &[u8], from: usize, to: usize) -> bool {
+    let t = &src[from..to];
+    let t = if from == 0 { t.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(t) } else { t };
+    t.iter().all(|c| is_space(*c))
 }
 
 impl<'a> Doc<'a> {
-    /// Parses a namespace-aware XML document; refuses DOCTYPE and ENTITY outright.
+    /// Parses a namespace-aware XML document within the FIXED sizes; refuses DOCTYPE and ENTITY outright.
     pub fn parse(src: &'a [u8]) -> Result<Doc<'a>, XmlError> {
+        Doc::parse_within(src, FIXED)
+    }
+
+    /// The one parser, within the sizes it is given.
+    pub fn parse_within(src: &'a [u8], max: Limits) -> Result<Doc<'a>, XmlError> {
         let mut doc = Doc { src, nodes: Vec::new(), attrs: Vec::new() };
+        if src.len() > max.bytes {
+            return Err(XmlError::TooLarge);
+        }
         if contains(src, b"<!DOCTYPE") || contains(src, b"<!ENTITY") {
             return Err(XmlError::Unsupported);
         }
-        let mut ns: Vec<(&'a [u8], &'a [u8])> = Vec::new();
-        let mut ns_marks = [0usize; MAX_DEPTH];
-        let mut open = [0usize; MAX_DEPTH];
+        let mut names = Names::default();
+        let mut ns: Vec<Binding<'a>> = Vec::new();
+        // the names of one element's attributes, to refuse one given twice
+        let mut given: HashSet<(usize, &'a [u8])> = HashSet::new();
+        let mut ns_marks = vec![0usize; max.depth];
+        let mut open = vec![0usize; max.depth];
+        // the last child of each open element so far, so that adding one does not walk its siblings
+        let mut last = vec![0usize; max.depth];
         let mut depth: usize = 0;
         let mut i: usize = 0;
         while i < src.len() {
             if src[i] != b'<' {
+                let from = i;
                 while i < src.len() && src[i] != b'<' {
                     i += 1;
+                }
+                if max.strict && depth == 0 && !is_outside_text(src, from, i) {
+                    return Err(XmlError::Malformed);
                 }
                 continue;
             }
@@ -150,11 +225,14 @@ impl<'a> Doc<'a> {
                     continue;
                 }
                 if src[i..].starts_with(b"<![CDATA[") {
+                    if max.strict && depth == 0 {
+                        return Err(XmlError::Malformed);
+                    }
                     let e = find_from(src, i + 9, b"]]>").ok_or(XmlError::Malformed)?;
                     i = e + 3;
                     continue;
                 }
-                return Err(XmlError::Unsupported);
+                return Err(if max.strict { XmlError::Malformed } else { XmlError::Unsupported });
             }
             if c1 == b'/' {
                 let e = find_from(src, i, b">").ok_or(XmlError::Malformed)?;
@@ -162,6 +240,9 @@ impl<'a> Doc<'a> {
                     return Err(XmlError::Malformed);
                 }
                 let n = &mut doc.nodes[open[depth - 1]];
+                if max.strict && src[i + 2..e].trim_ascii_end() != n.qname {
+                    return Err(XmlError::Malformed);
+                }
                 n.end = e + 1;
                 n.content_end = i;
                 if n.first_child.is_none() {
@@ -175,10 +256,13 @@ impl<'a> Doc<'a> {
             }
 
             // an opening tag
-            if doc.nodes.len() >= MAX_NODES {
+            if max.strict && depth == 0 && !doc.nodes.is_empty() {
+                return Err(XmlError::Malformed);
+            }
+            if doc.nodes.len() >= max.nodes {
                 return Err(XmlError::TooMany);
             }
-            if depth >= MAX_DEPTH {
+            if depth >= max.depth {
                 return Err(XmlError::TooDeep);
             }
             let tag_start = i;
@@ -265,40 +349,46 @@ impl<'a> Doc<'a> {
                 let val = &src[vs..j];
                 j += 1;
 
-                if doc.attrs.len() >= MAX_ATTRS {
-                    return Err(XmlError::TooMany);
+                if doc.attrs.len() >= max.attrs || doc.attrs.len() - node.attr_start >= max.element_attrs {
+                    return Err(XmlError::TooManyAttrs);
                 }
                 let (ap, al) = split_qname(aq);
                 doc.attrs.push(Attr { qname: aq, prefix: ap, local: al, value: val, uri: &XML_NS[..0] });
                 // namespace declarations enter scope for this element and its children
                 if aq == b"xmlns" {
-                    ns.push((&XML_NS[..0], val));
+                    ns.push(Binding { prefix: names.number(&XML_NS[..0]), uri: val, number: names.number(val) });
                 } else if ap == b"xmlns" {
-                    ns.push((al, val));
+                    ns.push(Binding { prefix: names.number(al), uri: val, number: names.number(val) });
                 }
             }
+            if ns.len() > max.names {
+                return Err(XmlError::TooManyNames);
+            }
             node.attr_len = doc.attrs.len() - node.attr_start;
-            node.uri = resolve_prefix(&ns, node.prefix);
+            node.uri = resolve_prefix(&ns, node.prefix, &mut names).0;
+            given.clear();
             for k in 0..node.attr_len {
                 let a = &mut doc.attrs[node.attr_start + k];
+                let mut number = 0;
                 if !a.prefix.is_empty() && a.prefix != b"xmlns" {
-                    a.uri = resolve_prefix(&ns, a.prefix);
+                    (a.uri, number) = resolve_prefix(&ns, a.prefix, &mut names);
+                }
+                // one name: as written, or by two prefixes of one namespace
+                let name = if number > 0 { a.local } else { a.qname };
+                if max.strict && node.attr_len > 1 && !given.insert((number, name)) {
+                    return Err(XmlError::Malformed);
                 }
             }
 
             if depth > 0 {
                 let pidx = open[depth - 1];
                 node.parent = Some(pidx);
-                match doc.nodes[pidx].first_child {
-                    None => doc.nodes[pidx].first_child = Some(idx),
-                    Some(first) => {
-                        let mut s = first;
-                        while let Some(nx) = doc.nodes[s].next_sibling {
-                            s = nx;
-                        }
-                        doc.nodes[s].next_sibling = Some(idx);
-                    }
+                if doc.nodes[pidx].first_child.is_none() {
+                    doc.nodes[pidx].first_child = Some(idx);
+                } else {
+                    doc.nodes[last[depth - 1]].next_sibling = Some(idx);
                 }
+                last[depth - 1] = idx;
             }
             doc.nodes.push(node);
 
@@ -353,7 +443,7 @@ impl<'a> Doc<'a> {
         self.nodes.iter().filter(|n| n.local == local && (uri.is_empty() || n.uri == uri)).count()
     }
 
-    fn children(&self, n: usize) -> Vec<usize> {
+    pub(crate) fn children(&self, n: usize) -> Vec<usize> {
         let mut out = Vec::new();
         let mut c = self.nodes[n].first_child;
         while let Some(ci) = c {
@@ -611,7 +701,7 @@ fn parse_usize(s: &[u8]) -> Option<usize> {
 }
 
 /// "Item[2]" -> ("Item", 2); a bare name means index 1; an index that does not read, or 0, means 1.
-fn seg_parse(seg: &[u8]) -> (&[u8], usize) {
+pub(crate) fn seg_parse(seg: &[u8]) -> (&[u8], usize) {
     if let Some(b) = seg.iter().position(|c| *c == b'[') {
         if let Some(e) = seg.iter().position(|c| *c == b']') {
             if e > b + 1 {
@@ -665,7 +755,7 @@ fn resolve(doc: &Doc, path: &[u8]) -> Option<usize> {
 }
 
 /// A text or attribute value DECODED: "&amp;" becomes "&".
-fn decoded(v: &[u8]) -> Vec<u8> {
+pub(crate) fn decoded(v: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(v.len());
     let mut i = 0;
     while i < v.len() {
@@ -734,12 +824,19 @@ pub fn namespace(x: &[u8], path: &[u8]) -> Vec<u8> {
 /// How many elements match `path`: an explicit index on the last step asks about one element (1 or 0); "//Name" counts in the whole
 /// document; otherwise the last step's matching siblings under their parent. -1 when the document does not parse.
 pub fn count(x: &[u8], path: &[u8]) -> i64 {
-    let Ok(d) = Doc::parse(x) else { return -1 };
+    match Doc::parse(x) {
+        Ok(d) => count_in(&d, path),
+        Err(_) => -1,
+    }
+}
+
+/// `count` on a document already parsed.
+pub(crate) fn count_in(d: &Doc, path: &[u8]) -> i64 {
     // THE INDEX MUST BE ON THE LAST STEP (xml.zig at stzlib 9b860286e): an index on a PARENT step names which parent
     // to count under, which resolve() already reads, not the one element being counted.
     let last_step = path.iter().rposition(|c| *c == b'/').map_or(path, |ls| &path[ls + 1..]);
     if last_step.contains(&b'[') {
-        return if resolve(&d, path).is_some() { 1 } else { 0 };
+        return if resolve(d, path).is_some() { 1 } else { 0 };
     }
     if let Some(rest) = path.strip_prefix(b"//") {
         let (name, _) = seg_parse(rest);
@@ -750,7 +847,7 @@ pub fn count(x: &[u8], path: &[u8]) -> i64 {
         return if d.nodes[0].local == name { 1 } else { 0 };
     };
     let (name, _) = seg_parse(&path[last + 1..]);
-    let Some(pi) = resolve(&d, &path[..last]) else { return 0 };
+    let Some(pi) = resolve(d, &path[..last]) else { return 0 };
     to_i64(d.children(pi).into_iter().filter(|c| d.nodes[*c].local == name).count())
 }
 
@@ -760,11 +857,18 @@ fn to_i64(n: usize) -> i64 {
 
 /// The child elements' local names at `path`, one per line; an empty path is the root.
 pub fn children(x: &[u8], path: &[u8]) -> Vec<u8> {
-    let Ok(d) = Doc::parse(x) else { return Vec::new() };
+    match Doc::parse(x) {
+        Ok(d) => children_in(&d, path),
+        Err(_) => Vec::new(),
+    }
+}
+
+/// `children` on a document already parsed.
+pub(crate) fn children_in(d: &Doc, path: &[u8]) -> Vec<u8> {
     let i = if path.is_empty() {
         0
     } else {
-        match resolve(&d, path) {
+        match resolve(d, path) {
             Some(i) => i,
             None => return Vec::new(),
         }
@@ -777,11 +881,15 @@ pub fn children(x: &[u8], path: &[u8]) -> Vec<u8> {
 pub fn pretty(x: &[u8]) -> Vec<u8> {
     let Ok(d) = Doc::parse(x) else { return Vec::new() };
     let mut out = Vec::new();
-    pretty_emit(&d, 0, &mut out, 0);
+    pretty_emit(&d, 0, &mut out, 0, usize::MAX);
     out
 }
 
-fn pretty_emit(d: &Doc, n: usize, out: &mut Vec<u8>, depth: usize) {
+/// Writes element `n` indented, and stops once `out` has passed `most` bytes.
+pub(crate) fn pretty_emit(d: &Doc, n: usize, out: &mut Vec<u8>, depth: usize, most: usize) {
+    if out.len() > most {
+        return;
+    }
     let nd = d.nodes[n];
     for _ in 0..depth {
         out.extend_from_slice(b"  ");
@@ -811,7 +919,7 @@ fn pretty_emit(d: &Doc, n: usize, out: &mut Vec<u8>, depth: usize) {
     }
     out.extend_from_slice(b">\n");
     for c in d.children(n) {
-        pretty_emit(d, c, out, depth + 1);
+        pretty_emit(d, c, out, depth + 1, most);
     }
     for _ in 0..depth {
         out.extend_from_slice(b"  ");

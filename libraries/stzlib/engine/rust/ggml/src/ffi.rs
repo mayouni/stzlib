@@ -207,6 +207,10 @@ const _: () = {
 
 // ---- the functions
 
+/// The two calls into ggml's arithmetic, through the choice of a processor level.
+#[cfg(feature = "two-levels")]
+pub use crate::level::{ggml_graph_compute, ggml_graph_plan};
+
 unsafe extern "C" {
     // context and memory (ggml.h)
     pub fn ggml_init(params: GgmlInitParams) -> *mut GgmlContext;
@@ -400,7 +404,9 @@ unsafe extern "C" {
     pub fn ggml_build_forward_expand(cgraph: *mut GgmlCgraph, tensor: *mut GgmlTensor);
     pub fn ggml_graph_n_nodes(cgraph: *mut GgmlCgraph) -> c_int;
     pub fn ggml_graph_node(cgraph: *mut GgmlCgraph, i: c_int) -> *mut GgmlTensor;
+    #[cfg(not(feature = "two-levels"))]
     pub fn ggml_graph_plan(cgraph: *const GgmlCgraph, n_threads: c_int, threadpool: *mut GgmlThreadpool) -> GgmlCplan;
+    #[cfg(not(feature = "two-levels"))]
     pub fn ggml_graph_compute(cgraph: *mut GgmlCgraph, cplan: *mut GgmlCplan) -> ggml_status;
 
     // the graph allocator and the CPU buffer (ggml-alloc.h, ggml-backend.h)

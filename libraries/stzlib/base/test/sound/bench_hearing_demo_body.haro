@@ -1,0 +1,80 @@
+# The phrase player and the instruction listener, to be heard. Writes four WAV files beside this one, and they are
+# kept in the repository (LEDGER 561: each item ships with a sound a person can hear):
+#   bench_01_joined.wav   "le fil", "rouge", "mauvais branchement": three recordings joined by the player
+#   bench_02_spaced.wav   the same three recordings one after the other, as they were recorded, with their silences
+#   bench_03_said_back.wav   "corrigé", then the listener's question, then "oui": the record changes after the yes
+#   bench_04_told_apart.wav  "suivant", which is an instruction, then "suis-moi", which is not and changes nothing
+# The recordings are the machine's own French voice, in place of a person's. The questions for a person: is the first
+# file understood as one message? Is the question in the third understood, and does it leave no doubt what a yes does?
+
+BenchDemo()
+BenchDialogues()
+
+func BenchDemo
+	oV = StzVoiceForQ("fr-FR")
+	vWords = [ [ "wire", "le fil" ], [ "red", "rouge" ], [ "wrong-branch", "mauvais branchement" ] ]
+	oP = StzPhrasePlayerQ()
+	nRate = 22050
+	oSpaced = StzSoundOfSilenceQ(7.0f, 1, nRate)
+	nAt = 0.0f
+	for i = 1 to Len(vWords)
+		oSaid = oV.ToSoundOf(vWords[i][2])
+		nRate = oSaid.SampleRate()
+		oRecording = StzSoundOfSilenceQ(Float(oSaid.Duration()) + 0.6f, 1, nRate)
+		oRecording.MixIn(oSaid, 0.3f, 1.0f)
+		if oP.AddPiece(vWords[i][1], "fr", oRecording) = 0
+			? oP.LastError()
+		end
+		oSpaced.MixIn(oRecording, nAt, 1.0f)
+		nAt = nAt + Float(oRecording.Duration())
+	end
+	oJoined = oP.ToSoundOf([ "wire", "red", "wrong-branch" ], "fr")
+	oJoined.SaveAs("bench_01_joined.wav")
+	oSpaced.SaveAs("bench_02_spaced.wav")
+	? "bench_01_joined.wav: " + String(oJoined.Duration()) + " s; bench_02_spaced.wav: " + String(nAt) + " s of recordings"
+end
+
+# Each dialogue is made with what the listener really answered: a wrong answer is printed, and no file is written.
+func BenchDialogues
+	oV = StzVoiceForQ("fr-FR")
+	oI = StzInstructionListenerQ("fr-FR")
+	oI.AddFillers([ "suis-moi" ])
+	oI.Declare([ [ "corrigé", "corrected", :Confirm ], [ "suivant", "next" ] ])
+
+	oAsked = oV.ToSoundOf("corrigé")
+	tFirst = oI.Hear(oAsked)
+	oQuestion = oV.ToSoundOf(oI.SaidBack())
+	oYes = oV.ToSoundOf("oui")
+	tSecond = oI.Hear(oYes)
+	if tFirst = "confirm" and tSecond = "instruction" and oI.Meaning() = "corrected"
+		BenchInTurn([ oAsked, oQuestion, oYes ], "bench_03_said_back.wav")
+	else
+		? "NOT WRITTEN bench_03_said_back.wav: " + tFirst + ", then " + tSecond
+	end
+
+	oNext = oV.ToSoundOf("suivant")
+	tFirst = oI.Hear(oNext)
+	oFollow = oV.ToSoundOf("suis-moi")
+	tSecond = oI.Hear(oFollow)
+	if tFirst = "instruction" and tSecond = "other"
+		BenchInTurn([ oNext, oFollow ], "bench_04_told_apart.wav")
+	else
+		? "NOT WRITTEN bench_04_told_apart.wav: " + tFirst + ", then " + tSecond
+	end
+	oI.Release()
+end
+
+func BenchInTurn(pvSounds, ptFile)
+	nTotal = 0.0f
+	for i = 1 to Len(pvSounds)
+		nTotal = nTotal + Float(pvSounds[i].Duration()) + 0.4f
+	end
+	oAll = StzSoundOfSilenceQ(nTotal, 1, pvSounds[1].SampleRate())
+	nAt = 0.0f
+	for i = 1 to Len(pvSounds)
+		oAll.MixIn(pvSounds[i], nAt, 1.0f)
+		nAt = nAt + Float(pvSounds[i].Duration()) + 0.4f
+	end
+	oAll.SaveAs(ptFile)
+	? ptFile + ": " + String(oAll.Duration()) + " s"
+end

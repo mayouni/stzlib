@@ -1,0 +1,84 @@
+# A SIGNED TEXT THAT CAN BE READ IN TWO WAYS IS REFUSED -- narrated (engine: rust/crypto/src/xml.rs, FIXED)
+#
+#   Scene 1  a sign-in answer (SAML), signed here, is read; so is one with what a file may carry around its root
+#   Scene 2  the same answer, its signature untouched, with a badly formed text around it: refused
+#   Scene 3  the older XML calls refuse the same texts, and keep what is well formed
+#
+# RUNS ON haro.exe with the library, on an engine whose stz_crypto is of 2026-12-27 or later.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+$tQ = Char(34)
+$vKey = @Split(StzEngineCryptoEs256Keypair("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"), "|")
+$tSigned = StzEngineSamlSign(Assertion(), $vKey[1])
+
+Scenario("1. a signed answer, well formed")
+Then("it is signed", Has("SignatureValue", $tSigned), true)
+Then("it is read", Reads($tSigned), true)
+Then("inside a wrapper", Reads("<R>" + $tSigned + "</R>"), true)
+Then("with a declaration and comments around it", Reads("<?xml version='1.0'?><!-- a -->" + Char(10) + $tSigned + Char(10) + "<!-- b -->"), true)
+Then("with the byte order mark first", Reads(Char(239) + Char(187) + Char(191) + $tSigned), true)
+
+Scenario("2. the same signed answer, with a badly formed text around it")
+Then("text before it", Refused("x" + $tSigned), true)
+Then("text after it", Refused($tSigned + "x"), true)
+Then("a second root", Refused($tSigned + "<R/>"), true)
+Then("CDATA after it", Refused($tSigned + "<![CDATA[x]]>"), true)
+Then("a wrapper closed by another name", Refused("<R>" + $tSigned + "</S>"), true)
+Then("a wrapper with an attribute given twice", Refused("<R a='1' a='2'>" + $tSigned + "</R>"), true)
+
+Scenario("3. the older XML calls")
+for vCase in [ [ "<a></b>", 0 ], [ "<a/><b/>", 0 ], [ "<a/>x", 0 ], [ "x<a/>", 0 ], [ "<a/><![CDATA[x]]>", 0 ],
+    [ "<a k='1' k='2'/>", 0 ], [ "<a xmlns:p='u' xmlns:q='u' p:k='1' q:k='2'/>", 0 ],
+    [ "<a k='1' K='2'/>", 1 ], [ "<a xmlns:p='u' xmlns:q='v' p:k='1' q:k='2'/>", 1 ], [ "<a></a >", 1 ], [ "<a><![CDATA[x]]></a>", 1 ] ]
+    Then(vCase[1], StzEngineXmlValid(vCase[1]), vCase[2])
+end
+
+? ""
+? "================================================"
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+? "================================================"
+if $nFail > 0
+    Shutdown(1)
+end
+
+func Assertion
+    tS = "<s:Assertion xmlns:s='urn:oasis:names:tc:SAML:2.0:assertion' ID='_x1' Version='2.0'><s:Issuer>https://idp.local</s:Issuer>" +
+         "<s:Subject><s:NameID>bob@corp.com</s:NameID></s:Subject></s:Assertion>"
+    return StzReplace(tS, "'", $tQ)
+end
+
+func Verdict(tText)
+    return StzEngineSamlVerify(tText, "EC", $vKey[2], $vKey[3])
+end
+
+func Reads(tText)
+    return Left(Verdict(tText), 2) = "1|" and Has("bob@corp.com", Verdict(tText))
+end
+
+# refused for its form, not for its digest or its signature
+func Refused(tText)
+    return Has("not well-formed", Verdict(tText))
+end
+
+func Has(tPart, tText)
+    return Len(StzFindCS(tPart, tText, true)) > 0
+end
+
+func Scenario(tName)
+    ? ""
+    ? "SCENARIO: " + tName
+end
+
+func Then(tWhat, xGot, xExpected)
+    if StrCmp(String(xGot), String(xExpected)) = 0
+        $nPass = $nPass + 1
+        ? "  THEN  " + tWhat + "  [PASS]"
+    else
+        $nFail = $nFail + 1
+        ? "  THEN  " + tWhat + "  [FAIL]"
+        ? "    expected: " + String(xExpected)
+        ? "    got:      " + Left(String(xGot), 200)
+    end
+end

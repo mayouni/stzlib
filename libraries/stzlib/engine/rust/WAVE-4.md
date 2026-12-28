@@ -294,3 +294,117 @@ word to share them. Evidence: `guard/results/wave4-request.txt`.
 **ZMATH-HYPOT-01 (9c2fbb48f).** Zig's std.math.hypot answers NaN past about 1e176 and below about 1e-179, and the port had
 copied it. The shared crate stz_zmath now answers there, and keeps the Zig's bits wherever they were right. stz_image has
 it in this build; stz_matrix, shared already, gets it at its next one.
+
+## stz_http has HTTP/2: RUST-HTTP2-01 (2026-12-27)
+
+The Principal was asked in chat "Should I port HTTP/2 to the Rust web library?" and answered: **"Port HTTP/2"**. It is
+done, in the commit that adds this section, and it was the last thing the row of stz_http held open. An https server
+that has HTTP/2 is spoken to in it, as the Zig's libcurl does; the others in HTTP/1.1.
+
+**What was written.** `http/src/hpack.rs`, the header coding (RFC 7541), and `http/src/h2.rs`, the protocol (RFC 9113),
+as a core that touches no socket and a part that carries its bytes. No library was added. A server names HTTP/2 in the
+TLS handshake (ALPN), which stz_tls now offers when asked.
+
+**The guard came first.** `guard/http_h2.haro` was committed (bc3c4345f) with the Zig library's own answers before the
+Rust had any of it: 106 assertions, 107 since (below). Its servers are in `guard/http2_server.mjs`: Node's, which is
+nghttp2, and 45 that write frames byte by byte, one case to a port, 33 of them wrong on purpose. The Rust gives the
+Zig's status, body, headers and words in every one.
+
+**A fault found and repaired.** The Rust kept a connection opened with `verifyssl=0` and gave it to a later request that
+must check the certificate, over HTTP/1.1 as over HTTP/2. A kept connection now serves only a request that asks for the
+same check and the same client certificate, as libcurl's does. The library was never shared, so no one was exposed. The
+107th assertion holds it.
+
+**Checked**, on haro 0.97, sha256 c698f2debb7fc7fafb0af317a8e42614ef1a3454d8091588e5b642f1c61ad72d:
+
+- http_h2 107 of 107 and http_guard 283 of 283, on the Rust and, the first, on the shared Zig.
+- 23 unit tests: the RFC's own examples of headers, plain and coded; the windows; a flood of frames; and 400,000 damaged
+  conversations, with no panic and no memory past the window.
+- 10 real sites, certificates checked, on both libraries: the same status, version and size (Google's page changes from
+  one request to the next on either). 9 answer in HTTP/2, ziglang.org in HTTP/1.1.
+- 23 library programs that use the web client: none worse than on the Zig. `network/71_http2` asked for the words
+  "libcurl" and "nghttp2"; it now takes either library's text.
+- Speed, on the loopback: 500 small pages in 113 to 150 ms, where the Zig takes 182 to 272; 20 pages of 4 MB in 503 to
+  601 ms, where the Zig takes 192 to 320. The second is the encryption, Mbed TLS where the Zig has
+  Windows' own: over HTTP/1.1 the same pages take the same time (560 to 624 ms against 205 to 225).
+
+**stz_reactor compiles the same client**, so it has HTTP/2 too, as the Zig's does. a7bac61d9 left it unable to build; the
+commit after it repairs that: reactor_guard 208 of 208, 34 library programs none worse, sha256
+be4bf93ed1ce901428a6055f0e0bd5f47434389a86b2202c8691d34da3076c33. The one asked for in part 4a (from 6a6e00b0a) speaks
+HTTP/1.1 and is right as it is: it never turns the certificate check off, so the fault above could not reach it. stz_ws
+is byte for byte the one of 6a6e00b0a.
+
+**What differs from the Zig**, by choice: pages asked together open a connection each, where HTTP/2 could carry them on
+one; and the receive windows are 10 and 16 MiB from the first frame.
+
+**Next**: stz_http is built and staged with the crypto and stats step that follows part 4a (from this commit or later);
+this desk checks the file; sharing waits on the Principal's word. Of wave 4, stz_neural alone stays open, for its speed.
+Evidence: `guard/results/http-h2.txt`.
+
+## The staged build of 6a6e00b0a, checked (2026-12-28)
+
+The Haro desk staged the six on 2026-12-28. stz_testoor and stz_agentslots are this desk's bytes. stz_gpu, stz_image,
+stz_ws and stz_reactor were not, and **the staged ones are right**: this desk's build copy did not sit in a folder named
+`engine`, so the source paths a C assert names were written `engine/../../vendor/...` where the shared build writes
+`engine/rust/gpu/../../vendor/...` (RUST-REPRO-PATH-01). The code was the same, only those texts were not. The same commit
+built again in a copy whose folder is named `engine` gives the staged bytes, all four. The sums above for those four are
+replaced by:
+
+    0b539c1ebe3a9222e8c72047416d3d834a1e80cbe513e2906e2ee53e29c21d7c  stz_gpu
+    a87aa78e3b987047ba5e5626331d7c0b44171d831cb24149cb3a484560dfc54f  stz_image
+    b3b1323d66925f9306485d11cce9722676ba998aaf7780af7864278ff14517d4  stz_ws
+    21111e980b055ed579a9bb23c35fce1ee9042364e0d69a198a80538e357a98f3  stz_reactor
+
+Guards on copies of the staged files, all green: gpu 1,800, image 558, testoor 176 + 174 + 61 + 70 + 130, ws 258,
+reactor 208, agentslots 264, softanzuter 248. The library programs of the request were not run again: they ran on the
+same code. 
+
+**RUST-D05, the Principal's ruling on WAVE4-SHARE-01, 2026-12-28 15:16.** Asked by this desk "Share the six checked wave 4
+libraries in the shared engine?", the Principal answered: **"Yes, share all six"**. The six are stz_gpu, stz_image,
+stz_testoor, stz_ws, stz_agentslots and stz_reactor, with the staged bytes: the four sums above, and for the other two the
+sums of the request. The copy is the Haro desk's; this desk then compares the shared files.
+
+## stz_neural is as fast as the Zig: SUBSTRATE-CPU-SPEED-01 (2026-12-28)
+
+The Principal was asked "Should I work on the neural library's speed now?" and answered: **"Yes, speed it up"**.
+
+**The arithmetic.** The whole gap in generation was the processor level. ggml's kernels built for x86-64-v2 took 16.2 s
+to read a prompt of 327 tokens where the Zig, built for this machine, took 3.6 s. The library now holds the files of
+`vendor/ggml/src/ggml-cpu` twice, for v2 and for v3 (AVX2, FMA, F16C), and `ggml/src/level.rs` chooses one at the first
+graph by what the processor has. The minimum processor is what it was. The two copies cannot mix: ggml/build.rs gives every
+name the v3 objects define the prefix `stz_v3_` (637 names), C++ templates included, so the linker cannot keep a v3
+function for a v2 caller; no v3 object has start-up code; and only two functions are called across, ggml_graph_plan and
+ggml_graph_compute. `STZ_NEURAL_CPU=v2` keeps the old copy, to compare or to repeat another machine's answer.
+stz_matrix does not have the second level: its products keep their bits.
+
+**The memory.** A short text embedded took 12 ms against the Zig's 3, at any level: the port wrote zeros over the 48 MB
+work pool before each one. `ggml_mem::zeroed` asks the system for memory that is already zero, which costs nothing for the
+part a graph does not use.
+
+**Checked**, the final library, sha256 931e4bed7c77b0a8c1dfe8e199a65ad14edba418d65085ff4744b0500c7bac39, 4,681,728 bytes:
+
+- neural_guard, heavy scene included: 1,338 of 1,338 at v3 and at v2; 107 unit tests.
+- The 26 programs of the neural, ocr and model-file topics, with the real models: the same results, text and
+  scores as the Zig, as printed, on every one; only times and ratios of times differ. They ran on the build just
+  before the final one, which only shortened how six work buffers are asked for.
+- Speed, the best of several runs, the Zig first: 90 generated words 1,853 and 1,849 ms (Qwen3 0.6B), 1,579 and 1,339
+  (Granite 350M); a long prompt 1,290 and 1,294; a short embedding 4.9 to 5.3 ms on both. The machine was shared, and
+  the time of one program moved by more than a factor of two between runs, so the totals over the 26 programs (636 s and
+  768 s in the one round with every program compiled beforehand) measure neither; the repeated figures do.
+- A third level with AVX-VNNI was measured and not kept: 15 per cent faster on one model at best, not on the
+  other. It can be added the same way.
+
+Wave 4 has no open row left. Evidence: `guard/results/neural-two-levels.txt`.
+
+## The next staging build, and its expected bytes (2026-12-28)
+
+Built by this desk in a folder named `engine`, from the commit that adds this section (and, but for stz_neural, the same
+from 222570dd1):
+
+    d8ea61b642f4cd340a94391c42d392c8327adc26db6c7e46348a59195d6af3c5  1154560  stz_crypto
+    3b630f7b72efdb4685391518cd6e0074d28b04043394652c8955358f621152c5  1514496  stz_http
+    931e4bed7c77b0a8c1dfe8e199a65ad14edba418d65085ff4744b0500c7bac39  4681728  stz_neural
+
+stz_http was tested as c698f2de..., and the stz_reactor of the HTTP/2 section is named as be4bf93e...: both were built
+outside such a folder, and differ from the shared build's bytes in the source paths of C asserts, as the four above did.
+stz_stats is stzlib-math's (f1d871ae3), and stz_voice is a rebuild of the Zig (41abe7499).

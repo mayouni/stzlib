@@ -67,3 +67,17 @@ stzenginexmlnamespace                xml::namespace(bytes, bytes)               
 stzenginexmlcount                    xml::count(bytes, bytes)                                                   -> i64
 stzenginexmlchildren                 xml::children(bytes, bytes)                                                -> bytes
 stzenginexmlpretty                   xml::pretty(bytes)                                                         -> bytes
+# HARNESS-XMLSIZE-01 (2026-12-27): a document read once and held. The Zig never had these; they stay last.
+stzenginexmldocread                  xmldoc::read(bytes)                                                        -> handle<xmldoc::Held>
+stzenginexmldocfree                  xmldoc::free(release<xmldoc::Held>)                                        -> none
+stzenginexmldocwhy                   xmldoc::why(nullable<xmldoc::Held>)                                        -> bytes
+stzenginexmldocsize                  xmldoc::size(nullable<xmldoc::Held>)                                       -> usize
+stzenginexmldocfind                  xmldoc::find(nullable<xmldoc::Held>, usize, bytes)                         -> usize
+stzenginexmldocall                   xmldoc::all(nullable<xmldoc::Held>, usize, bytes)                          -> list
+stzenginexmldocname                  xmldoc::name(nullable<xmldoc::Held>, usize)                                -> bytes
+stzenginexmldoctext                  xmldoc::text(nullable<xmldoc::Held>, usize)                                -> bytes
+stzenginexmldocattr                  xmldoc::attr(nullable<xmldoc::Held>, usize, bytes)                         -> bytes
+stzenginexmldocnamespace             xmldoc::namespace(nullable<xmldoc::Held>, usize)                           -> bytes
+stzenginexmldoccount                 xmldoc::count(nullable<xmldoc::Held>, bytes)                               -> i64
+stzenginexmldocchildren              xmldoc::children(nullable<xmldoc::Held>, bytes)                            -> bytes
+stzenginexmldocpretty                xmldoc::pretty(nullable<xmldoc::Held>)                                     -> bytes?

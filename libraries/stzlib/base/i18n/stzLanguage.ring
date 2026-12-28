@@ -1,5 +1,5 @@
 
-$cCurrentLanguage = "en"
+$tCurrentLanguage = "en"
 
 $aLocaleLanguagesXT = [
 	#     1		 2				3		       4		      5			     6
@@ -343,14 +343,14 @@ $aLocaleLanguagesXT = [
 ]
 
 func CurrentLanguage()
-	return StzLanguageQ($cCurrentLanguage).Name()
+	return StzLanguageQ($tCurrentLanguage).Name()
 
 func SetCurrentLanguage(cLang)
 	if NOT IsLanguage(cLang)
 		StzRaise("Incorrect param type! cLang must be a valid language identifier.")
 	ok
 
-	$cCurrentLanguage = StzLanguageQ(cLang).ShortAbreviation()
+	$tCurrentLanguage = StzLanguageQ(cLang).ShortAbreviation()
 
 func DefaultLanguageForScript(cScript)
 		return StzScriptQ(cScript).DefaultLangauge()

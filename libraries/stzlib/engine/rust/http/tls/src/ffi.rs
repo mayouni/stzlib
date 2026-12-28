@@ -81,6 +81,8 @@ unsafe extern "C" {
     pub fn mbedtls_ssl_config_defaults(conf: *mut c_void, endpoint: c_int, transport: c_int, preset: c_int) -> c_int;
     pub fn mbedtls_ssl_config_free(conf: *mut c_void);
     pub fn mbedtls_ssl_conf_rng(conf: *mut c_void, f_rng: Option<Rng>, p_rng: *mut c_void);
+    pub fn mbedtls_ssl_conf_alpn_protocols(conf: *mut c_void, protos: *const *const c_char) -> c_int;
+    pub fn mbedtls_ssl_get_alpn_protocol(ssl: *const c_void) -> *const c_char;
     pub fn mbedtls_ssl_conf_authmode(conf: *mut c_void, authmode: c_int);
     pub fn mbedtls_ssl_conf_ca_chain(conf: *mut c_void, ca_chain: *mut c_void, ca_crl: *mut c_void);
     pub fn mbedtls_ssl_conf_own_cert(conf: *mut c_void, own_cert: *mut c_void, pk_key: *mut c_void) -> c_int;

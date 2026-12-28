@@ -1,0 +1,1226 @@
+
+# Simple rounding that avoids heavy stzNumber dependency
+func _PlotRound(nNumber, nDecimals)
+	nPrFactor = 1
+	for iPr = 1 to nDecimals
+		nPrFactor = nPrFactor * 10
+	end
+	nPrResult = StzDivide(Floor(StzPlus(StzTimes(nNumber, nPrFactor), 0.5)), nPrFactor)
+	# Format with correct decimal places
+	tPrResult = StzRoundText(nPrResult)
+	nPrDot = StzFindFirst(".", tPrResult)
+	if nPrDot = 0
+		tPrResult = tPrResult + "."
+		for iPr = 1 to nDecimals
+			tPrResult = tPrResult + "0"
+		end
+	else
+		nPrHave = StzLen(tPrResult) - nPrDot
+		if StzIsLess(nPrHave, nDecimals)
+			for iPr = 1 to (StzMinus(nDecimals, nPrHave))
+				tPrResult = tPrResult + "0"
+			end
+		end
+	end
+	return tPrResult
+end
+func StzPlotQ(pxChartType, pxDataSet)
+	if StzIsTrue(CheckParams())
+		if not IsString(pxChartType)
+			StzRaise("Incorrect param type! pcChartType must be a string.")
+		end
+	end
+
+	switch StzLower(pxChartType)
+	case :vbar
+		return new stzVBarChart(pxDataSet)
+
+	case :hbar
+		return new stzHBarChart(pxDataSet)
+
+	case :histogram
+		return new stzHistogram(pxDataSet)
+
+	case :mbar
+		return new stzMBarPlot(pxDataSet)
+	case :multibar
+		return new stzMBarPlot(pxDataSet)
+
+	case :scatter
+		return new stzScatterPlot(pxDataSet)
+
+	case :surface
+		return new stzSurfacePlot(pxDataSet)
+
+	case :square
+		return new stzSquarePlot(pxDataSet)
+
+	else
+		StzRaise("Insupported chart type!")
+	end
+end
+	func StzChartQ(ptChartType, pxDataSet)
+		return StzPlotQ(ptChartType, pxDataSet)
+	end
+
+class stzVBarChart from stzBarPlot
+end
+class stzBarChart from stzBarPlot
+end
+class stzVBarPlot from stzBarPlot
+end
+# Draws a list of numbers, or labelled numbers, as vertical bars: as text for a terminal, as SVG, or as a PNG picture.
+#
+# One plot object answers three ways. ToString (and Show) draws block characters, axes and labels in
+# text; ToSVG needs no graphics device; ToPNG draws on the GPU. The setters (height, bar width and
+# spacing, axes, labels, values, percentages, average line, characters) shape the text picture only:
+# the SVG and PNG carry the values, the labels, AddValues and AddAverage and nothing else, and print
+# no text unless a :Font option is given. Bars are scaled so the largest value fills the height.
+# Setters answer nothing, so they cannot be chained. stzHBarPlot (sideways bars) and stzMBarPlot
+# (grouped bars) inherit from it. Several settings store a value no picture reads today (SetWidth,
+# SetMaxWidth and the width of SetSize), SetMaxLabelWidth does not truncate, and SetLabelChar
+# renames labels taken from the keys; see their warnings. Gallery: doc/gallery/stzBarPlot/basic.png
+# (average line), values.png (values above twelve bars) and nofont.png (no font: bars and gridlines
+# only), each with its .ring script, seen right by stzlib-docs visual pass (a model reading the
+# PNG), 2026-10-05, not a person; terminal.txt is the text picture, read as text and judged right.
+#
+#   receiver   o1 = new stzBarPlot([ :Jan = 34, :Feb = 58, :Mar = 47 ])
+#   example    ? @@( o1.Values() )
+#              #--> [ 34, 58, 47 ]
+#              ? @@( o1.Labels() )
+#              #--> [ "Jan", "Feb", "Mar" ]
+#   see        stzHBarPlot, stzMBarPlot, stzHistogram, stzCanvas
+class stzBarPlot from stzObject
+
+	# Data properties
+	@xValues = []
+	@xLabels = []
+	@xCanvas = []
+
+	# Display options
+	@bShowHAxis = true
+	@bShowVAxis = true
+	@bShowLabels = true
+	@bShowAxisLabels = true
+
+	@bShowAverage = false
+	@bShowValues = false
+	@bShowPercent = false
+
+	# Dimensions
+	@nWidth = 60
+	@nHeight = 7
+	@nBarWidth = 2
+	@nMaxWidth = 120
+	@nMaxLabelWidth = 12
+	@nBarInterSpace = 1
+
+	# Characters
+	@tBarChar = "█"
+	@tTopChar = "█"
+	@tVAxisChar = "│"
+	@tHAxisChar = "─"
+	@tVArrowChar = "↑"
+	@tHArrowChar = ">"
+	@tVArrowChar = "▲"
+	@tHArrowChar = "►"
+	@tOriginChar = "╰"
+	@tAverageChar = "-"
+	@tLabelChar = "X"
+
+	# Layout constants
+	@nVAxisWidth = 1
+	@nAxisPadding = 1
+
+	# Calculated values
+	@nMaxValue = 0
+	@nSum = 0
+	@nAverage = 0
+
+	# Builds a vertical bar plot from a list of numbers or from a hash list of label = number pairs; raises an error for any other data.
+	#
+	#   pxDataSet   The values to draw: a list of numbers (labelled X1, X2 ...), or pairs such as [
+	#               :Jan = 34, :Feb = 58 ] whose keys become the labels
+	#   returns     nothing; the plot is built
+	#   note        negative numbers raise "All values must be positive numbers" and zero is
+	#               accepted
+	#   warning     An empty list raises R14 (Capitalised called on the keys) and a hash list
+	#               holding a non-number raises R2 instead of the intended messages
+	#   see         Values, Labels
+	def init(pxDataSet)
+		if not IsList(pxDataSet)
+			StzRaise("Dataset must be a list")
+		end
+
+		_processDataSet(pxDataSet)
+		_calculateMetrics()
+	end
+	# --- Data Processing ---
+
+	def _processDataSet(pxDataSet)
+		if StzIsTrue(IsListOfNumbers(pxDataSet))
+			# Convert simple number list to labeled data
+			@xValues = pxDataSet
+			@xLabels = []
+			nLen = Len(pxDataSet)
+
+			for i = 1 to nLen
+				@xLabels + (@tLabelChar + String(i))
+			end
+
+		elseif StzIsTrue(IsHashListOfNumbers(pxDataSet))
+			# Extract keys and values from hashlist
+			oHash = new stzHashList(pxDataSet)
+			@xValues = oHash.Values()
+			@xLabels = oHash.KeysQ().Capitalised()
+
+		elseif StzIsTrue(IsHashList(pxDataSet))
+			oHash = new stzHashList(pxDataSet)
+			xValues = oHash.Values()
+
+			if StzIsTrue(IsListOfNumbers(xValues))
+				@xValues = xValues
+				xBpKeys = oHash.Keys()
+				@xLabels = []
+				nABpKeysLen = Len(xBpKeys)
+				for iBpK = 1 to nABpKeysLen
+					@xLabels + StzCapitalize(xBpKeys[iBpK])
+				end
+			end
+			
+		else
+			StzRaise("Dataset must be a list of numbers or hashlist with numeric values")
+		end
+
+		# Validate positive numbers
+		nAnValues1Len = Len(@xValues)
+		for iLoopAnValues1 = 1 to nAnValues1Len
+			nVal = @xValues[iLoopAnValues1]
+			if StzIsLess(nVal, 0)
+				StzRaise("All values must be positive numbers")
+			end
+		end
+	end
+	def _calculateMetrics
+		@nMaxValue = Max(@xValues)
+		@nSum = @Sum(@xValues)
+		@nAverage = StzDivide(@nSum, Len(@xValues))
+	end
+	# Sets how many rows and columns the plot is asked to use; the height is drawn, the width is only remembered.
+	#
+	#   nWidth     The width in characters, raised to 20 when smaller
+	#   nHeight    The height of the bar area in rows, raised to 6 when smaller
+	#   returns    nothing; the plot changes
+	#   note       the picture is as wide as its bars and labels need
+	#   warning    The width is stored but neither ToString nor the pixel output reads it, so only
+	#              nHeight changes the picture
+	#   see        Size, SetHeight, SetWidth
+	# --- Configuration Methods ---
+	def SetSize(nWidth, nHeight)
+		@nWidth = Max([20, nWidth])
+		@nHeight = Max([6, nHeight])
+	end
+	# Returns the height and the width the plot is set to, in that order.
+	#
+	#   returns    a list of two numbers [ height, width ]
+	#   note       the defaults are [ 7, 60 ]
+	#   see        SizeHV, SizeVH, SetSize
+	def Size
+		return [@nHeight, @nWidth]
+	end
+		# Returns the width and the height the plot is set to, in that order.
+		#
+		#   returns    a list of two numbers [ width, height ]
+		#   note       the defaults are [ 60, 7 ]
+		#   see        Size, SizeVH
+		def SizeHV
+			return [@nWidth, @nHeight]
+		end
+		# Returns the height and the width the plot is set to, in that order.
+		#
+		#   returns    a list of two numbers [ height, width ]
+		#   note       the same answer as Size
+		#   see        Size, SizeHV
+		def SizeVH
+			return [@nHeight, @nWidth]
+		end
+	# Returns the width the plot is set to, in characters, which the picture does not use.
+	#
+	#   returns    a number
+	#   note       the default is 60
+	#   see        SetWidth, SetSize
+	def Width
+		return @nWidth
+	end
+	# Returns how many rows the bar area is set to use.
+	#
+	#   returns    a number
+	#   note       the default is 7
+	#   see        SetHeight, SetSize
+	def Height
+		return @nHeight
+	end
+	# Returns the widest the plot may become, in characters, which the picture does not use.
+	#
+	#   returns    a number
+	#   note       the default is 120
+	#   see        SetMaxWidth
+	def MaxWidth
+		return @nMaxWidth
+	end
+	# Sets how many characters wide each bar is drawn; the bar character is repeated that many times.
+	#
+	#   nWidth     The width of a bar in characters, raised to 1 when smaller
+	#   returns    nothing; the plot changes
+	#   note       the default is 2
+	#   see        SetBarInterSpace, SetBarChar
+	def SetBarWidth(nWidth)
+		@nBarWidth = Max([1, nWidth])
+	end
+	# Sets how many blank columns separate two neighbouring bars.
+	#
+	#   nSpacing   The number of blank columns, raised to 0 when negative
+	#   returns    nothing; the plot changes
+	#   note       the default is 1
+	#   see        SetBarWidth
+	def SetBarInterSpace(nSpacing)
+		@nBarInterSpace = Max([0, nSpacing])
+	end
+		# Sets how many blank columns separate two neighbouring bars, under another name.
+		#
+		#   nSpacing   The number of blank columns, raised to 0 when negative
+		#   returns    nothing; the plot changes
+		#   see        SetBarInterSpace
+		def SetBarSpace(nSpacing)
+			this.SetBarInterSpace(nSpacing)
+		end
+		# Sets how many blank columns separate two neighbouring bars, in the other word order.
+		#
+		#   nSpacing   The number of blank columns, raised to 0 when negative
+		#   returns    nothing; the plot changes
+		#   see        SetBarInterSpace
+		def SetInterBarSpace(nSpacing)
+			this.SetBarInterSpace(nSpacing)
+		end
+	# Sets the room each label may take under its bar; a longer label is not cut but spills over the next one.
+	#
+	#   nWidth     The label room in characters, raised to 3 when smaller
+	#   returns    nothing; the plot changes
+	#   note       the default is 12
+	#   warning    A label longer than the room is still drawn whole and is overwritten by its
+	#              neighbour
+	#   see        SetLabels
+	def SetMaxLabelWidth(nWidth)
+		@nMaxLabelWidth = Max([3, nWidth])
+	end
+	# Sets how many rows tall the bar area is drawn.
+	#
+	#   xN         The height in rows, raised to 2 when smaller
+	#   returns    nothing; the plot changes
+	#   note       a taller bar area shows finer differences between the bars
+	#   see        Height, SetSize
+	def SetHeight(xN)
+		@nHeight = Max([2, xN]) # Minimum 2 for visibility
+	end
+	# Stores a width that neither the terminal picture nor the pixel output reads, so it changes nothing today.
+	#
+	#   xN         The width in characters, kept as given
+	#   returns    nothing; only Width answers differently
+	#   note       Width() answers the number set here
+	#   warning    The picture is laid out from the bars and labels, so this value is never used
+	#   see        Width, SetSize
+	def SetWidth(xN)
+		@nWidth = xN
+	end
+	# Stores a largest width that neither the terminal picture nor the pixel output reads, so it changes nothing today.
+	#
+	#   xN         The largest width in characters, kept as given
+	#   returns    nothing; only MaxWidth answers differently
+	#   warning    The value is never consulted when the picture is laid out
+	#   see        MaxWidth
+	def SetMaxWidth(xN)
+		@nMaxWidth = xN
+	end
+	# Shows or hides the horizontal axis: its line, its origin mark and its arrow.
+	#
+	#   pxShow      1 to show the axis, 0 to hide it
+	#   returns    nothing; the plot changes
+	#   note       the labels stay under the bars when it is hidden
+	#   see        WithoutHAxis, SetVAxis, SetHVAxis
+	#@ aka  Display options with H/V naming and XY aliases
+	def SetHAxis(pxShow)
+		@bShowHAxis = StzIsTrue(pxShow)
+	end
+		# Hides the horizontal axis line, its origin mark and its arrow.
+		#
+		#   returns    nothing; the plot changes
+		#   see        SetHAxis, WithoutVAxis
+		def WithoutHAxis
+			@bShowHAxis = false
+		end
+		# Shows or hides the horizontal axis, under the X name.
+		#
+		#   pxShow      1 to show the axis, 0 to hide it
+		#   returns    nothing; the plot changes
+		#   note       X is the horizontal axis here
+		#   see        SetHAxis
+		#@ aka  XY Aliases
+		def SetXAxis(pxShow)
+			this.SetHAxis(pxShow)
+		end
+		# Hides the horizontal axis, under the X name.
+		#
+		#   returns    nothing; the plot changes
+		#   see        WithoutHAxis
+		def WithoutXAxis
+			this.WithoutHAxis()
+		end
+	# Shows or hides the vertical axis: its line, its arrow and the origin mark.
+	#
+	#   pxShow      1 to show the axis, 0 to hide it
+	#   returns    nothing; the plot changes
+	#   note       the bars and labels keep their place
+	#   see        WithoutVAxis, SetHAxis, SetHVAxis
+	def SetVAxis(pxShow)
+		@bShowVAxis = StzIsTrue(pxShow)
+	end
+		# Hides the vertical axis line and its arrow.
+		#
+		#   returns    nothing; the plot changes
+		#   see        SetVAxis, WithoutHAxis
+		def WithoutVAxis
+			@bShowVAxis = false
+		end
+		# Shows or hides the vertical axis, under the Y name.
+		#
+		#   pxShow      1 to show the axis, 0 to hide it
+		#   returns    nothing; the plot changes
+		#   note       Y is the vertical axis here
+		#   see        SetVAxis
+		#@ aka  XY Aliases
+		def SetYAxis(pxShow)
+			this.SetVAxis(pxShow)
+		end
+		# Hides the vertical axis, under the Y name.
+		#
+		#   returns    nothing; the plot changes
+		#   see        WithoutVAxis
+		def WithoutYAxis
+			this.WithoutVAxis()
+		end
+	# Shows or hides the horizontal and the vertical axis, each on its own.
+	#
+	#   pxHShow     1 to show the horizontal axis, 0 to hide it
+	#   pxVShow     1 to show the vertical axis, 0 to hide it
+	#   returns    nothing; the plot changes
+	#   see        SetHAxis, SetVAxis, WithoutHVAxis
+	def SetHVAxis(pxHShow, pxVShow)
+		@bShowHAxis = StzIsTrue(pxHShow)
+		@bShowVAxis = StzIsTrue(pxVShow)
+	end
+		# Shows or hides the horizontal and the vertical axis, under the Axies spelling.
+		#
+		#   pxHShow     1 to show the horizontal axis, 0 to hide it
+		#   pxVShow     1 to show the vertical axis, 0 to hide it
+		#   returns    nothing; the plot changes
+		#   see        SetHVAxis
+		def SetHVAxies(pxHShow, pxVShow)
+			this.SetHVAxis(pxHShow, pxVShow)
+		end
+		# Hides both axes, leaving only the bars and their labels.
+		#
+		#   returns    nothing; the plot changes
+		#   see        SetHVAxis, WithoutAxis
+		def WithoutHVAxis
+			this.SetHVAxis(0, 0)
+		end
+		# Hides both axes, under the Axies spelling.
+		#
+		#   returns    nothing; the plot changes
+		#   see        WithoutHVAxis
+		def WithoutHVAxies
+			this.SetHVAxis(0, 0)
+		end
+		# Hides both axes, leaving only the bars and their labels.
+		#
+		#   returns    nothing; the plot changes
+		#   see        WithoutHVAxis
+		def WithoutAxis
+			this.SetHVAxis(0, 0)
+		end
+		# Hides both axes, under the Axies spelling.
+		#
+		#   returns    nothing; the plot changes
+		#   see        WithoutAxis
+		def WithoutAxies
+			this.SetHVAxis(0, 0)
+		end
+		# Shows or hides the horizontal and the vertical axis, under the X and Y names.
+		#
+		#   pxHShow     1 to show the horizontal axis (X), 0 to hide it
+		#   pxVShow     1 to show the vertical axis (Y), 0 to hide it
+		#   returns    nothing; the plot changes
+		#   see        SetHVAxis
+		#@ aka  XY Aliases
+		def SetXYAxis(pxHShow, pxVShow)
+			this.SetHVAxis(pxHShow, pxVShow)
+		end
+		# Shows or hides the horizontal and the vertical axis, under the X and Y names and the Axies spelling.
+		#
+		#   pxHShow     1 to show the horizontal axis (X), 0 to hide it
+		#   pxVShow     1 to show the vertical axis (Y), 0 to hide it
+		#   returns    nothing; the plot changes
+		#   see        SetXYAxis
+		def SetXYAxies(pxHShow, pxVShow)
+			this.SetHVAxis(pxHShow, pxVShow)
+		end
+		# Hides both axes, under the X and Y names.
+		#
+		#   returns    nothing; the plot changes
+		#   see        WithoutHVAxis
+		def WithoutXYAxis
+			this.SetHVAxis(0, 0)
+		end
+		# Hides both axes, under the X and Y names and the Axies spelling.
+		#
+		#   returns    nothing; the plot changes
+		#   see        WithoutXYAxis
+		def WithoutXYAxies
+			this.SetHVAxis(0, 0)
+		end
+	# Shows or hides the row of labels under the bars.
+	#
+	#   pxShow      1 to show the labels, 0 to hide them
+	#   returns    nothing; the plot changes
+	#   note       the row only appears when SetAxisLabels is on too
+	#   see        AddLabels, SetAxisLabels
+	def SetLabels(pxShow)
+		@bShowLabels = StzIsTrue(pxShow)
+	end
+		# Shows the row of labels under the bars.
+		#
+		#   returns    nothing; the plot changes
+		#   see        SetLabels
+		def AddLabels
+			@bShowLabels = true
+		end
+	# Renames every label to a character followed by its position, replacing any label the data gave.
+	#
+	#   xC         The character put before the position: a single char, 0 for no prefix, or
+	#              anything else for X
+	#   returns    nothing; the labels change
+	#   note       SetLabelChar("Q") gives Q1, Q2, Q3 and a text of more than one character gives
+	#              X1, X2, X3
+	#   warning    The new names replace even labels taken from the keys, so a plot of months turns
+	#              into Q1, Q2, ...
+	#   see        Labels, SetLabels
+	def SetLabelChar(xC)
+
+		if IsNumber(xC)
+
+			if xC = 0
+				xC = ""
+			else
+				xC = "X"
+			end
+
+		elseif not (StzIsTrue(IsChar(xC)) or StzIsTrue(IsEmpty(xC)))
+			xC = "X"
+		end
+
+		nLen = Len(@xLabels)
+		for i = 1 to nLen
+			@xLabels[i] = "" + xC + String(i)
+		end
+	end
+	# Shows or hides a dashed line at the mean of the values, with the mean written at its right end.
+	#
+	#   pxShow      1 to draw the line, 0 to hide it
+	#   returns    nothing; the plot changes
+	#   note       the text picture writes the mean with one decimal and draws the bars over the
+	#              line, the pixel picture writes two decimals
+	#   see        AddAverage, Average
+	def SetAverage(pxShow)
+		@bShowAverage = StzIsTrue(pxShow)
+	end
+		# Draws a dashed line at the mean of the values, with the mean written at its right end.
+		#
+		#   returns    nothing; the plot changes
+		#   note       the text picture writes the mean with one decimal, the pixel picture with two
+		#   see        SetAverage, Average
+		def AddAverage
+			@bShowAverage = true
+		end
+	# Shows or hides each bar's value above it; showing the values turns the percentages off.
+	#
+	#   pxShow      1 to write the values, 0 to stop
+	#   returns    nothing; the plot changes
+	#   note       hiding them does not bring a percentage back
+	#   see        AddValues, SetPercent
+	def SetValues(pxShow)
+		@bShowValues = StzIsTrue(pxShow)
+		if StzIsTrue(pxShow)
+			@bShowPercent = false
+		end
+	end
+		# Writes each bar's value above it and turns the percentages off.
+		#
+		#   returns    nothing; the plot changes
+		#   note       the pixel output reads this choice too
+		#   see        SetValues, AddPercent
+		def AddValues
+			this.SetValues(1)
+		end
+	# Shows or hides each bar's share of the total above it, such as 41.7%; showing the percentages turns the values off.
+	#
+	#   pxShow      1 to write the percentages, 0 to stop
+	#   returns    nothing; the plot changes
+	#   note       hiding them does not bring the values back and the pixel output ignores them
+	#   see        AddPercent, SetValues
+	def SetPercent(pxShow)
+		@bShowPercent = StzIsTrue(pxShow)
+		if StzIsTrue(pxShow)
+			@bShowValues = false
+		end
+	end
+		# Writes each bar's share of the total above it, with one decimal, and turns the values off.
+		#
+		#   returns    nothing; the plot changes
+		#   note       the pixel output ignores this choice
+		#   see        SetPercent, AddValues
+		def AddPercent
+			this.SetPercent(1)
+		end
+	# Shows or hides the labels under the horizontal axis, whatever SetLabels says.
+	#
+	#   pxShow      1 to show them, 0 to hide them
+	#   returns    nothing; the plot changes
+	#   note       both this and SetLabels must be on for the label row to appear
+	#   see        SetLabels, WithoutAxisLabels
+	def SetAxisLabels(pxShow)
+		@bShowAxisLabels = StzIsTrue(pxShow)
+	end
+		# Shows or hides the labels under the horizontal axis, under the H name.
+		#
+		#   pxShow      1 to show them, 0 to hide them
+		#   returns    nothing; the plot changes
+		#   see        SetAxisLabels
+		def SetHAxisLabels(pxShow)
+			this.SetAxisLabels(pxShow)
+		end
+		# Shows or hides the labels under the horizontal axis, although the name says Add.
+		#
+		#   pxShow      1 to show them, 0 to hide them
+		#   returns    nothing; the plot changes
+		#   note       it takes a flag, so AddHAxisLabels(0) hides them
+		#   see        SetAxisLabels
+		def AddHAxisLabels(pxShow)
+			this.SetAxisLabels(pxShow)
+		end
+		# Hides the labels under the horizontal axis.
+		#
+		#   returns    nothing; the plot changes
+		#   see        SetAxisLabels
+		def WithoutAxisLabels
+			this.SetAxisLabels(0)
+		end
+		# Hides the labels under the horizontal axis, under the H name.
+		#
+		#   returns    nothing; the plot changes
+		#   see        WithoutAxisLabels
+		def WithoutHAxisLabels
+			this.SetAxisLabels(0)
+		end
+	# Sets the character the bars are drawn with, top row included; a text of more than one character is ignored.
+	#
+	#   xChar    The single character to draw bars with
+	#   returns    nothing; the plot changes
+	#   note       call SetTopChar afterwards for a different top row
+	#   see        SetTopChar, SetBarWidth
+	#@ aka  Character customization with H/V naming
+	def SetBarChar(xChar)
+		if StzIsTrue(IsChar(xChar))
+			@tBarChar = xChar
+			if @tTopChar != xChar
+				@tTopChar = xChar
+			end
+		end
+	end
+	# Sets the character that draws the top row of each bar; a text of more than one character is ignored.
+	#
+	#   xChar    The single character for the top row
+	#   returns    nothing; the plot changes
+	#   see        SetBarChar
+	def SetTopChar(xChar)
+		if StzIsTrue(IsChar(xChar))
+			@tTopChar = xChar
+		end
+	end
+	# Sets the characters that draw the horizontal and the vertical axis lines; an argument that is not a single character is skipped.
+	#
+	#   xH         The single character for the horizontal axis line
+	#   xV         The single character for the vertical axis line
+	#   returns    nothing; the plot changes
+	#   note       the arrows and the origin mark keep their own characters
+	#   see        SetBarChar
+	def SetAxisChars(xH, xV)
+		if StzIsTrue(IsChar(xH))
+			@tHAxisChar = xH
+		end
+		if StzIsTrue(IsChar(xV))
+			@tVAxisChar = xV
+		end
+	end
+	# --- Layout Calculation ---
+
+	def _calculateLayout
+		nBars = Len(@xValues)
+		
+		# Calculate element widths (max of bar, label, value widths)
+		xElementWidths = []
+		for i = 1 to nBars
+			nMaxWidth = @nBarWidth
+			
+			# Check label width (only if labels will actually be displayed)
+			if @bShowLabels and @bShowAxisLabels and i <= Len(@xLabels)
+				nLabelWidth = Min([Len(@xLabels[i]), @nMaxLabelWidth])
+				nMaxWidth = Max([nMaxWidth, nLabelWidth])
+			end
+			
+			# Check value/percent width
+			if @bShowValues
+				nValueWidth = Len(String(@xValues[i]))
+				nMaxWidth = Max([nMaxWidth, nValueWidth])
+			elseif @bShowPercent and @nSum > 0
+				xPercent = StzDivide(@xValues[i] * 100, @nSum)
+				nValueWidth = Len(String(_PlotRound(xPercent, 1)) + "%")
+				nMaxWidth = Max([nMaxWidth, nValueWidth])
+			end
+			
+			xElementWidths + nMaxWidth
+		end
+		
+		# Calculate total width needed
+		nBarsWidth = @Sum(xElementWidths) + (nBars - 1) * @nBarInterSpace
+		nBaseWidth = nBarsWidth + iff(@bShowVAxis, @nVAxisWidth + @nAxisPadding, 0) + 2
+		
+		# Add space for average value if shown
+		if @bShowAverage
+		    nAvgValueWidth = Len(String(_PlotRound(@nAverage, 1)))
+		    nTotalWidth = StzPlus(StzPlus(nBaseWidth, 2), nAvgValueWidth)
+		else
+		    nTotalWidth = nBaseWidth
+		end
+		
+		# Calculate layout dimensions - only allocate rows for visible components
+		nBarsHeight = @nHeight
+		nCurrentRow = 1
+		
+		# V-axis arrow row (only if V-axis shown)
+		if @bShowVAxis
+			nCurrentRow = 2  # Arrow goes in row 1, content starts at row 2
+		end
+		
+		# Values row (only if shown)
+		nValuesRow = 0
+		if @bShowValues or @bShowPercent
+			nValuesRow = nCurrentRow
+			nCurrentRow += 1
+		end
+		
+		# V-axis starts after arrow and values (only if V-axis shown)
+		nVAxisStart = iff(@bShowVAxis, 2, 1)
+		
+		# Bars area
+		nBarsStartRow = nCurrentRow
+		nBarsEndRow = nCurrentRow + nBarsHeight - 1
+		nCurrentRow = nBarsEndRow + 1
+		
+		# H-axis row (only if shown)
+		nHAxisRow = 0
+		if @bShowHAxis
+			nHAxisRow = nCurrentRow
+			nCurrentRow += 1
+		end
+		
+		# Labels row (only if shown AND axis labels enabled)
+		nLabelsRow = 0
+		if @bShowLabels and @bShowAxisLabels
+			nLabelsRow = nCurrentRow
+			nCurrentRow += 1
+		end
+		
+		# Total height is the last used row
+		nTotalHeight = nCurrentRow - 1
+		
+		# Column positions
+		nVAxisCol = 1
+		nBarsStart = iff(@bShowVAxis, @nVAxisWidth + @nAxisPadding + 1, 1)
+		
+		return [
+			[:total_width, nTotalWidth],
+			[:total_height, nTotalHeight],
+			[:bars_start, nBarsStart],
+			[:bars_start_row, nBarsStartRow],
+			[:bars_end_row, nBarsEndRow],
+			[:h_axis_row, nHAxisRow],
+			[:values_row, nValuesRow],
+			[:labels_row, nLabelsRow],
+			[:v_axis_col, nVAxisCol],
+			[:v_axis_start, nVAxisStart],
+			[:bars_height, nBarsHeight],
+			[:element_widths, xElementWidths]
+		]
+	end
+	# --- Canvas Operations ---
+
+	def _initCanvas(nWidth, nHeight)
+		@xCanvas = []
+		for i = 1 to nHeight
+			xRow = []
+			for j = 1 to nWidth
+				xRow + " "
+			end
+			@xCanvas + xRow
+		end
+	end
+	def _setChar(nRow, nCol, tChar)
+		if nRow >= 1 and nRow <= Len(@xCanvas) and
+		   nCol >= 1 and nCol <= Len(@xCanvas[1])
+			@xCanvas[nRow][nCol] = tChar
+		end
+	end
+	# --- Drawing Methods ---
+
+	def _drawVAxis(xLayout)
+		if not @bShowVAxis
+			return
+		end
+		
+		nCol = xLayout[:v_axis_col]
+		nStartRow = xLayout[:v_axis_start]
+		nEndRow = iff(xLayout[:h_axis_row] > 0, xLayout[:h_axis_row], xLayout[:bars_end_row] + 1)
+		
+		# Draw arrow at top (always in row 1)
+		_setChar(1, nCol, @tVArrowChar)
+		
+		# Draw vertical line
+		for i = nStartRow to nEndRow
+			_setChar(i, nCol, @tVAxisChar)
+		end
+	end
+	def _drawHAxis(xLayout)
+		if not @bShowHAxis or xLayout[:h_axis_row] = 0
+			return
+		end
+		
+		nRow = xLayout[:h_axis_row]
+		nStart = iff(@bShowVAxis, xLayout[:v_axis_col], xLayout[:bars_start])
+		nEnd = xLayout[:total_width] - iff(@bShowAverage, Len(String(_PlotRound(@nAverage, 1))) + 2, 0) - 1
+		
+		# Draw horizontal line
+		for i = nStart to nEnd
+			_setChar(nRow, i, @tHAxisChar)
+		end
+		
+		# Draw origin and arrow
+		if @bShowVAxis
+			_setChar(nRow, xLayout[:v_axis_col], @tOriginChar)
+		end
+		_setChar(nRow, nEnd + 1, @tHArrowChar)
+	end
+	def _drawBars(xLayout)
+		nBars = Len(@xValues)
+		nCurrentH = xLayout[:bars_start]
+		nBarsStartRow = xLayout[:bars_start_row]
+		nBarsEndRow = xLayout[:bars_end_row]
+		nBarsHeight = xLayout[:bars_height]
+		xElementWidths = xLayout[:element_widths]
+		
+		for i = 1 to nBars
+			nValue = @xValues[i]
+			nElementWidth = xElementWidths[i]
+			
+			# Calculate bar height
+			nBarHeight = 0
+			if StzIsLess(0, @nMaxValue) and StzIsLess(0, nValue)
+				nBarHeight = Max([1, Ceil(StzDivide(StzTimes(nBarsHeight, nValue), @nMaxValue))])
+			end
+			
+			# Calculate bar position (centered in element)
+			nBarStart = nCurrentH + Floor(StzDivide(nElementWidth - @nBarWidth, 2))
+			
+			# Draw bar from bottom up
+			for j = 1 to nBarHeight
+				for k = 1 to @nBarWidth
+					nCol = nBarStart + k - 1
+					nRow = nBarsEndRow - j + 1  # Draw from bottom up
+					
+					tChar = @tBarChar
+					if j = nBarHeight and @tTopChar != ""
+						tChar = @tTopChar
+					end
+					
+					_setChar(nRow, nCol, tChar)
+				end
+			end
+			
+			# Move to next position
+			if i < nBars
+				nCurrentH += nElementWidth + @nBarInterSpace
+			end
+		end
+	end
+	def _drawValues(xLayout)
+		if not (@bShowValues or @bShowPercent) or xLayout[:values_row] = 0
+			return
+		end
+		
+		nBars = Len(@xValues)
+		nCurrentH = xLayout[:bars_start]
+		nBarsStartRow = xLayout[:bars_start_row]
+		nBarsHeight = xLayout[:bars_height]
+		xElementWidths = xLayout[:element_widths]
+		
+		for i = 1 to nBars
+			nValue = @xValues[i]
+			nElementWidth = xElementWidths[i]
+			
+			# Format value
+			tValue = ""
+			if @bShowValues
+				if StzIsTrue(IsInteger(nValue))
+					tValue = String(nValue)
+				else
+					tValue = String(_PlotRound(nValue, 1))
+				end
+			elseif @bShowPercent and @nSum > 0
+				xPercent = _PlotRound(StzDivide(nValue * 100, @nSum), 1)
+				tValue = String(xPercent) + "%"
+			end
+			
+			# Calculate bar height to position value above it
+			nBarHeight = 0
+			if @nMaxValue > 0 and nValue > 0
+				nBarHeight = Max([1, Ceil(StzDivide(nBarsHeight * nValue, @nMaxValue))])
+			end
+			
+			# Position value just above the bar top
+			nValueRow = nBarsStartRow + nBarsHeight - nBarHeight - 1
+			if nValueRow < 1
+				nValueRow = 1  # Ensure it's within canvas bounds
+			end
+			
+			# Center value horizontally
+			nValueStart = nCurrentH + Floor(StzDivide(nElementWidth - Len(tValue), 2))
+			
+			# Draw value
+			nLen = Len(tValue)
+			for j = 1 to nLen
+				if nValueStart + j - 1 <= xLayout[:total_width]
+					_setChar(nValueRow, nValueStart + j - 1, tValue[j])
+				end
+			end
+			
+			# Move to next position
+			if i < nBars
+				nCurrentH += nElementWidth + @nBarInterSpace
+			end
+		end
+	end
+	def _drawLabels(xLayout)
+		if not @bShowLabels or not @bShowAxisLabels or xLayout[:labels_row] = 0
+			return
+		end
+		
+		nBars = Len(@xValues)
+		nCurrentH = xLayout[:bars_start]
+		nLabelsRow = xLayout[:labels_row]
+		xElementWidths = xLayout[:element_widths]
+		
+		for i = 1 to nBars
+			if i <= Len(@xLabels)
+				tLabel = @xLabels[i]
+				nElementWidth = xElementWidths[i]
+				
+				# Truncate if needed
+				if Len(tLabel) > @nMaxLabelWidth
+					tLabel = StzRoundText(Left(tLabel, StzMinus(@nMaxLabelWidth, 2))) + ".."
+				end
+				
+				# Center label
+				nLabelStart = nCurrentH + Floor(StzDivide(nElementWidth - Len(tLabel), 2))
+				
+				# Draw label
+				nLen = Len(tLabel)
+				for j = 1 to nLen
+					_setChar(nLabelsRow, nLabelStart + j - 1, tLabel[j])
+				end
+			end
+			
+			# Move to next position
+			if i < nBars
+				nCurrentH += xElementWidths[i] + @nBarInterSpace
+			end
+		end
+	end
+	def _drawAverage(xLayout)
+		if not @bShowAverage
+			return
+		end
+		
+		nBarsStartRow = xLayout[:bars_start_row]
+		nBarsHeight = xLayout[:bars_height]
+		nStart = iff(@bShowVAxis, StzPlus(xLayout[:v_axis_col], 1), xLayout[:bars_start])
+		nEnd = StzMinus(xLayout[:total_width], iff(@bShowAverage, Len(String(_PlotRound(@nAverage, 1))) + 2, 0))
+		
+		# Calculate average line position
+		nAvgRow = StzMinus(StzPlus(nBarsStartRow, nBarsHeight), 1)
+		if StzIsLess(0, @nMaxValue)
+			nAvgHeight = Ceil(StzDivide(StzTimes(nBarsHeight, @nAverage), @nMaxValue))
+			nAvgRow = StzMinus(StzPlus(nBarsStartRow, nBarsHeight), nAvgHeight)
+		end
+		
+		# Draw average line
+		for i = nStart to nEnd
+			if StzIsAtMost(1, nAvgRow) and StzIsAtMost(nAvgRow, Len(@xCanvas)) and
+			   StzIsAtMost(i, Len(@xCanvas[1])) and @xCanvas[nAvgRow][i] = " "
+				_setChar(nAvgRow, i, @tAverageChar)
+			end
+		end
+		
+		# Draw average value at the end of the line
+		if not @bShowValues
+			return
+		end
+
+		tAvgValue = String(_PlotRound(@nAverage, 1))
+		nValueStart = StzPlus(nEnd, 2)
+		nLen = Len(tAvgValue)
+		for j = 1 to nLen
+		    nCol = StzMinus(StzPlus(nValueStart, j), 1)
+		    if StzIsAtMost(nCol, Len(@xCanvas[1]))  # Check if within canvas bounds
+		        _setChar(nAvgRow, nCol, tAvgValue[j])
+		    end
+		end
+	end
+	# Returns the plot as text, drawn from bars, axes and labels, ready to print.
+	#
+	#   returns    a multi-line string
+	#   note       the picture is made by the engine
+	#   warning    Raises an error when the engine cannot render the plot
+	#   see        Show, ToStringInRing, ToSVG
+	# --- Main Methods ---
+	#@ aka  THE PICTURE IS RENDERED BY THE ENGINE, in one crossing.
+	def ToString
+		tLabels = ""
+		nL = Len(@xLabels)
+		for i = 1 to nL
+			if i > 1
+				tLabels += Char(10)
+			end
+			tLabels += @xLabels[i]
+		end
+
+		vOpts = [
+			@nHeight, @nBarWidth, @nBarInterSpace, @nVAxisWidth, @nAxisPadding,
+			@nMaxLabelWidth,
+			iff(@bShowHAxis, 1, 0), iff(@bShowVAxis, 1, 0),
+			iff(@bShowLabels, 1, 0), iff(@bShowAxisLabels, 1, 0),
+			iff(@bShowValues, 1, 0), iff(@bShowPercent, 1, 0),
+			iff(@bShowAverage, 1, 0),
+		# THE CHARACTERS THE CALLER CHOSE, as codepoints on the end of the options.
+		# They were dropped when this renderer moved to the engine: SetBarChar and
+		# its siblings went on setting an attribute nothing read any more, so they
+		# silently did nothing. The Ring renderer below still honoured them, which
+		# is how the parity guard would have caught it -- had any case set one.
+			StzCharCode(@tBarChar), StzCharCode(@tTopChar),
+			StzCharCode(@tHAxisChar), StzCharCode(@tVAxisChar)
+		]
+
+		tOut = StzEnginePlotBar(@xValues, tLabels, vOpts)
+		if not IsString(tOut) or tOut = ""
+			StzRaise("stzBarPlot: the engine could not render this plot.")
+		end
+
+		# the one host-side special case the renderer does not carry: a bar CHART
+		# with a v-axis and no h-axis drops the last │
+		if ring_classname(this) = "stzbarchart"
+			if @bShowVAxis and not @bShowHAxis
+				oTempStr = new stzString(tOut)
+				nPos = oTempStr.FindLast(@tVAxisChar)
+				oTempStr.ReplaceCharAt(nPos, " ")
+				tOut = oTempStr.Content()
+			end
+		end
+		return tOut
+	end
+	# Returns the same text picture as ToString, drawn by the Ring code the engine renderer was ported from.
+	#
+	#   returns    a multi-line string
+	#   note       it is slower and kept so a guard can prove the two agree
+	#   see        ToString
+	#@ aka  The Ring renderer the engine one was ported from. Kept so the guard can prove the two agree character for character on the same input.
+	def ToStringInRing
+		xLayout = _calculateLayout()
+		_initCanvas(xLayout[:total_width], xLayout[:total_height])
+
+		_drawVAxis(xLayout)
+		_drawHAxis(xLayout)
+		_drawBars(xLayout)
+		_drawValues(xLayout)
+		_drawLabels(xLayout)
+		_drawAverage(xLayout)
+
+		return _canvasToString()
+	end
+	def _canvasToString
+		tResult = ""
+		nRows = Len(@xCanvas)
+		
+		for i = 1 to nRows
+			tLine = ""
+			nLen = Len(@xCanvas[i])
+			for j = 1 to nLen
+				tLine += @xCanvas[i][j]
+			end
+			
+			if i < nRows
+				tResult += tLine + Char(10)
+			else
+				tResult += tLine
+			end
+		end
+
+
+		# A hack for removing the │ from a last lin in:
+		# ^
+		# │    ██    
+		# │ ██ ██ ██  
+		# │ ██ ██ ██  
+		# │ A  B  C   
+
+		# ring_classname(), not classname(): inside a class body the bare
+		# name resolves to the ClassName() METHOD inherited from stzObject
+		# (0 params, called here with 1) -> R20, which took Show() down for
+		# every bar plot. This.ClassName() is not the answer either -- it
+		# returns the literal "stzobject" unless a class overrides it.
+		if ring_classname(this) = "stzbarchart"
+			if @bShowVAxis and not @bShowHAxis
+				oTempStr = new stzString(tResult)
+				nPos = oTempStr.FindLast(@tVAxisChar)
+				oTempStr.ReplaceCharAt(nPos, " ")
+				tResult = oTempStr.Content()
+			end
+		end
+
+		return tResult
+	end
+	# Prints the plot as text on the console.
+	#
+	#   returns    nothing; the plot is printed
+	#   see        ToString
+	def Show
+		? ToString()
+	end
+	# Returns the kind of plot, which the pixel output uses to pick its layout.
+	#
+	#   returns    the symbol :VBar, as the text "vbar"
+	#   see        ToCanvasQ
+	# --- The pixel backends (GR6, SOFTANZA_GRAPHICS_PLAN.md) ---
+	#@ aka  The SAME plot model -- these values, these labels, and the semantic options below -- rendered onto an stzCanvas instead of a codepoint canvas. ToSVG() needs no GPU; ToPNG() draws through one. The terminal picture is untouched: Show() still does exactly what it always did.
+	def PlotKind
+		return :vbar
+	end
+	# Draws the values and labels on a new canvas and answers it, so the same plot can become SVG or PNG.
+	#
+	#   pxOptions   A list of options [ :Width = , :Height = , :Title = , :Font = an stzFont, :Color
+	#               = , :Background = , :Grid = , :ShowValues = , :ShowAverage = , :Min = , :Max = ]
+	#   returns     an stzCanvas holding the picture
+	#   note        without a Font option the picture has no text
+	#   warning     Only the values, the labels, AddValues and AddAverage carry over to pixels,
+	#               while percentages, axis switches, characters and sizes do not
+	#   see         ToSVG, ToPNG, PlotKind
+	def ToCanvasQ(pxOptions)
+		xA = pxOptions
+		if not IsList(xA)  xA = []  end
+		# the model's own display intent travels with it, unless overridden
+		if StzIsTrue(IsEmpty(_BindingValue(xA, "showvalues")))
+			xA + [ :showvalues, @bShowValues ]
+		end
+		if StzIsTrue(IsEmpty(_BindingValue(xA, "showaverage")))
+			xA + [ :showaverage, @bShowAverage ]
+		end
+		return StzPlotCanvasQ(this.PlotKind(), @xValues, @xLabels, xA)
+	end
+	# Returns the plot as SVG text, with no graphics device needed.
+	#
+	#   pxOptions   A list of options [ :Width = , :Height = , :Title = , :Font = an stzFont, ... ],
+	#               as for ToCanvasQ
+	#   returns     the SVG document as a string
+	#   note        the default size is 900 by 500 and text needs a Font
+	#   see         ToCanvasQ, ToPNG
+	def ToSVG(pxOptions)
+		# the canvas is TRANSIENT: its engine scene (a target texture on the GPU
+		# tier, vertex buffers, the command list) is freed once the answer is taken --
+		# a picture per call used to leave a texture live per call (found 2026-09-11)
+		oCv = this.ToCanvasQ(pxOptions)
+		tOut = oCv.ToSVG()
+		oCv.Free()
+		return tOut
+	end
+	# Draws the plot on the graphics device and returns the PNG bytes, writing them to a file when a path is given.
+	#
+	#   ptPath      The file to write, or an empty text to write none
+	#   pxOptions   A list of options [ :Width = , :Height = , :Title = , :Font = an stzFont, ... ],
+	#               as for ToCanvasQ
+	#   returns     the PNG bytes as a string, empty when no device is available
+	#   note        the default size is 900 by 500
+	#   see         ToSVG, ToCanvasQ
+	def ToPNG(ptPath, pxOptions)
+		# the canvas is TRANSIENT: its engine scene (a target texture on the GPU
+		# tier, vertex buffers, the command list) is freed once the answer is taken --
+		# a picture per call used to leave a texture live per call (found 2026-09-11)
+		oCv = this.ToCanvasQ(pxOptions)
+		tOut = oCv.ToPNG(ptPath)
+		oCv.Free()
+		return tOut
+	end
+	# Returns the numbers the bars show, in order.
+	#
+	#   returns    a list of numbers
+	#   see        Labels, Sum
+	# --- Accessors ---
+	def Values
+		return @xValues
+	end
+	# Returns the label of each bar, in order, as the picture writes them.
+	#
+	#   returns    a list of text
+	#   note       labels taken from keys are capitalised
+	#   see        Values, SetLabelChar
+	def Labels
+		return @xLabels
+	end
+	# Returns the total of all the values.
+	#
+	#   returns    a number
+	#   see        Average, MaxValue
+	def Sum
+		return @nSum
+	end
+	# Returns the mean of the values.
+	#
+	#   returns    a number
+	#   see        Sum, AddAverage
+	def Average
+		return @nAverage
+	end
+	# Returns the largest of the values.
+	#
+	#   returns    a number
+	#   see        Values, Sum
+	def MaxValue
+		return @nMaxValue
+end
+	end

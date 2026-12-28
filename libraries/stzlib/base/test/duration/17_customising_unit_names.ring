@@ -11,7 +11,7 @@ load "../../stzBase.ring"
 pr()
 
 # Global unit container
-? @@NL($aUnitNames)
+? @@NL($vUnitNames)
 #--> [
 #    [:Days, "day", "days"],
 #   [:Hours, "hour", "hours"],
@@ -20,7 +20,7 @@ pr()
 # ]
 
 # Change to abbreviated forms
-$aUnitNames = [
+$vUnitNames = [
     [:Days, "d", "d"],
     [:Hours, "h", "h"],
     [:Minutes, "m", "m"],

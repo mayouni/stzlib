@@ -236,6 +236,17 @@ impl Builder {
         Ok(())
     }
 
+    /// The application protocols this side speaks, the preferred first (ALPN). `names` is what Mbed TLS keeps a pointer
+    /// to: pointers to C texts, the last one null.
+    pub fn protocols(&mut self, names: &'static Protocols) -> Result<(), TlsError> {
+        let _g = mbed();
+        // SAFETY: an initialised configuration; the list and its texts are static, and the list ends with null
+        match unsafe { ffi::mbedtls_ssl_conf_alpn_protocols(self.c.conf.ptr(), names.0.as_ptr()) } {
+            0 => Ok(()),
+            _ => Err(TlsError::Setup),
+        }
+    }
+
     /// The certificate this side presents, from two files (mbedtls_x509_crt_parse_file, mbedtls_pk_parse_keyfile):
     /// CertFile or KeyFile when one cannot be read or parsed, Setup when the pair is refused.
     pub fn own_files(&mut self, cert: &[u8], key: &[u8]) -> Result<(), TlsError> {
@@ -285,6 +296,17 @@ impl Builder {
         Config(Arc::new(self.c))
     }
 }
+
+/// A list of application protocols, ended with null.
+pub struct Protocols([*const std::ffi::c_char; 3]);
+
+// SAFETY: pointers to static texts that nobody writes
+unsafe impl Sync for Protocols {}
+
+/// HTTP/2, and HTTP/1.1 for a server that has no HTTP/2.
+pub static HTTP_2_OR_1: Protocols = Protocols([c"h2".as_ptr(), c"http/1.1".as_ptr(), std::ptr::null()]);
+/// HTTP/1.1 only.
+pub static HTTP_1: Protocols = Protocols([c"http/1.1".as_ptr(), std::ptr::null(), std::ptr::null()]);
 
 /// A finished configuration, shared by the sessions made from it.
 #[derive(Clone)]
@@ -506,6 +528,16 @@ impl Session {
         let _g = mbed();
         // SAFETY: a set-up context
         unsafe { ffi::mbedtls_ssl_get_verify_result(self.ssl.ptr()) == 0 }
+    }
+
+    /// The server chose HTTP/2 (ALPN).
+    pub fn is_http2(&mut self) -> bool {
+        let _g = mbed();
+        // SAFETY: a context after its handshake; the answer is null or one of the configuration's own texts, a C text
+        unsafe {
+            let p = ffi::mbedtls_ssl_get_alpn_protocol(self.ssl.ptr());
+            !p.is_null() && std::ffi::CStr::from_ptr(p) == c"h2"
+        }
     }
 
     /// The socket under the session (to shut it, or to see that it can be read).

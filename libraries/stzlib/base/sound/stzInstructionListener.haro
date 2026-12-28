@@ -1,0 +1,456 @@
+#--------------------------------------------------------------#
+#   STZINSTRUCTIONLISTENER - spoken instructions, and only     #
+#   instructions                                               #
+#--------------------------------------------------------------#
+#
+#     oI = StzInstructionListenerQ("fr-FR")
+#     oI.Declare([ [ "suivant", "next" ], [ "où va ce fil", "ask-where" ], [ "corrigé", "corrected", :Confirm ] ])
+#
+#     switch oI.Hear(oSound)
+#         on "instruction"   ? oI.Meaning()              # act
+#         on "confirm"       ? oI.SaidBack()             # say it, then Hear the answer
+#         on "unsure"                                    # ask the person to say it again
+#         on "other"                                     # speech, and none of the instructions
+#         on "silence"                                   # nobody spoke
+#     end
+#
+# WHY A LISTENER ABOVE THE LISTENER. stzListener hears a closed list, and brings whatever it hears to the nearest
+# phrase of that list. The harness-vision desk measured it on eight instructions: "suis-moi" was heard as "suivant"
+# at 81 percent, and five ordinary phrases of six were taken for an instruction. A person's hands are on the wires
+# and other people talk; this class answers that something was said and was no instruction.
+#
+# THREE TESTS, each able to refuse:
+#   1. FILLERS. Ordinary words of the language are in the list beside the instructions. When the recogniser prefers
+#      one of them, the answer is "other".
+#   2. LENGTH. How long the person spoke is compared with how long the phrase takes when the machine's own voice says
+#      it. A sentence of a second and a half is not "aide".
+#   3. CONFIDENCE. Under the limit the answer is "unsure": the phrase may be right, and the person is asked again.
+#
+# MEANINGS ARE THE CALLER'S. stzListener.AcceptMeanings keeps to the five semantic values of the interface
+# constitution, and stays so. Here a meaning is any text the program understands.
+#
+# AN INSTRUCTION THAT CHANGES A RECORD IS SAID BACK. Declared with :Confirm, it gives no meaning until the person has
+# answered yes, by voice through Hear, or by a button or a pedal through Confirm.
+
+func StzInstructionListenerQ(ptLanguage)
+	return new stzInstructionListener(ptLanguage)
+end
+
+# The ordinary words that stand beside the instructions, per language: [ language, words, yes, no, said-back text ].
+# In the said-back text, @ is the phrase that was heard.
+$vStzInstructionLanguages = [
+	[ "fr", [ "bonjour", "merci", "oui", "non", "d'accord", "voilà", "alors", "il", "elle", "on", "je", "tu", "nous", "vous",
+	  "il y a", "c'est", "ce n'est pas", "je suis", "je vais", "tu es", "tu as", "il est", "elle est", "on est", "le", "la",
+	  "les", "un", "une", "des", "mon", "ma", "avec", "dans", "sur", "pour", "pas", "bien", "très", "beaucoup", "maintenant",
+	  "demain", "aujourd'hui", "hier", "l'heure", "la porte", "la table", "la maison", "la machine", "la main",
+	  "s'il te plaît", "attends", "viens", "regarde", "écoute", "donne-moi", "prends", "va", "fais", "mets", "parce que",
+	  "peut-être", "tout le monde", "tout de suite", "un peu", "deux", "trois", "dix" ],
+	  "oui", "non", "J'ai compris : @. Oui ou non ?" ],
+	[ "en", [ "hello", "thanks", "yes", "no", "all right", "there", "so", "he", "she", "I", "you", "we", "they", "there is",
+	  "it is", "it is not", "I am", "I will", "you are", "you have", "he is", "she is", "the", "a", "my", "your", "with",
+	  "in", "on", "for", "not", "well", "very", "a lot", "now", "tomorrow", "today", "yesterday", "the door", "the table",
+	  "the house", "the machine", "the hand", "please", "wait", "come", "look", "listen", "give me", "take", "go", "do",
+	  "put", "because", "maybe", "everybody", "right away", "a little", "two", "three", "ten" ],
+	  "yes", "no", "I understood: @. Yes or no?" ]
+]
+
+# Hears the instructions a program declares, says when speech was none of them, and has record-changing ones confirmed.
+#
+#   receiver   o1 = StzInstructionListenerQ("fr-FR")
+#   example    ? o1.Declare([ [ "suivant", "next" ], [ "corrigé", "corrected", :Confirm ] ])
+#              #--> 1
+#              ? o1.Hear(StzVoiceForQ("fr-FR").ToSoundOf("suivant"))
+#              #--> instruction
+#              ? o1.Meaning()
+#              #--> next
+#   warning    measured on the machine's own voice; no person has been heard by it (UNPERCEIVED)
+class stzInstructionListener
+
+	@tLang = ""
+	@tLastError = ""
+	@oEar = ""                 # hears the instructions and the fillers
+	@oAnswer = ""              # hears yes, no and the fillers
+	@vTable = []               # [ phrase, meaning, needs a yes, seconds it takes or 0 ]
+	@vFillers = []
+	@tYes = ""
+	@tNo = ""
+	@tSaidBack = ""
+	@nFloor = 0.7f
+	@nShortest = 0.6f
+	@nLongest = 1.5f
+	@tOutcome = "silence"
+	@tHeard = ""
+	@nConfidence = 0.0f
+	@nPending = 0              # the row that waits for a yes
+	@nStale = 0                # 1 when words were set after Declare, and the lists must be made again
+
+	def init(ptLanguage)
+		@tLang = ptLanguage
+		tPrimary = Lower(Left(ptLanguage, 2))
+		for i = 1 to Len($vStzInstructionLanguages)
+			if $vStzInstructionLanguages[i][1] = tPrimary
+				@vFillers = $vStzInstructionLanguages[i][2]
+				@tYes = $vStzInstructionLanguages[i][3]
+				@tNo = $vStzInstructionLanguages[i][4]
+				@tSaidBack = $vStzInstructionLanguages[i][5]
+			end
+		end
+		@oEar = StzListenerQ()
+		@oAnswer = StzListenerQ()
+		if not @oEar.IsUsable()
+			@tLastError = @oEar.LastError()
+		elseif not @oEar.HasLanguage(ptLanguage)
+			@tLastError = "this machine does not hear '" + ptLanguage + "'"
+		end
+	end
+
+	# 1 if this machine hears the language.
+	def IsUsable
+		if @oEar.IsUsable() and @oEar.HasLanguage(@tLang)
+			return 1
+		end
+		return 0
+	end
+
+	# Declares the instructions, replacing those declared before.
+	#
+	#   pvRows     a list of [ phrase, meaning ] or [ phrase, meaning, :Confirm ]; the meaning is any text
+	#   returns    1, or 0 when the list is refused; LastError says why
+	#   warning    an instruction equal to an ordinary word takes that word out of the fillers
+	#   see        Hear, SetFillers
+	def Declare(pvRows)
+		if this.IsUsable() = 0
+			return 0
+		end
+		if Len(pvRows) = 0
+			return this._Refuse("Declare: give at least one [ phrase, meaning ]")
+		end
+		vNew = []
+		vPhrases = []
+		for i = 1 to Len(pvRows)
+			vRow = pvRows[i]
+			if not IsList(vRow) or Len(vRow) < 2
+				return this._Refuse("Declare: row " + String(i) + " is not [ phrase, meaning ]")
+			end
+			tPhrase = Trim(vRow[1])
+			if tPhrase = "" or Trim(vRow[2]) = ""
+				return this._Refuse("Declare: row " + String(i) + " has an empty phrase or an empty meaning")
+			end
+			if this._In(vPhrases, tPhrase)
+				return this._Refuse("Declare: '" + tPhrase + "' is declared twice")
+			end
+			nYes = 0
+			if Len(vRow) > 2
+				if Lower(vRow[3]) != "confirm"
+					return this._Refuse("Declare: row " + String(i) + " ends with '" + vRow[3] + "'; only :Confirm is known")
+				end
+				nYes = 1
+			end
+			vPhrases + tPhrase
+			vNew + [ tPhrase, vRow[2], nYes, 0.0f ]
+		end
+		if this._MakeLists(vPhrases) = 0
+			return 0
+		end
+		@vTable = this._Timed(vNew)
+		@nPending = 0
+		@tLastError = ""
+		return 1
+	end
+
+	# Replaces the ordinary words that stand beside the instructions, for a setting or a language of the caller's.
+	#
+	#   returns    the listener itself, so calls chain; before or after Declare, the next Hear knows the words
+	#   see        SetAnswers
+	def SetFillers(pvWords)
+		@vFillers = pvWords
+		@nStale = 1
+		return this
+	end
+
+	# Adds ordinary words of a setting to those that stand beside the instructions.
+	#
+	#   returns    the listener itself, so calls chain; before or after Declare, the next Hear knows the words
+	#   warning    an ordinary phrase that sounds like an instruction belongs here: with
+	#              "suis-moi" added, "suis-moi" is no longer heard as "suivant"
+	#   see        SetFillers
+	def AddFillers(pvWords)
+		for i = 1 to Len(pvWords)
+			@vFillers + pvWords[i]
+		end
+		@nStale = 1
+		return this
+	end
+
+	# Sets the words for yes and no, and the text that says an instruction back, in which @ is the phrase heard.
+	#
+	#   returns    the listener itself, so calls chain; before or after Declare, the next Hear knows the words
+	#   see        SaidBack
+	def SetAnswers(ptYes, ptNo, ptSaidBack)
+		@tYes = ptYes
+		@tNo = ptNo
+		@tSaidBack = ptSaidBack
+		@nStale = 1
+		return this
+	end
+
+	# Sets the confidence, from 0 to 1, under which the person is asked again; 0.7 at first.
+	def SetConfidenceLimit(pnLimit)
+		@nFloor = Float(pnLimit)
+		return this
+	end
+
+	# Sets how much shorter or longer than the machine's own voice a person may be, as two factors; 0.6 and 1.5 at first.
+	#
+	#   warning    0 and a large number leave the length out of the judgement
+	def SetLengthLimits(pnShortest, pnLongest)
+		@nShortest = Float(pnShortest)
+		@nLongest = Float(pnLongest)
+		return this
+	end
+
+	# Hears a sound and says what it was.
+	#
+	#   poSound    a stzSound
+	#   returns    "instruction", "confirm", "unsure", "other", "silence"; and after a "confirm", "cancelled" for a no
+	#   warning    while an instruction waits for its yes, only yes and no are heard; anything else gives "confirm" again
+	#   see        Meaning, SaidBack, HearFrom
+	def Hear(poSound)
+		@tHeard = ""
+		@nConfidence = 0.0f
+		if Len(@vTable) = 0
+			this._Refuse("Hear: declare the instructions first")
+			return this._Outcome("silence")
+		end
+		if @nStale = 1
+			vPhrases = []
+			for i = 1 to Len(@vTable)
+				vPhrases + @vTable[i][1]
+			end
+			if this._MakeLists(vPhrases) = 0
+				return this._Outcome("silence")
+			end
+		end
+		nSpoken = StzSpokenSecondsOf(poSound)
+		if @nPending > 0
+			return this._HearAnswer(poSound, nSpoken)
+		end
+		if not nSpoken > 0.0f
+			return this._Outcome("silence")
+		end
+		@oEar.HearSound(poSound)
+		@tHeard = @oEar.HeardText()
+		@nConfidence = Float(@oEar.Confidence())
+		nRow = this._RowOf(@tHeard)
+		if nRow = 0
+			return this._Outcome("other")
+		end
+		nTakes = @vTable[nRow][4]
+		if nTakes > 0.0f
+			if nSpoken < nTakes * @nShortest or nSpoken > nTakes * @nLongest
+				return this._Outcome("other")
+			end
+		end
+		if @nConfidence < @nFloor
+			return this._Outcome("unsure")
+		end
+		if @vTable[nRow][3] = 1
+			@nPending = nRow
+			return this._Outcome("confirm")
+		end
+		return this._Outcome("instruction")
+	end
+
+	# Records from a microphone for a number of seconds, hears it, and frees the sound at once.
+	#
+	#   poMicrophone   a stzMicrophone, or any object whose RecordFor(seconds) gives a stzSound
+	#   returns        what Hear returns
+	#   warning        the microphone is open during the call and at no other time; showing the person that it is open
+	#                  is the caller's part
+	#   see            Hear
+	def HearFrom(poMicrophone, pnSeconds)
+		oS = poMicrophone.RecordFor(pnSeconds)
+		if IsString(oS)
+			this._Refuse("HearFrom: " + poMicrophone.LastError())
+			return this._Outcome("silence")
+		end
+		tOut = this.Hear(oS)
+		oS.Release()
+		return tOut
+	end
+
+	# Answers yes for the person, from a button or a pedal, to an instruction that waits for it.
+	#
+	#   returns    "instruction", or the outcome as it was when nothing waits
+	#   see        Cancel, SaidBack
+	def Confirm
+		if @nPending = 0
+			return @tOutcome
+		end
+		@tHeard = @vTable[@nPending][1]
+		@nPending = 0
+		return this._Outcome("instruction")
+	end
+
+	# Answers no for the person; the instruction is forgotten.
+	#
+	#   see   Confirm
+	def Cancel
+		if @nPending = 0
+			return @tOutcome
+		end
+		@nPending = 0
+		@tHeard = ""
+		return this._Outcome("cancelled")
+	end
+
+	# 1 while an instruction waits for its yes.
+	def IsWaiting
+		if @nPending > 0
+			return 1
+		end
+		return 0
+	end
+
+	# Returns the sentence to say to the person while an instruction waits for its yes, or "".
+	#
+	#   see   Confirm, SetAnswers
+	def SaidBack
+		if @nPending = 0
+			return ""
+		end
+		return SubStr(@tSaidBack, "@", @vTable[@nPending][1])
+	end
+
+	# Returns what the last hearing was, the word Hear returned.
+	def Outcome
+		return @tOutcome
+	end
+
+	# Returns the meaning of the instruction, and "" for every outcome but "instruction".
+	#
+	#   warning    an instruction that waits for its yes has no meaning yet
+	def Meaning
+		if @tOutcome != "instruction"
+			return ""
+		end
+		nRow = this._RowOf(@tHeard)
+		if nRow = 0
+			return ""
+		end
+		return @vTable[nRow][2]
+	end
+
+	# Returns the text the recogniser gave, an instruction or an ordinary word, or "".
+	def HeardText
+		return @tHeard
+	end
+
+	# Returns how sure the recogniser was, from 0 to 1.
+	def Confidence
+		return @nConfidence
+	end
+
+	# Returns the reason the last call was refused, or "".
+	def LastError
+		return @tLastError
+	end
+
+	# Frees the recognisers.
+	def Release
+		@oEar.Release()
+		@oAnswer.Release()
+		@vTable = []
+	end
+
+	#-- private
+
+	def _Refuse(ptWhy)
+		@tLastError = ptWhy
+		return 0
+	end
+
+	def _Outcome(ptOutcome)
+		@tOutcome = ptOutcome
+		return ptOutcome
+	end
+
+	def _HearAnswer(poSound, pnSpoken)
+		if not pnSpoken > 0.0f or @tYes = ""
+			return this._Outcome("confirm")
+		end
+		@oAnswer.HearSound(poSound)
+		tSaid = @oAnswer.HeardText()
+		@nConfidence = Float(@oAnswer.Confidence())
+		if @nConfidence >= @nFloor
+			if tSaid = @tYes
+				return this.Confirm()
+			elseif tSaid = @tNo
+				return this.Cancel()
+			end
+		end
+		return this._Outcome("confirm")
+	end
+
+	def _RowOf(ptPhrase)
+		for i = 1 to Len(@vTable)
+			if @vTable[i][1] = ptPhrase
+				return i
+			end
+		end
+		return 0
+	end
+
+	def _In(pvTexts, ptText)
+		for i = 1 to Len(pvTexts)
+			if StzLower(pvTexts[i]) = StzLower(ptText)
+				return true
+			end
+		end
+		return false
+	end
+
+	# Gives both listeners their words: the instructions, or yes and no, with the fillers beside them.
+	def _MakeLists(pvPhrases)
+		if not @oEar.Accept(this._WithFillers(pvPhrases))
+			return this._Refuse(@oEar.LastError())
+		end
+		if @tYes != ""
+			if not @oAnswer.Accept(this._WithFillers([ @tYes, @tNo ]))
+				return this._Refuse(@oAnswer.LastError())
+			end
+		end
+		@nStale = 0
+		return 1
+	end
+
+	def _WithFillers(pvPhrases)
+		vAll = []
+		for i = 1 to Len(pvPhrases)
+			vAll + pvPhrases[i]
+		end
+		for i = 1 to Len(@vFillers)
+			if not this._In(pvPhrases, @vFillers[i])
+				vAll + @vFillers[i]
+			end
+		end
+		return vAll
+	end
+
+	# how long each phrase takes, said by the machine's own voice; 0 when it has none in this language
+	def _Timed(pvRows)
+		oV = StzVoiceForQ(@tLang)
+		vOut = []
+		for i = 1 to Len(pvRows)
+			nSec = 0.0f
+			if oV.IsUsable() and oV.HasLanguage(@tLang)
+				oS = oV.ToSoundOf(pvRows[i][1])
+				nSec = StzSpokenSecondsOf(oS)
+				oS.Release()
+			end
+			vOut + [ pvRows[i][1], pvRows[i][2], pvRows[i][3], nSec ]
+		end
+		oV.Release()
+		return vOut
+	end
+end

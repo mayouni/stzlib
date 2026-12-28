@@ -20,7 +20,7 @@ stz_seam = { path = "../seam" }
 # sgemm -- and without stz_ggml's hook stub: this library exports stz_neural_gpu_try_mul_mat itself (gpu_hook.rs). So
 # the library builds for x86_64-pc-windows-gnullvm only (engine/rust/CPP-TARGET.md), and never in one cargo command
 # with stz_matrix, whose stz_ggml keeps the stub: cargo would merge the two feature sets.
-stz_ggml = { path = "../ggml", default-features = false, features = ["llamafile"] }
+stz_ggml = { path = "../ggml", default-features = false, features = ["llamafile", "two-levels"] }
 # part I: the GPU plane's device layer (gpu.zig's port), this library's own copy of its state, as the Zig DLL compiles its own gpu.zig
 stz_gpucore = { path = "../gpu/core" }
 # part I: the op library's matmul family and variant table, and the checker the attention foundry calls -- one port for
