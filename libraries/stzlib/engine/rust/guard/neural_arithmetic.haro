@@ -1,0 +1,167 @@
+# neural_arithmetic.haro -- the host guard of the name that says which arithmetic computed a model's answer, on haro.exe
+#                           (SUBSTRATE-CPULEVEL-RECORD-01)
+#
+# WHAT THIS IS. stz_neural computes a model's graphs with one of two copies of ggml's arithmetic: x86-64-v3 where the
+# processor has AVX2, FMA and F16C, x86-64-v2 elsewhere or when STZ_NEURAL_CPU is v2. A graphics card can compute a part.
+# Each rounds in its own way, so the same model and prompt can answer in other words on another machine.
+# stzengineneuralarithmetic() -> text:
+#   "x86-64-v3" or "x86-64-v2"   the copy this process uses; settled at the first question, run or graph
+#   ... + "+gpu"                 a part of the LAST run was computed by one of the graphics card's routes
+#   "system"                     the last run was the operating system's own reader (windows.media.ocr)
+# The engine's own model.run record, written BEFORE a run, ends in "; arithmetic " and the processor's name, or "system".
+# It cannot know of the graphics card. The name is the Rust library's own (PORTING.md section 5): there is no Zig side.
+#
+# Each case is a child process, because a process settles its level once. The expected values are read from the text
+# above, and none from a library.
+#
+# RUN, from this folder, under the graphics-card lease:
+#   STZ_NEURAL_DLL=<library under test> STZ_SECLOG_DLL=<stz_seclog.dll> STZ_WGPU_DLL=<wgpu_native.dll>
+#   STZ_NEURAL_TINY_BERT=<tiny_bert.gguf> haro neural_arithmetic.haro
+# The exit code is the number of assertions that failed or did not run.
+
+load "doors.haro"
+
+$tDll = SysGet("STZ_NEURAL_DLL")
+$tLog = SysGet("STZ_SECLOG_DLL")
+$tTiny = SysGet("STZ_NEURAL_TINY_BERT")
+$tGpu = SysGet("STZ_WGPU_DLL")
+$nExpected = 18
+vNeeded = [$tDll, $tLog, $tTiny, $tGpu]
+for i = 1 to 4
+	if vNeeded[i] = "" or not FExists(vNeeded[i])
+		? "GUARD CANNOT RUN: a library or the model is not named (see RUN in the header)"
+		Shutdown($nExpected)
+	end
+end
+
+# ---- a child: one case, one line ----
+if Len(sysargv) >= 3
+	LoadLib($tLog)
+	LoadLib($tDll)
+	xLog = stzengineseclogcreate(16)
+	stzengineseclogsetcurrent(xLog)
+	tCase = sysargv[3]
+	try
+		if tCase = "name"
+			? "ANSWER " + stzengineneuralarithmetic()
+		elseif tCase = "twice"
+			? "ANSWER " + stzengineneuralarithmetic() + " " + stzengineneuralarithmetic()
+		elseif tCase = "around"
+			tA = stzengineneuralarithmetic()
+			SysSet("STZ_NEURAL_CPU", "v2")
+			nSum = stzengineneuralcomputesmoke()
+			tSame = "moved"
+			if tA = stzengineneuralarithmetic()
+				tSame = "same"
+			end
+			? "ANSWER " + tSame + " " + String(nSum)
+		elseif tCase = "extra"
+			? "ANSWER " + stzengineneuralarithmetic(1)
+		elseif tCase = "record"
+			stzengineneuralmodelload($tTiny)
+			nDim = stzengineneuralembed("the cat")
+			? "ANSWER " + String(nDim) + " " + stzengineneuralarithmetic() + " / " + stzengineseclogcanonicalat(xLog, stzengineseclogcount(xLog))
+		elseif tCase = "system"
+			stzengineneuralocrplatformread("no such picture.png", "en", 40)
+			tA = stzengineneuralarithmetic() + " / " + stzengineseclogcanonicalat(xLog, stzengineseclogcount(xLog))
+			stzengineneuralmodelload($tTiny)
+			stzengineneuralembed("the cat")
+			? "ANSWER " + tA + " / " + stzengineneuralarithmetic()
+		elseif tCase = "gpu"
+			stzengineneuralgpuruntimepath($tGpu)
+			stzengineneuralmodelload($tTiny)
+			# the whole encoder on the card, then on the processor, then single products on the card, then none
+			stzengineneuralbackbonesetmintokens(2)
+			stzengineneuralembed("the cat")
+			tOut = stzengineneuralarithmetic()
+			stzengineneuralbackbonesetmintokens(100000)
+			stzengineneuralembed("the cat")
+			tOut = tOut + " " + stzengineneuralarithmetic()
+			stzengineneuralgpusetthreshold(1)
+			stzengineneuralembed("the cat")
+			tOut = tOut + " " + stzengineneuralarithmetic() + " " + stzengineneuralarithmetic()
+			stzengineneuralgpusetthreshold(1500000000)
+			stzengineneuralembed("the cat")
+			tOut = tOut + " " + stzengineneuralarithmetic() + " state " + String(stzengineneuralgpustate())
+			? "ANSWER " + tOut
+		end
+	catch e
+		? "REFUSED " + e
+	end
+	FFlush(stdout)
+	Shutdown(0)
+end
+
+# ---- the guard ----
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one child case of a part of the neural guard" + $tQ)
+$nPass = 0
+$nFail = 0
+? "neural arithmetic guard -- library: " + $tDll
+
+func Chk(tWhat, tGot, tWant)
+	if tGot = tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [" + tWant + "]"
+	end
+end
+
+func Yes(bWhat)
+	if bWhat
+		return "yes"
+	end
+	return "no"
+end
+
+# the first line of a child that runs tCase with STZ_NEURAL_CPU as tCpu, without the word ANSWER
+func Child(tCase, tCpu)
+	SysSet("STZ_NEURAL_CPU", tCpu)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "neural_arithmetic.haro"), tCase]).Run()
+	tOut = Trim(rRun.tOutput)
+	if tOut = ""
+		tOut = "STOPPED: code " + String(rRun.iCode)
+	end
+	if Left(tOut, 7) = "ANSWER "
+		tOut = SubStr(tOut, 8)
+	end
+	return tOut
+end
+
+$tV2 = "x86-64-v2"
+tOwn = Child("name", "")
+Chk("with nothing asked: one of the two names", Yes(tOwn = $tV2 or tOwn = "x86-64-v3"), "yes")
+? "       this processor: " + tOwn
+Chk("asked again, the same", Child("twice", ""), tOwn + " " + tOwn)
+Chk("STZ_NEURAL_CPU=v2", Child("name", "v2"), $tV2)
+Chk("  and again", Child("twice", "v2"), $tV2 + " " + $tV2)
+Chk("STZ_NEURAL_CPU=v3 cannot give more than the processor has", Child("name", "v3"), tOwn)
+Chk("another word is not v2", Child("name", "V2"), tOwn)
+Chk("settled once: the variable changed later moves nothing, and a graph computes", Child("around", ""), "same 1")
+tRef = Child("extra", "")
+Chk("an argument is refused", Left(tRef, 8), "REFUSED ")
+Chk("  by the native's own name", Yes(SubStr(Lower(tRef), "stzengineneuralarithmetic") > 0 and SubStr(tRef, "(R3)") = 0), "yes")
+
+tRec = Child("record", "")
+Chk("a text embedded: the name after the run", Left(tRec, 15), "32 " + tOwn + " / ")
+Chk("  its model.run record names the arithmetic", Yes(SubStr(tRec, "model.run") > 0 and SubStr(tRec, "embed: 7 bytes in; arithmetic " + tOwn) > 0), "yes")
+tRec = Child("record", "v2")
+Chk("the same at v2: the name", Left(tRec, 15), "32 " + $tV2 + " / ")
+Chk("  and the record", Yes(SubStr(tRec, "embed: 7 bytes in; arithmetic " + $tV2) > 0), "yes")
+
+tSys = Child("system", "")
+Chk("the system's own reader: not this library's arithmetic", Left(tSys, 9), "system / ")
+Chk("  its record says so", Yes(SubStr(tSys, "; arithmetic system") > 0), "yes")
+Chk("  and the next run has the processor's name again", Right(tSys, 12), " / " + tOwn)
+
+tWant = tOwn + "+gpu " + tOwn + " " + tOwn + "+gpu " + tOwn + "+gpu " + tOwn + " state 1"
+Chk("the card: the whole encoder, none, single products asked twice, none", Child("gpu", ""), tWant)
+tWant = $tV2 + "+gpu " + $tV2 + " " + $tV2 + "+gpu " + $tV2 + "+gpu " + $tV2 + " state 1"
+Chk("  and at v2", Child("gpu", "v2"), tWant)
+
+nNotRun = $nExpected - $nPass - $nFail
+? "neural_arithmetic: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " did not run, of " + String($nExpected)
+Shutdown($nFail + nNotRun)

@@ -28,7 +28,7 @@
 # REVISION 3, frozen at its own commit (stzlib-rust, 2026-12-28), before either library ran under it. The Rust library may
 # register names of its own after the table's (PORTING.md section 5), so "the library registers 204 names" now reads: 204,
 # and after them only the names listed in NamesAfterTable(). The next assertion still wants the 204 in their places.
-# Nothing else changed. The name added has its own guard, neural_cpulevel.haro.
+# Nothing else changed. The name added has its own guard, neural_arithmetic.haro.
 #
 # ASSERTION COUNT: 35 -- 13 for the names, 2 for the record, 12 for the digests, 8 for the input rule.
 
@@ -297,7 +297,7 @@ end
 
 # the names the Rust library registers after the table's, each with a guard of its own
 func NamesAfterTable
-	return ["stzengineneuralcpulevel"]
+	return ["stzengineneuralarithmetic"]
 end
 
 # how many names after the first nReg are not in NamesAfterTable(); -1 when the library registers fewer than nReg
