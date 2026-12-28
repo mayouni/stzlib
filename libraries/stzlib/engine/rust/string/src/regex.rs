@@ -288,10 +288,12 @@ impl Rx {
             let rc = self.run(inp, pos, opts);
             opts = pcre2::NO_UTF_CHECK;
             if rc < 0 {
+                core::grow(&mut res, inp.len() - pos);
                 res.extend_from_slice(&inp[pos..]);
                 break;
             }
             let (ms, me) = self.pair(0);
+            core::grow(&mut res, ms.saturating_sub(pos));
             res.extend_from_slice(&inp[pos..ms]);
             self.expand(&mut res, repl, inp, usize::try_from(rc).unwrap_or(0));
             if me == ms {
@@ -299,6 +301,7 @@ impl Rx {
                     break;
                 }
                 let next = next_char_pos(inp, pos);
+                core::grow(&mut res, next.min(inp.len()) - pos);
                 res.extend_from_slice(&inp[pos..next.min(inp.len())]);
                 pos = next;
             } else {
@@ -313,6 +316,7 @@ impl Rx {
         if num < pairs {
             let (s, e) = self.pair(num);
             if s != pcre2::UNSET && e != pcre2::UNSET && s <= e && e <= text.len() {
+                core::grow(res, e - s);
                 res.extend_from_slice(&text[s..e]);
             }
         }
@@ -320,8 +324,12 @@ impl Rx {
 
     /// expandReplacement: the replacement with its group references filled in.
     fn expand(&self, res: &mut Vec<u8>, repl: &[u8], text: &[u8], pairs: usize) {
+        // the replacement's own bytes; a group makes its own room, and may use some of this, so each byte asks again
         let mut i: usize = 0;
         while i < repl.len() {
+            if res.len() == res.capacity() {
+                core::grow(res, repl.len() - i);
+            }
             if repl[i] == b'$' && i + 1 < repl.len() {
                 if repl[i + 1] == b'$' {
                     res.push(b'$');

@@ -120,9 +120,10 @@ unsafe fn push_value(h: &HostApi, list: RppList, v: &Value) {
         Value::Int(x) => unsafe { (h.list_push_num)(list, yielder::int_to_f64(*x)) },
         Value::Float(f) => unsafe { (h.list_push_num)(list, *f) },
         Value::Str(s) => {
-            let len = u32::try_from(s.len()).unwrap_or(u32::MAX);
-            let n = usize::try_from(len).unwrap_or(0);
-            unsafe { (h.list_push_str)(list, s[..n].as_ptr(), len) }
+            // a text the list answers came from Haro, which holds none longer than a u32 counts; a longer one is refused by
+            // the seam (a panic is a refusal), never cut
+            let len = stz_seam::text_len(s.len()).unwrap_or_else(|why| panic!("{why}"));
+            unsafe { (h.list_push_str)(list, s.as_ptr(), len) }
         }
         Value::List(items) => {
             // SAFETY: list_new is Haro's; list_push_list transfers the new list's one reference into its parent.

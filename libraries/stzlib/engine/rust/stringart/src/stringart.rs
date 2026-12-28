@@ -8,6 +8,7 @@
 //!   its answer there (MAX_LINE), and the seven others write PAST it, with no check, when the answer is longer;
 //! * a character code past 255 or below 0 is refused (the seam reads it as a u16, this file checks the byte); the
 //!   bridge's `@intFromFloat` into a u8 stops the host there;
+//! * an answer there is no memory for is refused (`stz_seam::room`), where a plain allocation would end the program;
 //! * an answer longer than the longest text Haro's seam carries (4,294,967,295 bytes) is refused, never cut; only a
 //!   repeat or an indent of a text near that size can ask for one;
 //! * stringart.zig's file-level `out_buf` and `out_len` are written and read by nothing: not ported.
@@ -19,6 +20,11 @@ fn fits(len: usize) -> Result<(), String> {
     } else {
         Err(format!("the answer would be {len} bytes, past the longest text Haro holds (4,294,967,295 bytes)"))
     }
+}
+
+/// An empty text with this many bytes of room, or the refusal.
+fn room(bytes: usize) -> Result<Vec<u8>, String> {
+    stz_seam::room(Some(bytes))
 }
 
 /// A character code as the byte the bridge's `@intFromFloat(..) : u8` reads.
@@ -40,7 +46,8 @@ pub fn pad_left(src: &[u8], total_width: i32, pad_char: u16) -> Result<Vec<u8>, 
     if src.len() >= tw {
         return Ok(src.to_vec());
     }
-    let mut out = vec![pad; tw - src.len()];
+    let mut out = room(tw)?;
+    out.resize(tw - src.len(), pad);
     out.extend_from_slice(src);
     Ok(out)
 }
@@ -54,7 +61,8 @@ pub fn pad_right(src: &[u8], total_width: i32, pad_char: u16) -> Result<Vec<u8>,
     if src.len() >= tw {
         return Ok(src.to_vec());
     }
-    let mut out = src.to_vec();
+    let mut out = room(tw)?;
+    out.extend_from_slice(src);
     out.resize(tw, pad);
     Ok(out)
 }
@@ -72,7 +80,8 @@ pub fn center(src: &[u8], total_width: i32, pad_char: u16) -> Result<Vec<u8>, St
     let pad_total = tw - src.len();
     let left_pad = pad_total / 2;
     let right_pad = pad_total - left_pad;
-    let mut out = vec![pad; left_pad];
+    let mut out = room(tw)?;
+    out.resize(left_pad, pad);
     out.extend_from_slice(src);
     out.resize(left_pad + src.len() + right_pad, pad);
     Ok(out)
@@ -85,8 +94,15 @@ pub fn repeat(src: &[u8], count: i32) -> Result<Vec<u8>, String> {
     }
     let n = size(count);
     // stringart.zig: src_len * n, checked as ReleaseSafe checks it (it cannot overflow 64 bits: n < 2^31)
-    fits(src.len() * n)?;
-    Ok(src.repeat(n))
+    let total = src.len() * n;
+    fits(total)?;
+    let mut out = room(total)?;
+    out.extend_from_slice(src);
+    // what is written is copied again, doubling, so that a short text costs no more than a long one
+    while out.len() < total {
+        out.extend_from_within(..out.len().min(total - out.len()));
+    }
+    Ok(out)
 }
 
 /// The border, the text cut or padded with spaces to `width - 2` bytes, the border.
@@ -97,7 +113,7 @@ pub fn box_line(src: &[u8], width: i32, border: u16) -> Result<Vec<u8>, String> 
     }
     let w = size(width);
     let inner = w - 2;
-    let mut out = Vec::with_capacity(w);
+    let mut out = room(w)?;
     out.push(b);
     if src.len() >= inner {
         out.extend_from_slice(&src[..inner]);
@@ -117,7 +133,8 @@ pub fn box_top(width: i32, corner: u16, horiz: u16) -> Result<Vec<u8>, String> {
         return Ok(Vec::new());
     }
     let w = size(width);
-    let mut out = vec![h; w];
+    let mut out = room(w)?;
+    out.resize(w, h);
     out[0] = c;
     out[w - 1] = c;
     Ok(out)
@@ -130,7 +147,8 @@ pub fn indent(src: &[u8], spaces: i32) -> Result<Vec<u8>, String> {
     }
     let sp = size(spaces);
     fits(sp + src.len())?;
-    let mut out = vec![b' '; sp];
+    let mut out = room(sp + src.len())?;
+    out.resize(sp, b' ');
     out.extend_from_slice(src);
     Ok(out)
 }

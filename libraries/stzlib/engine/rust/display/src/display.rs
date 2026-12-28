@@ -297,14 +297,15 @@ pub fn bar_chart(val: f64, max_val: f64, width: i32, fill: u16, empty: u16) -> R
     // infinity), where Zig's @intFromFloat stops the host
     let filled = whole(ratio * f64::from(width))
         .ok_or_else(|| format!("the bar of {val} out of {max_val} has no length (the ratio is NaN)"))?;
-    let mut out = vec![f; filled];
+    let mut out = stz_seam::room(Some(w))?;
+    out.resize(filled, f);
     out.resize(w, e);
     Ok(out)
 }
 
-pub fn progress_bar(current: i64, total: i64, width: i32) -> Vec<u8> {
+pub fn progress_bar(current: i64, total: i64, width: i32) -> Result<Vec<u8>, String> {
     if width <= 2 || total <= 0 {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     let w = size(width);
     let inner = w - 2;
@@ -319,12 +320,12 @@ pub fn progress_bar(current: i64, total: i64, width: i32) -> Vec<u8> {
     // 0..=1 and the count is whole and at most inner
     let ratio = c as f64 / total as f64;
     let filled = whole(ratio * f64::from(width - 2)).unwrap_or(0);
-    let mut out = Vec::with_capacity(w);
+    let mut out = stz_seam::room(Some(w))?;
     out.push(b'[');
     out.resize(1 + filled, b'#');
     out.resize(1 + inner, b'-');
     out.push(b']');
-    out
+    Ok(out)
 }
 
 const PIPE: &[u8] = b"\xe2\x94\x82";
@@ -341,7 +342,7 @@ pub fn tree_prefix(depth: i32, is_last: i32) -> Result<Vec<u8>, String> {
     let d = size(depth);
     let len = (d - 1) * 6 + 10;
     fits(len)?;
-    let mut out = Vec::with_capacity(len);
+    let mut out = stz_seam::room(Some(len))?;
     for _ in 0..d - 1 {
         out.extend_from_slice(PIPE);
         out.extend_from_slice(b"   ");
@@ -361,7 +362,7 @@ pub fn ruler(width: i32, major: i32) -> Result<Vec<u8>, String> {
     let w = size(width);
     let m = if major <= 0 { 10 } else { size(major) };
     fits(w * 3)?;
-    let mut out = Vec::with_capacity(w * 3);
+    let mut out = stz_seam::room(Some(w * 3))?;
     for i in 0..w {
         // m / 2 is 0 only for m = 1, where i % 1 == 0 has taken the first branch
         let tick = if i % m == 0 {
@@ -396,7 +397,7 @@ mod tests {
         assert_eq!(format_bytes(0).unwrap(), b"0 B");
         assert_eq!(format_bytes(-1536).unwrap(), b"-1.5 KB");
         assert_eq!(bar_chart(7.0, 10.0, 10, 35, 46).unwrap(), b"#######...");
-        assert_eq!(progress_bar(5, 10, 12), b"[#####-----]");
+        assert_eq!(progress_bar(5, 10, 12).unwrap(), b"[#####-----]");
         assert_eq!(tree_prefix(2, 0).unwrap(), b"\xe2\x94\x82   \xe2\x94\x9c\xe2\x94\x80\xe2\x94\x80 ");
         assert_eq!(ruler(10, 5).unwrap().len(), 30);
         assert_eq!(ruler(5, -1).unwrap().len(), 15);

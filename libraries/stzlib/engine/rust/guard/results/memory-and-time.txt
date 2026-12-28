@@ -1,0 +1,111 @@
+memory_refusals.haro and polyglot_time.haro, 2026-12-28 (haro v0.97.1)
+
+BEFORE (the staged libraries of stzlib 5a6884771):
+  FAIL repeat -- got [STOPPED: code 9], wanted [REFUSED yes AFTER ok]
+  FAIL repeatchar -- got [STOPPED: code 9], wanted [REFUSED yes AFTER ok]
+  FAIL repeateachchar -- got [STOPPED: code 9], wanted [REFUSED yes AFTER ok]
+  FAIL repeattolength -- got [STOPPED: code 9], wanted [REFUSED yes AFTER ok]
+  FAIL padleft -- got [STOPPED: code 9], wanted [REFUSED yes AFTER ok]
+  FAIL padright -- got [STOPPED: code 9], wanted [REFUSED yes AFTER ok]
+  FAIL center -- got [STOPPED: code 9], wanted [REFUSED yes AFTER ok]
+  FAIL centerpad -- got [STOPPED: code 9], wanted [REFUSED yes AFTER ok]
+  FAIL zfill -- got [STOPPED: code 9], wanted [REFUSED yes AFTER ok]
+  FAIL ljust -- got [STOPPED: code 9], wanted [REFUSED yes AFTER ok]
+  FAIL rjust -- got [STOPPED: code 9], wanted [REFUSED yes AFTER ok]
+  FAIL leftpad -- got [STOPPED: code 9], wanted [REFUSED yes AFTER ok]
+  FAIL rightpad -- got [STOPPED: code 9], wanted [REFUSED yes AFTER ok]
+  FAIL indent -- got [STOPPED: code 9], wanted [REFUSED yes AFTER ok]
+  FAIL artpadleft -- got [STOPPED: code 9], wanted [REFUSED yes AFTER ok]
+  FAIL artpadright -- got [STOPPED: code 9], wanted [REFUSED yes AFTER ok]
+  FAIL artcenter -- got [STOPPED: code 9], wanted [REFUSED yes AFTER ok]
+  FAIL artrepeat -- got [STOPPED: code 9], wanted [REFUSED yes AFTER ok]
+  FAIL artboxline -- got [STOPPED: code 9], wanted [REFUSED yes AFTER ok]
+  FAIL artboxtop -- got [STOPPED: code 9], wanted [REFUSED yes AFTER ok]
+  FAIL artindent -- got [STOPPED: code 9], wanted [REFUSED yes AFTER ok]
+  FAIL barchart -- got [STOPPED: code 9], wanted [REFUSED yes AFTER ok]
+  FAIL progressbar -- got [STOPPED: code 9], wanted [REFUSED yes AFTER ok]
+  FAIL treeprefix -- got [REFUSED no AFTER ok], wanted [REFUSED yes AFTER ok]
+  FAIL ruler -- got [REFUSED no AFTER ok], wanted [REFUSED yes AFTER ok]
+  FAIL bytesfill -- got [STOPPED: code 9], wanted [REFUSED yes AFTER ok]
+  FAIL bytesresize -- got [STOPPED: code 9], wanted [REFUSED yes AFTER ok]
+  FAIL regexreplace, 20,000 matches of 200,000 bytes each -- got [STOPPED: code 9], wanted [REFUSED yes AFTER axbx]
+  FAIL a refused fill leaves the buffer as it was -- got [STOPPED: code 9], wanted [KEPT abc]
+  FAIL a refused resize leaves the buffer as it was -- got [STOPPED: code 9], wanted [KEPT abc]
+memory_refusals: 28 passed, 30 failed, 0 did not run, of 58
+
+AFTER, stz_string:
+  ok   repeat -- REFUSED yes AFTER ok
+  ok   repeatchar -- REFUSED yes AFTER ok
+  ok   repeateachchar -- REFUSED yes AFTER ok
+  ok   repeattolength -- REFUSED yes AFTER ok
+  ok   padleft -- REFUSED yes AFTER ok
+  ok   padright -- REFUSED yes AFTER ok
+  ok   center -- REFUSED yes AFTER ok
+  ok   centerpad -- REFUSED yes AFTER ok
+  ok   zfill -- REFUSED yes AFTER ok
+  ok   ljust -- REFUSED yes AFTER ok
+  ok   rjust -- REFUSED yes AFTER ok
+  ok   leftpad -- REFUSED yes AFTER ok
+  ok   rightpad -- REFUSED yes AFTER ok
+  ok   indent -- REFUSED yes AFTER ok
+  ok   artpadleft -- REFUSED yes AFTER ok
+  ok   artpadright -- REFUSED yes AFTER ok
+  ok   artcenter -- REFUSED yes AFTER ok
+  ok   artrepeat -- REFUSED yes AFTER ok
+  ok   artboxline -- REFUSED yes AFTER ok
+  ok   artboxtop -- REFUSED yes AFTER ok
+  ok   artindent -- REFUSED yes AFTER ok
+  ok   barchart -- REFUSED yes AFTER ok
+  ok   progressbar -- REFUSED yes AFTER ok
+  ok   treeprefix -- REFUSED yes AFTER ok
+  ok   ruler -- REFUSED yes AFTER ok
+  ok   bytesfill -- REFUSED yes AFTER ok
+  ok   bytesresize -- REFUSED yes AFTER ok
+  ok   regexreplace, 20,000 matches of 200,000 bytes each -- REFUSED yes AFTER axbx
+  ok   a refused fill leaves the buffer as it was -- KEPT abc
+  ok   repeat 3 -- ababab
+  ok   repeatchar 2 -- éé
+  ok   repeateachchar 3 -- aaabbb
+  ok   repeattolength 5 -- ababa
+  ok   padleft 5 -- ---ab
+  ok   padright 5 -- ab---
+  ok   center 5 -- *ab**
+  ok   centerpad 5 -- -ab--
+  ok   zfill 5 -- 000ab
+  ok   ljust 5 -- ab---
+  ok   rjust 5 -- ---ab
+  ok   leftpad 5 -- ---ab
+  ok   rightpad 5 -- ab---
+  ok   indent 2 --   a
+  ok   artpadleft 5 -- ...ab
+  ok   artpadright 5 -- ab...
+  ok   artcenter 5 -- .ab..
+  ok   artrepeat 3 -- ababab
+  ok   artboxline 6 -- |ab  |
+  ok   artboxtop 5 -- +---+
+  ok   artindent 3 --    ab
+  ok   barchart 6 -- ###...
+  ok   progressbar 6 -- [##--]
+  ok   treeprefix 2 -- 16
+  ok   ruler 4 -- 12
+  ok   bytesfill 4 -- xxxx
+  ok   bytesresize 5 -- 5
+  ok   regexreplace -- axxxbxxx
+  ok   a refused resize leaves the buffer as it was -- KEPT abc
+memory_refusals: 58 passed, 0 failed, 0 did not run, of 58
+AFTER, stk_string:
+memory_refusals: 58 passed, 0 failed, 0 did not run, of 58
+
+       python, 300000 bytes: 0.229 s
+  ok   python, 100,000 of them, under 3 seconds -- read in time
+       javascript, 300000 bytes: 0.176 s
+  ok   javascript -- read in time
+       javascript, 120000 bytes: 5.607 s
+  ok   javascript, 120,000 quotes, under 15 seconds -- refused in time
+  ok   the library answers after -- FUNC|f|1
+  ok   a short one -- FUNC|f|1
+       python, 620000 bytes: 0.206 s
+  ok   20,000 of them, under 3 seconds -- read in time
+       python, 19 bytes: 0 s
+  ok   a short source that is broken -- read in time
+polyglot_time: 7 passed, 0 failed, 0 did not run, of 7

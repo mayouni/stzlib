@@ -116,7 +116,7 @@ impl StzString {
 
     /// A copy of the bytes.
     pub fn to_vec(&self) -> Vec<u8> {
-        self.data.borrow().clone()
+        copied(&self.data.borrow())
     }
 
     /// The length in bytes.
@@ -255,6 +255,52 @@ pub fn str_new() -> Option<StzString> {
     Some(StzString::new())
 }
 
+/// An empty text with room for `bytes` bytes. When there is no memory for them the call is refused (the seam turns this
+/// panic into Haro's error), where a plain allocation would end the program (SECURITY-HUGEASK-01). The Zig answers null
+/// there, which a program reads as the empty text.
+pub fn room(bytes: Option<usize>) -> Vec<u8> {
+    stz_seam::room(bytes).unwrap_or_else(|why| panic!("{why}"))
+}
+
+/// Makes room for `more` bytes at the end of `out`, or refuses the call as `room` does.
+pub fn grow(out: &mut Vec<u8>, more: usize) {
+    if out.try_reserve(more).is_err() {
+        panic!("the answer would be more than {} bytes, and there is no memory for it", out.len());
+    }
+}
+
+/// `unit` written `times` times at the end of `out`, which has the room.
+pub fn write_repeated(out: &mut Vec<u8>, unit: &[u8], times: usize) {
+    let start = out.len();
+    let total = unit.len() * times;
+    if total == 0 {
+        return;
+    }
+    out.extend_from_slice(unit);
+    // what is written is copied again, doubling, so that a short unit costs no more than a long one
+    while out.len() - start < total {
+        let done = out.len() - start;
+        out.extend_from_within(start..start + done.min(total - done));
+    }
+}
+
+/// `before` units, the text, `after` units.
+pub fn padded(unit: &[u8], before: usize, text: &[u8], after: usize) -> Vec<u8> {
+    let bytes = before.checked_add(after).and_then(|n| n.checked_mul(unit.len())).and_then(|n| n.checked_add(text.len()));
+    let mut out = room(bytes);
+    write_repeated(&mut out, unit, before);
+    out.extend_from_slice(text);
+    write_repeated(&mut out, unit, after);
+    out
+}
+
+/// A copy of these bytes, refused when there is no memory for it.
+pub fn copied(bytes: &[u8]) -> Vec<u8> {
+    let mut out = room(Some(bytes.len()));
+    out.extend_from_slice(bytes);
+    out
+}
+
 /// A string of these bytes; None, with the error invalid_utf8, when they are not UTF-8.
 pub fn str_from(utf8: &[u8]) -> Option<StzString> {
     set_error(StrError::None);
@@ -262,7 +308,7 @@ pub fn str_from(utf8: &[u8]) -> Option<StzString> {
         set_error(StrError::InvalidUtf8);
         return None;
     }
-    Some(StzString::from_vec(utf8.to_vec()))
+    Some(StzString::from_vec(copied(utf8)))
 }
 
 /// The bytes; the empty text for no string (the bridge answers "" for a null or empty one).

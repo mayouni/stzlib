@@ -11,7 +11,7 @@
 //! Difference from the Zig column: `center` with a pad codepoint past 2^21 stops the Zig host (its cast to u21); here
 //! the call is refused.
 
-use crate::core::{StzString, decode_codepoint, str_from, str_new, utf8_codepoint_count, utf8_decode, utf8_seq_len};
+use crate::core::{StzString, decode_codepoint, padded, room, write_repeated, str_from, str_new, utf8_codepoint_count, utf8_decode, utf8_seq_len};
 use crate::unicode;
 
 /// Zig's str_copy: the same bytes, unchecked.
@@ -59,10 +59,6 @@ fn walk_count(buf: &[u8]) -> usize {
 /// A width from the host: the number itself when above 0, None otherwise.
 fn positive(width: i32) -> Option<usize> {
     if width > 0 { usize::try_from(width).ok() } else { None }
-}
-
-fn repeated(unit: &[u8], times: usize) -> Vec<u8> {
-    unit.repeat(times)
 }
 
 // ---- trim --------------------------------------------------------------------------------------------------------------
@@ -233,9 +229,9 @@ fn pad_to(h: Option<&StzString>, target_cp_count: i32, pad: &[u8], before: bool)
         return str_from(&src);
     }
     let pad_slice: &[u8] = if pad.is_empty() { b" " } else { pad };
-    let padding = repeated(pad_slice, target - current_cp);
-    let parts: [&[u8]; 2] = if before { [&padding[..], &src[..]] } else { [&src[..], &padding[..]] };
-    Some(StzString::from_vec(parts.concat()))
+    let missing = target - current_cp;
+    let (left, right) = if before { (missing, 0) } else { (0, missing) };
+    Some(StzString::from_vec(padded(pad_slice, left, &src, right)))
 }
 
 /// The pad text repeated before the string until it counts `target` codepoints (one space when the pad is empty).
@@ -265,7 +261,7 @@ pub fn string_center(h: Option<&StzString>, width: i32, pad_char: u32) -> Option
     let c = char::from_u32(pad_char)?;
     let mut enc = [0u8; 4];
     let pad = c.encode_utf8(&mut enc).as_bytes();
-    Some(StzString::from_vec([repeated(pad, left).as_slice(), &buf[..], repeated(pad, right).as_slice()].concat()))
+    Some(StzString::from_vec(padded(pad, left, &buf, right)))
 }
 
 /// Centred in `width` codepoints with the pad text, the odd one on the right; the string as it is for an empty pad.
@@ -280,7 +276,7 @@ pub fn string_center_pad(h: Option<&StzString>, width: i32, pad: &[u8]) -> Optio
     let total_pad = w - cp_count;
     let left = total_pad / 2;
     let right = total_pad - left;
-    Some(StzString::from_vec([repeated(pad, left).as_slice(), &src[..], repeated(pad, right).as_slice()].concat()))
+    Some(StzString::from_vec(padded(pad, left, &src, right)))
 }
 
 /// Zeros before the string until it counts `width` codepoints.
@@ -292,7 +288,7 @@ pub fn string_z_fill(h: Option<&StzString>, width: i32) -> Option<StzString> {
     if cp_count >= w {
         return copy_of(s);
     }
-    Some(StzString::from_vec([repeated(b"0", w - cp_count).as_slice(), &buf[..]].concat()))
+    Some(StzString::from_vec(padded(b"0", w - cp_count, &buf, 0)))
 }
 
 fn justify(h: Option<&StzString>, width: i32, pad: &[u8], pad_after: bool) -> Option<StzString> {
@@ -303,9 +299,9 @@ fn justify(h: Option<&StzString>, width: i32, pad: &[u8], pad_after: bool) -> Op
     if cp_count >= w || pad.is_empty() {
         return str_from(&src);
     }
-    let padding = repeated(pad, w - cp_count);
-    let parts: [&[u8]; 2] = if pad_after { [&src[..], &padding[..]] } else { [&padding[..], &src[..]] };
-    Some(StzString::from_vec(parts.concat()))
+    let missing = w - cp_count;
+    let (left, right) = if pad_after { (0, missing) } else { (missing, 0) };
+    Some(StzString::from_vec(padded(pad, left, &src, right)))
 }
 
 /// The pad text repeated after the string, once per codepoint it lacks to count `width` (the pad text whole each time).
@@ -330,7 +326,7 @@ pub fn string_left_pad(h: Option<&StzString>, width: i32, u8: &[u8]) -> Option<S
     if src.len() >= w {
         return Some(StzString::from_vec(src.to_vec()));
     }
-    Some(StzString::from_vec([vec![c_first_byte(u8); w - src.len()].as_slice(), &src[..]].concat()))
+    Some(StzString::from_vec(padded(&[c_first_byte(u8)], w - src.len(), &src, 0)))
 }
 
 pub fn string_right_pad(h: Option<&StzString>, width: i32, u8: &[u8]) -> Option<StzString> {
@@ -340,7 +336,7 @@ pub fn string_right_pad(h: Option<&StzString>, width: i32, u8: &[u8]) -> Option<
     if src.len() >= w {
         return Some(StzString::from_vec(src.to_vec()));
     }
-    Some(StzString::from_vec([&src[..], vec![c_first_byte(u8); w - src.len()].as_slice()].concat()))
+    Some(StzString::from_vec(padded(&[c_first_byte(u8)], 0, &src, w - src.len())))
 }
 
 // ---- lines and tabs ----------------------------------------------------------------------------------------------------
@@ -350,11 +346,13 @@ pub fn string_indent(h: Option<&StzString>, spaces: i32) -> Option<StzString> {
     let Some(s) = h else { return str_new() };
     let src = s.slice();
     let Some(n) = positive(spaces) else { return str_from(&src) };
-    let mut out = vec![b' '; n];
+    let lines = src.iter().filter(|&&b| b == b'\n').count() + 1;
+    let mut out = room(lines.checked_mul(n).and_then(|spaces| spaces.checked_add(src.len())));
+    write_repeated(&mut out, b" ", n);
     for &byte in src.iter() {
         out.push(byte);
         if byte == b'\n' {
-            out.extend(std::iter::repeat_n(b' ', n));
+            write_repeated(&mut out, b" ", n);
         }
     }
     Some(StzString::from_vec(out))
