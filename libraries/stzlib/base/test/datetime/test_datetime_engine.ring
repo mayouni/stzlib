@@ -30,8 +30,8 @@ else
 ok
 
 # Load date/time classes
-load "../../datetime/stzDate.ring"
-load "../../datetime/stzTime.ring"
+load "../../datetime/stzDate.haro"
+load "../../datetime/stzTime.haro"
 ? ""
 ? "=== stzDate & stzTime Engine Migration Tests ==="
 

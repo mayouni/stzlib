@@ -1334,7 +1334,7 @@ class stzLocale from stzObject
 		stzTime.ToString() method in stzTime class.
 		*/
 		switch cFormat
-		on :Default		cFormat = $cDefaultTimeFormat
+		on :Default		cFormat = $tDefaultTimeFormat
 		on :Long		cFormat = This.TimeFormat(:Long)
 		on :Short		cFormat = This.TimeFormat(:Short)
 		on :Narrow		cFormat = This.TimeFormat(:Narrow)

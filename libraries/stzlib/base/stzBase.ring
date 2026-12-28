@@ -851,14 +851,14 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
 
 # Loading files related to the DATETIME module
 
-    load "datetime/stzDate.ring"
-    load "datetime/stzTime.ring"
-    load "datetime/stzDateTime.ring"
-    load "datetime/stzDuration.ring"
-    load "datetime/stzTimeLine.ring"
-    load "datetime/stzCalendar.ring"
+    load "datetime/stzDate.haro"
+    load "datetime/stzTime.haro"
+    load "datetime/stzDateTime.haro"
+    load "datetime/stzDuration.haro"
+    load "datetime/stzTimeLine.haro"
+    load "datetime/stzCalendar.haro"
 
-    load "datetime/stzListOfTimeLines.ring"
+    load "datetime/stzListOfTimeLines.haro"
 
 # Loading files related to the I18N module
 

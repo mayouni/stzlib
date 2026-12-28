@@ -142,8 +142,8 @@ Scenario("MoveTo, MoveAs, MoveToAs, RenameAs: the original is gone after a move,
 	Then("and the old name is gone", FxExists("move/d.v1/Makefile"), 0)
 EndScenario()
 
-$cStzFrozenDate = "16/10/2026"
-$cStzFrozenTime = "01:02:03"
+$tStzFrozenDate = "16/10/2026"
+$tStzFrozenTime = "01:02:03"
 
 Scenario("Backup writes a copy named file.backup.<yyyyMMdd_HHmmss> and says 1 only when it did")
 	FxReset("bak")
@@ -160,8 +160,8 @@ Scenario("Backup writes a copy named file.backup.<yyyyMMdd_HHmmss> and says 1 on
 	FxWrite("bak/a.txt.backup.20261016_010203", "an older backup, kept")
 	Then("an existing backup is never replaced", oM.Backup() + FxExists("bak/a.txt.backup.20261016_010203_3"), 2)
 	Then("the older backup still says what it said", FxRead("bak/a.txt.backup.20261016_010203"), "an older backup, kept")
-	$cStzFrozenDate = ""
-	$cStzFrozenTime = ""
+	$tStzFrozenDate = ""
+	$tStzFrozenTime = ""
 	FxWrite("bak/live.txt", "x")
 	oL = FxMgr("bak/live.txt")
 	Then("with the real clock Backup answers 1", oL.Backup(), 1)
@@ -169,8 +169,8 @@ Scenario("Backup writes a copy named file.backup.<yyyyMMdd_HHmmss> and says 1 on
 	Then("one file carries the real stamp", len(aLive), 1)
 	Then("its name is the prefix and 15 stamp characters", len(aLive[1]), len("live.txt.backup.") + 15)
 	Then("and holds the bytes", FxRead("bak/" + aLive[1]), "x")
-	$cStzFrozenDate = "16/10/2026"
-	$cStzFrozenTime = "01:02:03"
+	$tStzFrozenDate = "16/10/2026"
+	$tStzFrozenTime = "01:02:03"
 	FxWrite("bak/gone.txt", "x")
 	oG = FxMgr("bak/gone.txt")
 	FxRemove("bak/gone.txt")
@@ -399,8 +399,8 @@ Scenario("ZipBackup: a stamped or a named archive in the file's own folder")
 	Then("no file name in the folder has a colon", StzFindFirst(":", @@(FxLs("zip"))), 0)
 EndScenario()
 
-$cStzFrozenDate = ""
-$cStzFrozenTime = ""
+$tStzFrozenDate = ""
+$tStzFrozenTime = ""
 
 Scenario("IsExecutable goes by the extension, whatever the folder name")
 	FxReset("ex")

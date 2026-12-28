@@ -1,0 +1,3714 @@
+﻿/*
+	stzCalendar - Calendar Management and Capacity Planning in Softanza
+	Manages calendar periods, working days, holidays, and capacity calculations
+	String-first design: methods accept/return strings, ...Q() returns objects
+	One init(p) parameter that takes a year, a list or a text
+*/
+
+# Reads the number written in a text; a whole one is answered as an integer, so it can index a list.
+#
+#   xText      the text to read, such as "10"
+#   returns    a number
+#   warning    a text that holds no number raises an error
+func _StzNumberInText(xText)
+	nValue = Val(xText)
+	if nValue = Floor(nValue)
+		return Integer(nValue)
+	end
+	return nValue
+end
+
+func StzCalendarQ(xP)
+	return new stzCalendar(xP)
+end
+func CalendarQ(xP)
+	return new stzCalendar(xP)
+end
+func Calendar(xP)
+	return new stzCalendar(xP)
+end
+func IsStzCalendar(xP)
+	if IsObject(xP) and ClassName(xP) = "stzcalendar"
+		return 1
+	else
+		return 0
+	end
+end
+	func @IsStzCalendar(xP)
+		return IsStzCalendar(xP)
+	end
+# Holds a period of days (a year, a quarter, a month or a date range) with working days, holidays, breaks and business hours, and counts available days and hours.
+#
+# Build it from a year (2026), a month ([ 2026, 3 ] or the text 2026-03), a quarter (2026-Q2 or [
+# 2026, "Q2" ]), a date range ([ [ "Start", "2026-03-10" ], [ "End", "2026-03-20" ] ]) or a single
+# date. Set the working weekdays with SetWorkingDays (Monday to Friday is the default, set the first
+# time IsWorkingDay runs), the hours with SetBusinessHours (09:00:00 to 17:00:00 by default), and
+# add holidays with AddHoliday and daily breaks with AddBreak. Then ask for working days, available
+# days and available hours of the whole period or of one day (AvailableHoursOnN), check that a task
+# fits (CanFit, FirstAvailableSlot), attach a stzTimeLine to look for conflicts, compare two
+# calendars, and export the facts with ToHash, ToJSON and ToCSV or draw them with Show, ShowHeatMap
+# and ShowTable. Hours are whole hours, rounded down day by day. Month and year navigation moves the
+# calendar itself, and GoTo moves a year, quarter or month calendar to the period of a date. Day
+# navigation (NextDay, GoToNextDay, PreviousDay, GoToPreviousDay) works on a calendar built from one
+# single date, because the class keeps no day cursor. Known gaps today, each carried as a warning on
+# its method: the WorkingDaysBetween family raises once working days are set; FirstAvailableSlot
+# ends its slot from midnight; ContainsBusinessHours is always FALSE; going to the next or previous
+# year from a range calendar ends in year 1 or -1.
+#
+#   receiver   o1 = new stzCalendar([ 2026, 3 ])
+#   example    ? o1.TotalDays()
+#              #--> 31
+#   see        stzDate, stzTime, stzDateTime, stzTimeLine
+class stzCalendar from stzObject
+	@tStartDate = ""        # String: start date
+	@tEndDate = ""          # String: end date
+	@nYear = 0
+	@nMonth = 0
+	@tQuarter = ""
+	
+	@vWorkingDays = []  # [1=Mon, 2=Tue, ..., 7=Sun]
+	@vHolidays = []     # [["2024-10-05", "Independence Day"], ...]
+	@vBreaks = []       # [["12:00:00", "13:00:00", "Lunch"], ...]
+	@tBusinessStart = "09:00:00"
+	@tBusinessEnd = "17:00:00"
+	@tLocale = ""
+	@xEvents = []       # Timeline events marked for visualization
+	@xConstraints = []  # Custom constraint definitions
+
+	# Display dimensions
+	@nVizMinWidth = 40
+	@nVizMinHeight = 3
+	@nVizWidth = 50
+	@nVizHeight = 10
+
+	# Display Characters
+	@tVizBoundaryChar = Char(226) + Char(148) + Char(130)
+	@tVizSpanStartChar = "["
+	@tVizSpanEndChar = "]"
+
+	@tVizBlockChar = Char(226) + Char(150) + Char(147)
+	@tVizWeekendChar = Char(226) + Char(150) + Char(145)
+	@tVizHolidayChar = "[D]"
+
+	@tVizTopLeftCorner = Char(226) + Char(149) + Char(173)
+	@tVizTopRightCorner = Char(226) + Char(149) + Char(174)
+	@tVizBottomLeftCorner = Char(226) + Char(149) + Char(176)
+	@tVizBottomRightCorner = Char(226) + Char(149) + Char(175)
+	@tVizTopTSeparator = Char(226) + Char(148) + Char(156)
+	@tVizBottomTSeparator = Char(226) + Char(148) + Char(164)
+	@tVizHorizontalLine = Char(226) + Char(148) + Char(128)
+
+
+	# Timeline
+	@oTimeLine = ""
+
+	@tVizTimeLineEventChar = Char(226) + Char(151) + Char(143)
+	@tVizTimeLineSpanChar = Char(226) + Char(150) + Char(172)
+
+	# Cache system
+	@nCachedAvailableHours = -1
+	@nCachedAvailableDays = -1
+	@tCachedStart = ""
+	@tCachedEnd = ""
+
+
+	# Builds the calendar of a year, a month, a quarter, a date range or a single date, with Monday to Friday and 09:00 to 17:00 as defaults.
+	#
+	#   xP         what the calendar covers: a year above 1900 such as 2026, a text such as 2026-03,
+	#              2026-Q2 or 2026-03-15, a list such as [ 2026, 3 ] or [ 2026, "Q3" ], or named
+	#              pairs such as [ [ "Start", "2026-03-10" ], [ "End", "2026-03-20" ] ] or [ :Year =
+	#              2026, :Month = 3 ]
+	#   returns    nothing; the object is built
+	#   note       named pairs accept Start or From, End or To, Year, Month, Quarter; the working
+	#              days stay empty until SetWorkingDays or the first IsWorkingDay, which sets Monday
+	#              to Friday; the locale key is never read
+	#   warning    a year of 1900 or less, a number with decimals, [ ] and [ 2026, 13 ] raise;
+	#              2026-q4 with a lowercase q raises R41 (only Q3 as the second list item is case-
+	#              free); [ 2026, "Spring" ] silently gives the whole year; a plain list of two
+	#              dates [ "2026-03-10", "2026-03-20" ] and a list holding only a Start pair leave
+	#              the calendar empty; any other text, such as gregorian, becomes a one-day range
+	#              whose dates cannot be read
+	#   see        Copy, Start, End_
+	def init(xP)
+		# Single parameter initialization with flexible handling
+		if IsNumber(xP) and StzIsLess(1900, xP)
+			# Year only
+			_initializeYear(xP)
+		elseif IsList(xP)
+			# Named parameters or date range
+			_initializeFromList(xP)
+		elseif IsString(xP)
+			# Could be a date, year-month, or period
+			_initializeFromString(xP)
+		else
+			StzRaise("Invalid parameter for stzCalendar initialization")
+		end
+	end
+	def _initializeYear(nYear)
+		@nYear = nYear
+		@tLocale = _setupLocale("")
+		@tStartDate = StzRoundText(nYear) + "-01-01"
+		@tEndDate = StzRoundText(nYear) + "-12-31"
+	end
+	def _initializeFromString(xParam)
+		@tLocale = _setupLocale("")
+		xParam = Trim(xParam)
+		
+		# Check if it's a year-quarter (e.g., "2024-Q1")
+		if StzIsTrue(StzStringQ(xParam).Contains("-Q"))
+			_parseQuarterString(xParam)
+			return
+		end
+		
+		# Check if it's a year-month (e.g., "2024-10")
+		if StzIsTrue(StzStringQ(xParam).Contains("-")) and Len(StzStringQ(xParam).Split("-")) = 2
+			xParts = StzStringQ(xParam).Split("-")
+			nYear = _StzNumberInText(xParts[1])
+			nMonth = _StzNumberInText(xParts[2])
+			if nMonth >= 1 and nMonth <= 12
+				_initializeMonth(nYear, nMonth)
+				return
+			end
+		end
+		
+		# Otherwise treat as a single date
+		@tStartDate = xParam
+		@tEndDate = xParam
+	end
+	def _parseQuarterString(xQuarter)
+		xQuarter = StzUpper(Trim(xQuarter))
+		xParts = StzStringQ(xQuarter).Split("-")
+		@nYear = _StzNumberInText(xParts[1])
+		@tQuarter = xParts[2]
+		
+		switch @tQuarter
+		case "Q1"
+			@tStartDate = String(@nYear) + "-01-01"
+			@tEndDate = String(@nYear) + "-03-31"
+		case "Q2"
+			@tStartDate = String(@nYear) + "-04-01"
+			@tEndDate = String(@nYear) + "-06-30"
+		case "Q3"
+			@tStartDate = String(@nYear) + "-07-01"
+			@tEndDate = String(@nYear) + "-09-30"
+		case "Q4"
+			@tStartDate = String(@nYear) + "-10-01"
+			@tEndDate = String(@nYear) + "-12-31"
+		else
+			StzRaise("Invalid quarter: " + @tQuarter)
+		end
+	end
+	def _initializeMonth(nYear, nMonth)
+		@nYear = nYear
+		@nMonth = nMonth
+		@tStartDate =  StzRoundText(@nYear) + "-" +
+			PadLeftXT(StzRoundText(nMonth), 2, "0") + "-01"
+			
+		# Calculate last day of month
+		xDaysInMonth = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+		
+		# Check for leap year
+		if (StzNumbersAreEqual(StzRemainder(nYear, 4), 0) and not StzNumbersAreEqual(StzRemainder(nYear, 100), 0)) or (StzNumbersAreEqual(StzRemainder(nYear, 400), 0))
+			xDaysInMonth[2] = 29
+		end
+		
+		nLastDay = xDaysInMonth[Floor(nMonth)]
+		@tEndDate = StzRoundText(@nYear) + "-" +
+			PadLeftXT(StzRoundText(nMonth), 2, "0") + "-" +
+			PadLeftXT(String(nLastDay), 2, "0")
+	end
+	def _initializeFromList(xParams)
+		@tLocale = _setupLocale("")
+		tStart = ""
+		tEnd = ""
+		nYear = 0
+		nMonth = 0
+		tQuarter = ""
+		
+		nLen = Len(xParams)
+		
+		# Check if first element is a number (year)
+		if IsNumber(xParams[1])
+			nYear = xParams[1]
+			
+			# Check second element
+			if nLen >= 2
+				if IsNumber(xParams[2])
+					# [2024, 10] format - year and month
+					nMonth = xParams[2]
+					_initializeMonth(nYear, nMonth)
+					return
+				elseif IsString(xParams[2])
+					tValue = StzUpper(xParams[2])
+					# Check if it's a quarter like "Q3"
+
+					if tValue[1] = "Q"
+						_parseQuarterString(StzRoundText(nYear) + "-" + tValue)
+						return
+					end
+				end
+			else
+				# Just year
+				_initializeYear(nYear)
+				return
+			end
+		end
+		
+		# Handle named parameters format: [["Start", "2024-10-01"], ["End", "2024-10-31"]]
+		nI = 1
+		while nI <= nLen
+			if IsList(xParams[nI]) and Len(xParams[nI]) = 2
+				tKey = String(StzLower(xParams[nI][1]))
+				tValue = StzRoundText(xParams[nI][2])
+				
+				if tKey = "start" or tKey = "from"
+					tStart = tValue
+				elseif tKey = "end" or tKey = "to"
+					tEnd = tValue
+				elseif tKey = "year"
+					nYear = _StzNumberInText(tValue)
+				elseif tKey = "month"
+					nMonth = _StzNumberInText(tValue)
+				elseif tKey = "quarter"
+					tQuarter = StzUpper(tValue)
+				elseif tKey = "lLocale"
+					@tLocale = _setupLocale(tValue)
+				end
+			end
+			nI++
+		end
+		
+		# Apply initialization logic based on collected params
+		if tStart != '' and tEnd != ""
+			@tStartDate = tStart
+			@tEndDate = tEnd
+		elseif tQuarter != ""
+			_parseQuarterString(String(nYear) + "-" + tQuarter)
+		elseif nYear > 0 and nMonth > 0
+			_initializeMonth(nYear, nMonth)
+		elseif nYear > 0
+			_initializeYear(nYear)
+		end
+	end
+	def _setupLocale(pxLocale)
+		if IsString(pxLocale) and pxLocale != ""
+			return pxLocale  # For now, store as string
+		end
+		return "C"
+	end
+	def _monthNameToNumber(tName)
+		xMonths = [ "JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE",
+			"JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER" ]
+		nPos = Find(xMonths, StzUpper(tName))
+		return nPos
+	end
+	def _dayNameToNumber(tName)
+		xDays = [ "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY" ]
+		nPos = Find(xDays, StzUpper(tName))
+		return nPos
+	end
+	def _numberToDayName(nDay)
+		xDays = [ "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" ]
+		if StzIsAtMost(1, nDay) and StzIsAtMost(nDay, 7)
+			return xDays[Floor(nDay)]
+		end
+		return ""
+	end
+	def _dayOfYear(nMonth, nDay, nYear)
+		xDaysInMonth = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+		
+		if (StzNumbersAreEqual(StzRemainder(nYear, 4), 0) and not StzNumbersAreEqual(StzRemainder(nYear, 100), 0)) or (StzNumbersAreEqual(StzRemainder(nYear, 400), 0))
+			xDaysInMonth[2] = 29
+		end
+		
+		nTotal = 0
+		for i = 1 to StzMinus(nMonth, 1)
+			nTotal += xDaysInMonth[i]
+		end
+		
+		return StzPlus(nTotal, nDay)
+	end
+	def _countLeapYears(nYear)
+		nYear = StzMinus(nYear, 1)
+		return Floor(StzDivide(nYear, 4)) - Floor(StzDivide(nYear, 100)) + Floor(StzDivide(nYear, 400))
+	end
+	def _toDateString(pxDate)
+		if IsString(pxDate)
+			return pxDate
+		end
+		if IsObject(pxDate)
+			return pxDate.ToStringXT("yyyy-MM-dd")
+		end
+		return String(pxDate)
+	end
+	# Returns the first day of the calendar as it was given or built, as a date text.
+	#
+	#   returns    a date text such as 2026-03-01
+	#   note       StartQ answers the same day as a stzDate object
+	#   see        End_, StartQ
+	#@ aka  Boundary accessors
+	def Start
+		return @tStartDate
+	end
+		def StartQ
+			return new stzDate(@tStartDate) 
+		end
+	# Returns the last day of the calendar as it was given or built, as a date text.
+	#
+	#   returns    a date text such as 2026-03-31
+	#   note       the name carries a trailing underscore because end is a keyword; EndQ
+	#              answers a stzDate
+	#   see        Start, EndQ
+	def End_
+		return @tEndDate
+	end
+		# Returns the last day of the calendar as a stzDate object, so date questions can be chained.
+		#
+		#   returns    a stzDate object
+		#   note       raises when the end is not a readable date, as for a calendar built from
+		#              gregorian
+		#   see        End_, Start
+		def EndQ
+			return new stzDate(@tEndDate)
+		end
+	# Returns the year of a year, quarter or month calendar, and 0 for a range or a single date.
+	#
+	#   returns    a number such as 2026, or 0
+	#   note       a calendar built from a start and an end has no year
+	#   see        MonthNumber, QuarterNumber
+	def Year
+		return @nYear
+	end
+	# Returns the month number of a month calendar, from 1 to 12, and 0 for a year, quarter or range.
+	#
+	#   returns    a number from 1 to 12, or 0
+	#   see        MonthName, Year
+	def MonthNumber
+		return @nMonth
+	end
+	# Returns the English name of the month of a month calendar, and an empty text for any other view.
+	#
+	#   returns    a month name such as March, or an empty text
+	#   see        MonthNumber, Current
+	def MonthName
+		if StzIsLess(0, @nMonth) and StzIsAtMost(@nMonth, 12)
+			xMonths = [ "January", "February", "March", "April", "May", "June",
+				"July", "August", "September", "October", "November", "December" ]
+			return xMonths[Floor(@nMonth)]
+		end
+		return ""
+	end
+	# Returns the quarter of a quarter calendar, from 1 to 4, and 0 for any other view.
+	#
+	#   returns    a number from 1 to 4, or 0
+	#   note       only calendars built with a quarter have one
+	#   see        Year, MonthNumber
+	def QuarterNumber
+		if @tQuarter != ""
+			return _StzNumberInText(StzRight(@tQuarter, 1))
+		end
+		return 0
+	end
+		def QuarterN
+			return this.QuarterNumber()
+		end
+	# Returns how many days the calendar spans, both end days counted.
+	#
+	#   returns    a number of days; 31 for March 2026
+	#   note       a range whose end comes before its start gives a negative count
+	#   see        TotalWeeks, AvailableDaysN
+	def TotalDays
+		return _daysDifference(@tStartDate, @tEndDate) + 1
+	end
+		def DaysN
+			return this.TotalDays()
+		end
+		def NumberOfDays
+			return this.TotalDays()
+		end
+		def HowManyDays
+			return this.TotalDays()
+		end
+		def CountDays
+			return this.TotalDays()
+		end
+	# TRUE if the calendar spans at least one day.
+	#
+	#   returns    TRUE or FALSE
+	#   note       FALSE only for a reversed range
+	#   see        TotalDays, HasDays
+	def ContainsDays
+		return this.TotalDays() > 0
+	end
+		# TRUE if the calendar spans at least one day, as ContainsDays says.
+		#
+		#   returns    TRUE or FALSE
+		#   see        TotalDays
+		def HasDays
+			return this.TotalDays() > 0
+		end
+	# Returns the number of 7-day blocks needed to cover the calendar, the day count divided by 7 and rounded up.
+	#
+	#   returns    a number of weeks; 5 for 31 days
+	#   note       counts blocks of 7 days, not calendar weeks: 28 days is 4 and 29 days is 5
+	#   see        TotalDays, AvailableWeeksN
+	def TotalWeeks
+		return Ceil(StzDivide(this.TotalDays(), 7.0))
+	end
+		def WeeksN
+			return this.TotalWeeks()
+		end
+		def NumberOfWeeks
+			return this.TotalWeeks()
+		end
+		def HowManyWeeks
+			return this.TotalWeeks()
+		end
+		def CountWeeks
+			return this.TotalWeeks()
+		end
+	# TRUE if the calendar spans at least one 7-day block.
+	#
+	#   returns    TRUE or FALSE
+	#   see        TotalWeeks
+	def ContainsWeeks
+		return this.TotalWeeks() > 0
+	end
+		# TRUE if the calendar spans at least one 7-day block, as ContainsWeeks says.
+		#
+		#   returns    TRUE or FALSE
+		#   see        TotalWeeks
+		def HasWeeks
+			return this.TotalWeeks() > 0
+		end
+	# Returns the calendar's main facts, period, totals, holidays, hours and breaks, as a list of [ key, value ] pairs.
+	#
+	#   returns    a list of pairs; keys are lowercase text
+	#   note       the keys are start, end, year, month, quarter, totaldays, workingdays, holidays,
+	#              businesshours, breaks
+	#   warning    the workingdays value is 0 until working days are configured, while ToHash
+	#              reports the count of available days under the same idea
+	#   see        ToHash, DateInfo
+	def Content
+		xResult = [
+			[:start, this.Start()],
+			[:end, this.End_()],
+			[:year, @nYear],
+			[:month, @nMonth],
+			[:quarter, @tQuarter],
+			[:totaldays, this.TotalDays()],
+			[:workingdays, this.WorkingDaysN()],
+			[:holidays, @vHolidays],
+			[:businesshours, [ [:from, @tBusinessStart], [:to, @tBusinessEnd] ]],
+			[:breaks, @vBreaks]
+		]
+		return xResult
+	end
+	# Sets which weekdays count as working days, from a list of day names or the word DEFAULT for Monday to Friday.
+	#
+	#   pxDays     a list of English day names such as [ "Monday", "Wednesday" ], or the text
+	#              DEFAULT
+	#   returns    nothing; the object changes in place
+	#   note       day names are case-free, so monday and :Monday work; an empty list leaves no
+	#              working day until the next IsWorkingDay sets Monday to Friday; the cache of
+	#              available hours and days is cleared
+	#   warning    names that are not English day names are skipped, and numbers are ignored; a text
+	#              other than DEFAULT, or a number, changes nothing
+	#   see        IsWorkingDay, WorkingDaysN
+	#@ aka  Working days configuration
+	def SetWorkingDays(pxDays)
+		if IsString(pxDays) and StzUpper(pxDays) = "DEFAULT"
+			@vWorkingDays = [1, 2, 3, 4, 5]  # Mon-Fri
+		elseif IsList(pxDays)
+			@vWorkingDays = []
+			nLen = Len(pxDays)
+			for i = 1 to nLen
+				tDay = StzUpper(String(pxDays[i]))
+				nDayNum = _dayNameToNumber(tDay)
+				if nDayNum > 0
+					@vWorkingDays + nDayNum
+				end
+			end
+		end
+	
+		this.InvalidateCache()
+	end
+	# TRUE if working days have been set, either by SetWorkingDays or by a first IsWorkingDay call.
+	#
+	#   returns    TRUE or FALSE
+	#   note       FALSE on a new calendar: the default Monday to Friday is only set the first time
+	#              IsWorkingDay is called
+	#   see        SetWorkingDays, WorkingDaysN
+	def ContainsWorkingDays
+		return Len(@vWorkingDays) > 0
+	end
+		# TRUE if working days have been set, as ContainsWorkingDays says.
+		#
+		#   returns    TRUE or FALSE
+		#   note       FALSE on a new calendar until IsWorkingDay or SetWorkingDays runs
+		#   see        SetWorkingDays
+		def HasWorkingDays
+			return Len(@vWorkingDays) > 0
+		end
+	# Returns how many weekdays are set as working days, from 0 to 7.
+	#
+	#   returns    a number from 0 to 7
+	#   note       0 on a new calendar until IsWorkingDay or SetWorkingDays runs; it counts weekdays
+	#              of the week, not days of the calendar
+	#   see        SetWorkingDays, WorkingDays
+	def WorkingDaysN
+		return Len(@vWorkingDays)
+	end
+		# Returns how many weekdays are set as working days, from 0 to 7.
+		#
+		#   returns    a number from 0 to 7
+		#   note       counts weekdays of the week, not days of the calendar
+		#   see        WorkingDaysN
+		def NumberOfWorkingDays
+			return Len(@vWorkingDays)
+		end
+		# Returns how many weekdays are set as working days, from 0 to 7.
+		#
+		#   returns    a number from 0 to 7
+		#   note       counts weekdays of the week, not days of the calendar
+		#   see        WorkingDaysN
+		def HowManyWorkingDays
+			return Len(@vWorkingDays)
+		end
+		# Returns how many weekdays are set as working days, from 0 to 7.
+		#
+		#   returns    a number from 0 to 7
+		#   note       counts weekdays of the week, not days of the calendar; WorkingDays lists the
+		#              days of the calendar
+		#   see        WorkingDaysN
+		def CountWorkingDays
+			return Len(@vWorkingDays)
+		end
+	# TRUE if the weekday of the date is one of the working days, holidays not looked at.
+	#
+	#   pxDate     the day, as a date text such as 2026-03-16 or 16/03/2026
+	#   returns    TRUE or FALSE
+	#   note       a holiday on a Monday is still a working day here; DateInfo tells both
+	#   warning    sets Monday to Friday when no working day has been set yet; a list such as [
+	#              2026, 3, 16 ] raises R21 and a text that is no date raises Cannot parse date
+	#              string
+	#   see        IsHoliday, SetWorkingDays
+	def IsWorkingDay(pxDate)
+		tDate = _toDateString(pxDate)
+		# Get day of week number (1-7, where 1=Monday, 7=Sunday)
+		nDayOfWeek = _getDayOfWeek(tDate)
+		
+		if Len(@vWorkingDays) = 0
+			SetWorkingDays("DEFAULT")
+		end
+		
+		return Find(@vWorkingDays, nDayOfWeek) > 0
+	end
+	def _getDayOfWeek(tDate)
+		return StzDateQ(tDate).DayOfWeekN()
+	end
+	# Returns the first working day of the calendar, found by stepping from the start; holidays are not skipped.
+	#
+	#   returns    a date text
+	#   note       the answer is the start itself in its own format when that day works, otherwise a
+	#              dd/MM/yyyy text
+	#   see        LastWorkingDay, FirstDayOfWeek
+	def FirstWorkingDay
+		tDate = @tStartDate
+		while not StzIsTrue(this.IsWorkingDay(tDate))
+			tDate = _getNextDay(tDate)
+		end
+		return tDate
+	end
+	# Returns the last working day of the calendar, found by stepping back from the end; holidays are not skipped.
+	#
+	#   returns    a date text
+	#   note       the answer is the end itself in its own format when that day works, otherwise a
+	#              dd/MM/yyyy text
+	#   see        FirstWorkingDay
+	def LastWorkingDay
+		tDate = @tEndDate
+		while not StzIsTrue(this.IsWorkingDay(tDate))
+			tDate = _getPreviousDay(tDate)
+		end
+		return tDate
+	end
+	# Returns the working days between two dates, meant as a list of dates.
+	#
+	#   pxStart    the first day of the range, as a date text such as 2026-03-01
+	#   pxEnd      the last day of the range, as a date text such as 2026-03-31
+	#   returns    a list; [ ] while no working day has been set
+	#   note       on a calendar with no working day set it answers [ ] without looking
+	#   warning    raises R5 (Can't access the list item, Object is not list) as soon as working
+	#              days are set, because it reads each weekday number as a list; WorkingDays lists
+	#              the working days of the calendar itself
+	#   see        WorkingDays, WorkingDaysBetweenN
+	def  WorkingDaysBetween(pxStart, pxEnd)
+		tStart = _toDateString(pxStart)
+		tEnd = _toDateString(pxEnd)
+		xResult = []
+		
+		nLen = Len(@vWorkingDays)
+		for i = 1 to nLen
+			oWorkingDayDate = new stzDate(@vWorkingDays[i][1])
+			if StzIsTrue(oWorkingDayDate.operator(">=", tStart)) and StzIsTrue(oWorkingDayDate.operator("<=", tEnd))
+				xResult + @vWorkingDays[i]
+			end
+		end
+		
+		return xResult
+	end
+	# Returns the number of working days between two dates, meant as a count.
+	#
+	#   pxStart    the first day of the range, as a date text such as 2026-03-01
+	#   pxEnd      the last day of the range, as a date text such as 2026-03-31
+	#   returns    a number
+	#   note       0 on a calendar with no working day set
+	#   warning    raises R5 as WorkingDaysBetween does once working days are set
+	#   see        WorkingDaysBetween, WorkingDaysN
+	def WorkingDaysBetweenN(pxStart, pxEnd)
+		return Len(this.WorkingDaysBetween(pxStart, pxEnd))
+	end
+		def NumberOfWorkingDaysBetween(pxStart, pxEnd)
+			return this.WorkingDaysBetweenN(pxStart, pxEnd)
+		end
+		def HowManyWorkingDaysBetween(pxStart, pxEnd)
+			return this.WorkingDaysBetweenN(pxStart, pxEnd)
+		end
+		def CountWorkingDaysBetween(pxStart, pxEnd)
+			return this.WorkingDaysBetweenN(pxStart, pxEnd)
+		end
+	# TRUE if any working day lies between two dates, meant as a test on the range.
+	#
+	#   pxStart    the first day of the range, as a date text such as 2026-03-01
+	#   pxEnd      the last day of the range, as a date text such as 2026-03-31
+	#   returns    TRUE or FALSE
+	#   note       FALSE on a calendar with no working day set
+	#   warning    raises R5 as WorkingDaysBetween does once working days are set
+	#   see        WorkingDaysBetween
+	def ContainsWorkingDaysBetween(pxStart, pxEnd)
+		return Len(this.WorkingDaysBetween(pxStart, pxEnd)) > 0
+	end
+		# Returns the number of working days between two dates, where a yes or no was meant.
+		#
+		#   pxStart    the first day of the range, as a date text such as 2026-03-01
+		#   pxEnd      the last day of the range, as a date text such as 2026-03-31
+		#   returns    a number, not TRUE or FALSE
+		#   note       answers the count, so a nonzero number stands for yes
+		#   warning    raises R5 as WorkingDaysBetween does once working days are set
+		#   see        ContainsWorkingDaysBetween
+		def HasWorkingDaysBetween(pxStart, pxEnd)
+			return Len(this.WorkingDaysBetween(pxStart, pxEnd))
+		end
+	# Records a holiday date with its name, or a whole list of [ date, name ] pairs.
+	#
+	#   pxHolidayOrLabel   a date text such as 2026-03-10, or a list of [ date, name ] pairs
+	#   pxName             the holiday name, or an empty text to get Holiday (ignored for a list)
+	#   returns            nothing; the object changes in place
+	#   note               a name that is a number is stored as text; the cache of available hours
+	#                      and days is cleared
+	#   warning            both arguments are required: calling with only the date raises R19; the
+	#                      date is stored as written, and IsHoliday and HolidayName compare text, so
+	#                      the same day in dd/MM/yyyy is not found; a number, and a list with items
+	#                      that are not pairs, are skipped silently
+	#   see                IsHoliday, HolidayName
+	#@ aka  Holiday management
+	def AddHoliday(pxHolidayOrLabel, pxName)
+		if IsList(pxHolidayOrLabel)
+			nLen = Len(pxHolidayOrLabel)
+			for i = 1 to nLen
+				if IsList(pxHolidayOrLabel[i]) and Len(pxHolidayOrLabel[i]) = 2
+					@vHolidays + [ this._isoDate(pxHolidayOrLabel[i][1]), pxHolidayOrLabel[i][2] ]
+				end
+			end
+		elseif IsString(pxHolidayOrLabel)
+			if StzIsNullValue(pxName)
+				pxName = "Holiday"
+			else
+				pxName = StzRoundText(pxName)
+			end
+			tDate = this._isoDate(pxHolidayOrLabel)
+			@vHolidays + [tDate, pxName]
+		end
+	
+		this.InvalidateCache()
+	end
+	# TRUE if at least one holiday has been added.
+	#
+	#   returns    TRUE or FALSE
+	#   see        AddHoliday, HolidaysN
+	def ContainsHolidays
+		return Len(@vHolidays) > 0
+	end
+		# Returns the number of holidays added, where a yes or no was meant.
+		#
+		#   returns    a number, not TRUE or FALSE
+		#   note       answers the count, so 0 stands for no and a nonzero number for yes
+		#   see        ContainsHolidays, HolidaysN
+		def HasHolidays
+			return Len(@vHolidays)
+		end
+	# TRUE if the date was added as a holiday, compared as text with the stored date.
+	#
+	#   pxDate     the day as a date text, in the same format as when added, such as 2026-03-10
+	#   returns    TRUE or FALSE
+	#   note       a holiday on a weekend is still a holiday
+	#   warning    the same day written 10/03/2026 is not found when it was added as 2026-03-10
+	#   see        HolidayName, IsWorkingDay
+	def IsHoliday(pxDate)
+		tDate = this._isoDate(pxDate)
+		nLen = Len(@vHolidays)
+		for i = 1 to nLen
+			if @vHolidays[i][1] = tDate
+				return 1
+			end
+		end
+		return 0
+	end
+	# Returns the name given to a holiday date, or an empty text when the date is no holiday.
+	#
+	#   pxDate     the day as a date text, in the same format as when added, such as 2026-03-10
+	#   returns    a name as text, or an empty text
+	#   note       an unnamed holiday is named Holiday
+	#   warning    text comparison: 10/03/2026 does not find a holiday added as 2026-03-10
+	#   see        IsHoliday, Holidays
+	def HolidayName(pxDate)
+		tDate = this._isoDate(pxDate)
+		nLen = Len(@vHolidays)
+		for i = 1 to nLen
+			if @vHolidays[i][1] = tDate
+				return @vHolidays[i][2]
+			end
+		end
+		return ""
+	end
+	# Returns every holiday added, in order, as a list of [ date, name ] pairs.
+	#
+	#   returns    a list of [ date, name ] pairs
+	#   note       [ ] when none was added
+	#   see        HolidaysN, HolidaysBetween
+	def Holidays
+		return @vHolidays
+	end
+	# Returns how many holidays have been added.
+	#
+	#   returns    a number
+	#   note       counts all of them, inside the calendar range or not
+	#   see        Holidays, ContainsHolidays
+	def HolidaysN
+		return Len(@vHolidays)
+	end
+		# Returns how many holidays have been added.
+		#
+		#   returns    a number
+		#   see        HolidaysN
+		def NumberOfHolidays
+			return Len(@vHolidays)
+		end
+		# Returns how many holidays have been added.
+		#
+		#   returns    a number
+		#   see        HolidaysN
+		def CountHolidays
+			return Len(@vHolidays)
+		end
+	# Returns the holidays that fall between two dates, both included, as [ date, name ] pairs.
+	#
+	#   pxStart    the first day of the range, as a date text such as 2026-03-01
+	#   pxEnd      the last day of the range, as a date text such as 2026-03-31
+	#   returns    a list of [ date, name ] pairs
+	#   note       dates are compared as dates, so dd/MM/yyyy and ISO bounds both work; an end
+	#              before the start gives [ ]
+	#   see        Holidays, HolidaysBetweenN
+	def HolidaysBetween(pxStart, pxEnd)
+		tStart = _toDateString(pxStart)
+		tEnd = _toDateString(pxEnd)
+		xResult = []
+		
+		nLen = Len(@vHolidays)
+		for i = 1 to nLen
+			oHolidayDate = new stzDate(@vHolidays[i][1])
+			if StzIsTrue(oHolidayDate.operator(">=", tStart)) and StzIsTrue(oHolidayDate.operator("<=", tEnd))
+				xResult + @vHolidays[i]
+			end
+		end
+		
+		return xResult
+	end
+	# Returns how many holidays fall between two dates, both included.
+	#
+	#   pxStart    the first day of the range, as a date text such as 2026-03-01
+	#   pxEnd      the last day of the range, as a date text such as 2026-03-31
+	#   returns    a number
+	#   see        HolidaysBetween
+	def HolidaysBetweenN(pxStart, pxEnd)
+		return Len(this.HolidaysBetween(pxStart, pxEnd))
+	end
+		# Returns how many holidays fall between two dates, both included.
+		#
+		#   pxStart    the first day of the range, as a date text such as 2026-03-01
+		#   pxEnd      the last day of the range, as a date text such as 2026-03-31
+		#   returns    a number
+		#   see        HolidaysBetweenN
+		def NumberOfHolidaysBetween(pxStart, pxEnd)
+			return Len(this.HolidaysBetween(pxStart, pxEnd))
+		end
+		# Returns how many holidays fall between two dates, both included.
+		#
+		#   pxStart    the first day of the range, as a date text such as 2026-03-01
+		#   pxEnd      the last day of the range, as a date text such as 2026-03-31
+		#   returns    a number
+		#   see        HolidaysBetweenN
+		def CountHolidaysBetween(pxStart, pxEnd)
+			return Len(this.HolidaysBetween(pxStart, pxEnd))
+		end
+	# TRUE if at least one holiday falls between two dates, both included.
+	#
+	#   pxStart    the first day of the range, as a date text such as 2026-03-01
+	#   pxEnd      the last day of the range, as a date text such as 2026-03-31
+	#   returns    TRUE or FALSE
+	#   see        HolidaysBetween
+	def ContainsHolidaysBetween(pxStart, pxEnd)
+		return Len(this.HolidaysBetween(pxStart, pxEnd)) > 0
+	end
+		# TRUE if at least one holiday falls between two dates, as ContainsHolidaysBetween says.
+		#
+		#   pxStart    the first day of the range, as a date text such as 2026-03-01
+		#   pxEnd      the last day of the range, as a date text such as 2026-03-31
+		#   returns    TRUE or FALSE
+		#   see        HolidaysBetween
+		def HasHolidaysBetween(pxStart, pxEnd)
+			return Len(this.HolidaysBetween(pxStart, pxEnd)) > 0
+		end
+	# Sets the daily opening and closing times that available hours are counted between.
+	#
+	#   pxStart    the opening time as HH:mm:ss text such as 08:30:00, or a [ label, time ] pair
+	#              such as the From item of BusinessHours
+	#   pxEnd      the closing time as HH:mm:ss text such as 17:45:00, or a [ label, time ] pair
+	#   returns    nothing; the object changes in place
+	#   note       the default is 09:00:00 to 17:00:00; HH:mm is read as well; the cache of
+	#              available hours and days is cleared
+	#   warning    the times are not checked: a text without colons breaks the hour counts later
+	#   see        BusinessHours, AddBreak
+	#@ aka  Business hours
+	def SetBusinessHours(pxStart, pxEnd)
+		if IsList(pxStart)
+			if Len(pxStart) >= 2
+				@tBusinessStart = String(pxStart[2])
+			end
+			if IsList(pxEnd) and Len(pxEnd) >= 2
+				@tBusinessEnd = String(pxEnd[2])
+			end
+		else
+			@tBusinessStart = String(pxStart)
+			@tBusinessEnd = String(pxEnd)
+		end
+	
+		this.InvalidateCache()
+	end
+	# Returns the opening and closing times as a list of two [ label, time ] pairs.
+	#
+	#   returns    a list [ [ from, 09:00:00 ], [ to, 17:00:00 ] ]
+	#   note       the labels are the lowercase text from and to
+	#   see        SetBusinessHours
+	def BusinessHours
+		return [ [:from, @tBusinessStart], [:to, @tBusinessEnd] ]
+	end
+	# Returns FALSE for every calendar, where a test that business hours are set was meant.
+	#
+	#   returns    FALSE
+	#   note       business hours always exist, defaulting to 09:00:00 to 17:00:00
+	#   warning    answers FALSE even after SetBusinessHours: the test reads start is not empty and
+	#              end is empty
+	#   see        BusinessHours, SetBusinessHours
+	def ContainsBusinessHours
+		return @tBusinessStart != '' and @tBusinessEnd = ""
+	end
+		# Returns FALSE for every calendar, where a test that business hours are set was meant.
+		#
+		#   returns    FALSE
+		#   note       business hours always exist
+		#   warning    answers FALSE even after SetBusinessHours, as ContainsBusinessHours does
+		#   see        BusinessHours
+		def HasBusinessHours
+			return @tBusinessStart != '' and @tBusinessEnd = ""
+		end
+	# Records a daily break with its start, end and label, or a whole list of breaks.
+	#
+	#   pxBreakStart   the break start as HH:mm:ss text such as 12:00:00, or a list of [ start, end,
+	#                  label ] breaks
+	#   pxBreakEnd     the break end as HH:mm:ss text such as 13:00:00 (ignored for a list)
+	#   pxLabel        the break label, or an empty text to get Break (ignored for a list)
+	#   returns        nothing; the object changes in place
+	#   note           the break is daily and subtracted from every working day; the cache is cleared
+	#   warning        all three arguments are required: calling with fewer raises R19; a list item
+	#                  shorter than 2 is skipped silently
+	#   see            Breaks, SetBusinessHours
+	#@ aka  Breaks management
+	def AddBreak(pxBreakStart, pxBreakEnd, pxLabel)
+		if IsList(pxBreakStart)
+			nLen = Len(pxBreakStart)
+			for i = 1 to nLen
+				if IsList(pxBreakStart[i]) and Len(pxBreakStart[i]) >= 2
+					@vBreaks + pxBreakStart[i]
+				end
+			end
+		else
+			if pxLabel = ""
+				pxLabel = "Break"
+			else
+				pxLabel = String(pxLabel)
+			end
+			@vBreaks + [String(pxBreakStart), String(pxBreakEnd), pxLabel]
+		end
+	
+		this.InvalidateCache()
+	end
+	# Returns every break added, in order, as a list of [ start, end, label ] items.
+	#
+	#   returns    a list of [ start, end, label ] items
+	#   note       [ ] when none was added
+	#   see        BreaksN, AddBreak
+	def Breaks
+		return @vBreaks
+	end
+	# Returns how many breaks have been added.
+	#
+	#   returns    a number
+	#   see        Breaks
+	def BreaksN
+		return Len(@vBreaks)
+	end
+		# Returns how many breaks have been added.
+		#
+		#   returns    a number
+		#   see        BreaksN
+		def NumberOfBreaks
+			return Len(@vBreaks)
+		end
+		# Returns how many breaks have been added.
+		#
+		#   returns    a number
+		#   see        BreaksN
+		def CountBreaks
+			return Len(@vBreaks)
+		end
+	# TRUE if at least one break has been added.
+	#
+	#   returns    TRUE or FALSE
+	#   see        AddBreak, BreaksN
+	def ContainsBreaks
+		return Len(@vBreaks) > 0
+	end
+		# Returns the number of breaks added, where a yes or no was meant.
+		#
+		#   returns    a number, not TRUE or FALSE
+		#   note       answers the count, so 0 stands for no and a nonzero number for yes
+		#   see        ContainsBreaks, BreaksN
+		def HasBreaks
+			return Len(@vBreaks)
+		end
+	# Returns the breaks that fall between two dates, meant as a list.
+	#
+	#   pxStart    the first day of the range, as a date text such as 2026-03-01
+	#   pxEnd      the last day of the range, as a date text such as 2026-03-31
+	#   returns    a list; [ ] while no break exists
+	#   note       breaks are daily times, not dated, so a range makes no sense for them; Breaks
+	#              lists them
+	#   warning    raises R41 (Invalid numeric string) as soon as a break exists, because it reads
+	#              the break time as a date; the source also holds typos (@a Breaks) that would stop
+	#              it after that
+	#   see        Breaks, BreaksBetweenN
+	def  BreaksBetween(pxStart, pxEnd)
+		# a break is a time of day with no date, so it falls on every available day: the breaks are
+		# answered when the range holds at least one such day
+		xResult = []
+		if this.AvailableDaysBetweenN(pxStart, pxEnd) > 0
+			nLen = Len(@vBreaks)
+			for i = 1 to nLen
+				xResult + @vBreaks[i]
+			end
+		end
+		
+		return xResult
+	end
+	# Returns how many breaks fall between two dates, meant as a count.
+	#
+	#   pxStart    the first day of the range, as a date text such as 2026-03-01
+	#   pxEnd      the last day of the range, as a date text such as 2026-03-31
+	#   returns    a number
+	#   note       0 when no break exists
+	#   warning    raises R41 as BreaksBetween does once a break exists
+	#   see        BreaksBetween, BreaksN
+	def BreaksBetweenN(pxStart, pxEnd)
+		return Len(this.BreaksBetween(pxStart, pxEnd))
+	end
+		# Returns how many breaks fall between two dates, meant as a count.
+		#
+		#   pxStart    the first day of the range, as a date text such as 2026-03-01
+		#   pxEnd      the last day of the range, as a date text such as 2026-03-31
+		#   returns    a number
+		#   note       0 when no break exists
+		#   warning    raises R41 as BreaksBetween does once a break exists
+		#   see        BreaksBetweenN
+		def HowManyBreaksBetween(pxStart, pxEnd)
+			return Len(this.BreaksBetween(pxStart, pxEnd))
+		end
+		# Returns how many breaks fall between two dates, meant as a count.
+		#
+		#   pxStart    the first day of the range, as a date text such as 2026-03-01
+		#   pxEnd      the last day of the range, as a date text such as 2026-03-31
+		#   returns    a number
+		#   note       0 when no break exists
+		#   warning    raises R41 as BreaksBetween does once a break exists
+		#   see        BreaksBetweenN
+		def CountBreaksBetween(pxStart, pxEnd)
+			return Len(this.BreaksBetween(pxStart, pxEnd))
+		end
+	# TRUE if any break falls between two dates, meant as a test on the range.
+	#
+	#   pxStart    the first day of the range, as a date text such as 2026-03-01
+	#   pxEnd      the last day of the range, as a date text such as 2026-03-31
+	#   returns    TRUE or FALSE
+	#   note       the call that was meant is BreaksBetween
+	#   warning    raises R14 (Calling Method without definition: reaksbetween) every time, with or
+	#              without breaks, because the source calls This. reaksBetween
+	#   see        BreaksBetween
+	def ContainsBreaksBetween(pxStart, pxEnd)
+		return Len(this.BreaksBetween(pxStart, pxEnd)) > 0
+	end
+		# Returns the number of breaks between two dates, where a yes or no was meant.
+		#
+		#   pxStart    the first day of the range, as a date text such as 2026-03-01
+		#   pxEnd      the last day of the range, as a date text such as 2026-03-31
+		#   returns    a number, not TRUE or FALSE
+		#   note       answers 0 when no break exists
+		#   warning    raises R41 as BreaksBetween does once a break exists
+		#   see        BreaksBetweenN
+		def HasBreaksBetween(pxStart, pxEnd)
+			return Len(this.BreaksBetween(pxStart, pxEnd))
+		end
+	# Returns every free one-hour slot of the calendar as date and time texts, oldest first.
+	#
+	#   returns    a list of texts such as 2026-03-02 09:00:00, one per free whole hour
+	#   note       a holiday and a day that is not a working weekday give no slot; a slot that overlaps a
+	#              break is left out; slots start at the opening time, so hours from 09:30 to 17:30 give
+	#              slots at 09:30, 10:30 and so on up to 16:30; the date part is always yyyy-MM-dd
+	#   warning    when breaks sit in different hours the list can be shorter than AvailableHoursN, which
+	#              takes the break minutes away before rounding down (two ten-minute breaks in different
+	#              hours give 6 slots against 7 hours)
+	#   see        AvailableHoursN, AvailableHoursBetween, AvailableHoursOn
+	#@ aka  Capacity calculations
+	def AvailableHours
+		return this.AvailableHoursBetween(this.Start(), this.End_())
+	end
+	# Returns the total number of working hours of the calendar, summing the whole hours of every available day.
+	#
+	#   returns    a number of hours; 176 for March 2026 with the default hours
+	#   note       each day counts the whole hours between opening and closing minus the breaks,
+	#              rounded down (09:00 to 17:00 with a one hour break is 7); the answer is cached
+	#              and cleared by AddHoliday, AddBreak, SetBusinessHours, SetWorkingDays and
+	#              InvalidateCache
+	#   warning    a holiday is subtracted only when it is the first day of the calendar: the days
+	#              after it come as dd/MM/yyyy text and no longer match a holiday stored as
+	#              2026-03-10; AvailableHoursBetweenN stores its sub-range answer in the same cache,
+	#              so a call to it makes this method return that sub-range total until the cache is
+	#              cleared
+	#   see        AvailableHoursOnN, AvailableMinutesN, AvailableDaysN
+		#TODO// Returns a list of datetime strings
+	def AvailableHoursN
+		# Return cached value if range hasn't changed
+		if @tCachedStart = @tStartDate and @tCachedEnd = @tEndDate and @nCachedAvailableHours >= 0
+			return @nCachedAvailableHours
+		end
+		
+		return this.AvailableHoursBetweenN(this.Start(), this.End_())
+	end
+		def HowManyAvailableHoursB
+			return this.AvailableHoursN()
+		end
+		def CountAvailableHours
+			return this.AvailableHoursN()
+		end
+	# TRUE if the calendar has at least one available working hour.
+	#
+	#   returns    TRUE or FALSE
+	#   note       built on AvailableHoursN, so it shares its caveats
+	#   see        AvailableHoursN
+	def ContainsAvailableHours
+		return this.AvailableHoursN() > 0
+	end
+		# TRUE if the calendar has at least one available working hour, as ContainsAvailableHours says.
+		#
+		#   returns    TRUE or FALSE
+		#   see        AvailableHoursN
+		def HasAvailableHours
+			return this.AvailableHoursN() > 0
+		end
+	# Returns the free one-hour slots from one date to another, both included, as date and time texts.
+	#
+	#   pxStart    the first day of the range, as a date text such as 2026-03-01 or 01/03/2026
+	#   pxEnd      the last day of the range, written in the same way
+	#   returns    a list of texts such as 2026-03-02 09:00:00, oldest first; [ ] when the range holds none
+	#   note       the range may reach before or after the calendar; holidays and breaks follow the
+	#              calendar; a range whose end comes before its start gives [ ]
+	#   see        AvailableHoursOn, AvailableHoursBetweenN, AvailableHours
+	def AvailableHoursBetween(pxStart, pxEnd)
+		tDate = this._isoDate(pxStart)
+		tEnd = this._isoDate(pxEnd)
+		xResult = []
+		nDays = StzDateQ(tDate).DaysToDate(tEnd)
+		for i = 0 to nDays
+			xDay = this.AvailableHoursOn(tDate)
+			nDayLen = Len(xDay)
+			for j = 1 to nDayLen
+				xResult + xDay[j]
+			end
+			tDate = _getNextDay(tDate)
+		end
+		return xResult
+	end
+	# Returns the working hours between two dates, both included, summing the whole hours of each available day.
+	#
+	#   pxStart    the first day of the range, as a date text such as 2026-03-01
+	#   pxEnd      the last day of the range, as a date text such as 2026-03-31
+	#   returns    a number of hours; 35 for 2026-03-09 to 2026-03-13 with one hour of break a day
+	#   warning    a holiday is subtracted only on the first day of the range (the next days come as
+	#              dd/MM/yyyy text); the answer is stored in the cache of the WHOLE calendar, so
+	#              AvailableHoursN, AvailableMinutesN and the Contains and Has tests answer this
+	#              sub-range after it until the cache is cleared
+	#   see        AvailableHoursN, AvailableHoursOnN
+		#TODO// Returns a list of datetime strings
+	def AvailableHoursBetweenN(pxStart, pxEnd)
+		tStart = _toDateString(pxStart)
+		tEnd = _toDateString(pxEnd)
+		nTotalHours = 0
+		nDays = StzDateQ(tStart).DaysToDate(tEnd)
+		
+		tDate = tStart
+		for i = 0 to nDays
+			if StzIsTrue(this.IsWorkingDay(tDate)) and not StzIsTrue(this.IsHoliday(tDate))
+				nDayHours = this.AvailableHoursOnN(tDate)
+				nTotalHours += nDayHours
+			end
+			tDate = _getNextDay(tDate)
+		end
+		
+		# Cache the answer only when the range IS the whole calendar: AvailableHoursN reads this cache
+		if tStart = @tStartDate and tEnd = @tEndDate
+			@tCachedStart = this.Start()
+			@tCachedEnd = this.End_()
+			@nCachedAvailableHours = nTotalHours
+		end
+		
+		return nTotalHours
+	end
+	def HowManyAvailableHoursBetween(pxStart, pxEnd)
+		return this.AvailableHoursBetweenN(pxStart, pxEnd)
+	end
+	# Returns the number of breaks between two dates where the number of available hours was meant.
+	#
+	#   pxStart    the first day of the range, as a date text such as 2026-03-01
+	#   pxEnd      the last day of the range, as a date text such as 2026-03-31
+	#   returns    a number, but of breaks
+	#   note       the call that was meant is AvailableHoursBetweenN
+	#   warning    the body counts BreaksBetween: 0 when no break exists and R41 as soon as one
+	#              does; it never counts hours
+	#   see        AvailableHoursBetweenN
+	def CountAvailableHoursBetween(pxStart, pxEnd)
+		return this.AvailableHoursBetweenN(pxStart, pxEnd)
+	end
+	# TRUE if the range between two dates holds at least one available working hour.
+	#
+	#   pxStart    the first day of the range, as a date text such as 2026-03-01
+	#   pxEnd      the last day of the range, as a date text such as 2026-03-31
+	#   returns    TRUE or FALSE
+	#   warning    shares the caveats of AvailableHoursBetweenN, including its cache effect on
+	#              AvailableHoursN
+	#   see        AvailableHoursBetweenN
+	def ContainsAvailableHoursBetween(pxStart, pxEnd)
+		return this.AvailableHoursBetweenN(pxStart, pxEnd) > 0
+	end
+		# TRUE if at least one whole working hour is free between two dates, both included.
+		#
+		#   pxStart    the first day of the range, as a date text such as 2026-03-01
+		#   pxEnd      the last day of the range, as a date text such as 2026-03-31
+		#   returns    TRUE or FALSE
+		#   note       the same answer as ContainsAvailableHoursBetween; holidays, days off and breaks are
+		#              taken out first
+		#   see        ContainsAvailableHoursBetween, AvailableHoursBetweenN
+		def HasAvailableHoursBetween(pxStart, pxEnd)
+			return this.AvailableHoursBetweenN(pxStart, pxEnd) > 0
+		end
+	# Returns the free one-hour slots of one day as date and time texts; [ ] on a holiday or a day off.
+	#
+	#   pxDate     the day, as a date text such as 2026-03-10 or 10/03/2026
+	#   returns    a list of texts such as 2026-03-11 09:00:00, one per free whole hour, oldest first
+	#   note       a slot that overlaps a break is left out; the date part is always yyyy-MM-dd
+	#   warning    a text that is no date raises; with breaks in different hours the list can be shorter
+	#              than AvailableHoursOnN, as AvailableHours explains
+	#   see        AvailableHoursOnN, AvailableHours, AddBreak
+	def AvailableHoursOn(pxDate)
+		xResult = []
+		if StzIsTrue(this.IsHoliday(pxDate))
+			return xResult
+		end
+		if not StzIsTrue(this.IsWorkingDay(pxDate))
+			return xResult
+		end
+		tDate = this._isoDate(pxDate)
+
+		xStartParts = @Split(@tBusinessStart, ":")
+		xEndParts = @Split(@tBusinessEnd, ":")
+		nStartMinutes = StzPlus(StzTimes(_StzNumberInText(xStartParts[1]), 60), _StzNumberInText(xStartParts[2]))
+		nEndMinutes = _StzNumberInText(xEndParts[1]) * 60 + _StzNumberInText(xEndParts[2])
+
+		# one slot per whole hour from the opening time, unless a break overlaps it
+		nBreaksLen = Len(@vBreaks)
+		nSlot = nStartMinutes
+		while StzIsAtMost(StzPlus(nSlot, 60), nEndMinutes)
+			bFree = true
+			for i = 1 to nBreaksLen
+				xBreakStart = @Split(@vBreaks[i][1], ":")
+				xBreakEnd = @Split(@vBreaks[i][2], ":")
+				nBreakStart = _StzNumberInText(xBreakStart[1]) * 60 + _StzNumberInText(xBreakStart[2])
+				nBreakEnd = _StzNumberInText(xBreakEnd[1]) * 60 + _StzNumberInText(xBreakEnd[2])
+				if StzIsLess(nSlot, nBreakEnd) and StzIsLess(nBreakStart, StzPlus(nSlot, 60))
+					bFree = false
+					exit
+				end
+			end
+			if bFree
+				xResult + (tDate + " " + this._minutesToTime(nSlot))
+			end
+			nSlot = StzPlus(nSlot, 60)
+		end
+		return xResult
+	end
+	# Returns the whole working hours of one day: 0 on a holiday or a day off, else opening to closing minus the breaks.
+	#
+	#   pxDate     the day, as a date text such as 2026-03-10
+	#   returns    a number of hours; 8 on a Monday with the default hours, 7 with a one hour break
+	#   note       rounded down to whole hours: 09:00 to 17:45 is 8
+	#   warning    the date must be written as the holiday was added (2026-03-10): 10/03/2026 is not
+	#              found as a holiday and answers the full hours; a text that is no date raises
+	#   see        AvailableHoursN, CanFit
+		#TODO// Returns a list of datetime strings
+	def AvailableHoursOnN(pxDate)
+		if StzIsTrue(this.IsHoliday(pxDate))
+			return 0
+		end
+		if not StzIsTrue(this.IsWorkingDay(pxDate))
+			return 0
+		end
+		
+		# Parse times: "09:00:00" format
+		xStartParts = @Split(@tBusinessStart, ":")
+		xEndParts = @Split(@tBusinessEnd, ":")
+		
+		nStartMinutes = _StzNumberInText(xStartParts[1]) * 60 + _StzNumberInText(xStartParts[2])
+		nEndMinutes = _StzNumberInText(xEndParts[1]) * 60 + _StzNumberInText(xEndParts[2])
+		nTotalMinutes = nEndMinutes - nStartMinutes
+		
+		nLen = Len(@vBreaks)
+		for i = 1 to nLen
+			xBreakStart = @Split(@vBreaks[i][1], ":")
+			xBreakEnd = @Split(@vBreaks[i][2], ":")
+			
+			nBreakStartMinutes = _StzNumberInText(xBreakStart[1]) * 60 + _StzNumberInText(xBreakStart[2])
+			nBreakEndMinutes = _StzNumberInText(xBreakEnd[1]) * 60 + _StzNumberInText(xBreakEnd[2])
+			nBreakMinutes = nBreakEndMinutes - nBreakStartMinutes
+			
+			nTotalMinutes = nTotalMinutes - nBreakMinutes
+		end
+		
+		return Floor(StzDivide(nTotalMinutes, 60.0))
+	end
+	def HowManyAvailableHoursOn(pxDate)
+		return this.AvailableHoursOnN(pxDate)
+	end
+	def CountAvailableHoursOn(pxDate)
+		return this.AvailableHoursOnN(pxDate)
+	end
+	# TRUE if the day has at least one whole working hour free, holidays, days off and breaks taken out.
+	#
+	#   pxDate     the day, as a date text such as 2026-03-10 or 10/03/2026
+	#   returns    TRUE or FALSE
+	#   note       built on AvailableHoursOnN, so a day whose free time is under one hour answers FALSE;
+	#              HasAvailableHoursOn gives the same answer
+	#   see        AvailableHoursOnN, AvailableHoursOn
+	def ContainsAvailableHoursOn(pxDate)
+		return this.AvailableHoursOnN(pxDate) > 0
+	end
+		# TRUE if the day has at least one whole working hour free, as ContainsAvailableHoursOn says.
+		#
+		#   pxDate     the day, as a date text such as 2026-03-10 or 10/03/2026
+		#   returns    TRUE or FALSE
+		#   note       a holiday, a day off and a day whose free time is under one hour answer FALSE
+		#   see        ContainsAvailableHoursOn, AvailableHoursOnN
+		def HasAvailableHoursOn(pxDate)
+			return this.AvailableHoursOnN(pxDate) > 0
+		end
+	# Returns how many days of the calendar are working days and not holidays.
+	#
+	#   returns    a number of days; 22 for March 2026
+	#   note       default Monday to Friday unless SetWorkingDays changed it; the answer is cached
+	#   warning    a holiday is subtracted only when it is the first day of the calendar: the other
+	#              days come as dd/MM/yyyy text and no longer match a holiday stored as 2026-03-10
+	#   see        AvailableDays, TotalDays, WorkingDaysN
+	#@ aka  Days
+	def AvailableDaysN
+		if @tCachedStart = @tStartDate and @tCachedEnd = @tEndDate and @nCachedAvailableDays >= 0
+			return @nCachedAvailableDays
+		end
+		
+		nDays = 0
+		nTotalDays = this.TotalDays()
+		tDate = @tStartDate
+		
+		for i = 1 to nTotalDays
+			if StzIsTrue(this.IsWorkingDay(tDate)) and not StzIsTrue(this.IsHoliday(tDate))
+				nDays++
+			end
+			tDate = _getNextDay(tDate)
+		end
+		
+		# Cache result
+		@nCachedAvailableDays = nDays
+		
+		return nDays
+	end
+	# Returns the working days of the calendar that are not holidays, as a list of date texts.
+	#
+	#   returns    a list of dates
+	#   note       the first date keeps the calendar's own format (2026-03-02) and every later date
+	#              is dd/MM/yyyy; the list is ordered
+	#   warning    a holiday is removed only when it is the first day of the calendar, for the
+	#              reason given in AvailableDaysN
+	#   see        AvailableDaysN, WorkingDays, FreeDays
+	def AvailableDays
+
+		xResult = []
+		
+		nTotalDays = this.TotalDays()
+		tDate = @tStartDate
+		
+		for i = 1 to nTotalDays
+			if StzIsTrue(this.IsWorkingDay(tDate)) and not StzIsTrue(this.IsHoliday(tDate))
+				xResult + tDate
+			end
+			tDate = _getNextDay(tDate)
+		end
+		
+		return xResult
+	end
+	def HowManyAvailableDays
+		return this.AvailableDaysN()
+	end
+	def CountAvailableDays
+		return this.AvailableDaysN()
+	end
+	# TRUE if the calendar has at least one available day.
+	#
+	#   returns    TRUE or FALSE
+	#   note       built on AvailableDaysN, so it shares its caveat on holidays
+	#   see        AvailableDaysN
+	def ContainsAvailableDays
+		return this.AvailableDaysN() > 0
+	end
+		# TRUE if the calendar has at least one available day, as ContainsAvailableDays says.
+		#
+		#   returns    TRUE or FALSE
+		#   see        AvailableDaysN
+		def HasAvailableDays
+			return this.AvailableDaysN() > 0
+		end
+	# Returns the working days that are not holidays from one date to another, both included.
+	#
+	#   pxStart    the first day of the range, as a date text such as 2026-03-01 or 01/03/2026
+	#   pxEnd      the last day of the range, written in the same way
+	#   returns    a list of yyyy-MM-dd texts, oldest first; [ ] when the range holds none
+	#   note       the range may reach before or after the calendar and cross a month, a year or a leap
+	#              day; a range whose end comes before its start gives [ ]
+	#   see        AvailableDaysBetweenN, AvailableDays, WeekendsBetween
+	def AvailableDaysBetween(pxStart, pxEnd)
+		tDate = this._isoDate(pxStart)
+		tEnd = this._isoDate(pxEnd)
+		xResult = []
+		nDays = StzDateQ(tDate).DaysToDate(tEnd)
+		for i = 0 to nDays
+			if StzIsTrue(this.IsWorkingDay(tDate)) and not StzIsTrue(this.IsHoliday(tDate))
+				xResult + tDate
+			end
+			tDate = _getNextDay(tDate)
+		end
+		return xResult
+	end
+	# Returns the number of working days that are not holidays between two dates, both included.
+	#
+	#   pxStart    the first day of the range, as a date text such as 2026-03-01
+	#   pxEnd      the last day of the range, as a date text such as 2026-03-31
+	#   returns    a number of days, 0 when the range holds none
+	#   see        AvailableDaysBetween, AvailableDaysN
+	def AvailableDaysBetweenN(pxStart, pxEnd)
+		return Len(this.AvailableDaysBetween(pxStart, pxEnd))
+	end
+	def HowManyAvailableDaysBetween(pxStart, pxEnd)
+		return this.AvailableDaysBetweenN(pxStart, pxEnd)
+	end
+	def CountAvailableDaysBetween(pxStart, pxEnd)
+		return this.AvailableDaysBetweenN(pxStart, pxEnd)
+	end
+	# TRUE if at least one working day that is not a holiday lies between two dates, both included.
+	#
+	#   pxStart    the first day of the range, as a date text such as 2026-03-01
+	#   pxEnd      the last day of the range, as a date text such as 2026-03-31
+	#   returns    TRUE or FALSE
+	#   note       HasAvailableDaysBetween gives the same answer
+	#   see        AvailableDaysBetween, AvailableDaysBetweenN
+	def ContainsAvailableDaysBetween(pxStart, pxEnd)
+		return this.AvailableDaysBetweenN(pxStart, pxEnd) > 0
+	end
+		# TRUE if at least one working day that is not a holiday lies between two dates, as ContainsAvailableDaysBetween says.
+		#
+		#   pxStart    the first day of the range, as a date text such as 2026-03-01
+		#   pxEnd      the last day of the range, as a date text such as 2026-03-31
+		#   returns    TRUE or FALSE
+		#   see        ContainsAvailableDaysBetween, AvailableDaysBetween
+		def HasAvailableDaysBetween(pxStart, pxEnd)
+			return this.AvailableDaysBetweenN(pxStart, pxEnd) > 0
+		end
+	# Returns the weeks of the calendar that hold an available day, each as its first and last available day.
+	#
+	#   returns    a list of [ first, last ] pairs of yyyy-MM-dd texts, oldest first
+	#   note       weeks run from Monday to Sunday; the pair holds the first and the last available day
+	#              of that week inside the calendar, so a week cut by the calendar edge or by holidays is
+	#              shorter (March 2026 ends with [ 2026-03-30, 2026-03-31 ]); a week with no available
+	#              day is left out
+	#   warning    the list can have a different length than AvailableWeeksN, which divides the available
+	#              days by 5 and rounds up
+	#   see        AvailableWeeksN, AvailableDays
+	def AvailableWeeks
+		xResult = []
+		xDays = this.AvailableDays()
+		nDaysLen = Len(xDays)
+		tWeekFirst = ""
+		tWeekLast = ""
+		tWeekStartText = ""
+		for i = 1 to nDaysLen
+			# the Monday that opens the week of this day
+			oDay = StzDateQ(xDays[i])
+			nWeekOf = oDay.DayOfWeekN()
+			tMonday = xDays[i]
+			if nWeekOf > 1
+				oMonday = StzDateQ(xDays[i])
+				oMonday.AddDays(1 - nWeekOf)
+				tMonday = oMonday.ToISO8601()
+			end
+			if tMonday != tWeekStartText
+				if tWeekFirst != ""
+					xResult + [ tWeekFirst, tWeekLast ]
+				end
+				tWeekStartText = tMonday
+				tWeekFirst = xDays[i]
+			end
+			tWeekLast = xDays[i]
+		end
+		if tWeekFirst != ""
+			xResult + [ tWeekFirst, tWeekLast ]
+		end
+		return xResult
+	end
+	# Returns the number of 5-day working weeks the available days make up, rounded up.
+	#
+	#   returns    a number of weeks; 5 for 22 days
+	#   note       the available day count divided by 5, whatever the working days set are
+	#   warning    shares the caveat of AvailableDaysN on holidays
+	#   see        AvailableDaysN, TotalWeeks
+		#TODO// Returns a list of pairs of dates of end and start of weeks
+	def AvailableWeeksN
+		return Ceil(StzDivide(this.AvailableDaysN(), 5.0))
+	end
+		def HowManyAvailableWeeks
+			return this.AvailableWeeksN()
+		end
+		def CountAvailableWeeks
+			return this.AvailableWeeksN()
+		end
+	# TRUE if the available days make up at least one working week.
+	#
+	#   returns    TRUE or FALSE
+	#   see        AvailableWeeksN
+	def ContainsAvailableWeeks
+		return this.AvailableWeeksN() > 0
+	end
+		# TRUE if the available days make up at least one working week, as ContainsAvailableWeeks says.
+		#
+		#   returns    TRUE or FALSE
+		#   see        AvailableWeeksN
+		def HasAvailableWeeks
+			return this.AvailableWeeksN() > 0
+		end
+	# Returns the total working minutes of the calendar, its available hours times 60.
+	#
+	#   returns    a number of minutes; 10560 for 176 hours
+	#   note       AvailableMinutes gives the same number
+	#   warning    shares the caveats of AvailableHoursN, cache included
+	#   see        AvailableHoursN
+	def AvailableMinutesN
+		return this.AvailableHoursN() * 60
+	end
+		# Returns the total working minutes of the calendar as a number, its available hours times 60.
+		#
+		#   returns    a number of minutes, not a list
+		#   note       the one available method that answers a number, on purpose
+		#   warning    shares the caveats of AvailableHoursN, cache included
+		#   see        AvailableMinutesN
+		def AvailableMinutes
+			#NOTE// Exceptionnaly we semantically allow it to return
+			# a number because it is what we really expect when
+			# we ask for available minutes
+
+			return this.AvailableHoursN() * 60
+		end
+	# TRUE if the available hours of the day are at least as long as the duration.
+	#
+	#   pxDate       the day, as a date text such as 2026-03-10
+	#   pxDuration   the length in hours, as a number such as 4 or a text such as 3.5
+	#   returns      TRUE or FALSE
+	#   note         holidays follow the date-format caveat of AvailableHoursOnN
+	#   warning      compares with the whole available hours of the day, rounded down; a duration of
+	#                0 fits any day, even a day off
+	#   see          AvailableHoursOnN, FirstAvailableSlot
+	#@ aka  Checking Fitness of a date-duration in the calendar
+	def CanFit(pxDate, pxDuration)
+		nDuration = _StzNumberInText(StzRoundText(pxDuration))
+		nAvailableHours = this.AvailableHoursOnN(pxDate)
+		
+		return nDuration <= nAvailableHours
+	end
+	# Returns the start and end times of the first day that has room for a duration, from the start of business hours.
+	#
+	#   pxDuration   the length in hours, as a number such as 4
+	#   returns      a list [ start, end ] of date and time texts, or [ ] when no day fits
+	#   note         the start is the opening time; the date part keeps the calendar's format for the
+	#                first day and is dd/MM/yyyy for later days
+	#   warning      the end is wrong: it counts the duration from midnight, so a 4-hour slot from
+	#                09:00:00 ends at 04:00:00; holidays after the first day are not skipped; a
+	#                duration above a full day gives [ ]
+	#   see          CanFit, AvailableHoursOnN
+	def FirstAvailableSlot(pxDuration)
+		nRequiredHours = _StzNumberInText(StzRoundText(pxDuration))
+		nDays = this.TotalDays()
+		tDate = @tStartDate
+		
+		for i = 1 to nDays
+			if StzIsTrue(this.CanFit(tDate, nRequiredHours))
+				tStart = tDate + " " + @tBusinessStart
+				# Add hours to business start time
+				nEndMinutes = _timeToMinutes(@tBusinessStart) + (nRequiredHours * 60)
+				tEnd = tDate + " " + _minutesToTime(nEndMinutes)
+				return [tStart, tEnd]
+			end
+			tDate = _getNextDay(tDate)
+		end
+		
+		return []
+	end
+	# Returns the run of working days that starts at the given date and stops at the first day off or holiday.
+	#
+	#   pxDate     the first day of the run, as a date text such as 2026-03-04, or a pair [
+	#              :StartingFrom, date ]
+	#   returns    a list of date texts
+	#   note       the given date comes back as written and the others as dd/MM/yyyy; a day off at
+	#              the start gives [ ]
+	#   warning    a holiday is seen only on the first day of the run (the later days come as
+	#              dd/MM/yyyy text); the walk is not stopped at the end of the calendar but one day
+	#              past it (from 2026-03-31 it lists 01/04/2026 too)
+	#   see        ConsecutiveWorkingDaysAvailableN, WorkingDays
+	def ConsecutiveWorkingDaysAvailable(pxDate)
+		if IsList(pxDate) and IsStartingFromNamedParamList(pxDate)
+			pxDate = pxDate[2]
+		end
+
+		xResult = []
+
+		tDate = _toDateString(pxDate)
+		nDays = this.TotalDays()
+		nStartDay = _daysDifference(@tStartDate, tDate)
+		
+		for i = nStartDay to nDays
+			if StzIsTrue(this.IsWorkingDay(tDate)) and not StzIsTrue(this.IsHoliday(tDate))
+				xResult + tDate
+			else
+				exit
+			end
+			tDate = _getNextDay(tDate)
+		end
+		
+		return xResult
+	end
+		#< @FunctionAlternativeForms
+
+		def ConsecutiveAvailableWorkingDays(pxDate)
+			return this.ConsecutiveWorkingDaysAvailable(pxDate)
+		end
+		def AvailableConsecutiveWorkingDays(pxDate)
+			return this.ConsecutiveWorkingDaysAvailable(pxDate)
+		end
+		#--
+
+		def ConsecutiveWorkingDaysAvailableStartingFrom(pxDate)
+			return this.ConsecutiveWorkingDaysAvailable(pxDate)
+		end
+		def ConsecutiveAvailableWorkingDaysStartingFrom(pxDate)
+			return this.ConsecutiveWorkingDaysAvailable(pxDate)
+		end
+		def AvailableConsecutiveWorkingDaysStartingFrom(pxDate)
+			return this.ConsecutiveWorkingDaysAvailable(pxDate)
+		end
+	# Returns how many working days run in a row from the given date.
+	#
+	#   pxDate     the first day of the run, as a date text such as 2026-03-04, or a pair [
+	#              :StartingFrom, date ]
+	#   returns    a number of days
+	#   note       0 when the first day is a day off
+	#   warning    shares the caveats of ConsecutiveWorkingDaysAvailable
+	#   see        ConsecutiveWorkingDaysAvailable
+		#>
+	def ConsecutiveWorkingDaysAvailableN(pxDate)
+		return Len(this.ConsecutiveWorkingDaysAvailable(pxDate))
+	end
+		#< @FunctionAlternativeForms
+
+		def ConsecutiveAvailableWorkingDaysN(pxDate)
+			return this.ConsecutiveWorkingDaysAvailableN(pxDate)
+		end
+		def AvailableConsecutiveWorkingDaysN(pxDate)
+			return this.ConsecutiveWorkingDaysAvailableN(pxDate)
+		end
+		#--
+
+		def ConsecutiveWorkingDaysAvailableStartingFromN(pxDate)
+			return this.ConsecutiveWorkingDaysAvailableN(pxDate)
+		end
+		def ConsecutiveAvailableWorkingDaysStartingFromN(pxDate)
+			return this.ConsecutiveWorkingDaysAvailableN(pxDate)
+		end
+		def AvailableConsecutiveWorkingDaysStartingFromN(pxDate)
+			return this.ConsecutiveWorkingDaysAvailableN(pxDate)
+		end
+		#==
+
+		def HowManyConsecutiveWorkingDaysAvailable(pxDate)
+			return this.ConsecutiveWorkingDaysAvailableN(pxDate)
+		end
+		def HowManyConsecutiveAvailableWorkingDays(pxDate)
+			return this.ConsecutiveWorkingDaysAvailableN(pxDate)
+		end
+		def HawManyAvailableConsecutiveWorkingDays(pxDate)
+			return this.ConsecutiveWorkingDaysAvailableN(pxDate)
+		end
+		#--
+
+		def HowManyConsecutiveWorkingDaysAvailableStartingFrom(pxDate)
+			return this.ConsecutiveWorkingDaysAvailableN(pxDate)
+		end
+		def HowManyConsecutiveAvailableWorkingDaysStartingFrom(pxDate)
+			return this.ConsecutiveWorkingDaysAvailableN(pxDate)
+		end
+		def HowManyAvailableConsecutiveWorkingDaysStartingFrom(pxDate)
+			return this.ConsecutiveWorkingDaysAvailableN(pxDate)
+		end
+		#==
+
+		def CountConsecutiveWorkingDaysAvailable(pxDate)
+			return this.ConsecutiveWorkingDaysAvailableN(pxDate)
+		end
+		def CountManyConsecutiveAvailableWorkingDays(pxDate)
+			return this.ConsecutiveWorkingDaysAvailableN(pxDate)
+		end
+		def CountManyAvailableConsecutiveWorkingDays(pxDate)
+			return this.ConsecutiveWorkingDaysAvailableN(pxDate)
+		end
+		#--
+
+		def CountConsecutiveWorkingDaysAvailableStartingFrom(pxDate)
+			return this.ConsecutiveWorkingDaysAvailableN(pxDate)
+		end
+		def HawManyConsecutiveAvailableWorkingDaysStartingFrom(pxDate)
+			return this.ConsecutiveWorkingDaysAvailableN(pxDate)
+		end
+		def CountAvailableConsecutiveWorkingDaysStartingFrom(pxDate)
+			return this.ConsecutiveWorkingDaysAvailableN(pxDate)
+		end
+# Returns a summary of the days between two dates: totals, working days, weekend days, holidays and available hours.
+#
+#   pxStart    the first day of the range, as a date text such as 2026-03-01
+#   pxEnd      the last day of the range, as a date text such as 2026-03-31
+#   returns    a list of [ key, value ] pairs with the keys startdate, enddate, totaldays,
+#              workingdays, weekenddays, holidays, availablehours, overlappingevents
+#   note       weekenddays counts days off that are not holidays, whatever the working days set are
+#   warning    a holiday is counted only on the first day of the range, as in AvailableDaysN;
+#              overlappingevents is always [ ]; an end before the start gives negative totals and
+#              zero counts
+#   see        DateInfo, TotalDays
+		#>
+#@ aka  Range info
+def RangeInfo(pxStart, pxEnd)
+	tStart = _toDateString(pxStart)
+	tEnd = _toDateString(pxEnd)
+	
+	nTotalDays = StzDateQ(tStart).DaysToDate(tEnd) + 1
+	nWorkingDays = 0
+	nHolidays = 0
+	nWeekends = 0
+	nAvailableHours = 0
+	xOverlappingEvents = []
+	
+	tDate = tStart
+	for i = 1 to nTotalDays
+		if StzIsTrue(this.IsHoliday(tDate))
+			nHolidays++
+		elseif not StzIsTrue(this.IsWorkingDay(tDate))
+			nWeekends++
+		else
+			nWorkingDays++
+			nAvailableHours += this.AvailableHoursOnN(tDate)
+		end
+		tDate = _getNextDay(tDate)
+	end
+	
+	xResult = [
+		[ "startdate", tStart],
+		[ "enddate", tEnd],
+		[ "totaldays", nTotalDays],
+		[ "workingdays", nWorkingDays],
+		[ "weekenddays", nWeekends],
+		[ "holidays", nHolidays],
+		[ "availablehours", nAvailableHours],
+		[ "overlappingevents", xOverlappingEvents]
+	]
+	
+	return xResult
+end
+	def SectionInfo(pxStart, pxEnd)
+		return this.RangeInfo(pxStart, pxEnd)
+	end
+	def PeriodInfo(pxStart, pxEnd)
+		return this.RangeInfo(pxStart, pxEnd)
+	end
+	def SpanInfo(pxStart, pxEnd)
+		return this.RangeInfo(pxStart, pxEnd)
+	end
+	def RangeXT(pxStart, pxEnd)
+		return this.RangeInfo(pxStart, pxEnd)
+	end
+	def SpanXT(pxStart, pxEnd)
+		return this.RangeInfo(pxStart, pxEnd)
+	end
+	def PeriodXT(pxStart, pxEnd)
+		return this.RangeInfo(pxStart, pxEnd)
+	end
+
+	# Returns the day after the one day a single-date calendar covers, as yyyy-MM-dd text, without moving the calendar.
+	#
+	#   returns    a date text such as 2026-04-01
+	#   note       the step crosses month, year and leap-day boundaries (2026-12-31 gives
+	#              2027-01-01, 2024-02-28 gives 2024-02-29); the calendar must be built from one date
+	#              such as 2026-03-31, in either order of writing
+	#   warning    a year, quarter, month or range calendar has no current day, because the class
+	#              keeps no day cursor, so the call raises; what the current day of a longer period
+	#              is has not been decided
+	#   see        PreviousDay, GoToNextDay, Next_
+	#@ aka  Navigating to next/previous Day
+	def NextDay
+		return _getNextDay(_theOnlyDay("NextDay"))
+	end
+	# Moves a single-date calendar to the following day, so that its start and its end are both that day.
+	#
+	#   returns    nothing; the object changes in place
+	#   note       GotoNextDayQ answers the object so calls chain; holidays, breaks, working days and
+	#              business hours are kept; the cache of available hours and days is cleared
+	#   warning    a year, quarter, month or range calendar has no current day to move, so the call
+	#              raises and the calendar stays as it was; GotoNextMonth moves a month calendar
+	#   see        NextDay, GoToPreviousDay, GotoNextMonth
+	def GoToNextDay
+		tDay = this.NextDay()
+		@tStartDate = tDay
+		@tEndDate = tDay
+		this.InvalidateCache()
+	end
+		def GotoNextDayQ
+			this.GoToNextDay()
+			return this
+		end
+	# Returns the day before the one day a single-date calendar covers, as yyyy-MM-dd text, without moving the calendar.
+	#
+	#   returns    a date text such as 2026-02-28
+	#   note       the step crosses month, year and leap-day boundaries (2026-01-01 gives
+	#              2025-12-31, 2024-03-01 gives 2024-02-29); the calendar must be built from one date
+	#   warning    a year, quarter, month or range calendar has no current day, because the class
+	#              keeps no day cursor, so the call raises; what the current day of a longer period
+	#              is has not been decided
+	#   see        NextDay, GoToPreviousDay, Previous
+	def PreviousDay
+		return _getPreviousDay(_theOnlyDay("PreviousDay"))
+	end
+	# Moves a single-date calendar to the day before, so that its start and its end are both that day.
+	#
+	#   returns    nothing; the object changes in place
+	#   note       GotoPreviousDayQ answers the object so calls chain; holidays, breaks, working days
+	#              and business hours are kept; the cache of available hours and days is cleared
+	#   warning    a year, quarter, month or range calendar has no current day to move, so the call
+	#              raises and the calendar stays as it was; GoToPreviousMonth moves a month calendar
+	#   see        PreviousDay, GoToNextDay, GoToPreviousMonth
+	def GoToPreviousDay
+		tDay = this.PreviousDay()
+		@tStartDate = tDay
+		@tEndDate = tDay
+		this.InvalidateCache()
+	end
+		def GotoPreviousDayQ
+			this.GoToPreviousDay()
+			return this
+		end
+	# Returns the English name of the month after the calendar's month, without moving the calendar.
+	#
+	#   returns    a month name such as April, or nothing for a year, quarter or range view
+	#   note       NextMonth does the same; December gives January; the trailing underscore avoids
+	#              the keyword next
+	#   see        Previous, GotoNextMonth
+	#@ aka  Navigating to next/previous year
+	def Next_ # Does not naviaget just returns the next month
+		nMonth = @nMonth
+		nYear = @nYear
+
+		if StzIsLess(0, nMonth)
+			nMonth = StzPlus(nMonth, 1)
+			if StzIsLess(12, nMonth)
+				nMonth = 1
+				nYear++
+			end
+			return StzDateQ(StzRoundText(nYear) + "-" + StzRoundText(nMonth) + "-01").MonthName()
+		end
+	end
+		def NextMonth
+			return this.Next_()
+		end
+	# Moves a month calendar to the following month and rebuilds its first and last day.
+	#
+	#   returns    nothing; the object changes in place
+	#   note       December moves to January of the next year; does nothing on a year, quarter or
+	#              range calendar; holidays, breaks and working days are kept; GotoNextMonthQ
+	#              answers the object so calls chain; GoToNext does the same move
+	#   see        GoToPreviousMonth, Next_
+	def GotoNextMonth
+		if StzIsLess(0, @nMonth)
+			@nMonth = StzPlus(@nMonth, 1)
+			if StzIsLess(12, @nMonth)
+				@nMonth = 1
+				@nYear++
+			end
+			_initializeMonth(@nYear, @nMonth)
+		end
+	end
+		def GotoNextMonthQ
+			this.GotoNextMonth()
+			return this
+		end
+		# Moves a month calendar to the following month and rebuilds its first and last day.
+		#
+		#   returns    nothing; the object changes in place
+		#   note       December moves to January of the next year; GotoNextQ answers the object so calls
+		#              chain; holidays, breaks and working days are kept
+		#   warning    does nothing on a year, quarter or range calendar
+		#   see        GotoNextMonth, GoToPrevious
+		def GoToNext
+			this.GotoNextMonth()
+		end
+			def GotoNextQ
+				return this.GotoNextMonthQ()
+			end
+
+	# Returns the English name of the month before the calendar's month, without moving the calendar.
+	#
+	#   returns    a month name such as February, or nothing for a year, quarter or range view
+	#   note       January gives December; PreviousMonth does the same
+	#   see        Next_, GoToPreviousMonth
+	def Previous # Does not naviaget just returns the next month
+		nMonth = @nMonth
+		nYear = @nYear
+
+		if StzIsLess(0, nMonth)
+			nMonth = StzMinus(nMonth, 1)
+			if StzIsLess(nMonth, 1)
+				nMonth = 12
+				nYear = StzMinus(nYear, 1)
+			end
+			return StzDateQ(StzRoundText(@nYear)+ "-" + StzRoundText(nMonth) + "-01").MonthName()
+		end
+	end
+		def PreviousMonth
+			return this.Previous()
+		end
+	# Moves a month calendar to the previous month and rebuilds its first and last day.
+	#
+	#   returns    nothing; the object changes in place
+	#   note       January moves to December of the previous year; does nothing on a year, quarter
+	#              or range calendar; GotoPreviousMonthQ answers the object
+	#   see        GotoNextMonth, Previous
+	def GoToPreviousMonth
+		if StzIsLess(0, @nMonth)
+			@nMonth = StzMinus(@nMonth, 1)
+			if StzIsLess(@nMonth, 1)
+				@nMonth = 12
+				@nYear = StzMinus(@nYear, 1)
+			end
+			_initializeMonth(@nYear, @nMonth)
+		end
+	end
+		def GotoPreviousMonthQ
+			this.GoToPreviousMonth()
+			return this
+		end
+		# Moves a month calendar to the previous month and rebuilds its first and last day.
+		#
+		#   returns    nothing; the object changes in place
+		#   note       the same move as GoToPreviousMonth
+		#   see        GoToPreviousMonth
+		def GoToPrevious
+			this.GoToPreviousMonth()
+		end
+			def GoToPreviousQ
+				return this.GotoPreviousMonthQ()
+			end
+	# Returns the year number after the calendar's year, without moving the calendar.
+	#
+	#   returns    a number such as 2027
+	#   note       a range calendar has no year, so it answers 1
+	#   see        PreviousYear, GoToNextYear
+	#@ aka  Navigating to next/previous year
+	def NextYear
+		nYear = @nYear
+		return StzPlus(nYear, 1)
+	end
+	# Moves the calendar to the whole of the following year, from 1 January to 31 December.
+	#
+	#   returns    nothing; the object changes in place
+	#   note       GotoNextYearQ answers the object so calls chain
+	#   warning    keeps the month and quarter it had, so a March calendar becomes a year of dates
+	#              still named March; a range calendar ends up in year 1 (1-01-01)
+	#   see        GoToPreviousYear, NextYear
+	def GoToNextYear
+		@nYear = StzPlus(@nYear, 1)
+		@tStartDate = StzRoundText(@nYear) + "-01-01"
+		@tEndDate = StzRoundText(@nYear) + "-12-31"
+	end
+		def GotoNextYearQ
+			this.GoToNextYear()
+			return this
+		end
+	# Returns the year number before the calendar's year, without moving the calendar.
+	#
+	#   returns    a number such as 2025
+	#   note       a range calendar has no year, so it answers -1
+	#   see        NextYear, GoToPreviousYear
+	def PreviousYear
+		nYear = @nYear
+		return  StzMinus(nYear, 1)
+	end
+	# Moves the calendar to the whole of the previous year, from 1 January to 31 December.
+	#
+	#   returns    nothing; the object changes in place
+	#   note       GotoPreviousYearQ answers the object so calls chain
+	#   warning    keeps the month and quarter it had, as GoToNextYear does; a range calendar ends
+	#              up in year -1
+	#   see        GoToNextYear, PreviousYear
+	def GoToPreviousYear
+		@nYear = StzMinus(@nYear, 1)
+		@tStartDate = StzRoundText(@nYear) + "-01-01"
+		@tEndDate = StzRoundText(@nYear) + "-12-31"
+	end
+		def GotoPreviousYearQ
+			this.GoToPreviousYear()
+			return this
+		end
+	# Moves a year, quarter or month calendar to the period that holds a date, keeping the kind of period.
+	#
+	#   pxDate     the day to reach, as a date text such as 2026-05-17 or 17/05/2026
+	#   returns    nothing; the object changes in place
+	#   note       a month calendar becomes the month of the date, a quarter calendar the quarter of the
+	#              date (2027-11-05 gives 2027-Q4) and a year calendar the year of the date; holidays,
+	#              breaks and working days are kept
+	#   warning    a range or single-date calendar has no period to move, so the call raises and the
+	#              calendar stays as it was
+	#   see        GotoNextMonth, GoToPreviousMonth, GoToNextYear
+	#@ aka  Going to a give date
+	def GoTo(pxDate)
+		oDay = StzDateQ(this._isoDate(pxDate))
+		if StzIsLess(0, @nMonth)
+			_initializeMonth(oDay.Year(), oDay.MonthN())
+		elseif @tQuarter != ""
+			_parseQuarterString(String(oDay.Year()) + "-Q" + String(Floor(StzDivide(oDay.MonthN() - 1, 3)) + 1))
+		elseif StzIsLess(0, @nYear)
+			_initializeYear(oDay.Year())
+		else
+			StzRaise("GoTo needs a month, quarter or year calendar: a range has no period to move")
+		end
+	end
+	# Returns the period shown by the calendar as a short text: the month and year, the quarter and year, or the start and the end.
+	#
+	#   returns    a text such as March 2026, Q2 2026 or 2026-03-10 to 2026-03-20
+	#   note       a whole-year calendar shows its first and last day
+	#   see        CurrentDay, Start
+	#@ aka  Getting info
+	def Current
+		if StzIsLess(0, @nMonth)
+			return this.MonthName() + " " + StzRoundText(@nYear)
+		elseif @tQuarter != ""
+			return @tQuarter + " " + String(@nYear)
+		end
+		return this.Start() + " to " + this.End_()
+	end
+	# CurrentXT: structured form of Current() -- returns a named-param
+	# hash with the year/month/day breakdown of the current view.
+	def CurrentXT
+		xRes = [ [:year, @nYear], [:month, @nMonth], [:day, 0] ]
+		if StzIsLess(0, @nMonth)
+			xRes[:day] = this.CurrentDay()
+		end
+		return xRes
+	end
+	# Reads the day of the month from the clock, whatever period the calendar covers.
+	#
+	#   returns    a number from 1 to 31
+	#   note       it is the live clock, not the calendar: a March 2026 calendar answers the day of the
+	#              present date, or the frozen date when StzFreezeClock is set; Current and CurrentXT
+	#              describe the calendar's own period
+	#   warning    what the current day of a calendar is has not been decided: the calendar keeps no day
+	#              cursor, so no method reads one
+	#   see        CurrentMonth, CurrentYear, IsToday
+	#@ aka  CurrentDay / CurrentMonth / CurrentYear: trivial accessors for the live wall-clock day/month/year. Honour the freezable clock (see StzFreezeClock).
+	def CurrentDay
+		xYmd = _TodayYMD()
+		return xYmd[3]
+	end
+	# Reads the English name of the month from the clock, whatever period the calendar covers.
+	#
+	#   returns    a month name such as February
+	#   note       it is the live clock, not the calendar: MonthName gives the month of a month calendar;
+	#              it follows StzFreezeClock
+	#   see        CurrentMonthN, MonthName, CurrentDay
+	def CurrentMonth
+		xYmd = _TodayYMD()
+		nMonth = xYmd[2]
+		xNames = $vMonthNames[1][2]   # English (default)
+		if nMonth >= 1 and nMonth <= Len(xNames)
+			return xNames[nMonth]
+		end
+		return String(nMonth)
+	end
+		# Reads the number of the month from the clock, whatever period the calendar covers.
+		#
+		#   returns    a number from 1 to 12
+		#   note       it is the live clock, not the calendar: MonthNumber gives the month of a month
+		#              calendar; it follows StzFreezeClock
+		#   see        CurrentMonth, MonthNumber
+		def CurrentMonthN
+			xYmd = _TodayYMD()
+			return xYmd[2]
+		end
+	# Reads the year from the clock, whatever period the calendar covers.
+	#
+	#   returns    a number such as 2026
+	#   note       it is the live clock, not the calendar: Year gives the year of the calendar; it follows
+	#              StzFreezeClock
+	#   see        CurrentMonth, Year
+	def CurrentYear
+		xYmd = _TodayYMD()
+		return xYmd[1]
+	end
+
+	# TRUE if today falls between the calendar's first and last day.
+	#
+	#   returns    TRUE or FALSE
+	#   note       follows StzFreezeClock; a whole-year calendar of the current year is TRUE
+	#   see        CurrentDay, Start
+	def IsToday
+		tToday = Today()
+		oToday = new stzDate(tToday)
+		oStartDate = new stzDate(@tStartDate)
+		return (StzIsTrue(oStartDate.operator("<=", tToday)) and StzIsTrue(oToday.operator("<=", @tEndDate)))
+	end
+	# Returns the Monday of the week that holds the calendar's first day.
+	#
+	#   returns    a date text
+	#   note       the start itself, in its own format, when it is a Monday, otherwise dd/MM/yyyy;
+	#              it can fall before the calendar starts
+	#   see        LastDayOfWeek, FirstWorkingDay
+	#@ aka  Date queries
+	def FirstDayOfWeek
+		tDate = @tStartDate
+		oDate = new stzDate(tDate)
+		nDayOfWeek = oDate.DayOfWeek()
+		
+		# Go back to Monday of this week
+		nDaysBack = nDayOfWeek - 1
+		for i = 1 to nDaysBack
+			tDate = _getPreviousDay(tDate)
+		end
+		
+		return tDate
+	end
+	# Returns the Sunday of the week that holds the calendar's first day.
+	#
+	#   returns    a date text
+	#   note       the start itself, in its own format, when it is a Sunday, otherwise dd/MM/yyyy;
+	#              it can fall after the calendar's first week
+	#   see        FirstDayOfWeek
+	def LastDayOfWeek
+		tDate = @tStartDate
+		oDate = new stzDate(tDate)
+		nDayOfWeek = oDate.DayOfWeek()
+		
+		# Go forward to Sunday of this week
+		nDaysForward = 7 - nDayOfWeek
+		for i = 1 to nDaysForward
+			tDate = _getNextDay(tDate)
+		end
+		
+		return tDate
+	end
+	# Returns every day of the calendar that falls on a working weekday, holidays included, as a list of date texts.
+	#
+	#   returns    a list of dates
+	#   note       the first date keeps the calendar's own format and every later date is
+	#              dd/MM/yyyy; AvailableDays also drops holidays; sets Monday to Friday when none is
+	#              set
+	#   see        AvailableDays, Weekends
+	def WorkingDays
+		xResult = []
+		tDate = @tStartDate
+		nDays = this.TotalDays()
+		
+		for i = 1 to nDays
+			if StzIsTrue(this.IsWorkingDay(tDate))
+				xResult + tDate
+			end
+			tDate = _getNextDay(tDate)
+		end
+		
+		return xResult
+	end
+	# Returns every day of the calendar that is not a working weekday, as a list of date texts.
+	#
+	#   returns    a list of dates
+	#   note       not only Saturday and Sunday: it follows the working days set, and a holiday on a
+	#              working weekday is not listed; the first date keeps the calendar's own format
+	#   see        WorkingDays, WeekendsN
+	def Weekends
+		xResult = []
+		tDate = @tStartDate
+		nDays = this.TotalDays()
+		
+		for i = 1 to nDays
+			if not StzIsTrue(this.IsWorkingDay(tDate))
+				xResult + tDate
+			end
+			tDate = _getNextDay(tDate)
+		end
+		
+		return xResult
+	end
+	# Returns how many days of the calendar are not working weekdays.
+	#
+	#   returns    a number
+	#   note       HowManyWeekends and CountWeekends give the same number
+	#   see        Weekends, ContainsWeekends
+	def WeekendsN
+		return Len(this.Weekends())
+	end
+		def HowManyWeekends
+			return this.WeekendsN()
+		end
+		def CountWeekends
+			return this.WeekendsN()
+		end
+	# TRUE if the calendar has at least one day that is not a working weekday.
+	#
+	#   returns    TRUE or FALSE
+	#   see        Weekends, WeekendsN
+	def ContainsWeekends
+		return Len(this.Weekends()) > 0
+	end
+		# TRUE if at least one day of the calendar is not a working weekday, Saturday or Sunday by default.
+		#
+		#   returns    TRUE or FALSE
+		#   note       follows the working days set with SetWorkingDays, so a calendar whose days off are
+		#              Friday and Saturday answers on those; ContainsWeekends gives the same answer
+		#   see        ContainsWeekends, Weekends, WeekendsN
+		def HasWeekends
+			return Len(this.Weekends()) > 0
+		end
+	# Returns the days from one date to another that are not working weekdays, both ends included.
+	#
+	#   pxStart    the first day of the range, as a date text such as 2026-03-01 or 01/03/2026
+	#   pxEnd      the last day of the range, written in the same way
+	#   returns    a list of yyyy-MM-dd texts, oldest first; [ ] when the range holds none
+	#   note       the weekend is the days off of the working days set with SetWorkingDays, Saturday and
+	#              Sunday by default; a holiday on a working weekday is not listed; a range whose end
+	#              comes before its start gives [ ]
+	#   see        WeekendsBetweenN, Weekends, SetWorkingDays
+	def WeekendsBetween(pxStart, pxEnd)
+		tDate = this._isoDate(pxStart)
+		tEnd = this._isoDate(pxEnd)
+		xResult = []
+		nDays = StzDateQ(tDate).DaysToDate(tEnd)
+		for i = 0 to nDays
+			if not StzIsTrue(this.IsWorkingDay(tDate))
+				xResult + tDate
+			end
+			tDate = _getNextDay(tDate)
+		end
+		return xResult
+	end
+	# Returns the number of days between two dates that are not working weekdays, both ends included.
+	#
+	#   pxStart    the first day of the range, as a date text such as 2026-03-01
+	#   pxEnd      the last day of the range, as a date text such as 2026-03-31
+	#   returns    a number of days, 0 when the range holds none
+	#   note       Saturday and Sunday by default, as WeekendsBetween lists them
+	#   see        WeekendsBetween, WeekendsN
+	def WeekendsBetweenN(pxStart, pxEnd)
+		return Len(this.WeekendsBetween(pxStart, pxEnd))
+	end
+		def HowManyWeekendsBetween(pxStart, pxEnd)
+			return this.WeekendsBetweenN(pxStart, pxEnd)
+		end
+		def CountWeekendsBetween(pxStart, pxEnd)
+			return this.WeekendsBetweenN(pxStart, pxEnd)
+		end
+
+	# Returns the working days of the calendar that are not holidays, as a list of date texts.
+	#
+	#   returns    a list of dates
+	#   note       the first date keeps the calendar's own format and every later date is dd/MM/yyyy
+	#   warning    the same list as AvailableDays: breaks are not looked at although the comment
+	#              promises it, and a holiday is removed only on the first day of the calendar
+	#   see        AvailableDays, WorkingDays
+	def FreeDays
+		xResult = []
+		tDate = @tStartDate
+		nDays = this.TotalDays()
+		
+		for i = 1 to nDays
+			if StzIsTrue(this.IsWorkingDay(tDate)) and not StzIsTrue(this.IsHoliday(tDate))
+				xResult + tDate
+			end
+			tDate = _getNextDay(tDate)
+		end
+		
+		return xResult
+	end
+	# Returns how many working days of the calendar are not holidays.
+	#
+	#   returns    a number
+	#   note       the same number as AvailableDaysN
+	#   warning    shares the holiday caveat of FreeDays
+	#   see        FreeDays, AvailableDaysN
+	def FreeDaysN
+		return Len(this.FreeDays())
+	end
+		# Returns how many working days of the calendar are not holidays.
+		#
+		#   returns    a number
+		#   warning    shares the holiday caveat of FreeDays
+		#   see        FreeDaysN
+		def HowManyFreeDays
+			return Len(this.FreeDays())
+		end
+		# Returns how many working days of the calendar are not holidays.
+		#
+		#   returns    a number
+		#   warning    shares the holiday caveat of FreeDays
+		#   see        FreeDaysN
+		def CountFreeDays
+			return Len(this.FreeDays())
+		end
+	# TRUE if the calendar has at least one working day that is not a holiday.
+	#
+	#   returns    TRUE or FALSE
+	#   warning    shares the holiday caveat of FreeDays
+	#   see        FreeDays
+	def ContainsFreeDays
+		return Len(this.FreeDays()) > 0
+	end
+		# TRUE if the calendar has at least one working day that is not a holiday, as ContainsFreeDays says.
+		#
+		#   returns    TRUE or FALSE
+		#   see        FreeDays
+		def HasFreeDays
+			return Len(this.FreeDays()) > 0
+		end
+
+	# Returns what the calendar knows about one day: the date, whether it is a working day, a holiday, and its available hours.
+	#
+	#   pxDate     the day, as a date text such as 2026-03-10
+	#   returns    a list of pairs with the keys date, isworkingday, isholiday, availablehours
+	#   note       on a holiday that is a working weekday it gives isworkingday 1, isholiday 1 and
+	#              availablehours 0
+	#   warning    the date must be written as the holiday was added (2026-03-10): 10/03/2026
+	#              reports no holiday
+	#   see        IsWorkingDay, IsHoliday, AvailableHoursOnN
+	def DateInfo(pxDate)
+		tDate = _toDateString(pxDate)
+		
+		xResult = [
+			[ "date", tDate],
+			[ "isworkingday", this.IsWorkingDay(tDate)],
+			[ "isholiday", this.IsHoliday(tDate)],
+			[ "availablehours", this.AvailableHoursOnN(tDate)]
+		]
+		
+		return xResult
+	end
+	# Returns a new stzCalendar with the same dates, working days, holidays, breaks and business hours.
+	#
+	#   returns    a new stzCalendar object
+	#   note       Clone is the same method; changing the copy never changes the original
+	#   warning    the copy does not keep the constraints, the timeline, the viz sizes or the cache
+	#   see        Clone, init
+	#@ aka  Copy and Clone
+	def Copy
+		oCopy = new stzCalendar(this.Start())
+
+		oCopy.@tStartDate = this.@tStartDate
+		oCopy.@tEndDate = this.@tEndDate
+		oCopy.@vWorkingDays = this.@vWorkingDays
+		oCopy.@vHolidays = this.@vHolidays
+		oCopy.@vBreaks = this.@vBreaks
+		oCopy.@tBusinessStart = this.@tBusinessStart
+		oCopy.@tBusinessEnd = this.@tBusinessEnd
+		oCopy.@nYear = this.@nYear
+		oCopy.@nMonth = this.@nMonth
+		oCopy.@tQuarter = this.@tQuarter
+
+		return oCopy
+	end
+	def Clone
+		return this.Copy()
+	end
+
+# Attaches a stzTimeLine to the calendar so its points and spans show in the grid and can be checked for conflicts.
+#
+#   pxTimeLine   the stzTimeLine to attach
+#   returns      nothing; the object changes in place
+#   note         a timeline kept strictly inside the calendar prints nothing
+#   warning      raises Incorrect param type! for anything but a stzTimeLine; prints Warning:
+#                Timeline extends beyond calendar range when the timeline goes past the calendar, and
+#                also when it ends on the calendar's last day, because its end is read as 23:59:59
+#   see          HasTimeline, ConflictsWith
+#@ aka  TimeLine Integration
+def MarkTimeline(pxTimeLine)
+	if not (IsObject(pxTimeLine) and ring_classname(pxTimeLine) = "stztimeline")
+		StzRaise("Incorrect param type! pxTimeLine must be a stzTimeLine object.")
+	end
+	
+	@oTimeLine = pxTimeLine
+	
+	oTimelineStart = new stzDateTime(pxTimeLine.Start())
+	oTimelineEnd = new stzDateTime(pxTimeLine.End_())
+	
+	if StzIsTrue(oTimelineStart.operator("<", @tStartDate)) or StzIsTrue(oTimelineEnd.operator(">", @tEndDate))
+		? "Warning: Timeline extends beyond calendar range"
+	end
+end
+def TimelineEventsXT
+	if not (IsObject(oTimeLine) and ring_classname(oTimeLine) = "stztimeline")
+		StzRaise("Incorrect param type! oTimeLine must be a stzTimeLine object.")
+	end
+	
+	xResult = [[:label, :count, :duration, :conflicts]]
+	
+	vPoints = @oTimeLine.Points()
+	xSpans = @oTimeLine.Spans()
+	xBlockedSpans = @oTimeLine.BlockedSpans()
+	
+	nPointCount = Len(vPoints)
+	if nPointCount > 0
+		xResult + ["Points", nPointCount, Char(226) + Char(128) + Char(148), 0]
+	end
+	
+	nSpanCount = Len(xSpans)
+	if nSpanCount > 0
+		xResult + ["Spans", nSpanCount, Char(226) + Char(128) + Char(148), 0]
+	end
+	
+	nBlockedCount = Len(xBlockedSpans)
+	if nBlockedCount > 0
+		xResult + ["Blocked", nBlockedCount, Char(226) + Char(128) + Char(148), 0]
+	end
+	
+	return xResult
+end
+# TRUE if a timeline has been attached with MarkTimeline.
+#
+#   returns    TRUE or FALSE
+#   see        MarkTimeline, TimeLineObject
+def HasTimeline
+	if IsString(@oTimeLine) and @oTimeLine = ""
+		return 0
+	elseif IsObject(@oTimeLine) and ring_classname(@oTimeLine) = "stztimeline"
+		return 1
+	end
+end
+	def ContainsTimeline
+		return this.HasTimeline()
+	end
+	def HasATimeLine
+		return this.HasTimeline()
+	end
+	def ContainsATimeLine
+		return this.HasTimeline()
+	end
+# Returns the attached timeline object, or an empty text when none was attached.
+#
+#   returns    a stzTimeLine object, or an empty text
+#   note       TimeLineObject gives the same
+#   see        HasTimeline, TimeLineEvents
+def StzTimeLineObject
+	return @oTimeLine
+end
+	# Returns the attached timeline object, or an empty text when none was attached.
+	#
+	#   returns    a stzTimeLine object, or an empty text
+	#   see        HasTimeline
+	def TimeLineObject
+		return @oTimeLine
+	end
+# Returns the points of the attached timeline as [ label, date and time ] pairs, or [ ] when no timeline is attached.
+#
+#   returns    a list of pairs; [ ] without a timeline
+#   note       TimeLineMoments gives the same
+#   see        TimeLineSpans, MarkTimeline
+def TimeLinePoints
+	if StzIsTrue(this.HasATimeLine())
+		return this.TimeLineObject().Points()
+	else
+		return []
+	end
+end
+	def TimeLineMoments
+		return this.TimeLinePoints()
+	end
+# TRUE if the attached timeline holds at least one point.
+#
+#   returns    TRUE or FALSE
+#   note       FALSE without a timeline
+#   see        TimeLinePoints
+def ContainsTimeLinePoints
+	return Len(this.TimeLinePoints()) > 0
+end
+	def ContainsTimeLineMoments
+		return this.ContainsTimeLinePoints()
+	end
+	def HasTimeLinePoints
+		return this.ContainsTimeLinePoints()
+	end
+	def HasTimeLineMoments
+		return this.ContainsTimeLinePoints()
+	end
+# Returns the spans of the attached timeline as [ label, start, end ] items, or [ ] when no timeline is attached.
+#
+#   returns    a list of items; [ ] without a timeline
+#   note       TimeLinePeriods gives the same
+#   see        TimeLinePoints, MarkTimeline
+def TimeLineSpans
+	if StzIsTrue(this.HasATimeLine())
+		return this.TimeLineObject().Spans()
+	else
+		return []
+	end
+end
+	def TimeLinePeriods
+		return this.TimeLineSpans()
+	end
+# TRUE if the attached timeline holds at least one span.
+#
+#   returns    TRUE or FALSE
+#   note       FALSE without a timeline
+#   see        TimeLineSpans
+def ContainsTimeLineSpans
+	return Len(this.TimeLineSpans()) > 0
+end
+	def ContainsTimeLinePeriods
+		return this.ContainsTimeLineSpans()
+	end
+	def HasTimeLineSpans
+		return this.ContainsTimeLineSpans()
+	end
+	def HasTimeLinePeriods
+		return this.ContainsTimeLineSpans()
+	end
+
+
+
+
+# Returns the points and the spans of the attached timeline as two pairs, or [ ] when no timeline is attached.
+#
+#   returns    a list [ [ points, ... ], [ spans, ... ] ], or [ ]
+#   note       the pairs are keyed points and spans; an attached timeline with nothing in it still
+#              gives two empty pairs
+#   see        TimeLinePoints, TimeLineSpans
+def TimeLineEvents
+	if StzIsTrue(this.HasATimeLine())
+		return [
+			[:points, this.TimeLineObject().Points()],
+			[:spans, this.TimeLineObject().Spans()]
+		]
+
+	else
+		return []
+	end
+end
+	def TimeLinePointsAndSpans
+		return this.TimeLineEvents()
+	end
+	def TimeLineSpansAndPoints
+		return this.TimeLineEvents()
+	end
+	def TimeLineMomentsAndPeriods
+		return this.TimeLineEvents()
+	end
+	def TimeLinePeriodsAndMoments
+		return this.TimeLineEvents()
+	end
+	def TimeLinePointsAndPeriods
+		return this.TimeLineEvents()
+	end
+	def TimeLinePeriodsAndPoints
+		return this.TimeLineEvents()
+	end
+	def TimeLineMomentsAndSpans
+		return this.TimeLineEvents()
+	end
+	def TimeLinespansAndMoments
+		return this.TimeLineEvents()
+	end
+# TRUE if a timeline is attached, whether or not it holds any event.
+#
+#   returns    TRUE or FALSE
+#   note       FALSE without a timeline
+#   warning    answers TRUE for an attached timeline with no point and no span, because it counts
+#              the two pairs and not the events
+#   see        TimeLineEvents
+def ContainsTimeLineEvents
+	return Len(this.TimeLineEvents()) > 0
+end
+	#< @FunctionAlternativeForms
+
+	def ContainsTimeLinePointsOrSpans
+		return this.ContainsTimeLineEvents()
+	end
+	def ContainsTimeLineSpansOrPoints
+		return this.ContainsTimeLineEvents()
+	end
+	def ContainsTimeLineMomentsOrPeriods
+		return this.ContainsTimeLineEvents()
+	end
+	def ContainsTimeLinePeriodsOrMoments
+		return this.ContainsTimeLineEvents()
+	end
+	def ContainsTimeLinePointsOrPeriods
+		return this.ContainsTimeLineEvents()
+	end
+	def ContainsTimeLinePeriodsOrPoints
+		return this.ContainsTimeLineEvents()
+	end
+	def ContainsTimeLineMomentsOrSpans
+		return this.ContainsTimeLineEvents()
+	end
+	def ContainsTimeLinespansOrMoments
+		return this.ContainsTimeLineEvents()
+	end
+
+	#--
+
+	def HasTimeLineEvents
+		return this.ContainsTimeLineEvents()
+	end
+	def HasTimeLinePointsOrSpans
+		return this.HasTimeLineEvents()
+	end
+	def HasTimeLineSpansOrPoints
+		return this.HasTimeLineEvents()
+	end
+	def HasTimeLineMomentsOrPeriods
+		return this.HasTimeLineEvents()
+	end
+	def HasTimeLinePeriodsOrMoments
+		return this.HasTimeLineEvents()
+	end
+	def HasTimeLinePointsOrPeriods
+		return this.HasTimeLineEvents()
+	end
+	def HasTimeLinePeriodsOrPoints
+		return this.HasTimeLineEvents()
+	end
+	def HasTimeLineMomentsOrSpans
+		return this.HasTimeLineEvents()
+	end
+	def HasTimeLinespansOrMoments
+		return this.HasTimeLineEvents()
+	end
+# TRUE if a point of the timeline falls on a holiday or a day off, or a span covers one.
+#
+#   pxTimeLine   the stzTimeLine to check
+#   returns      TRUE or FALSE
+#   note         the timeline does not have to be the attached one
+#   warning      raises Incorrect param type! for anything but a stzTimeLine; inside a span, a
+#                holiday is seen only on its first day (the later days come as dd/MM/yyyy text) while
+#                day-off weekdays are seen on every day
+#   see          ConflictsWithSpan, MarkTimeline
+	#>
+def ConflictsWith(pxTimeLine)
+	if not (IsObject(pxTimeLine) and ring_classname(pxTimeLine) = "stztimeline")
+		StzRaise("Incorrect param type! pxTimeLine must be a stzTimeLine object.")
+	end
+	
+	vPoints = pxTimeLine.Points()
+	xSpans = pxTimeLine.Spans()
+	
+	nLen = Len(vPoints)
+	for i = 1 to nLen
+		tDate = vPoints[i][2]
+		xParts = @Split(tDate, " ")
+		tDateOnly = xParts[1]
+		
+		if StzIsTrue(this.IsHoliday(tDateOnly)) or not StzIsTrue(this.IsWorkingDay(tDateOnly))
+			return 1
+		end
+	end
+	
+	nLen = Len(xSpans)
+	for i = 1 to nLen
+		tStart = xSpans[i][2]
+		tEnd = xSpans[i][3]
+		
+		xParts = @Split(tStart, " ")
+		tStartDate = xParts[1]
+		
+		xParts = @Split(tEnd, " ")
+		tEndDate = xParts[1]
+		
+		nDays = StzDateQ(tStartDate).DaysToDate(tEndDate)
+		tDate = tStartDate
+		for j = 0 to nDays
+			if StzIsTrue(this.IsHoliday(tDate)) or not StzIsTrue(this.IsWorkingDay(tDate))
+				return 1
+			end
+			tDate = _getNextDay(tDate)
+		end
+	end
+	
+	return 0
+end
+# Returns the days of a named span of the attached timeline that fall on a holiday or a day off.
+#
+#   tLabel     the label of the span to check, written exactly as it was added to the timeline
+#   xParams    extra parameters, not read
+#   returns    a list of [ date, reason ] pairs, oldest first; the reason is Holiday: followed by the
+#              holiday name, or Weekend; [ ] when the span meets none or no span has that label
+#   note       the span is read from the timeline attached with MarkTimeline, both end days included
+#   warning    the label is compared as written, so sprint does not find SPRINT; raises when no
+#              timeline is attached
+#   see        ConflictsWith, MarkTimeline
+def ConflictsWithSpan(tLabel, xParams)
+	if not (IsObject(@oTimeLine) and ring_classname(@oTimeLine) = "stztimeline")
+		StzRaise("Incorrect param type! the calendar needs a stzTimeLine object attached first.")
+	end
+	
+	xSpans = @oTimeLine.Spans()
+	xConflicts = []
+	
+	nLen = Len(xSpans)
+	for i = 1 to nLen
+		if xSpans[i][1] = tLabel
+			tStart = xSpans[i][2]
+			tEnd = xSpans[i][3]
+			
+			xParts = @Split(tStart, " ")
+			tStartDate = xParts[1]
+			
+			xParts = @Split(tEnd, " ")
+			tEndDate = xParts[1]
+			
+			nDays = StzDateQ(tStartDate).DaysToDate(tEndDate)
+			tDate = tStartDate
+			for j = 0 to nDays
+				if StzIsTrue(this.IsHoliday(tDate))
+					xConflicts + [tDate, "Holiday: " + this.HolidayName(tDate)]
+				elseif not StzIsTrue(this.IsWorkingDay(tDate))
+					xConflicts + [tDate, "Weekend"]
+				end
+				tDate = _getNextDay(tDate)
+			end
+		end
+	end
+	
+	return xConflicts
+end
+# Stores a named constraint definition, such as a weekly window of unavailable time.
+#
+#   tName          the constraint name, as text
+#   pxConstraint   the definition as a list, such as [ :Every, :Wednesday, :From, "14:00", :To,
+#                  "16:00" ]
+#   returns        nothing; the object changes in place
+#   note           the definition is read later by ApplyConstraints
+#   warning        a name that is not text or a definition that is not a list is skipped without an
+#                  error
+#   see            Constraints, ApplyConstraints
+#@ aka  CONSTRAINT MANAGEMENT
+def AddConstraint(tName, pxConstraint)
+	if IsString(tName) and IsList(pxConstraint)
+		@xConstraints + [tName, pxConstraint]
+	end
+end
+# Returns every constraint stored, as a list of [ name, definition ] pairs.
+#
+#   returns    a list of pairs; [ ] when none was added
+#   note       words inside a definition come back lowercase
+#   see        AddConstraint, ApplyConstraints
+def Constraints
+	return @xConstraints
+end
+# Returns the available hours of one day after taking away the windows of the matching Every constraints.
+#
+#   pxDate     the day, as a date text such as 2026-03-11
+#   returns    a number of hours, never below 0
+#   note       7 hours on a Wednesday with a one hour break and a 14:00 to 16:00 window gives 5
+#   warning    only definitions of the form Every, a day name, From, a start, To, an end are read,
+#              any other form is ignored; each window is rounded down to whole hours; holidays
+#              follow the date-format caveat of AvailableHoursOnN
+#   see        AddConstraint, AvailableHoursOnN
+def ApplyConstraints(pxDate)
+	tDate = _toDateString(pxDate)
+	nAvailableHours = this.AvailableHoursOnN(tDate)
+	
+	nLen = Len(@xConstraints)
+	for i = 1 to nLen
+		tConstraintName = @xConstraints[i][1]
+		xConstraintDef = @xConstraints[i][2]
+		
+		# Check constraint type
+		if IsList(xConstraintDef) and Len(xConstraintDef) >= 2
+			tType = xConstraintDef[1]
+			
+			if tType = :every
+				# Format: [:Every, :Wednesday, :From, "14:00", :To, "16:00"]
+				tDay = String(xConstraintDef[2])
+				oDate = new stzDate(tDate)
+				
+				if StzUpper(oDate.DayName()) = StzUpper(tDay)
+					if Len(xConstraintDef) >= 6
+						tFrom = xConstraintDef[4]
+						tTo = xConstraintDef[6]
+						nConstraintMinutes = _timeWindowMinutes(tFrom, tTo)
+						nAvailableHours = nAvailableHours - Floor(StzDivide(nConstraintMinutes, 60.0))
+					end
+				end
+			end
+		end
+	end
+	
+	return Max([0, nAvailableHours])
+end
+def _timeWindowMinutes(tStart, tEnd)
+	xStartParts = @Split(tStart, ":")
+	xEndParts = @Split(tEnd, ":")
+	
+	nStartMinutes = _StzNumberInText(xStartParts[1]) * 60 + _StzNumberInText(xStartParts[2])
+	nEndMinutes = _StzNumberInText(xEndParts[1]) * 60 + _StzNumberInText(xEndParts[2])
+	
+	return nEndMinutes - nStartMinutes
+end
+# Returns a table of rows comparing this calendar with another: days, working days, hours, holidays and weeks, with the difference.
+#
+#   pxOtherCal   the other stzCalendar
+#   returns      a list of rows [ metric, this, other, difference ], headed by the two periods
+#   note         the header row is [ metric, this period, other period, difference ]
+#   warning      the difference is this minus the other; raises Incorrect param type! for anything
+#                but a stzCalendar; hours and working days share the holiday caveat of
+#                AvailableDaysN
+#   see          Compare, CompareWithQR
+#@ aka  MULTI-CALENDAR COMPARISON
+def CompareWith(pxOtherCal)
+	if not (IsObject(pxOtherCal) and ring_classname(pxOtherCal) = "stzcalendar")
+		StzRaise("Incorrect param type! pxOtherCal must be a stzCalendar object.")
+	end
+	
+	xResult = []
+	
+	xResult + [ :metric, this.Current(), pxOtherCal.Current(), :difference ]
+	
+	nThisDays = this.TotalDays()
+	nOtherDays = pxOtherCal.TotalDays()
+	xResult + ["Total Days", nThisDays, nOtherDays, nThisDays - nOtherDays]
+	
+	nThisWorking = this.AvailableDaysN()
+	nOtherWorking = pxOtherCal.AvailableDaysN()
+	xResult + ["Working Days", nThisWorking, nOtherWorking, nThisWorking - nOtherWorking]
+	
+	nThisHours = this.AvailableHoursN()
+	nOtherHours = pxOtherCal.AvailableHoursN()
+	xResult + ["Available Hours", nThisHours, nOtherHours, nThisHours - nOtherHours]
+	
+	nThisHolidays = Len(@vHolidays)
+	nOtherHolidays = Len(pxOtherCal.Holidays())
+	xResult + ["Holidays", nThisHolidays, nOtherHolidays, nThisHolidays - nOtherHolidays]
+	
+	nThisWeeks = this.TotalWeeks()
+	nOtherWeeks = pxOtherCal.TotalWeeks()
+	xResult + ["Total Weeks", nThisWeeks, nOtherWeeks, nThisWeeks - nOtherWeeks]
+	
+	return xResult
+end
+	#< @FunctionFluentForm
+
+	def CompareWithQ(pxOtherCal)
+		return new StzListQ(pxOtherCal)
+	end
+	# Returns the comparison of two calendars wrapped in the object type named by the second argument.
+	#
+	#   pxOtherCal     the other stzCalendar
+	#   pxReturnType   the wanted class as a symbol: :stzList, :stzListOfLists or :stzTable
+	#   returns        a stzList, stzListOfLists or stzTable object
+	#   note           the content is that of CompareWith
+	#   warning        any other type raises Insupported return type!; CompareWithQ, the call
+	#                  without a type, raises R11 because stzListQ exists nowhere
+	#   see            CompareWith
+	def CompareWithQR(pxOtherCal, pxReturnType)
+		switch pxReturnType
+		case :stzlist
+			return new stzList(this.CompareWith(pxOtherCal))
+
+		case :stzlistoflists
+			return new stzListOfLists(this.CompareWith(pxOtherCal))
+
+		case :stztable
+			return new stzTable(this.CompareWith(pxOtherCal))
+ 
+		else
+			StzRaise("Insupported return type!")
+		end
+	end
+	#>
+
+	#< @FunctionAlternativeForms
+
+	def CompareTo(pxOtherCal)
+		return this.CompareWith(pxOtherCal)
+	end
+		def CompareToQ(pxOtherCal)
+			return this.CompareWithQ(pxOtherCal)
+		end
+		def CompareToQR(pxOtherCal, pxReturnType)
+			return this.CompareWithQR(pxOtherCal, pxReturnType)
+		end
+	# Returns the comparison of two calendars, the same rows as CompareWith.
+	#
+	#   pxOtherCal   the other stzCalendar, or a pair [ :With, cal ] or [ :To, cal ]
+	#   returns      a list of rows [ metric, this, other, difference ]
+	#   warning      shares the caveats of CompareWith
+	#   see          CompareWith
+	def Compare(pxOtherCal)
+		if IsList(pxOtherCal) and IsToOrWithNamedParamList(pxOtherCal)
+			pxOtherCal = pxOtherCal[2]
+		end
+
+		return this.CompareWith(pxOtherCal)
+	end
+		def CompareQ(pxOtherCal)
+			return this.CompareWithQ(pxOtherCal)
+		end
+		def CompareQR(pxOtherCal, pxReturnType)
+			return this.CompareWithQR(pxOtherCal, pxReturnType)
+		end
+	# Clears the stored totals of available hours and days so the next question recounts them.
+	#
+	#   returns    nothing; the object changes in place
+	#   note       AddHoliday, AddBreak, SetBusinessHours and SetWorkingDays already call it;
+	#              navigation does not need it
+	#   see        AvailableHoursN, AvailableDaysN
+	  #@ aka  >
+	def InvalidateCache
+		@nCachedAvailableHours = -1
+		@nCachedAvailableDays = -1
+		@tCachedStart = ""
+		@tCachedEnd = ""
+	end
+
+	# Returns the calendar's settings and totals as a list of [ key, value ] pairs, not a hash.
+	#
+	#   returns    a list of pairs with lowercase keys
+	#   note       the keys are startdate, enddate, year, month, quarter, totaldays, workingdays,
+	#              availablehours, workingdayslist, holidays, breaks, businessstart, businessend;
+	#              workingdayslist holds weekday numbers, Monday 1
+	#   warning    the workingdays value is the available days (holidays removed on the first day
+	#              only) and availablehours shares the caveats of AvailableHoursN
+	#   see        ToJSON, Content
+	#@ aka  EXPORT METHODS
+	def ToHash
+		xHash = [
+			[:startdate, @tStartDate],
+			[:enddate, @tEndDate],
+			[:year, @nYear],
+			[:month, @nMonth],
+			[:quarter, @tQuarter],
+			[:totaldays, this.TotalDays()],
+			[:workingdays, this.AvailableDaysN()],
+			[:availablehours, this.AvailableHoursN()],
+			[:workingdayslist, @vWorkingDays],
+			[:holidays, @vHolidays],
+			[:breaks, @vBreaks],
+			[:businessstart, @tBusinessStart],
+			[:businessend, @tBusinessEnd]
+		]
+		return xHash
+	end
+	# Returns the same facts as ToHash as JSON text, one key per line.
+	#
+	#   returns    a JSON text
+	#   note       keys are lowercase; numbers are not quoted
+	#   warning    text values are not escaped, so a quote inside a holiday name breaks the JSON
+	#   see        ToHash, ToCSV
+	def ToJSON
+		xHash = this.ToHash()
+		tJSON = "{"
+		nLen = Len(xHash)
+		
+		for i = 1 to nLen
+			tKey = String(xHash[i][1])
+			xValue = xHash[i][2]
+			
+			tJSON += Char(10) + '"' + tKey + '": '
+			
+			if IsString(xValue)
+				tJSON += '"' + xValue + '"'
+			elseif IsNumber(xValue)
+				tJSON += StzRoundText(xValue)
+			elseif IsList(xValue)
+				tJSON += _listToJSON(xValue)
+			else
+				tJSON += '""'
+			end
+			
+			if i < nLen
+				tJSON += ","
+			end
+		end
+		
+		tJSON += Char(10) + "}"
+		return tJSON
+	end
+	def _listToJSON(xList)
+		tJSON = "["
+		nLen = Len(xList)
+		
+		for i = 1 to nLen
+			xItem = xList[i]
+			
+			if IsString(xItem)
+				tJSON += '"' + xItem + '"'
+			elseif IsNumber(xItem)
+				tJSON += StzRoundText(xItem)
+			elseif IsList(xItem)
+				tJSON += _listToJSON(xItem)
+			end
+			
+			if i < nLen
+				tJSON += ","
+			end
+		end
+		
+		tJSON += "]"
+		return tJSON
+	end
+	# Returns the calendar's facts as CSV text, one line per fact, then one per holiday and per break.
+	#
+	#   returns    a CSV text
+	#   note       ToCSVXT takes the separator; holiday lines hold date and name, break lines hold
+	#              start, end and label
+	#   warning    the first line is Metric,Value with a comma while the other lines use the
+	#              separator ; (DefaultCSVSeperator), so the text mixes both
+	#   see        ToJSON, ToHash
+	def ToCSV
+		return this.ToCSVXT(DefaultCSVSeperator())
+	end
+	def ToCSVXT(tSep)
+	
+		tCSV = "Metric,Value" + Char(10)
+		
+		tCSV += "Start Date" + tSep + @tStartDate + Char(10)
+		tCSV += "End Date" + tSep + @tEndDate + Char(10)
+		tCSV += "Year" + tSep + StzRoundText(@nYear) + Char(10)
+		tCSV += "Month" + tSep + StzRoundText(@nMonth) + Char(10)
+		tCSV += "Quarter" + tSep + @tQuarter + Char(10)
+		tCSV += "Total Days" + tSep + String(this.TotalDays()) + Char(10)
+		tCSV += "Working Days" + tSep + String(this.AvailableDaysN()) + Char(10)
+		tCSV += "Available Hours" + tSep + String(this.AvailableHoursN()) + Char(10)
+		tCSV += "Business Start" + tSep + @tBusinessStart + Char(10)
+		tCSV += "Business End" + tSep + @tBusinessEnd + Char(10)
+		
+		nLen = Len(@vHolidays)
+		for i = 1 to nLen
+			tCSV += "Holiday" + tSep + @vHolidays[i][1] + tSep + @vHolidays[i][2] + Char(10)
+		end
+		
+		nLen = Len(@vBreaks)
+		for i = 1 to nLen
+			tCSV += "Break" + tSep + @vBreaks[i][1] + tSep + @vBreaks[i][2] + tSep + @vBreaks[i][3] + Char(10)
+		end
+		
+		return tCSV
+	end
+	# Sets the width used by the display, never below 40.
+	#
+	#   xN         the wanted width in characters
+	#   returns    nothing; the object changes in place
+	#   note       a value under 40 becomes 40
+	#   see        VizWidth, SetVizHeight
+	#@ aka  Configuration
+	def SetVizWidth(xN)
+		@nVizWidth = Max([@nVizMinWidth, xN])
+	end
+	# Sets the height used by the display, never below 3.
+	#
+	#   xN         the wanted height in rows
+	#   returns    nothing; the object changes in place
+	#   note       a value under 3 becomes 3; it can be lowered again
+	#   see        VizHeight, SetVizWidth
+	def SetVizHeight(xN)
+		# max() AGAINST ITSELF was a ratchet: the height could only ever go UP,
+		# so SetVizHeight(20) then SetVizHeight(5) left 20 and the smaller value
+		# was swallowed without a word. Its sibling SetVizWidth floors against a
+		# MINIMUM, which is what was meant here too -- 3 rows, the floor this
+		# class already applies when a height arrives through ToStringXT.
+		@nVizHeight = Max([@nVizMinHeight, xN])
+	end
+	# Returns the display width in characters.
+	#
+	#   returns    a number
+	#   note       50 by default
+	#   see        SetVizWidth
+	def VizWidth
+		return @nVizWidth
+	end
+	# Returns the display height in rows.
+	#
+	#   returns    a number
+	#   note       10 by default
+	#   see        SetVizHeight
+	def VizHeight
+		return @nVizHeight
+	end
+
+	# Main Display Methods (matching stzTimeLine pattern)
+
+	def ShowXT(pxOptions)
+		? this.ToStringXT(pxOptions)
+	end
+	# Prints the month grid, its legend and the statistics table.
+	#
+	#   returns    nothing; it prints
+	#   note       the same text as ToString
+	#   warning    prints No calendar data to display above the table for a range or one-day
+	#              calendar; a year or quarter calendar prints the year overview
+	#              seen in the gallery: the summary counts disagree with ShowTable: October 2024 with a Wednesday holiday says working 23 and weekend 7 where ShowTable shows 22 working days and 8 weekend days; the legend says [D] for a holiday but the grid prints the date
+	#   see        ToString, ShowShort
+	def Show
+		? this.ToString()
+	end
+	# Returns the month grid, its legend and the statistics table as one text, holidays as [D], days off as shaded blocks.
+	#
+	#   returns    a multi-line text
+	#   note       the grid starts weeks on Monday; the statistics table repeats the holiday caveat
+	#              of AvailableDaysN; ToStringXT with [ [ :ShowTable, 0 ] ] drops the table
+	#   warning    a year or quarter calendar gets the overview of its whole year, month by month;
+	#              a range or one-day calendar gets No calendar data to display in place of the grid
+	#   see        Show, ToStringShort
+	def ToString
+		return this.ToStringXT([])
+	end
+	# Prints the month grid and its legend, without the statistics table.
+	#
+	#   returns    nothing; it prints
+	#   note       ToStringShort gives the same text
+	#   warning    raises like ToString for a year or quarter calendar
+	#   see        Show, ToString
+	def ShowShort
+		? this.ToStringShort()
+	end
+	def ToStringShort
+		return this._drawMonthGrid()
+	end
+	# Returns the month grid, with the calendar table under it unless it is asked for
+	# without one.
+	#
+	#   returns    a text
+	#   note       pass [[:ShowTable, 0]] to leave the table out; any other option
+	#              is ignored, and so is a parameter that is not a list
+	#   warning    the table's "Weekend Days" row carries the same defect as the
+	#              row in Stats(), described there: a holiday falling on a weekend
+	#              day is subtracted twice. Both rows are built from one expression
+	#              written out twice, in _buildCalendarTable and in
+	#              _buildStatisticalTable, so a fix owes both sites.
+	#   see        ToString, ToStringShort, Stats
+	def ToStringXT(pxParams)
+		bShowTable = true
+		
+		if IsList(pxParams)
+			nLen = Len(pxParams)
+			for i = 1 to nLen
+				if IsList(pxParams[i]) and Len(pxParams[i]) = 2
+					if pxParams[i][1] = :showtable
+						bShowTable = StzIsTrue(pxParams[i][2])
+					end
+				end
+			end
+		end
+		
+		tResult = this._drawMonthGrid()
+		
+		if bShowTable
+			tResult += Char(10) + Char(10) + this._buildCalendarTable()
+		end
+		
+		return tResult
+	end
+	# Display Methods
+
+	def _drawMonthGrid
+		tResult = ""
+		
+		if StzNumbersAreEqual(@nMonth, 0)
+			return this._drawCompactYear()
+		end
+		
+		tMonthName = this.MonthName()
+		tResult += RepeatChar(" ", 16) + tMonthName + " " + StzRoundText(@nYear) + Char(10)
+		
+		xParts = StzStringQ(this.Start()).Split("-")
+		tYear = xParts[1]
+		tMonth = xParts[2]
+		
+		tFirstDay = this.Start()
+		oFirstDay = new stzDate(tFirstDay)
+		nFirstDayOfWeek = oFirstDay.DayOfWeek()
+		nDaysInMonth = this.TotalDays()
+		
+		xTableData = [["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]]
+		
+		nDay = 1
+		while nDay <= nDaysInMonth
+			xWeek = []
+			
+			nStartCol = 1
+			if nDay = 1
+				nStartCol = nFirstDayOfWeek
+			end
+			
+			for i = 1 to nStartCol - 1
+				xWeek + " "
+			end
+			
+			nCol = nStartCol
+			while nCol <= 7 and nDay <= nDaysInMonth
+				tDate = tYear + "-" + tMonth + "-" + PadLeftXT(String(nDay), 2, "0")
+				tCell = ""
+				tEventSymbol = ""
+				
+				# Check for timeline events
+				if IsObject(@oTimeLine)
+					tEventSymbol = _getTimelineSymbol(tDate)
+				end
+				
+				if StzIsTrue(this.IsHoliday(tDate))
+					tCell = "[" + PadLeftXT(String(nDay), 1, " ") + "]"
+				elseif not StzIsTrue(this.IsWorkingDay(tDate))
+					tCell = RepeatChar(@tVizWeekendChar, 2)
+				else
+					tCell = PadLeftXT(String(nDay), 2, " ")
+				end
+				
+				if tEventSymbol != ""
+					tCell = tEventSymbol + tCell
+				end
+				
+				xWeek + tCell
+				nCol++
+				nDay++
+			end
+			
+			while Len(xWeek) < 7
+				xWeek + " "
+			end
+			
+			xTableData + xWeek
+		end
+		
+		oTable = new stzTable(xTableData)
+		tResult += oTable.ToString()
+		#TODO // Review this solution by adding a configurable ShowXT()
+		# in stzTable (exmple :InterLines = FALSE), because if the
+		# defautl chars used in displaying a stzTable change (become
+		# different from those we use here in this hack), the the result
+		# will be erronous
+	
+		tResult = StzReplace(tResult, " " + Char(226) + Char(148) + Char(130) + " ", "   ")
+		tResult = StzReplace(tResult, Char(226) + Char(148) + Char(172), Char(226) + Char(148) + Char(128))
+		tResult = StzReplace(tResult, Char(226) + Char(148) + Char(188), Char(226) + Char(148) + Char(128))
+		tResult = StzReplace(tResult, Char(226) + Char(148) + Char(180), Char(226) + Char(148) + Char(128))
+	
+		# Drawing the legend
+		tResult += Char(10) + Char(10) + _drawLegend()
+		return tResult
+	end
+	def _drawLegend
+		tResult = "Legend:" + Char(10)
+	
+		xLegend = this.Legend()
+		nLen = Len(xLegend)
+	
+		for i = 1 to nLen
+			tResult += ("  " + xLegend[i][2] + " = " + Capitalise(xLegend[i][1]) )
+			if i < nLen
+				tResult += Char(10)
+			end
+		end
+	
+		return tResult
+	end
+	# Returns the symbols the grid needs, as [ name, symbol ] pairs for holidays, days off and timeline events present.
+	#
+	#   returns    a list of pairs; [ ] when nothing needs one
+	#   note       the holiday symbol is [D] and the day-off symbol is a shaded block; timeline
+	#              symbols appear only with an attached timeline
+	#   see        ToString, TimeLineEvents
+	def Legend
+		xResult = []
+	
+		if StzIsTrue(this.ContainsHolidays())
+			xResult + [ "holiday",  @tVizHolidayChar ]
+		end
+	
+		if StzIsTrue(this.ContainsWeekends())
+			xResult + [ "weekend", @tVizWeekendChar ]
+		end
+	
+		if IsObject(@oTimeLine)
+	
+			if StzIsTrue(this.ContainsTimeLinePoints())
+				xResult + [ "timeline-point", @tVizTimeLineEventChar ]
+			end
+	
+			if StzIsTrue(this.ContainsTimeLineSpans())
+				xResult + [ "timeline-span", @tVizTimeLineSpanChar ]
+			end
+		end
+	
+		return xResult
+	end
+		def LegendQ
+			return new stzList(this.Legend())
+		end
+	def _getTimelineSymbol(tDate)
+		if not IsObject(@oTimeLine)
+			return
+		end
+	
+		vPoints = @oTimeLine.Points()
+		xSpans = @oTimeLine.Spans()
+		
+		# Check points
+		nLen = Len(vPoints)
+		for i = 1 to nLen
+			xParts = StzStringQ(vPoints[i][2]).Split(" ")
+			tPointDate = xParts[1]
+			if tPointDate = tDate
+				return @tVizTimeLineEventChar
+			end
+		end
+		
+		# Check spans
+		oDate = new stzDate(tDate)
+		nLen = Len(xSpans)
+		for i = 1 to nLen
+			tStart = xSpans[i][2]
+			tEnd = xSpans[i][3]
+			
+			xParts = @Split(tStart, " ")
+			tStartDate = xParts[1]
+			
+			xParts = @Split(tEnd, " ")
+			tEndDate = xParts[1]
+			
+			if StzIsTrue(oDate.operator(">=", tStartDate)) and StzIsTrue(oDate.operator("<=", tEndDate))
+				return @tVizTimeLineSpanChar
+			end
+		end
+		
+		return ""
+	end
+		def _drawCompactYear
+			tResult = ""
+			
+			if StzNumbersAreEqual(@nYear, 0)
+				return "No calendar data to display"
+			end
+			
+			tResult += "                    " + StzRoundText(@nYear) + " Overview" + Char(10)
+			tResult += Char(10)
+			
+			xQuarters = [
+				[1, 3, "Q1"],
+				[4, 6, "Q2"],
+				[7, 9, "Q3"],
+				[10, 12, "Q4"]
+			]
+			
+			nLen = Len(xQuarters)
+			for i = 1 to nLen
+				nStartMonth = xQuarters[i][1]
+				nEndMonth = xQuarters[i][2]
+				tQuarter = xQuarters[i][3]
+				
+				tResult += tQuarter + " Months: "
+				
+				for nMonth = nStartMonth to nEndMonth
+					oCalTemp = new stzCalendar([@nYear, nMonth])
+					# Transfer constraints from parent to temp
+					oCalTemp.@vWorkingDays = this.@vWorkingDays
+					oCalTemp.@vHolidays = this.@vHolidays
+					oCalTemp.@vBreaks = this.@vBreaks
+					oCalTemp.@tBusinessStart = this.@tBusinessStart
+					oCalTemp.@tBusinessEnd = this.@tBusinessEnd
+					
+					nDays = oCalTemp.AvailableDaysN()
+					nHours = oCalTemp.AvailableHoursN()
+					
+					tMonthName = oCalTemp.MonthName()
+					tResult += tMonthName + "(" + String(nDays) + "d/" + String(nHours) + "h) "
+				end
+				
+				tResult += Char(10)
+			end
+			
+			return tResult
+		end
+
+	def _buildCalendarTable
+		xTableData = [
+			[:metric, :value]
+		]
+		
+		xTableData + ["Total Days", this.TotalDays()]
+		xTableData + ["Working Days", this.AvailableDaysN()]
+		xTableData + ["Weekend Days", StzMinus(this.TotalDays() - this.AvailableDaysN(), Len(@vHolidays))]
+		xTableData + ["Holidays", Len(@vHolidays)]
+		xTableData + ["Total Available Hours", String(this.AvailableHoursN())]
+		
+		if this.AvailableDaysN() > 0
+			xTableData + ["Average Hours Per Day", Floor(StzDivide(this.AvailableHoursN(), this.AvailableDaysN()))]
+		end
+		
+		xTableData + ["First Working Day", this.FirstWorkingDay()]
+		xTableData + ["Last Working Day", this.LastWorkingDay()]
+		xTableData + ["Business Hours", @tBusinessStart + " - " + @tBusinessEnd]
+		
+		if Len(@vHolidays) > 0
+			tHolidaysList = ""
+			nLen = Len(@vHolidays)
+			for i = 1 to nLen
+				if i > 1
+					tHolidaysList += ", "
+				end
+				tHolidaysList += @vHolidays[i][2]
+			end
+			xTableData + ["Holidays Listed", tHolidaysList]
+		end
+		
+		if Len(@vBreaks) > 0
+			tBreaksList = ""
+			nLen = Len(@vBreaks)
+			for i = 1 to nLen
+				if i > 1
+					tBreaksList += " | "
+				end
+				tBreaksList += @vBreaks[i][3] + ": " + @vBreaks[i][1] + "-" + @vBreaks[i][2]
+			end
+			xTableData + ["Breaks", tBreaksList]
+		end
+		
+		oTable = new stzTable(xTableData)
+		return oTable.ToString()
+	end
+	# Prints a bar per week of the month showing how many of its working days are available.
+	#
+	#   returns    nothing; it prints
+	#   note       five shaded blocks mean a full working week
+	#   warning    prints Heat map available only for monthly views for any other calendar; holidays
+	#              after the first day are seen here, since the grid builds its own dates
+	#              seen in the gallery: the heat-map weeks are 7-day blocks counted from the 1st, not the Monday-to-Sunday weeks of the grid, so their counts differ from the grid rows
+	#   see        ToString, DetailedTable
+	def ShowHeatMap
+		? this._drawHeatMap()
+	end
+	def _drawHeatMap
+		tResult = ""
+		
+		if StzNumbersAreEqual(@nMonth, 0)
+			return "Heat map available only for monthly views"
+		end
+		
+		tResult += this.MonthName() + " " + StzRoundText(@nYear) + " - Capacity Heat Map" + Char(10)
+		tResult += Char(10)
+		
+		# Calculate weeks
+		tFirstDay = this.Start()
+		oFirstDay = new stzDate(tFirstDay)
+		nFirstDayOfWeek = oFirstDay.DayOfWeek()
+		
+		nDaysInMonth = this.TotalDays()
+		nWeeks = Ceil(StzDivide(nFirstDayOfWeek - 1 + nDaysInMonth, 7))
+		
+		xParts = @Split(this.Start(), "-")
+		tYear = xParts[1]
+		tMonth = xParts[2]
+		
+		nDay = 1
+		for nWeek = 1 to nWeeks
+			tResult += "Week " + String(nWeek) + ":  "
+			
+			# Calculate available capacity for this week
+			nWeekCapacity = 0
+			nWeekDays = 0
+			
+			for i = 1 to 7
+				if nDay <= nDaysInMonth
+					tDate = tYear + "-" + tMonth + "-" + PadLeftXT(String(nDay), 2, "0")
+					
+					if StzIsTrue(this.IsWorkingDay(tDate)) and not StzIsTrue(this.IsHoliday(tDate))
+						nWeekCapacity++
+					end
+					nWeekDays++
+					nDay++
+				end
+			end
+			
+			# Draw heat bar
+			if nWeekCapacity >= 5
+				tResult += RepeatChar(@tVizBlockChar, 5) + " (5/5 days available)"
+			elseif nWeekCapacity = 4
+				tResult += RepeatChar(@tVizBlockChar, 4) + @tVizWeekendChar + " (4/5 days available)"
+			elseif nWeekCapacity = 3
+				tResult += RepeatChar(@tVizBlockChar, 3) + RepeatChar(@tVizWeekendChar, 2) + " (3/5 days available)"
+			elseif nWeekCapacity = 2
+				tResult += RepeatChar(@tVizBlockChar, 2) + RepeatChar(@tVizWeekendChar, 3) + " (2/5 days available)"
+			elseif nWeekCapacity = 1
+				tResult += @tVizBlockChar + RepeatChar(@tVizWeekendChar, 4) + " (1/5 days available)"
+			else
+				tResult += StzRoundText(RepeatChar(@tVizWeekendChar, 5)) + " (0/5 days - weekend/holiday)"
+			end
+			
+			tResult += Char(10)
+		end
+		
+		tResult += Char(10) + "Legend:" + Char(10)
+		tResult += "  " + @tVizBlockChar + " = Available working day" + Char(10)
+		tResult += "  " + @tVizWeekendChar + " = Weekend or holiday" + Char(10)
+		
+		return tResult
+	end
+	
+	# Returns a header row and one row per day with its date, day name, business hours, break and available hours.
+	#
+	#   returns    a list of rows [ date, day, business, breaks, available ]
+	#   note       DetailedTableQ answers a stzTable; the first break only is shown
+	#   warning    numbers its days from the 1st of the start's month for as many days as the
+	#              calendar spans, so a range or year calendar lists the wrong dates; holidays are
+	#              seen (the dates are built here) and shown as HOLIDAY, days off as WEEKEND
+	#   see        ShowTable, ToString
+	def DetailedTable
+
+		nDaysInMonth = this.TotalDays()
+		xParts = @Split(this.Start(), "-")
+		tYear = xParts[1]
+		tMonth = xParts[2]
+		
+		xTableData = [["Date", "Day", "Business", "Breaks", "Available"]]
+		
+		for nDay = 1 to nDaysInMonth
+			tDate = tYear + "-" + tMonth + "-" + PadLeftXT(String(nDay), 2, "0")
+			oDate = new stzDate(tDate)
+			
+			tDayName = oDate.DayName()
+			
+			tBizHours = ""
+			tBreaks = ""
+			tAvailable = ""
+			
+			if StzIsTrue(this.IsHoliday(tDate))
+				tBizHours = "HOLIDAY"
+				tAvailable = "0h"
+			elseif not StzIsTrue(this.IsWorkingDay(tDate))
+				tBizHours = "WEEKEND"
+				tAvailable = "0h"
+			else
+				tBizHours = @tBusinessStart + "-" + @tBusinessEnd
+				
+				if Len(@vBreaks) > 0
+					tBreaks = @vBreaks[1][1] + "-" + @vBreaks[1][2]
+				else
+					tBreaks = Char(226) + Char(148) + Char(128)
+				end
+				
+				nHours = this.AvailableHoursOnN(tDate)
+				tAvailable = String(nHours) + "h"
+			end
+			
+			xTableData + [tDate, tDayName, tBizHours, tBreaks, tAvailable]
+		end
+
+		return xTableData
+	end
+		def DetailedTableQ
+			return new stzTable(this.DetailedTable())
+		end
+
+		# Prints the detailed table of the month, with a title and a summary of days and hours.
+		#
+		#   returns    nothing; it prints
+		#   note       the table is the one DetailedTable returns
+		#   warning    shares the day-numbering caveat of DetailedTable; its summary counts working
+		#              days with the holiday caveat of AvailableDaysN
+		#   see        DetailedTable, Show
+		def ShowTable
+			? this._drawDetailedTable()
+		end
+	def _drawDetailedTable
+		tResult = ""
+		tResult += this.MonthName() + " " + StzRoundText(@nYear) + " - Detailed View" + Char(10)
+		tResult += Char(10)
+		
+		oTable = new stzTable(this.DetailedTable())
+		tResult += oTable.ToString()
+		
+		tResult += Char(10) + Char(10) + "Summary:" + Char(10)
+		tResult += "  Total Days: " + String(this.TotalDays()) + Char(10)
+		tResult += "  Working Days: " + String(this.AvailableDaysN()) + Char(10)
+		tResult += "  Available Hours: " + String(this.AvailableHoursN()) + Char(10)
+		
+		return tResult
+	end
+	
+	# Returns the calendar's figures as a two-column table of metric and value.
+	#
+	#   returns    a list of rows, the first being the header [METRIC, VALUE]
+	#   warning    the "Weekend Days" row answers wrongly whenever a holiday falls
+	#              on a weekend day. The row is not counted, it is derived as
+	#              TotalDays minus AvailableDaysN minus the number of holidays,
+	#              and AvailableDaysN already leaves out every weekend day, so a
+	#              holiday on a weekend is subtracted twice. October 2024 with
+	#              AddHoliday("2024-10-05") -- a Saturday -- reports 7 weekend
+	#              days where the month has 8: Saturdays 5, 12, 19 and 26, and
+	#              Sundays 6, 13, 20 and 27. The row also goes NEGATIVE, because
+	#              AddHoliday accepts a date outside the calendar and accepts the
+	#              same date twice, and either raises the subtracted count while
+	#              leaving AvailableDaysN alone. The month's other rows are right:
+	#              Working Days is 23 because the one holiday falls on a day that
+	#              was never available, so no working day was lost to it.
+	#   note       the count the row means is the days whose weekday is not a
+	#              working day, which is TotalDays minus the days IsWorkingDay
+	#              answers TRUE for. IsWorkingDay reads the weekday alone and
+	#              ignores holidays, so it is the predicate this row wants.
+	#   see        DetailedTable, AvailableDaysN, IsWorkingDay, AddHoliday
+	def Stats
+		return this._buildStatisticalTable()
+	end
+	def _buildStatisticalTable
+		xTableData = [[:metric, :value]]
+		
+		xTableData + ["Total Days", this.TotalDays()]
+		xTableData + ["Working Days", this.AvailableDaysN()]
+		xTableData + ["Weekend Days", this.TotalDays() - this.AvailableDaysN() - Len(@vHolidays)]
+		xTableData + ["Holidays", Len(@vHolidays)]
+		xTableData + ["Total Available Hours", this.AvailableHoursN()]
+		
+		if this.AvailableDaysN() > 0
+			xTableData + ["Average Hours Per Day", Floor(StzDivide(this.AvailableHoursN(), this.AvailableDaysN()))]
+		end
+		
+		xTableData + ["First Working Day", this.FirstWorkingDay()]
+		xTableData + ["Last Working Day", this.LastWorkingDay()]
+		
+		return xTableData
+	end
+	#-----------------#
+	# PRIVATE HELPERS #
+	#-----------------#
+
+	def _daysDifference(tDate1, xDate2)
+		return StzDateQ(tDate1).DaysTo(xDate2)
+	end
+	# The day after, as yyyy-MM-dd: the calendar stores and compares its dates in that order, while
+	# stzDate.NextDay answers dd/MM/yyyy, which no holiday added as 2026-03-10 ever matched.
+	def _getNextDay(tDate)
+		oDay = StzDateQ(tDate)
+		oDay.AddDays(1)
+		return oDay.ToISO8601()
+	end
+	def _getPreviousDay(tDate)
+		oDay = StzDateQ(tDate)
+		oDay.AddDays(-1)
+		return oDay.ToISO8601()
+	end
+	# The one day of a calendar built from a single date, as yyyy-MM-dd text; any other period has no
+	# current day (the class keeps no day cursor), so asking for it raises.
+	def _theOnlyDay(tMethod)
+		if @tStartDate = "" or @tEndDate = ""
+			StzRaise(tMethod + " needs a calendar of one single day: this calendar covers no date")
+		end
+		tFirst = this._isoDate(@tStartDate)
+		tLast = this._isoDate(@tEndDate)
+		if tFirst != tLast
+			StzRaise(tMethod + " needs a calendar of one single day: a year, quarter, month or range has no current day")
+		end
+		return tFirst
+	end
+	# The date as yyyy-MM-dd text whatever order it was written in (2026-03-10 or 10/03/2026); a
+	# text that is no date comes back unchanged.
+	def _isoDate(pxDate)
+		tDate = _toDateString(pxDate)
+		if Len(tDate) = 10 and tDate[5] = "-" and tDate[8] = "-"
+			return tDate
+		end
+		try
+			oDay = new stzDate(tDate)
+			return oDay.ToISO8601()
+		catch
+			return tDate
+		end
+	end
+	def _timeToMinutes(tTime)
+		return StzTimeQ(tTime).Minutes()
+	end
+	def _minutesToTime(nMinutes)
+		nHours = Floor(StzDivide(nMinutes, 60))
+		nMins = StzRemainder(nMinutes, 60)
+
+		return PadLeftXT(String(nHours), 2, "0") + ":" +
+		       PadLeftXT(StzRoundText(nMins), 2, "0") + ":00"
+end
+	end
