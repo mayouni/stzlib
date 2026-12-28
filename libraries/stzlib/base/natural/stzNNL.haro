@@ -5,7 +5,7 @@
 #  NNL devices: the expectation register (the anaphoric-ellipsis context     #
 #  generalized with COMPARATIVE MODES) and the accountability register       #
 #  (WhyB -- every B-comparison explains itself). The chainable devices       #
-#  live on stzObject (marked NNL sections at the end of stzObject.ring);     #
+#  live on stzObject (marked NNL sections at the end of stzObject.haro);     #
 #  the noun surface (VowelN/VowelNB/...) is GENERATED there from the         #
 #  semantic lexicon.                                                         #
 #---------------------------------------------------------------------------#
@@ -19,44 +19,44 @@
 # HOW to compare. Every *NB()/*B() device compares through the register
 # and records its explanation in $tStzLastWhyB.
 
-$tStzExpectMode = :Exactly
+$tStzExpectMode = :exactly
 $nStzExpectTol = 0
 $tStzLastWhyB = ""
 $nStzLastCertainty = 1   # EVIDENTIALITY: how confidently the last verdict is known
-$aStzAskAnswers = []   # Q4: the session ask-record (see the funcs below)
+$vStzAskAnswers = []   # Q4: the session ask-record (see the funcs below)
 
-func ExpectExactly(n)
-	SetLastValue(n)
-	$tStzExpectMode = :Exactly
-
-func ExpectAtLeast(n)
-	SetLastValue(n)
-	$tStzExpectMode = :AtLeast
-
-func ExpectAtMost(n)
-	SetLastValue(n)
-	$tStzExpectMode = :AtMost
-
-func ExpectMoreThan(n)
-	SetLastValue(n)
-	$tStzExpectMode = :MoreThan
-
-func ExpectLessThan(n)
-	SetLastValue(n)
-	$tStzExpectMode = :LessThan
-
-func ExpectAbout(n)
-	ExpectAboutXT(n, 0.1)
-
-func ExpectAboutXT(n, nTolerance)
-	SetLastValue(n)
-	$tStzExpectMode = :About
+func ExpectExactly(xN)
+	SetLastValue(xN)
+	$tStzExpectMode = :exactly
+end
+func ExpectAtLeast(xN)
+	SetLastValue(xN)
+	$tStzExpectMode = :atleast
+end
+func ExpectAtMost(xN)
+	SetLastValue(xN)
+	$tStzExpectMode = :atmost
+end
+func ExpectMoreThan(xN)
+	SetLastValue(xN)
+	$tStzExpectMode = :morethan
+end
+func ExpectLessThan(xN)
+	SetLastValue(xN)
+	$tStzExpectMode = :lessthan
+end
+func ExpectAbout(xN)
+	ExpectAboutXT(xN, 0.1)
+end
+func ExpectAboutXT(xN, nTolerance)
+	SetLastValue(xN)
+	$tStzExpectMode = :about
 	$nStzExpectTol = nTolerance
-
-func ExpectBetween(n1, n2)
-	SetLastValue([ n1, n2 ])
-	$tStzExpectMode = :Between
-
+end
+func ExpectBetween(xN1, xN2)
+	SetLastValue([ xN1, xN2 ])
+	$tStzExpectMode = :between
+end
 # THE ACCOUNTABILITY SURFACE -- two scopes, two names (the archived
 # WhyChainStopped precedent: explanations live ON the chain):
 #
@@ -79,73 +79,90 @@ func ExpectBetween(n1, n2)
 # classification, sentiment) carry their graded score. The evidential
 # ADVERB verbalizes the bands: certainly / probably / apparently.
 
-func Certainty()
+func Certainty
 	return $nStzLastCertainty
-
-	func @Certainty()
+end
+	func @Certainty
 		return $nStzLastCertainty
-
-func Evidentially()
+	end
+func Evidentially
 	return StzEvidentialAdverb($nStzLastCertainty)
-
-	func HowCertain()
+end
+	func HowCertain
 		return StzEvidentialAdverb($nStzLastCertainty)
-
-func StzEvidentialAdverb(nConf)
-	if NOT isNumber(nConf)
+	end
+func StzEvidentialAdverb(xConf)
+	if not IsNumber(xConf)
 		return "apparently"
-	ok
-	if nConf >= 0.85
+	end
+	if Float(xConf) >= 0.85f
 		return "certainly"
-	ok
-	if nConf >= 0.60
+	end
+	if Float(xConf) >= 0.60f
 		return "probably"
-	ok
+	end
 	return "apparently"
-
+end
 # verbalize a graded verdict: "certainly yes" / "apparently not"
-func StzEvidentialVerdict(bYes, nConf)
-	_cEv_ = StzEvidentialAdverb(nConf)
-	if bYes = 1
-		return _cEv_ + " yes"
-	ok
-	return _cEv_ + " not"
-
-func Why()
+func StzEvidentialVerdict(pxYes, xConf)
+	tEv = StzEvidentialAdverb(xConf)
+	if StzIsTrue(pxYes) = true
+		return tEv + " yes"
+	end
+	return tEv + " not"
+end
+func Why
 	return $tStzLastWhyB
-
-	func @Why()
+end
+	func @Why
 		return $tStzLastWhyB
-
+	end
 # THE SESSION ASK-RECORD (Q4 convergence) -- every question FRAME records
 # its answer here, so a run of questions folds exactly like a narration's
 # interrogative record: several IsQ() gates, then one verdict.
 
-func AnswersSoFar()
-	return $aStzAskAnswers
-
-func AllYesSoFar()
-	_n_ = len($aStzAskAnswers)
-	if _n_ = 0
-		return 0
-	ok
-	for _i_ = 1 to _n_
-		_v_ = $aStzAskAnswers[_i_]
-		if isNumber(_v_) and _v_ = 0
-			return 0
-		ok
-	next
-	return 1
-
-func AnyYesSoFar()
-	_n_ = len($aStzAskAnswers)
-	for _i_ = 1 to _n_
-		_v_ = $aStzAskAnswers[_i_]
-		if NOT ( isNumber(_v_) and _v_ = 0 )
-			return 1
-		ok
-	next
+func AnswersSoFar
+	return $vStzAskAnswers
+end
+# The kind of a value as a word: NUMBER for every number and for a yes or no, else STRING, LIST or OBJECT.
+func _StzKindName(pxValue)
+	if IsNumber(pxValue) or Type(pxValue) = "BOOLEAN"
+		return "NUMBER"
+	end
+	return ring_type(pxValue)
+end
+# A yes as 1 and a no as 0; any other value as it is.
+func _StzYesAsNumber(pxValue)
+	if Type(pxValue) != "BOOLEAN"
+		return pxValue
+	elseif pxValue
+		return 1
+	end
 	return 0
-
-func ClearAnswers()
-	$aStzAskAnswers = []
+end
+func AllYesSoFar
+	nN = Len($vStzAskAnswers)
+	if nN = 0
+		return 0
+	end
+	for i = 1 to nN
+		xV = $vStzAskAnswers[i]
+		if _StzKindName(xV) = "NUMBER" and not StzIsTrue(xV)
+			return 0
+		end
+	end
+	return 1
+end
+func AnyYesSoFar
+	nN = Len($vStzAskAnswers)
+	for i = 1 to nN
+		xV = $vStzAskAnswers[i]
+		if not ( _StzKindName(xV) = "NUMBER" and not StzIsTrue(xV) )
+			return 1
+		end
+	end
+	return 0
+end
+func ClearAnswers
+	$vStzAskAnswers = []
+end

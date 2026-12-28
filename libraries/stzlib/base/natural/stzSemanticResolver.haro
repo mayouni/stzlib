@@ -1,0 +1,2492 @@
+#---------------------------------------------------------------------------#
+#  stzSemanticResolver -- ONE lexicon shared by the natural-programming     #
+#  stack (stzNatural execution) and the reflection stack (Ask/Explain)      #
+#                                                                           #
+#  THE UNIFICATION PROTOTYPE. Softanza held the same lexical fact --        #
+#  "these surface words mean this canonical action" -- in three copies:     #
+#                                                                           #
+#     1. stzNatural's :semantic_mappings ("uppercase" -> METHOD_UPPERCASE)  #
+#     2. stzNaturalCode's _ActionsXT form glossary (Uppercase, Uppercased,  #
+#        IsUppercased, InUppercase, Uppercasing -- one action, five forms)  #
+#     3. the #@ aka retrieval tags in class sources ("all caps, capitals")  #
+#                                                                           #
+#  This file merges the three into ONE semantic-ID-keyed lexicon, then      #
+#  exposes StzResolveSemantic(word): the fallback stzNatural consults for   #
+#  words missing from its dictionary. Lexical IDF scoring decides first     #
+#  (deterministic, no model needed); when a neural model is loaded, an      #
+#  embedding rescue catches paraphrases that share no surface token.        #
+#                                                                           #
+#  Net effect: Naturally("Create a string with 'softanza' Capitals it")     #
+#  executes METHOD_UPPERCASE although "capitals" appears nowhere in the     #
+#  semantic dictionary -- it is recovered from the Uppercase #@ aka tags.   #
+#---------------------------------------------------------------------------#
+
+$xStzSemLexicon = []        # [ [ cSemanticId, cBagOfWords ], ... ]
+$bStzSemLexiconBuilt = false
+$vStzSemResolveMemo = []    # [ [ cWord, cResolvedId ], ... ] (failures memoized as "")
+
+$vStzSemHarvestRecs = []    # cached reflect harvest [ name, desc, aka, owner, class ]
+$bStzSemMorphRetry = false      # reentry guard for the en number-morphology retry
+$vStzSemVariantMemo = []    # per-word cache of en number variants (Plural/Singular run once)
+$bStzSemHarvested = false
+$bStzSemOpsGrown = false    # $vSemanticOperations grown from the harvest yet?
+$vStzSemExactNames = []     # [ [ lowered stz_method, semantic_id ], ... ]
+$vStzSemOpIds = []          # flat id list backing _StzSemOpKnown (ring_find speed)
+$nStzSemCacheSig = 0        # cache signature (combined source sizes)
+$vStzSemAkaTagMap = []      # [ "owner|method", tags ] from the #@ aka lines that are tags
+$bStzSemAkaTagMapBuilt = false
+$vStzSemLangLex = []        # multilingual packs: [ [ cCode, xBags, xExact ], ... ]
+
+#--
+
+# The reflect harvest of the three natural-facing classes, cached once and
+# shared by the operation growth AND the lexicon build.
+
+func _StzSemHarvest
+	if $bStzSemHarvested
+		return $vStzSemHarvestRecs
+	end
+	xCls = [ "stzString", "stzList", "stzNumber" ]
+	for i = 1 to 3
+		xH = _StzHarvestChain(xCls[i])
+		nH = Len(xH)
+		for j = 1 to nH
+			xRec = xH[j]
+			while Len(xRec) < 5
+				xRec + ""
+			end
+			xRec + xCls[i]
+			$vStzSemHarvestRecs + xRec
+		end
+	end
+	$bStzSemHarvested = true
+	return $vStzSemHarvestRecs
+end
+# GROW $vSemanticOperations FROM THE HARVEST. Every ACTIVE-form method of
+# stzString / stzList / stzNumber with arity <= 2 becomes an executable
+# METHOD_* operation -- the active form is exactly Naturally()'s semantic
+# model (transform one object through steps), so passives, predicates,
+# fluents and the other forms stay out. Hand-authored operations are never
+# overridden. Also (re)builds the exact-name map used by the resolver.
+
+func StzGrowSemanticOperations
+
+	if $bStzSemOpsGrown
+		return
+	end
+	$bStzSemOpsGrown = true
+
+	# flat id list -- _StzSemOpKnown must stay O(ring_find), not a hashlist
+	# scan, or growth goes quadratic over ~2000 candidates
+	$vStzSemOpIds = []
+	nOps = Len($vSemanticOperations)
+	for i = 1 to nOps
+		$vStzSemOpIds + $vSemanticOperations[i][:semantic_id]
+	end
+
+	# warm start: grown ops + final lexicon bags persisted under doc/
+	# (harvesting + arity-scanning three big sources costs seconds; the
+	# cache signature is the combined source size, so any edit rebuilds)
+	$nStzSemCacheSig = _StzSemCacheSig()
+	if StzIsTrue(_StzSemLoadCache($nStzSemCacheSig))
+		_StzSemBuildExactMap()
+		return
+	end
+
+	xRecs = _StzSemHarvest()
+	nR = Len(xRecs)
+
+	# CONSTRUCT-AND-VERIFY: only names that are REAL methods of a live
+	# instance may become operations (the harvest can carry phantom names
+	# from nested defs and parent-file noise -- calling those would R14).
+	xLive = []
+	xLive + [ "stzstring", _StzSemMethodsOf(new stzString("")) ]
+	xLive + [ "stzlist",   _StzSemMethodsOf(new stzList([])) ]
+	xLive + [ "stznumber", _StzSemMethodsOf(new stzNumber(0)) ]
+
+	# arity maps per owner class, built lazily (one source pass each)
+	xArity = []    # [ [ ownerLower, xMap ], ... ]
+
+	for i = 1 to nR
+		xRec = xRecs[i]
+		tName = xRec[1]
+
+		if not IsAlpha(tName) or StzLen(tName) < 3
+			loop
+		end
+		# Ring/class plumbing is never a natural action
+		if ring_find([ "init", "operator", "braceend", "bracestart" ], Lower(tName)) > 0
+			loop
+		end
+		# The function-forms grammar decides the operation KIND:
+		#   active / deep / plural      -> "action" (mutates the object)
+		#   passive / predicate / IsNot -> "query"  (RETURNS a value: the
+		#      result concept -- "Is it empty", "its Reversed copy")
+		#   fluent (Q) is excluded: its purpose is chaining, and natural
+		#      sequencing already chains; extended/conditional/statement
+		#      (XT/W/X) carry special parameter grammars -- out for now.
+		xForm = _StzFormOf(tName)
+		tKind = ""
+		if ring_find([ "active", "deep", "plural" ], xForm[1]) > 0
+			tKind = "action"
+		elseif ring_find([ "passive", "predicate", "negative" ], xForm[1]) > 0
+			tKind = "query"
+		end
+		if tKind = ""
+			loop
+		end
+		# PREDICATE-VERB override: some names are 3rd-person predicate
+		# verbs whose FORM reads active but whose MEANING asks a question
+		# and returns the answer without mutating ("Contains", "Equals",
+		# "StartsWith"). They must be QUERIES so interrogative narrations
+		# ("Does it contain 'g' ?") land their answer in @result.
+		xPredStems = [ "contains", "equals", "exists", "startswith", "endswith" ]
+		nPs = Len(xPredStems)
+		for v = 1 to nPs
+			nSl = Len(xPredStems[v])
+			if Len(tName) >= nSl and Lower(Left(tName, nSl)) = xPredStems[v]
+				tKind = "query"
+				exit
+			end
+		end
+		# must be callable on a live instance of the harvested class
+		xClsMeths = []
+		nLv = Len(xLive)
+		for v = 1 to nLv
+			if xLive[v][1] = Lower(xRec[6])
+				xClsMeths = xLive[v][2]
+				exit
+			end
+		end
+		if ring_find(xClsMeths, Lower(tName)) = 0
+			loop
+		end
+
+		tId = "METHOD_" + Upper(tName)
+		nAt = ring_find($vStzSemOpIds, tId)   # index-aligned with ops
+		if nAt > 0
+			# same verb proven callable on ANOTHER class (RemoveDuplicates
+			# lives on both stzString and stzList): widen :applies_to of
+			# the grown op so the codegen guard admits both. NB: read-
+			# modify-write -- Ring copies lists on plain assignment.
+			if StzIsTrue(HasKey($vSemanticOperations[nAt], :grown))
+				xTo = $vSemanticOperations[nAt][:applies_to]
+				if ring_find(xTo, xRec[6]) = 0
+					xTo + xRec[6]
+					$vSemanticOperations[nAt][:applies_to] = xTo
+				end
+			end
+			loop
+		end
+
+		tOwner = xRec[4]
+		if tOwner = ""
+			tOwner = xRec[6]
+		end
+		vMap = _StzSemArityMapFor(xArity, tOwner)
+		nAr = _StzSemArityLookup(vMap, Lower(tName))
+		if nAr < 0 or nAr > 2
+			loop
+		end
+
+		# SEMANTIC PROBE (the Host & Ostvold lesson, run forward): a
+		# 0-arity "active"-form name that is really a GETTER -- probing a
+		# sample instance shows no mutation but a returned value -- is
+		# reclassified as a QUERY, so "Take its content"-style narration
+		# answers instead of silently no-oping. Verb-headed and output-
+		# ish names are trusted without probing (probing Show() would
+		# print during growth).
+		if tKind = "action" and nAr = 0 and
+		   not StzIsTrue(_StzSemVerbHeaded(tName)) and
+		   not StzIsTrue(_StzSemOutputish(tName))
+			tObs = _StzSemProbeBehavior(xRec[6], tName)
+			if tObs = "getter"
+				tKind = "query"
+			end
+		end
+
+		tSig = "@var." + tName + "("
+		for k = 1 to nAr
+			tSig += "@param" + String(k)
+			if k < nAr
+				tSig += ", "
+			end
+		end
+		tSig += ")"
+
+		xOp = []
+		xOp + [ "semantic_id", tId ]
+		xOp + [ "stz_method", tName ]
+		xOp + [ "stz_signature", tSig ]
+		xOp + [ "applies_to", [ xRec[6] ] ]
+		if nAr > 0
+			xOp + [ "requires_params", nAr ]
+		end
+		xOp + [ "kind", tKind ]
+		xOp + [ "grown", 1 ]
+		$vSemanticOperations + xOp
+		$vStzSemOpIds + tId
+	end
+
+	_StzSemBuildExactMap()
+end
+	func @StzGrowSemanticOperations
+		StzGrowSemanticOperations()
+	end
+# Exact-name map over ALL operations (hand-authored + grown): the resolver
+# prefers a deterministic exact hit over IDF scoring, so base verbs can
+# never be lost to score ties as the lexicon grows.
+
+func _StzSemBuildExactMap
+	$vStzSemExactNames = []
+	nOps = Len($vSemanticOperations)
+	for i = 1 to nOps
+		xOp = $vSemanticOperations[i]
+		if StzIsTrue(HasKey(xOp, :stz_method))
+			$vStzSemExactNames + [ Lower(xOp[:stz_method]), xOp[:semantic_id] ]
+		end
+	end
+end
+# One source pass per owner class: [ [ lowered def name, arity ], ... ].
+
+func _StzSemArityMapFor(pxMemo, ptOwner)
+	tKey = Lower(ptOwner)
+	nN = Len(pxMemo)
+	for i = 1 to nN
+		if pxMemo[i][1] = tKey
+			return pxMemo[i][2]
+		end
+	end
+	vMap = []
+	tSrc = _StzResolveSource(ptOwner)
+	if tSrc != "" and FExists(tSrc)
+		xLines = Str2List(Read(tSrc))
+		nL = Len(xLines)
+		for i = 1 to nL
+			tT = Trim(xLines[i])
+			if Len(tT) >= 4 and Lower(Left(tT, 4)) = "def "
+				tDefName = Lower(_StzDefName(tT))
+				nAr = 0
+				xP1 = StzFindFirst("(", tT)
+				if xP1 > 0
+					xP2 = _StzLastPos(tT, ")")
+					if xP2 > xP1 + 1
+						tP = StzMid(tT, xP1 + 1, xP2 - xP1 - 1)
+						if Trim(tP) != ""
+							nAr = Len(_StzSplitOnChar(tP, ","))
+						end
+					end
+				end
+				vMap + [ tDefName, nAr ]
+			end
+		end
+	end
+	pxMemo + [ tKey, vMap ]
+	return vMap
+end
+#--- LINEARIZATION (the GF lesson, lightweight) -----------------------------
+# One abstract syntax, many surfaces: the canonical way to SAY a semantic id
+# in a given language -- its first dictionary word, else the first written
+# :phrases variant, else the English reading. Powers the multilingual
+# Understood() paraphrase.
+
+func StzLinearizeId(ptLang, ptSemId)
+	tLang = StzLower(ptLang)
+	if tLang != "en"
+		xW = StzMappingWordsOf(tLang, ptSemId, 1)
+		if Len(xW) > 0
+			return xW[1]
+		end
+		nN = Len($vLanguageDefinitions)
+		for i = 1 to nN
+			xDef = $vLanguageDefinitions[i]
+			if StzLower(xDef[:code]) != tLang or not StzIsTrue(HasKey(xDef, :phrases))
+				loop
+			end
+			xPh = xDef[:phrases]
+			nP = Len(xPh)
+			for j = 1 to nP
+				if xPh[j][:semantic] = ptSemId
+					xV = _StzSplitOnChar(xPh[j][:words], ",")
+					if Len(xV) > 0
+						return Trim(xV[1])
+					end
+				end
+			end
+			exit
+		end
+	end
+	# English / fallback reading
+	xW = StzMappingWordsOf("en", ptSemId, 1)
+	if Len(xW) > 0
+		return xW[1]
+	end
+	nOps = Len($vSemanticOperations)
+	for i = 1 to nOps
+		if $vSemanticOperations[i][:semantic_id] = ptSemId and
+		   StzIsTrue(HasKey($vSemanticOperations[i], :stz_method))
+			return Lower(_StzSplitCamel($vSemanticOperations[i][:stz_method]))
+		end
+	end
+	return StzLower(ptSemId)
+end
+	func @StzLinearizeId(ptLang, ptSemId)
+		return StzLinearizeId(ptLang, ptSemId)
+	end
+#--- PACK TEMPLATE EXPORTER + COVERAGE (the Citrine lesson) -----------------
+# A translator should produce a new language pack by FILLING A DATA FILE,
+# never by reading internals. The exporter emits a valid, ready-to-fill
+# StzAddNaturalLanguage() skeleton with the English reference words beside
+# every slot; the coverage report says which semantic ids a pack still
+# misses relative to the reference id set.
+
+# The reference id set: the structural roles + every id the English
+# dictionary covers + every id any shipped pack addresses via :phrases.
+
+func _StzSemReferenceIds
+	xIds = [ "CREATE_OBJECT", "OBJECT_STRING", "OBJECT_LIST", "OBJECT_NUMBER",
+	           "VALUE_INDICATOR", "NAME_INDICATOR", "SWITCH_OBJECT",
+	           "KEEP_INDICATOR", "OUTPUT_DISPLAY" ]
+	nN = Len($vLanguageDefinitions)
+	for i = 1 to nN
+		xDef = $vLanguageDefinitions[i]
+		if StzIsTrue(HasKey(xDef, :semantic_mappings))
+			xM = xDef[:semantic_mappings]
+			nM = Len(xM)
+			for j = 1 to nM
+				tId = xM[j][:semantic]
+				if ( Left(tId, 7) = "METHOD_" or Left(tId, 9) = "MODIFIER_" ) and
+				   ring_find(xIds, tId) = 0
+					xIds + tId
+				end
+			end
+		end
+		if StzIsTrue(HasKey(xDef, :phrases))
+			xPh = xDef[:phrases]
+			nP = Len(xPh)
+			for j = 1 to nP
+				if ring_find(xIds, xPh[j][:semantic]) = 0
+					xIds + xPh[j][:semantic]
+				end
+			end
+		end
+	end
+	return xIds
+end
+# English reference words for an id, comma-joined (for the # en: comments).
+
+func _StzSemEnRefOf(ptId)
+	xW = StzMappingWordsOf("en", ptId, 4)
+	tC = ""
+	nN = Len(xW)
+	for i = 1 to nN
+		tC += String(xW[i])
+		if i < nN tC += ", " end
+	end
+	if tC = ""
+		# a grown id: the split-camel reading of its method name
+		nOps = Len($vSemanticOperations)
+		for i = 1 to nOps
+			if $vSemanticOperations[i][:semantic_id] = ptId and
+			   StzIsTrue(HasKey($vSemanticOperations[i], :stz_method))
+				tC = Lower(_StzSplitCamel($vSemanticOperations[i][:stz_method]))
+				exit
+			end
+		end
+	end
+	return tC
+end
+func StzExportPackTemplate(pxCode, pxName)
+
+	if not ( IsString(pxCode) and IsString(pxName) )
+		StzRaise("Incorrect params! pcCode and pcName must be strings.")
+	end
+	StzGrowSemanticOperations()
+	tNl = Char(10)
+	tQ = Char(34)
+	tC = ""
+	tC += "# Softanza natural-language pack -- " + pxName + " (" + pxCode + ")" + tNl
+	tC += "# ------------------------------------------------------------------" + tNl
+	tC += "# HOW TO FILL: put your language word(s) between the empty quotes." + tNl
+	tC += "# One word per :natural line (duplicate a line for synonyms); multi-" + tNl
+	tC += "# word expressions go in the :phrases section, comma-separated." + tNl
+	tC += "# Delete any line you cannot translate -- partial packs work fine." + tNl
+	tC += "# The en: comments show the English reference for each slot." + tNl
+	tC += "# Load the finished file (or paste it) and the language is live." + tNl
+	tC += tNl
+	tC += "StzAddNaturalLanguage([" + tNl
+	tC += Char(9) + ":code = " + tQ + pxCode + tQ + "," + tNl
+	tC += Char(9) + ":name = " + tQ + StzLower(pxName) + tQ + "," + tNl
+	tC += Char(9) + ":script = " + tQ + "latin" + tQ + ",   # or arabic, cyrillic, ..." + tNl
+	tC += tNl
+	tC += Char(9) + "# Small words your language skips over (articles, fillers," + tNl
+	tC += Char(9) + "# politeness): they are ignored during interpretation." + tNl
+	tC += Char(9) + ":ignored_words = [ " + tQ + tQ + ", " + tQ + tQ + ", " + tQ + tQ + " ]," + tNl
+	tC += tNl
+	tC += Char(9) + "# MORPHOLOGY (optional -- uncomment what your language needs):" + tNl
+	tC += Char(9) + "# :prefix_articles     = [ " + tQ + tQ + " ],   # attached articles (Arabic al-, French l-apostrophe)" + tNl
+	tC += Char(9) + "# :prefix_conjunctions = [ " + tQ + tQ + " ],   # attached and/so (Arabic wa-/fa-)" + tNl
+	tC += Char(9) + "# :prefix_prepositions = [ " + tQ + tQ + " ],   # fused with/for (Arabic bi-/li-; verified strips only)" + tNl
+	tC += Char(9) + "# :suffix_pronouns     = [ " + tQ + tQ + " ],   # attached it/them (Arabic -ha/-hu; Turkish case endings)" + tNl
+	tC += Char(9) + "# :strip_marks         = [ StzChar(0) ],   # writing marks deleted anywhere (diacritics, stretch)" + tNl
+	tC += Char(9) + "# :digit_map           = [ [ StzChar(0), " + tQ + "0" + tQ + " ] ],   # your digits -> ASCII" + tNl
+	tC += Char(9) + "# WORD ORDER (uncomment for SOV-family languages):" + tNl
+	tC += Char(9) + "# :object_before_create = 1,   # value and object word BEFORE the creation verb" + tNl
+	tC += Char(9) + "# :params_before_verb   = 1,   # parameters BEFORE their action verb" + tNl
+	tC += tNl
+	tC += Char(9) + ":semantic_mappings = [" + tNl
+
+	xStruct = [ "CREATE_OBJECT", "OBJECT_STRING", "OBJECT_LIST", "OBJECT_NUMBER",
+	              "VALUE_INDICATOR", "NAME_INDICATOR", "SWITCH_OBJECT",
+	              "KEEP_INDICATOR", "OUTPUT_DISPLAY" ]
+	xIds = _StzSemReferenceIds()
+	nI = Len(xIds)
+	for i = 1 to nI
+		tId = xIds[i]
+		tRef = _StzSemEnRefOf(tId)
+		tC += Char(9) + Char(9) + "[:natural = " + tQ + tQ + ", :semantic = " + tQ + tId + tQ + "],"
+		if tRef != ""
+			tC += "   # en: " + tRef
+		end
+		tC += tNl
+		if tId = "OUTPUT_DISPLAY" and i < nI
+			tC += tNl + Char(9) + Char(9) + "# --- the action verbs ---" + tNl
+		end
+	end
+	tC += Char(9) + "]," + tNl
+	tC += tNl
+	tC += Char(9) + "# Multi-word expressions of your language, comma-separated per id" + tNl
+	tC += Char(9) + "# (these also power fuzzy matching and suggestions):" + tNl
+	tC += Char(9) + ":phrases = [" + tNl
+	for i = 1 to nI
+		tId = xIds[i]
+		if ring_find(xStruct, tId) > 0
+			loop
+		end
+		tRef = _StzSemEnRefOf(tId)
+		tC += Char(9) + Char(9) + "[:semantic = " + tQ + tId + tQ + ", :words = " + tQ + tQ + "],"
+		if tRef != ""
+			tC += "   # en: " + tRef
+		end
+		tC += tNl
+	end
+	tC += Char(9) + "]" + tNl
+	tC += "])" + tNl
+	return tC
+end
+	func @StzExportPackTemplate(ptCode, ptName)
+		return StzExportPackTemplate(ptCode, ptName)
+	end
+func StzExportPackTemplateToFile(ptCode, ptName, ptFilePath)
+	xC = StzExportPackTemplate(ptCode, ptName)
+	Write(ptFilePath, xC)
+	return ptFilePath
+end
+	func @StzExportPackTemplateToFile(ptCode, ptName, ptFilePath)
+		return StzExportPackTemplateToFile(ptCode, ptName, ptFilePath)
+	end
+# COVERAGE: which reference ids does a language address (dictionary word OR
+# phrase entry)? Returns [ :language, :covered, :total, :missing ].
+
+func StzPackCoverage(ptLang)
+	tLang = StzLower(ptLang)
+	xIds = _StzSemReferenceIds()
+	xCovered = []
+	nN = Len($vLanguageDefinitions)
+	for i = 1 to nN
+		xDef = $vLanguageDefinitions[i]
+		if StzLower(xDef[:code]) != tLang
+			loop
+		end
+		if StzIsTrue(HasKey(xDef, :semantic_mappings))
+			xM = xDef[:semantic_mappings]
+			nM = Len(xM)
+			for j = 1 to nM
+				if Trim(xM[j][:natural]) != "" and
+				   ring_find(xCovered, xM[j][:semantic]) = 0
+					xCovered + xM[j][:semantic]
+				end
+			end
+		end
+		if StzIsTrue(HasKey(xDef, :phrases))
+			xPh = xDef[:phrases]
+			nP = Len(xPh)
+			for j = 1 to nP
+				if Trim(xPh[j][:words]) != "" and
+				   ring_find(xCovered, xPh[j][:semantic]) = 0
+					xCovered + xPh[j][:semantic]
+				end
+			end
+		end
+		exit
+	end
+	xMissing = []
+	nI = Len(xIds)
+	nCov = 0
+	for i = 1 to nI
+		if ring_find(xCovered, xIds[i]) > 0
+			nCov++
+		else
+			xMissing + xIds[i]
+		end
+	end
+	return [ [:language, tLang], [:covered, nCov], [:total, nI],
+	         [:missing, xMissing] ]
+end
+	func @StzPackCoverage(ptLang)
+		return StzPackCoverage(ptLang)
+	end
+#--- SUGGESTION VOCABULARY (powers the predictive suggest API) --------------
+# The Ginseng/PENG lesson: the strongest CNL UX device is showing what CAN
+# be said next. These pools feed prefix completion.
+
+# English: natural phrases for the operations -- the split-camel reading of
+# each method name ("RemoveDuplicates" -> "remove duplicates"), filtered by
+# an optional prefix, capped. Actions before queries, shortest first.
+
+func StzSuggestVerbPhrases(pxPrefix, pnMax)
+	pnMax = Integer(pnMax)
+	StzSemanticLexicon()
+	tP = StzLower(Trim(pxPrefix))
+	nP = Len(tP)
+	xAct = []
+	xQry = []
+	nOps = Len($vSemanticOperations)
+	for i = 1 to nOps
+		xOp = $vSemanticOperations[i]
+		if not StzIsTrue(HasKey(xOp, :stz_method))
+			loop
+		end
+		tPh = Lower(_StzSplitCamel(xOp[:stz_method]))
+		if nP > 0 and Left(tPh, nP) != tP
+			loop
+		end
+		if StzIsTrue(HasKey(xOp, :kind)) and xOp[:kind] = "query"
+			xQry + tPh
+		else
+			xAct + tPh
+		end
+	end
+	xAct = _StzSemShortestFirst(xAct)
+	xQry = _StzSemShortestFirst(xQry)
+	xOut = []
+	nN = Len(xAct)
+	for i = 1 to nN
+		if Len(xOut) >= pnMax exit end
+		if ring_find(xOut, xAct[i]) = 0
+			xOut + xAct[i]
+		end
+	end
+	nN = Len(xQry)
+	for i = 1 to nN
+		if Len(xOut) >= pnMax exit end
+		if ring_find(xOut, xQry[i]) = 0
+			xOut + xQry[i]
+		end
+	end
+	return xOut
+end
+	func @StzSuggestVerbPhrases(pxPrefix, pnMax)
+		return StzSuggestVerbPhrases(pxPrefix, pnMax)
+	end
+# Pack languages: the pack's own written phrases (the :phrases entries) plus
+# its dictionary words, prefix-filtered.
+
+func StzPackPhrases(ptLang, pxPrefix, pnMax)
+	pnMax = Integer(pnMax)
+	tLang = StzLower(ptLang)
+	tP = StzLower(Trim(pxPrefix))
+	nP = Len(tP)
+	xOut = []
+	nN = Len($vLanguageDefinitions)
+	for i = 1 to nN
+		xDef = $vLanguageDefinitions[i]
+		if StzLower(xDef[:code]) != tLang
+			loop
+		end
+		if StzIsTrue(HasKey(xDef, :semantic_mappings))
+			xM = xDef[:semantic_mappings]
+			nM = Len(xM)
+			for j = 1 to nM
+				if Left(xM[j][:semantic], 7) = "METHOD_" or
+				   xM[j][:semantic] = "OUTPUT_DISPLAY"
+					xW = StzLower(xM[j][:natural])
+					if ( nP = 0 or Left(xW, nP) = tP ) and
+					   ring_find(xOut, xW) = 0 and Len(xOut) < pnMax
+						xOut + xW
+					end
+				end
+			end
+		end
+		if StzIsTrue(HasKey(xDef, :phrases))
+			xPh = xDef[:phrases]
+			nPh = Len(xPh)
+			for j = 1 to nPh
+				xVars = _StzSplitOnChar(xPh[j][:words], ",")
+				nV = Len(xVars)
+				for k = 1 to nV
+					xW = StzLower(Trim(xVars[k]))
+					if xW != "" and ( nP = 0 or Left(xW, nP) = tP ) and
+					   ring_find(xOut, xW) = 0 and Len(xOut) < pnMax
+						xOut + xW
+					end
+				end
+			end
+		end
+		exit
+	end
+	return xOut
+end
+	func @StzPackPhrases(ptLang, pxPrefix, pnMax)
+		return StzPackPhrases(ptLang, pxPrefix, pnMax)
+	end
+# Words of a semantic id in a language's dictionary (for state suggestions).
+
+func StzMappingWordsOf(ptLang, ptSemId, pnMax)
+	pnMax = Integer(pnMax)
+	tLang = StzLower(ptLang)
+	xOut = []
+	nN = Len($vLanguageDefinitions)
+	for i = 1 to nN
+		xDef = $vLanguageDefinitions[i]
+		if StzLower(xDef[:code]) != tLang or not StzIsTrue(HasKey(xDef, :semantic_mappings))
+			loop
+		end
+		xM = xDef[:semantic_mappings]
+		nM = Len(xM)
+		for j = 1 to nM
+			if xM[j][:semantic] = ptSemId and Len(xOut) < pnMax
+				xOut + StzLower(xM[j][:natural])
+			end
+		end
+		exit
+	end
+	return xOut
+end
+	func @StzMappingWordsOf(ptLang, ptSemId, pnMax)
+		return StzMappingWordsOf(ptLang, ptSemId, pnMax)
+	end
+func _StzSemShortestFirst(pxList)
+	nN = Len(pxList)
+	xPairs = []
+	for i = 1 to nN
+		xPairs + [ Len(pxList[i]), pxList[i] ]
+	end
+	xPairs = SortListsOn(xPairs, 1)
+	xOut = []
+	for i = 1 to nN
+		xOut + xPairs[i][2]
+	end
+	return xOut
+end
+#--- RUNTIME TEACHING (the Voxelurn lesson, deterministic) ------------------
+# 'When I say purge I mean remove duplicates': resolve the MEANING through
+# the existing machinery, then register the new word as an exact synonym in
+# the live lexicon. Session-scoped (packs and caches are untouched).
+
+func StzTeachSynonym(ptLang, pxWord, pxMeaning)
+
+	if not ( IsString(pxWord) and IsString(pxMeaning) )
+		StzRaise("Incorrect params! pcWord and pcMeaning must be strings.")
+	end
+	tLang = StzLower(ptLang)
+	xW = StzLower(Trim(pxWord))
+	if xW = ""
+		return ""
+	end
+
+	# resolve the meaning: exact joined phrase first, then per-word scoring
+	xTok = _StzSplitOnChar(StzLower(Trim(pxMeaning)), " ")
+	tJoin = ""
+	vClean = []
+	nT = Len(xTok)
+	for i = 1 to nT
+		tT = Trim(xTok[i])
+		if tT != "" and ring_find($vStzStopwords, tT) = 0
+			tJoin += tT
+			vClean + tT
+		end
+	end
+	tId = StzSemanticExactIdInLang(tLang, tJoin)
+	if tId = ""
+		tId = StzResolveSemanticInLang(tLang, tJoin)
+	end
+	if tId = "" and Len(vClean) > 1 and tLang != "en"
+		tId = StzResolveSemanticPhraseInLang(tLang, vClean)
+	end
+	if tId = "" and Len(vClean) > 0
+		tId = StzResolveSemanticInLang(tLang, vClean[Len(vClean)])
+	end
+	if tId = ""
+		return ""
+	end
+
+	# register the synonym + refresh any memoized result for the word
+	if tLang = "en"
+		StzSemanticLexicon()
+		$vStzSemExactNames + [ xW, tId ]
+	else
+		xLex = _StzSemLangEntry(tLang)
+		if Len(xLex) > 0
+			_StzSemLangExactAdd(xLex[3], xW, tId)
+			if ring_find(xLex[9], xW) = 0
+				xLex[9] + xW
+			end
+		end
+	end
+	nM = Len($vStzSemResolveMemo)
+	for i = 1 to nM
+		if $vStzSemResolveMemo[i][1] = xW
+			$vStzSemResolveMemo[i][2] = tId
+		end
+	end
+	return tId
+end
+	func @StzTeachSynonym(ptLang, pxWord, pxMeaning)
+		return StzTeachSynonym(ptLang, pxWord, pxMeaning)
+	end
+#--- SEMANTIC PROBING + NAMING LINT ----------------------------------------
+# Form says what a method SHOULD do; probing observes what it DOES. Calling
+# a 0-arity method on a sample instance and comparing content before/after
+# classifies it empirically: "mutator" (content changed), "getter" (content
+# intact, value returned), "silent" (neither). Growth uses this to reclass
+# noun-headed getters as queries; StzNamingLint() reports every method
+# whose FORM contradicts its observed behavior (the naming-bug detector).
+
+func _StzSemSampleExpr(ptClass)
+	tC = Lower(ptClass)
+	if tC = "stzstring"
+		return "new stzString('ab ba')"
+	elseif tC = "stzlist"
+		return "new stzList([ 2, 1, 2 ])"
+	elseif tC = "stznumber"
+		return "new stzNumber(7)"
+	end
+	return ""
+end
+func _StzSemProbeBehavior(ptClass, ptMethod)
+	tNew = _StzSemSampleExpr(ptClass)
+	if tNew = ""
+		return "unknown"
+	end
+	tObs = "unknown"
+	try
+		Eval("oPrb = " + tNew)
+		xBefore = @@( oPrb.Content() )
+		if not StzIsTrue(StzIsPlainIdentifier(ptMethod))  StzRaise("Can't proceed! '" + ptMethod + "' is not a plain name, and a name is all that is run here.")  end
+		Eval("xPrbRet = oPrb." + ptMethod + "()")
+		xAfter = @@( oPrb.Content() )
+		if xAfter != xBefore
+			tObs = "mutator"
+		else
+			bHas = false
+			if _StzKindName(xPrbRet) = "NUMBER"
+				bHas = true
+			elseif IsString(xPrbRet) and xPrbRet != ""
+				bHas = true
+			elseif IsList(xPrbRet) and Len(xPrbRet) > 0
+				bHas = true
+			end
+			if bHas
+				tObs = "getter"
+			else
+				tObs = "silent"
+			end
+		end
+	catch
+	end
+	return tObs
+end
+# names that read as commands even when noun-shaped analysis is unsure
+func _StzSemVerbHeaded(ptName)
+	return _StzVerbLookup(Lower(_StzFirstCamelWord(ptName))) != ""
+end
+func _StzSemOutputish(ptName)
+	tC = Lower(ptName)
+	xOut = [ "show", "print", "display", "viz", "log", "debug", "trace" ]
+	nN = Len(xOut)
+	for i = 1 to nN
+		if Left(tC, Len(xOut[i])) = xOut[i]
+			return 1
+		end
+	end
+	return 0
+end
+func _StzFirstCamelWord(ptName)
+	tOut = ""
+	nN = Len(ptName)
+	for i = 1 to nN
+		nA = Ascii(ptName[i])
+		if i > 1 and nA >= 65 and nA <= 90
+			exit
+		end
+		tOut += ptName[i]
+	end
+	return tOut
+end
+# THE NAMING LINT: probe every 0-arity method of the three natural-facing
+# classes and report each one whose observed behavior contradicts its
+# grammatical form. Returns [ [class, name, form, observed], ... ]:
+#   active-form  that only reads      -> flagged (should be a noun/passive)
+#   passive-form that MUTATES         -> flagged (breaks the copy contract)
+
+func StzNamingLint
+	xOut = []
+	xRecs = _StzSemHarvest()
+	nR = Len(xRecs)
+	xArity = []
+	xSeen = []
+	for i = 1 to nR
+		xRec = xRecs[i]
+		tName = xRec[1]
+		tKey = Lower(xRec[6]) + ":" + Lower(tName)
+		if not IsAlpha(tName) or ring_find(xSeen, tKey) > 0
+			loop
+		end
+		xSeen + tKey
+		xForm = _StzFormOf(tName)
+		if xForm[1] != "active" and xForm[1] != "passive"
+			loop
+		end
+		if StzIsTrue(_StzSemOutputish(tName))
+			loop
+		end
+		tOwner = xRec[4]
+		if tOwner = ""
+			tOwner = xRec[6]
+		end
+		vMap = _StzSemArityMapFor(xArity, tOwner)
+		if _StzSemArityLookup(vMap, Lower(tName)) != 0
+			loop
+		end
+		tObs = _StzSemProbeBehavior(xRec[6], tName)
+		if xForm[1] = "active" and tObs = "getter" and
+		   not StzIsTrue(_StzSemVerbHeaded(tName))
+			xOut + [ xRec[6], tName, "active", "getter" ]
+		elseif xForm[1] = "passive" and tObs = "mutator"
+			xOut + [ xRec[6], tName, "passive", "mutator" ]
+		end
+	end
+	return xOut
+end
+	func @StzNamingLint
+		return StzNamingLint()
+	end
+# The lowered method names of a live instance (Ring's methods() is the
+# ground truth of callability).
+
+func _StzSemMethodsOf(poObj)
+	xOut = []
+	try
+		xM = Methods(poObj)
+		nM = Len(xM)
+		for i = 1 to nM
+			xOut + Lower(xM[i])
+		end
+	catch
+	end
+	return xOut
+end
+func _StzSemArityLookup(pxMap, ptName)
+	nN = Len(pxMap)
+	for i = 1 to nN
+		if pxMap[i][1] = ptName
+			return pxMap[i][2]
+		end
+	end
+	return -1
+end
+func StzSemanticLexicon
+
+	if $bStzSemLexiconBuilt
+		return $xStzSemLexicon
+	end
+
+	# grow $vSemanticOperations from the harvest FIRST, so every source
+	# below (and the bags themselves) covers the grown operations too
+	StzGrowSemanticOperations()
+
+	xBags = []
+
+	# -- Source 0: each operation's own method name, camel-split ("MultiplyBy"
+	# -> "multiply by"), so grown verbs are findable by their name words.
+
+	nOps = Len($vSemanticOperations)
+	for i = 1 to nOps
+		xOp = $vSemanticOperations[i]
+		tId = xOp[:semantic_id]
+		if Left(tId, 7) = "METHOD_" and StzIsTrue(HasKey(xOp, :stz_method))
+			_StzSemBagAdd(xBags, tId, Lower(_StzSplitCamel(xOp[:stz_method])))
+		end
+	end
+
+	# -- Source 1: invert the English :semantic_mappings (authoritative seed).
+	# Only action-like IDs take part: resolving an unknown word to an OBJECT_*
+	# or VALUE_INDICATOR could corrupt program structure, so those are excluded.
+
+	nL = Len($vLanguageDefinitions)
+	for i = 1 to nL
+		vLang = $vLanguageDefinitions[i]
+		if vLang[:code] != "en"
+			loop
+		end
+		xMaps = vLang[:semantic_mappings]
+		nM = Len(xMaps)
+		for j = 1 to nM
+			tId = xMaps[j][:semantic]
+			if StzIsTrue(_StzSemIdEligible(tId))
+				_StzSemBagAdd(xBags, tId, xMaps[j][:natural])
+			end
+		end
+	end
+
+	# -- Source 2: the _ActionsXT form glossary (stzNaturalCode.haro). Each
+	# entry lists the FORM FAMILY of one canonical action (active, passive,
+	# interrogative, progressive...) -- fold every form into the action's bag.
+
+	nA = Len($xActionsXT)
+	for i = 1 to nA
+		tId = "METHOD_" + Upper($xActionsXT[i][1])
+		if not StzIsTrue(_StzSemOpKnown(tId))
+			loop
+		end
+		xForms = $xActionsXT[i][2]
+		nF = Len(xForms)
+		for j = 1 to nF
+			_StzSemBagAdd(xBags, tId, Lower(xForms[j]))
+		end
+	end
+
+	# -- Source 3: the #@ aka retrieval tags, harvested from the class sources
+	# by the reflect layer. Each record's aka is folded into the operation of
+	# its form-family BASE (Uppercased / IsUppercased -> METHOD_UPPERCASE),
+	# exactly the _ActionsXT lesson: all forms of one action share the ID.
+
+	xRecs = _StzSemHarvest()
+	nR = Len(xRecs)
+
+	for j = 1 to nR
+		xRec = xRecs[j]
+		if Len(xRec) < 4
+			loop
+		end
+		# only the aka lines that are TAGS (short comma-separated phrases);
+		# the harvest's aka field also carries the description sentence the
+		# self-documentation grind wrote as a second aka line, whose words
+		# tied with the real tags ("for independent caps" took "caps" from
+		# Uppercase) or spread one word over many bags ("mirrored" in six
+		# descriptions answered nothing) -- 2026-11-08
+		tAka = _StzSemAkaTagsOf(xRec[4], xRec[1])
+		if tAka = ""
+			loop
+		end
+		# FORM-SLOTTED folding: a PREDICATE'S aka is predicate-specific
+		# ("is it shouting" asks, it does not mutate) -- fold it into the
+		# record's OWN query operation when grown. Voice-neutral words on
+		# actives/passives keep feeding the family's ACTION (a bare
+		# imperative "Capitals it" should mutate, per the imperative
+		# default of natural narration).
+		xFM = _StzFormOf(xRec[1])
+		if xFM[1] = "predicate" or xFM[1] = "negative"
+			tOwnId = "METHOD_" + Upper(xRec[1])
+			if StzIsTrue(_StzSemOpKnown(tOwnId))
+				_StzSemBagAdd(xBags, tOwnId, tAka)
+				loop
+			end
+		end
+		xCands = _StzSemBaseCands(xRec[1])
+		nC = Len(xCands)
+		for k = 1 to nC
+			tId = "METHOD_" + Upper(xCands[k])
+			if StzIsTrue(_StzSemOpKnown(tId))
+				_StzSemBagAdd(xBags, tId, tAka)
+				exit
+			end
+		end
+	end
+
+	$xStzSemLexicon = xBags
+	$bStzSemLexiconBuilt = true
+	_StzSemSaveCache($nStzSemCacheSig)
+	return $xStzSemLexicon
+end
+	func @StzSemanticLexicon
+		return StzSemanticLexicon()
+	end
+#--- CACHE (grown operations + final lexicon bags) ------------------------
+# Lives in natural/cache/ -- a natural-module artifact travels WITH the
+# module (the natural stack is slated to move into the engine later).
+
+func _StzSemCachePath
+	tB = _StzBaseDir()
+	if tB = ""
+		return ""
+	end
+	tDir = tB + "/natural/cache"
+	try
+		StzMakeDir(tDir)
+	catch
+	end
+	return tDir + "/semantic_ops.stzcache"
+end
+# Signature = combined byte size of the three harvested sources; any edit
+# to them changes the size and forces a rebuild.
+
+func _StzSemCacheSig
+	# starts at the LEXICON VERSION, so a change to how the lexicon is built
+	# rebuilds the cache too (2: aka sentences are no longer harvested)
+	nN = 2
+	xCls = [ "stzString", "stzList", "stzNumber" ]
+	for i = 1 to 3
+		tSrc = _StzResolveSource(xCls[i])
+		if tSrc != "" and FExists(tSrc)
+			nN += Len(Read(tSrc))
+		end
+	end
+	return nN
+end
+func _StzSemLoadCache(nSig)
+	tPath = _StzSemCachePath()
+	if tPath = "" or not FExists(tPath)
+		return 0
+	end
+	tC = Read(tPath)
+	if tC = ""
+		return 0
+	end
+	xLines = Str2List(tC)
+	if Len(xLines) < 1
+		return 0
+	end
+	tSig = Trim(xLines[1])
+	if Len(tSig) < 6 or Left(tSig, 5) != "SIG5 "
+		return 0
+	end
+	if Number(StzMidToEnd(tSig, 6)) != nSig
+		return 0
+	end
+	xBags = []
+	nNl = Len(xLines)
+	for i = 2 to nNl
+		xLn = xLines[i]
+		if Trim(xLn) = ""
+			loop
+		end
+		xP = _StzSplitOnChar(xLn, Char(1))
+		if xP[1] = "OP" and Len(xP) >= 7
+			xOp = []
+			xOp + [ "semantic_id", xP[2] ]
+			xOp + [ "stz_method", xP[3] ]
+			xOp + [ "stz_signature", xP[4] ]
+			xOp + [ "applies_to", _StzSplitOnChar(xP[5], ";") ]
+			nAr = Number(xP[6])
+			if nAr > 0
+				xOp + [ "requires_params", nAr ]
+			end
+			xOp + [ "kind", xP[7] ]
+			xOp + [ "grown", 1 ]
+			$vSemanticOperations + xOp
+			$vStzSemOpIds + xP[2]
+		elseif xP[1] = "LX" and Len(xP) >= 3
+			xBags + [ xP[2], xP[3] ]
+		end
+	end
+	if Len(xBags) = 0
+		return 0
+	end
+	$xStzSemLexicon = xBags
+	$bStzSemLexiconBuilt = true
+	return 1
+end
+func _StzSemSaveCache(nSig)
+	tPath = _StzSemCachePath()
+	if tPath = ""
+		return
+	end
+	tC = "SIG5 " + String(nSig) + Char(10)
+	nOps = Len($vSemanticOperations)
+	for i = 1 to nOps
+		xOp = $vSemanticOperations[i]
+		if not StzIsTrue(HasKey(xOp, :grown))
+			loop
+		end
+		nAr = 0
+		if StzIsTrue(HasKey(xOp, :requires_params))
+			nAr = xOp[:requires_params]
+		end
+		tKind = "action"
+		if StzIsTrue(HasKey(xOp, :kind))
+			tKind = xOp[:kind]
+		end
+		xTo = xOp[:applies_to]
+		tTo = ""
+		nTo = Len(xTo)
+		for k = 1 to nTo
+			tTo += String(xTo[k])
+			if k < nTo
+				tTo += ";"
+			end
+		end
+		tC += "OP" + Char(1) + xOp[:semantic_id] + Char(1) +
+		       xOp[:stz_method] + Char(1) + xOp[:stz_signature] + Char(1) +
+		       tTo + Char(1) + String(nAr) + Char(1) + tKind + Char(10)
+	end
+	nB = Len($xStzSemLexicon)
+	for i = 1 to nB
+		tBag = StzReplace($xStzSemLexicon[i][2], Char(10), " ")
+		tC += "LX" + Char(1) + $xStzSemLexicon[i][1] + Char(1) + tBag + Char(10)
+	end
+	try
+		Write(tPath, tC)
+	catch
+	end
+end
+#--- ENGLISH NUMBER MORPHOLOGY (verified, like the Arabic strips) ----------
+# Singular()/Plural() are rule engines and can misfire ("uses" -> "us");
+# every wiring below is VERIFIED -- a transformed word only counts when the
+# RESULT resolves against the lexicon/dictionary, so a wrong transform is
+# harmless. This is the Arabic verified-strip principle applied to English
+# plurals AND third-person -s ("creates", "removes").
+
+func _StzSemEnNumberVariants(pxWord)
+	xOut = []
+	if not IsString(pxWord) or pxWord = ""
+		return xOut
+	end
+	# pure-letter words only: junk tokens skip the regex machinery.
+	# (isalpha() -- NO char-index loop here: per-char indexing in a hot
+	# path is the documented Ring VM-corruption trap.)
+	if not IsAlpha(pxWord)
+		return xOut
+	end
+	# memo: Plural()/Singular() spin regex objects -- once per word, ever
+	nM = Len($vStzSemVariantMemo)
+	for i = 1 to nM
+		if $vStzSemVariantMemo[i][1] = pxWord
+			return $vStzSemVariantMemo[i][2]
+		end
+	end
+	nN = Len(pxWord)
+	# plain de-inflection candidates FIRST: third-person verbs need a bare
+	# -s / -es / -ies strip ("uppercases" -> "uppercase"); the noun engines
+	# below would mangle them ("removes" -> "remof" via the -ves rule).
+	# Over-generation is safe -- every candidate is verified by the caller.
+	vCand = []
+	if Right(pxWord, 3) = "ies" and nN >= 5
+		vCand + ( Left(pxWord, nN - 3) + "y" )
+	end
+	if Right(pxWord, 2) = "es" and nN >= 5
+		vCand + Left(pxWord, nN - 2)
+	end
+	if Right(pxWord, 1) = "s" and nN >= 4
+		vCand + Left(pxWord, nN - 1)
+	end
+	vCand + Singular(pxWord)
+	vCand + Plural(pxWord)
+	nC = Len(vCand)
+	for i = 1 to nC
+		xC2 = vCand[i]
+		if xC2 != pxWord and StzLen(xC2) >= 3 and ring_find(xOut, xC2) = 0
+			xOut + xC2
+		end
+	end
+	$vStzSemVariantMemo + [ pxWord, xOut ]
+	return xOut
+end
+# All the number-variant JOINS of a phrase window, ordered by how many
+# positions changed (fewest first; the unchanged join is the caller's
+# base case and is excluded). Powers "removes its duplicate" ->
+# "removeduplicates": each position may independently need its -s toggled.
+
+func _StzSemEnJoinVariants(pxWords, xN)
+	xN = Integer(xN)
+	vOpts = []
+	for i = 1 to xN
+		xO = [ pxWords[i] ]
+		xV = _StzSemEnNumberVariants(pxWords[i])
+		nV = Len(xV)
+		for j = 1 to nV
+			xO + xV[j]
+		end
+		vOpts + xO
+	end
+	# odometer over the option lists; collect [ nChanges, join, shown ]
+	xIdx = []
+	for i = 1 to xN
+		xIdx + 1
+	end
+	xAll = []
+	while true
+		# advance the odometer FIRST, so the all-as-is combo (the
+		# caller's base case) is never emitted
+		xK = xN
+		while xK >= 1
+			if xIdx[xK] < Len(vOpts[xK])
+				xIdx[xK] = xIdx[xK] + 1
+				exit
+			else
+				xIdx[xK] = 1
+				xK--
+			end
+		end
+		if xK < 1
+			exit
+		end
+		nCh = 0
+		tJoinV = ""
+		tShownV = ""
+		for i = 1 to xN
+			if xIdx[i] > 1
+				nCh++
+			end
+			tJoinV += vOpts[i][xIdx[i]]
+			tShownV += vOpts[i][xIdx[i]]
+			if i < xN
+				tShownV += " "
+			end
+		end
+		xAll + [ nCh, tJoinV, tShownV ]
+	end
+	xAll = SortListsOn(xAll, 1)
+	xOut = []
+	nA = Len(xAll)
+	for i = 1 to nA
+		xOut + [ xAll[i][2], xAll[i][3] ]
+	end
+	return xOut
+end
+# A type WORD in any number ("string", "strings", "Texts") -> the stz class
+# name ("stzString"), or "" when unknown. The old pluraltostztype idea done
+# right: dictionary-verified, morphology-tolerant, and OUTSIDE the sentence
+# grammar (so "a list of strings" can never have its creation type hijacked).
+
+func StzTypeFromWord(pxWord)
+	if not IsString(pxWord)
+		return ""
+	end
+	xW = StzLower(Trim(pxWord))
+	if xW = ""
+		return ""
+	end
+	vTry = [ xW ]
+	xVar = _StzSemEnNumberVariants(xW)
+	nV = Len(xVar)
+	for i = 1 to nV
+		vTry + xVar[i]
+	end
+	nL = Len($vLanguageDefinitions)
+	for i = 1 to nL
+		if StzLower($vLanguageDefinitions[i][:code]) != "en"
+			loop
+		end
+		xM = $vLanguageDefinitions[i][:semantic_mappings]
+		nM = Len(xM)
+		nT = Len(vTry)
+		for j = 1 to nT
+			for k = 1 to nM
+				if xM[k][:natural] = vTry[j]
+					tSem = xM[k][:semantic]
+					if tSem = "OBJECT_STRING"
+						return "stzString"
+					elseif tSem = "OBJECT_LIST"
+						return "stzList"
+					elseif tSem = "OBJECT_NUMBER"
+						return "stzNumber"
+					end
+				end
+			end
+		end
+		exit
+	end
+	return ""
+end
+	func @StzTypeFromWord(pxWord)
+		return StzTypeFromWord(pxWord)
+	end
+# Resolve one natural word (or short phrase) to a canonical semantic ID.
+# Returns "" when nothing wins CLEARLY -- ambiguity must degrade to a
+# literal, never to a guessed action.
+
+func StzResolveSemantic(pxWord)
+
+	if not IsString(pxWord)
+		return ""
+	end
+
+	xTW = Lower(Trim(pxWord))
+
+	if StzLen(xTW) < 3
+		return ""
+	end
+
+	# @define / recall@ markers stay dictionary-only
+	if Left(xTW, 1) = "@" or Right(xTW, 1) = "@"
+		return ""
+	end
+
+	# memo (failures included, so repeated unknowns cost nothing)
+	nMemo = Len($vStzSemResolveMemo)
+	for i = 1 to nMemo
+		if $vStzSemResolveMemo[i][1] = xTW
+			return $vStzSemResolveMemo[i][2]
+		end
+	end
+
+	xLex = StzSemanticLexicon()
+	nLex = Len(xLex)
+	if nLex = 0
+		return ""
+	end
+
+	# -- Exact pass: the word IS an operation's method name. Deterministic
+	# and immune to score ties, however large the grown lexicon gets.
+	nEx = Len($vStzSemExactNames)
+	for i = 1 to nEx
+		if $vStzSemExactNames[i][1] = xTW
+			tId = $vStzSemExactNames[i][2]
+			$vStzSemResolveMemo + [ xTW, tId ]
+			return tId
+		end
+	end
+
+	# -- Exact pass on en number variants: "contain" -> "contains" is
+	# DETERMINISTIC and must run BEFORE any scoring -- "contain" appears as
+	# a bag token of DoesNotContain, so letting IDF see it first would
+	# INVERT the meaning. (Variants are verified: only an exact hit counts.)
+	xVarE = _StzSemEnNumberVariants(xTW)
+	nVE = Len(xVarE)
+	for iVE = 1 to nVE
+		for i = 1 to nEx
+			if $vStzSemExactNames[i][1] = xVarE[iVE]
+				tId = $vStzSemExactNames[i][2]
+				$vStzSemResolveMemo + [ xTW, tId ]
+				return tId
+			end
+		end
+	end
+
+	vTexts = []
+	for i = 1 to nLex
+		vTexts + xLex[i][2]
+	end
+
+	# -- Lexical pass: IDF scoring over the merged bags (deterministic).
+	xScores = _StzLexScoreAllIdf(xTW, vTexts)
+	nBest = 0.0f
+	nSecond = 0.0f
+	nBestIdx = 0
+	nS = Len(xScores)
+	for i = 1 to nS
+		xN = xScores[i][2]
+		if xN > nBest
+			nSecond = nBest
+			nBest = xN
+			nBestIdx = xScores[i][1]
+		elseif xN > nSecond
+			nSecond = xN
+		end
+	end
+
+	tResolved = ""
+	if nBest > 0.0f and (nBest - nSecond) > 0.002f
+		# clear unique winner (the 0.002f margin absorbs the scorer's
+		# tiny shorter-document bonus, which must never decide meaning)
+		tResolved = xLex[nBestIdx][1]
+	elseif nBest > 0.0f
+		# FORM-SLOT tie-break: voice-neutral operation words now live in
+		# BOTH the action's bag and its predicate/passive twin's. On a
+		# (near-)tie, the IMPERATIVE DEFAULT of narration decides: if
+		# exactly ONE of the tied bags is an ACTION, take it
+		# ("capitals" mutates; predicate-specific "shouting" stays
+		# unique and never reaches this branch).
+		xTied = []
+		for i = 1 to nS
+			if xScores[i][2] >= (nBest - 0.002f)
+				xTied + xLex[xScores[i][1]][1]
+			end
+		end
+		tAct = ""
+		nActs = 0
+		nT = Len(xTied)
+		for i = 1 to nT
+			if _StzSemKindOf(xTied[i]) = "action"
+				nActs++
+				tAct = xTied[i]
+			end
+		end
+		if nActs = 1
+			tResolved = tAct
+		end
+	end
+
+	# -- Morphology retry (en): number / third-person -s, VERIFIED -- the
+	# variant only counts if it itself resolves lexically. The guard stops
+	# singular<->plural ping-pong recursion.
+	if tResolved = "" and $bStzSemMorphRetry = false
+		$bStzSemMorphRetry = true
+		if not StzIsTrue(StzFindFirst(" ", xTW))
+			xVarW = _StzSemEnNumberVariants(xTW)
+			nVW = Len(xVarW)
+			for iVW = 1 to nVW
+				tTryW = StzResolveSemantic(xVarW[iVW])
+				if tTryW != ""
+					tResolved = tTryW
+					exit
+				end
+			end
+		else
+			# short phrase: toggle the trailing head noun only
+			xParts = StzSplit(xTW, " ")
+			nP = Len(xParts)
+			if nP >= 2
+				xVarW = _StzSemEnNumberVariants(xParts[nP])
+				nVW = Len(xVarW)
+				for iVW = 1 to nVW
+					tLead = ""
+					for iJW = 1 to nP - 1
+						tLead += String(xParts[iJW]) + " "
+					end
+					tTryW = StzResolveSemantic(tLead + xVarW[iVW])
+					if tTryW != ""
+						tResolved = tTryW
+						exit
+					end
+				end
+			end
+		end
+		$bStzSemMorphRetry = false
+	end
+
+	# -- Neural rescue: only when lexical found nothing and a model is loaded.
+	# Catches paraphrases sharing no surface token ("curved" -> rounded).
+	if tResolved = "" and StzHasNeuralModel()
+		nBest = 0.0f
+		nSecond = 0.0f
+		nBestIdx = 0
+		for i = 1 to nLex
+			xN = StzSemanticSimilarity(xTW, xLex[i][2])
+			if xN > nBest
+				nSecond = nBest
+				nBest = xN
+				nBestIdx = i
+			elseif xN > nSecond
+				nSecond = xN
+			end
+		end
+		if nBest >= 0.55f and (nBest - nSecond) >= 0.05f
+			tResolved = xLex[nBestIdx][1]
+		end
+	end
+
+	$vStzSemResolveMemo + [ xTW, tResolved ]
+	return tResolved
+end
+	func @StzResolveSemantic(pxWord)
+		return StzResolveSemantic(pxWord)
+	end
+#--- MULTILINGUAL PACKS ----------------------------------------------------
+# A language pack is a DATA block keyed by the SAME semantic IDs as English:
+# one semantic core, many linguistic skins (the stzNatural design promise).
+# Registering a pack feeds three layers at once:
+#   1. $vLanguageDefinitions (ToSemantic: exact dictionary words)
+#   2. a per-language EXACT-PHRASE map (multi-word naturalness --
+#      "enlève les doublons" / "أزل التكرارات" -> METHOD_REMOVEDUPLICATES)
+#   3. per-language word BAGS (single-word fallback -- "doublons" alone)
+# Because the map is ID-keyed, packs cover GROWN operations for free.
+# ($vStzSemLangLex is declared with the top-of-file globals.)
+
+# Register (or replace) a natural language at devtime OR runtime.
+# aDef = [ :code, :name, :script, :ignored_words, :semantic_mappings,
+#          :phrases = [ [ :semantic = ID, :words = "phrase, phrase, ..." ], ... ] ]
+
+func StzAddNaturalLanguage(xDef)
+
+	if not ( IsList(xDef) and StzIsTrue(HasKey(xDef, :code)) and StzIsTrue(HasKey(xDef, :name)) )
+		StzRaise("Incorrect param! xDef must be a language definition with at least :code and :name.")
+	end
+	tCode = StzLower(xDef[:code])
+
+	# upsert into the dictionary-side definitions
+	bDone = false
+	nL = Len($vLanguageDefinitions)
+	for i = 1 to nL
+		if StzLower($vLanguageDefinitions[i][:code]) = tCode
+			$vLanguageDefinitions[i] = xDef
+			bDone = true
+			exit
+		end
+	end
+	if not bDone
+		$vLanguageDefinitions + xDef
+	end
+
+	# build the resolver-side lexicon from :phrases
+	xIgn = []
+	if StzIsTrue(HasKey(xDef, :ignored_words))
+		xI = xDef[:ignored_words]
+		nI = Len(xI)
+		for i = 1 to nI
+			xIgn + StzLower(xI[i])
+		end
+	end
+
+	# MORPHOLOGY (optional): languages where articles attach as prefixes
+	# (Arabic al-, French l'/d') and pronouns attach as suffixes (Arabic
+	# -ha/-hu). Tokens are CANONICALIZED (affixes stripped) on BOTH the
+	# registration side and the query side, so the writer may say
+	# "remove-its-duplicates" as ONE inflected word and still match.
+	xArt = []
+	if StzIsTrue(HasKey(xDef, :prefix_articles))
+		xArt = xDef[:prefix_articles]
+	end
+	xSuf = []
+	if StzIsTrue(HasKey(xDef, :suffix_pronouns))
+		xSuf = xDef[:suffix_pronouns]
+	end
+	# attached conjunctions (Arabic wa-/fa- glue to the NEXT word:
+	# "wa-iqlib-ha") -- stripped before the article
+	xConj = []
+	if StzIsTrue(HasKey(xDef, :prefix_conjunctions))
+		xConj = xDef[:prefix_conjunctions]
+	end
+	# attached prepositions (Arabic bi-/li- fuse with their noun:
+	# "bi-al-takrarat"). RISKY affixes: many words legitimately start
+	# with these letters, so they are stripped ONLY on the verified
+	# path (construct-and-verify: the remaining base must be a word
+	# the language already knows).
+	xPrep = []
+	if StzIsTrue(HasKey(xDef, :prefix_prepositions))
+		xPrep = xDef[:prefix_prepositions]
+	end
+	# marks deleted ANYWHERE in a token before matching: Arabic tashkeel
+	# (tanween, fatha, shadda, ...) and the tatweel stretch character --
+	# writers use them freely ("qa'imatan" with tanween, "bi--" stretched)
+	vMarks = []
+	if StzIsTrue(HasKey(xDef, :strip_marks))
+		vMarks = xDef[:strip_marks]
+	end
+
+	xBags = []
+	xExact = []
+	if StzIsTrue(HasKey(xDef, :phrases))
+		xPh = xDef[:phrases]
+		nP = Len(xPh)
+		for i = 1 to nP
+			tId = xPh[i][:semantic]
+			xVars = _StzSplitOnChar(xPh[i][:words], ",")
+			nV = Len(xVars)
+			for j = 1 to nV
+				xTok = _StzSemLangTokens(xVars[j], xIgn, xArt, xSuf, xConj, vMarks)
+				if Len(xTok) = 0
+					loop
+				end
+				tJoin = ""
+				tBag = ""
+				nT = Len(xTok)
+				for k = 1 to nT
+					tJoin += String(xTok[k])
+					tBag += String(xTok[k])
+					if k < nT
+						tBag += " "
+					end
+				end
+				_StzSemLangExactAdd(xExact, tJoin, tId)
+				_StzSemBagAdd(xBags, tId, tBag)
+			end
+		end
+	end
+
+	# KNOWN BASES: every canonical word this language recognizes --
+	# mapping words, exact-phrase keys, bag tokens. The verified affix
+	# stripper only accepts a strip chain that lands on one of these.
+	xKnown = []
+	if StzIsTrue(HasKey(xDef, :semantic_mappings))
+		xM = xDef[:semantic_mappings]
+		nM = Len(xM)
+		for i = 1 to nM
+			xTW = _StzSemLangNorm(StzLower(xM[i][:natural]), vMarks)
+			xTW = _StzSemLangCanon(xTW, xArt, xSuf, xConj)
+			if xTW != "" and ring_find(xKnown, xTW) = 0
+				xKnown + xTW
+			end
+		end
+	end
+	nE = Len(xExact)
+	for i = 1 to nE
+		if ring_find(xKnown, xExact[i][1]) = 0
+			xKnown + xExact[i][1]
+		end
+	end
+	nB = Len(xBags)
+	for i = 1 to nB
+		xTk = _StzSplitOnChar(xBags[i][2], " ")
+		nT = Len(xTk)
+		for j = 1 to nT
+			if xTk[j] != "" and ring_find(xKnown, xTk[j]) = 0
+				xKnown + xTk[j]
+			end
+		end
+	end
+
+	# upsert the language lexicon (morphology kept for query-side canon)
+	xEntry = [ tCode, xBags, xExact, xArt, xSuf, xConj, vMarks,
+	             xPrep, xKnown ]
+	bDone = false
+	nX = Len($vStzSemLangLex)
+	for i = 1 to nX
+		if $vStzSemLangLex[i][1] = tCode
+			$vStzSemLangLex[i] = xEntry
+			bDone = true
+			exit
+		end
+	end
+	if not bDone
+		$vStzSemLangLex + xEntry
+	end
+	return 1
+end
+	func @StzAddNaturalLanguage(xDef)
+		return StzAddNaturalLanguage(xDef)
+	end
+func StzHasLanguagePack(ptLang)
+	xC = StzLower(ptLang)
+	nN = Len($vStzSemLangLex)
+	for i = 1 to nN
+		if $vStzSemLangLex[i][1] = xC
+			return 1
+		end
+	end
+	return 0
+end
+	func @StzHasLanguagePack(ptLang)
+		return StzHasLanguagePack(ptLang)
+	end
+func StzNaturalLanguages
+	xOut = []
+	nN = Len($vLanguageDefinitions)
+	for i = 1 to nN
+		xOut + $vLanguageDefinitions[i][:code]
+	end
+	return xOut
+end
+	func @StzNaturalLanguages
+		return StzNaturalLanguages()
+	end
+# Language-aware resolution: English uses the full unified lexicon
+# (dictionary + _ActionsXT + aka + grown names); pack languages use their
+# registered exact map + word-membership over the pack bags. Deterministic
+# and script-agnostic (plain token equality -- no stemming assumptions).
+
+func StzResolveSemanticInLang(ptLang, pxWord)
+
+	tLang = StzLower(ptLang)
+	if tLang = "en"
+		return StzResolveSemantic(pxWord)
+	end
+	xLex = _StzSemLangEntry(tLang)
+	if Len(xLex) = 0 or not IsString(pxWord)
+		return ""
+	end
+	xW = StzLower(Trim(pxWord))
+	if StzLen(xW) < 2
+		return ""
+	end
+
+	# canonical form: marks deleted, then VERIFIED affix stripping (any
+	# chain landing on a known base -- wa+bi+al+word), falling back to
+	# the one-shot canon
+	xW = _StzSemLangNorm(xW, xLex[7])
+	tV = _StzSemLangCanonVerified(xW, xLex)
+	if tV != ""
+		xW = tV
+	else
+		xW = _StzSemLangCanon(xW, xLex[4], xLex[5], xLex[6])
+	end
+
+	# the language's own DICTIONARY, consulted with the canonical form:
+	# a pronoun-suffixed dictionary verb resolves without any pack phrase
+	# (action-like ids only -- structural ids stay dictionary-exact)
+	tId = _StzSemLangMappingGet(tLang, xW, xLex)
+	if tId != ""
+		StzGrowSemanticOperations()
+		return tId
+	end
+
+	# exact single-word / joined-phrase hit
+	tId = _StzSemLangExactGet(xLex[3], xW)
+	if tId != ""
+		# a pack can target a GROWN id -- make sure the operations
+		# table is grown before codegen looks the id up
+		StzGrowSemanticOperations()
+		return tId
+	end
+
+	# ONE RANKER FOR ALL LANGUAGES: the same IDF discipline English gets,
+	# over the pack bags (Unicode-safe: bags are pre-tokenized on spaces),
+	# with the strict unique-winner rule
+	tId = _StzSemLangIdfBest([ xW ], xLex[2])
+	if tId != ""
+		StzGrowSemanticOperations()
+		return tId
+	end
+
+	# neural rescue, exactly as English enjoys it: only when the lexical
+	# passes found nothing and a model is loaded
+	if StzHasNeuralModel()
+		xBags = xLex[2]
+		nB = Len(xBags)
+		nBest = 0.0f
+		nSecond = 0.0f
+		nBestIdx = 0
+		for i = 1 to nB
+			xN = StzSemanticSimilarity(xW, xBags[i][2])
+			if xN > nBest
+				nSecond = nBest
+				nBest = xN
+				nBestIdx = i
+			elseif xN > nSecond
+				nSecond = xN
+			end
+		end
+		if nBest >= 0.55f and (nBest - nSecond) >= 0.05f
+			StzGrowSemanticOperations()
+			return xBags[nBestIdx][1]
+		end
+	end
+	return ""
+end
+	func @StzResolveSemanticInLang(ptLang, pxWord)
+		return StzResolveSemanticInLang(ptLang, pxWord)
+	end
+# Exact joined-phrase lookup, language-aware (used by phrase resolution).
+
+func StzSemanticExactIdInLang(ptLang, pxJoined)
+	tLang = StzLower(ptLang)
+	if tLang = "en"
+		return StzSemanticExactId(pxJoined)
+	end
+	xLex = _StzSemLangEntry(tLang)
+	if Len(xLex) = 0
+		return ""
+	end
+	tId = _StzSemLangExactGet(xLex[3], StzLower(Trim(pxJoined)))
+	if tId != ""
+		# grown ids need the grown operations table at codegen time
+		StzGrowSemanticOperations()
+	end
+	return tId
+end
+	func @StzSemanticExactIdInLang(ptLang, pxJoined)
+		return StzSemanticExactIdInLang(ptLang, pxJoined)
+	end
+# Scored phrase resolution for pack languages: when no exact join matched,
+# the same IDF discipline decides -- rare pack words carry the phrase
+# ("vire les doublons": the unlisted verb contributes nothing, the rare
+# 'doublons' decides). Strict unique winner, action ids by construction.
+# acWords arrive already canonicalized by the engine.
+
+func StzResolveSemanticPhraseInLang(ptLang, pxWords)
+	tLang = StzLower(ptLang)
+	if tLang = "en"
+		return ""
+	end
+	xLex = _StzSemLangEntry(tLang)
+	if Len(xLex) = 0
+		return ""
+	end
+	tId = _StzSemLangIdfBest(pxWords, xLex[2])
+	if tId != ""
+		StzGrowSemanticOperations()
+	end
+	return tId
+end
+	func @StzResolveSemanticPhraseInLang(ptLang, pxWords)
+		return StzResolveSemanticPhraseInLang(ptLang, pxWords)
+	end
+# IDF over the pack bags, Unicode-safe (bags are pre-tokenized on spaces).
+# Score of a bag = sum of idf of the query words it contains; smoothed
+# idf = 1 + ln(nBags / df)-ish via 1/(df). Strict unique winner or "".
+
+func _StzSemLangIdfBest(pxWords, pxBags)
+	nB = Len(pxBags)
+	nW = Len(pxWords)
+	if nB = 0 or nW = 0
+		return ""
+	end
+	# tokenize bags once
+	xTok = []
+	for i = 1 to nB
+		xTok + _StzSplitOnChar(pxBags[i][2], " ")
+	end
+	# document frequency per query word
+	xDf = []
+	for j = 1 to nW
+		nDf = 0
+		for i = 1 to nB
+			if ring_find(xTok[i], pxWords[j]) > 0
+				nDf++
+			end
+		end
+		xDf + nDf
+	end
+	# score bags
+	nBest = 0.0f
+	nSecond = 0.0f
+	nBestIdx = 0
+	for i = 1 to nB
+		nScore = 0.0f
+		for j = 1 to nW
+			if xDf[j] > 0 and ring_find(xTok[i], pxWords[j]) > 0
+				nScore += (1.0f / Float(xDf[j]))
+			end
+		end
+		if nScore > nBest
+			nSecond = nBest
+			nBest = nScore
+			nBestIdx = i
+		elseif nScore > nSecond
+			nSecond = nScore
+		end
+	end
+	if nBest > 0.0f and nBest > nSecond
+		return pxBags[nBestIdx][1]
+	end
+	return ""
+end
+#--- NATURAL PLANS ----------------------------------------------------------
+# An INTENT becomes EXECUTABLE NATURAL CODE. Natural code is the library's
+# first-class data medium, so the reflect layer answers "how do I do X?"
+# with a runnable narration: a Create line for the live object, then the
+# intent's steps split on their connectors. Each step is spoken in the
+# same language the intent used -- the unified lexicon resolves it.
+
+func StzNaturalPlanFor(pxIntent, pxTypeWord, pxValue)
+	if not ( IsString(pxIntent) and IsString(pxTypeWord) )
+		StzRaise("Incorrect params! pcIntent and pcTypeWord must be strings.")
+	end
+	# connector normalization -> single "then" separators
+	tI = " " + Trim(pxIntent) + " "
+	tI = StzReplace(tI, " and then ", " then ")
+	tI = StzReplace(tI, ", then ", " then ")
+	tI = StzReplace(tI, "; ", " then ")
+	tI = StzReplace(tI, ", ", " then ")
+	xSteps = _StzSemSplitOnWord(tI, "then")
+	tPlan = "Create a " + pxTypeWord + " with " + _StzSemValueLiteral(pxValue)
+	nN = Len(xSteps)
+	for i = 1 to nN
+		tS = Trim(xSteps[i])
+		if tS != ""
+			tPlan += Char(10) + tS
+		end
+	end
+	return tPlan
+end
+	func @StzNaturalPlanFor(pxIntent, ptTypeWord, pxValue)
+		return StzNaturalPlanFor(pxIntent, ptTypeWord, pxValue)
+	end
+func _StzSemValueLiteral(pxValue)
+	pxValue = _StzYesAsNumber(pxValue)
+	if IsString(pxValue)
+		if StzFindFirst("'", pxValue) > 0
+			return '"' + pxValue + '"'
+		end
+		return "'" + pxValue + "'"
+	elseif IsNumber(pxValue)
+		return StzRoundText(pxValue)
+	elseif IsList(pxValue)
+		return @@(pxValue)
+	end
+	return "''"
+end
+# split a padded string on a whole WORD (space-bounded), keeping the pieces
+
+func _StzSemSplitOnWord(ptStr, ptWord)
+	xParts = _StzSplitOnChar(StzReplace(ptStr, " " + ptWord + " ", Char(1)), Char(1))
+	return xParts
+end
+#--- UNDERSTANDABILITY FEEDBACK --------------------------------------------
+# A natural system's flexibility is measured by how it behaves when it does
+# NOT understand: report the word, and suggest the nearest known one.
+
+# The suggestion vocabulary of a language: dictionary words + exact-phrase
+# keys (+ bag tokens for packs). English uses its dictionary + operation
+# method names.
+
+func StzSemVocabulary(ptLang)
+	tLang = StzLower(ptLang)
+	xOut = []
+	if tLang = "en"
+		StzSemanticLexicon()
+		nN = Len($vStzSemExactNames)
+		for i = 1 to nN
+			xOut + $vStzSemExactNames[i][1]
+		end
+	else
+		xLex = _StzSemLangEntry(tLang)
+		if Len(xLex) > 0
+			xOut = _StzSemCopyList(xLex[9])   # known bases
+		end
+	end
+	# the language's dictionary words, both cases
+	nN = Len($vLanguageDefinitions)
+	for i = 1 to nN
+		xDef = $vLanguageDefinitions[i]
+		if StzLower(xDef[:code]) != tLang or not StzIsTrue(HasKey(xDef, :semantic_mappings))
+			loop
+		end
+		xM = xDef[:semantic_mappings]
+		nM = Len(xM)
+		for j = 1 to nM
+			xTW = StzLower(xM[j][:natural])
+			if ring_find(xOut, xTW) = 0
+				xOut + xTW
+			end
+		end
+	end
+	return xOut
+end
+	func @StzSemVocabulary(ptLang)
+		return StzSemVocabulary(ptLang)
+	end
+func _StzSemCopyList(pxList)
+	xOut = []
+	nN = Len(pxList)
+	for i = 1 to nN
+		xOut + pxList[i]
+	end
+	return xOut
+end
+# Nearest known word by edit distance (<= 2 for ASCII words, <= 4 for
+# multibyte scripts where one letter = two bytes). Length + boundary-byte
+# prefilters keep the DP off nearly all candidates.
+
+func StzSuggestWord(ptLang, pxWord)
+	xW = StzLower(Trim(pxWord))
+	nW = Len(xW)
+	if nW < 3
+		return ""
+	end
+	nMax = 2
+	for i = 1 to nW
+		if Ascii(xW[i]) > 127
+			nMax = 4
+			exit
+		end
+	end
+	xVoc = StzSemVocabulary(ptLang)
+	nN = Len(xVoc)
+	tBest = ""
+	nBest = nMax + 1
+	for i = 1 to nN
+		tC = xVoc[i]
+		nC = Len(tC)
+		if tC = xW
+			loop
+		end
+		# prefilters: length window, then a shared boundary byte
+		if nC - nW > nMax or nW - nC > nMax
+			loop
+		end
+		if Left(tC, 1) != Left(xW, 1) and Right(tC, 1) != Right(xW, 1)
+			loop
+		end
+		nD = _StzSemEditDistance(xW, tC, nBest - 1)
+		if nD >= 0 and nD < nBest
+			nBest = nD
+			tBest = tC
+			if nBest <= 1
+				exit
+			end
+		end
+	end
+	return tBest
+end
+	func @StzSuggestWord(ptLang, pxWord)
+		return StzSuggestWord(ptLang, pxWord)
+	end
+# Byte-level Levenshtein with a cutoff: returns the distance, or -1 when
+# it exceeds pnCut (lets the caller skip hopeless candidates fast).
+
+func _StzSemEditDistance(ptA, ptB, pnCut)
+	pnCut = Integer(pnCut)
+	nA = Len(ptA)
+	nB = Len(ptB)
+	xPrev = []
+	for j = 0 to nB
+		xPrev + j
+	end
+	for i = 1 to nA
+		xCur = [ i ]
+		nMin = i
+		for j = 1 to nB
+			nCost = 1
+			if ptA[i] = ptB[j]
+				nCost = 0
+			end
+			nV = xPrev[j + 1] + 1          # deletion
+			nV2 = xCur[j] + 1              # insertion
+			if nV2 < nV nV = nV2 end
+			nV2 = xPrev[j] + nCost       # substitution
+			if nV2 < nV nV = nV2 end
+			xCur + nV
+			if nV < nMin nMin = nV end
+		end
+		if nMin > pnCut
+			return -1
+		end
+		xPrev = xCur
+	end
+	if xPrev[nB + 1] > pnCut
+		return -1
+	end
+	return xPrev[nB + 1]
+end
+#--- multilingual private helpers
+
+func _StzSemLangEntry(ptCode)
+	nN = Len($vStzSemLangLex)
+	for i = 1 to nN
+		if $vStzSemLangLex[i][1] = ptCode
+			return $vStzSemLangLex[i]
+		end
+	end
+	return []
+end
+# Content tokens of a pack phrase: lowered, marks stripped, this
+# language's ignored words dropped, then CANONICALIZED (attached
+# conjunction, article and pronoun suffix stripped). Script-agnostic.
+
+func _StzSemLangTokens(pxPhrase, pxIgnored, pxArticles, pxSuffixes, pxConjunctions, pxMarks)
+	xRaw = _StzSplitOnChar(Trim(pxPhrase), " ")
+	xOut = []
+	nN = Len(xRaw)
+	for i = 1 to nN
+		xW = _StzSemLangNorm(StzLower(Trim(xRaw[i])), pxMarks)
+		if xW = "" or ring_find(pxIgnored, xW) > 0
+			loop
+		end
+		xOut + _StzSemLangCanon(xW, pxArticles, pxSuffixes, pxConjunctions)
+	end
+	return xOut
+end
+# Delete the language's marks (diacritics, tatweel) ANYWHERE in a token.
+
+func _StzSemLangNorm(ptWord, pxMarks)
+	xW = ptWord
+	nN = Len(pxMarks)
+	for i = 1 to nN
+		xW = StzReplace(xW, pxMarks[i], "")
+	end
+	return xW
+end
+# The canonical (affix-free) form of a token: one attached ARTICLE prefix
+# (Arabic al-, French l'/d') and one PRONOUN suffix (Arabic -ha/-hu/-hum)
+# stripped, codepoint-safe, only while the remainder keeps >= 2 codepoints.
+# Applied identically at registration AND query time, so both sides always
+# meet on the same form.
+
+# NB: deliberately BYTE-based (Ring's left/right/len): an affix is stripped
+# only after an exact whole-affix byte match, which is UTF-8-safe -- while
+# StzLeft/StzRight take BYTE counts although StzLen counts codepoints, so
+# mixing them corrupts multibyte words (the trap this replaces). The >= 2
+# remainder guard counts CODEPOINTS (StzLen) so it means two real letters.
+
+func _StzSemLangCanon(ptWord, pxArticles, pxSuffixes, pxConjunctions)
+	# attached conjunction first (wa-al-takrarat -> al-takrarat), then
+	# the article, then the pronoun suffix
+	xW = _StzSemStripPrefix(ptWord, pxConjunctions)
+	xW = _StzSemStripPrefix(xW, pxArticles)
+	nN = Len(pxSuffixes)
+	for i = 1 to nN
+		tS = pxSuffixes[i]
+		nS = Len(tS)
+		if Len(xW) > nS and Right(xW, nS) = tS
+			tRest = Left(xW, Len(xW) - nS)
+			if StzLen(tRest) >= 2
+				xW = tRest
+				exit
+			end
+		end
+	end
+	return xW
+end
+func _StzSemStripPrefix(ptWord, pxPrefixes)
+	xW = ptWord
+	nN = Len(pxPrefixes)
+	for i = 1 to nN
+		tA = pxPrefixes[i]
+		nA = Len(tA)
+		if Len(xW) > nA and Left(xW, nA) = tA
+			tRest = Right(xW, Len(xW) - nA)
+			if StzLen(tRest) >= 2
+				return tRest
+			end
+		end
+	end
+	return xW
+end
+# The engine's per-token seams (identity for English and for languages
+# without morphology data). NORM deletes marks only (safe before ignored-
+# word and dictionary checks); CANON = norm + affix stripping (for joins
+# and fallback matching).
+
+func StzSemLangNormToken(ptLang, ptWord)
+	tLang = StzLower(ptLang)
+	if tLang = "en"
+		return ptWord
+	end
+	xLex = _StzSemLangEntry(tLang)
+	if Len(xLex) = 0
+		return ptWord
+	end
+	return _StzSemLangNorm(ptWord, xLex[7])
+end
+	func @StzSemLangNormToken(ptLang, ptWord)
+		return StzSemLangNormToken(ptLang, ptWord)
+	end
+func StzSemLangCanonToken(ptLang, ptWord)
+	tLang = StzLower(ptLang)
+	if tLang = "en"
+		return ptWord
+	end
+	xLex = _StzSemLangEntry(tLang)
+	if Len(xLex) = 0
+		return ptWord
+	end
+	xW = _StzSemLangNorm(ptWord, xLex[7])
+	# VERIFIED stripping first (any affix chain whose base the language
+	# knows -- handles fused forms like wa+bi+al+word); the one-shot
+	# unverified canon stays as the compatible fallback.
+	tV = _StzSemLangCanonVerified(xW, xLex)
+	if tV != ""
+		return tV
+	end
+	return _StzSemLangCanon(xW, xLex[4], xLex[5], xLex[6])
+end
+	func @StzSemLangCanonToken(ptLang, ptWord)
+		return StzSemLangCanonToken(ptLang, ptWord)
+	end
+# CONSTRUCT-AND-VERIFY affix stripping: breadth-first over single strips
+# (conjunction / preposition / article prefixes, pronoun suffixes), accepting
+# the FIRST chain whose remaining base is a KNOWN word of the language.
+# Fewest-strips-first = safest reading. Risky affixes (prepositions) exist
+# ONLY here, where a false strip cannot survive verification. Returns ""
+# when no verified base is reachable (caller decides the fallback).
+
+func _StzSemLangCanonVerified(pxWord, pxLex)
+	xKnown = pxLex[9]
+	if ring_find(xKnown, pxWord) > 0
+		return pxWord
+	end
+	vQueue = [ pxWord ]
+	xSeen = [ pxWord ]
+	nDepth = 0
+	while Len(vQueue) > 0 and nDepth < 4
+		nDepth++
+		xNext = []
+		nQ = Len(vQueue)
+		for q = 1 to nQ
+			xW = vQueue[q]
+			xCands = []
+			# one prefix strip per class attempt + one suffix strip
+			xP1 = _StzSemStripPrefix(xW, pxLex[6])   # conjunction
+			xP2 = _StzSemStripPrefix(xW, pxLex[8])   # preposition
+			xP3 = _StzSemStripPrefix(xW, pxLex[4])   # article
+			xCands + xP1
+			xCands + xP2
+			xCands + xP3
+			xCands + _StzSemStripSuffix(xW, pxLex[5])
+			nC = Len(xCands)
+			for c = 1 to nC
+				tNew = xCands[c]
+				if tNew = xW or ring_find(xSeen, tNew) > 0
+					loop
+				end
+				if ring_find(xKnown, tNew) > 0
+					return tNew
+				end
+				xSeen + tNew
+				xNext + tNew
+			end
+		end
+		vQueue = xNext
+	end
+	return ""
+end
+func _StzSemStripSuffix(pxWord, pxSuffixes)
+	nN = Len(pxSuffixes)
+	for i = 1 to nN
+		tS = pxSuffixes[i]
+		nS = Len(tS)
+		if Len(pxWord) > nS and Right(pxWord, nS) = tS
+			tRest = Left(pxWord, Len(pxWord) - nS)
+			if StzLen(tRest) >= 2
+				return tRest
+			end
+		end
+	end
+	return pxWord
+end
+# Consult a language's OWN semantic_mappings with a canonical form --
+# action-like ids only (a canonicalized noun must never resolve to an
+# OBJECT_* and corrupt program structure). The mapping word is
+# canonicalized the SAME way, so both sides always meet.
+
+func _StzSemLangMappingGet(ptCode, ptCanon, pxLex)
+	nN = Len($vLanguageDefinitions)
+	for i = 1 to nN
+		xDef = $vLanguageDefinitions[i]
+		if StzLower(xDef[:code]) != ptCode
+			loop
+		end
+		if not StzIsTrue(HasKey(xDef, :semantic_mappings))
+			return ""
+		end
+		xM = xDef[:semantic_mappings]
+		nM = Len(xM)
+		for j = 1 to nM
+			xTW = _StzSemLangNorm(StzLower(xM[j][:natural]), pxLex[7])
+			xTW = _StzSemLangCanon(xTW, pxLex[4], pxLex[5], pxLex[6])
+			if xTW = ptCanon and StzIsTrue(_StzSemIdEligible(xM[j][:semantic]))
+				return xM[j][:semantic]
+			end
+		end
+		return ""
+	end
+	return ""
+end
+# Add an exact entry; a joined phrase claimed by TWO different ids is
+# ambiguous -- kill it (safety over coverage, same strict-winner spirit).
+
+func _StzSemLangExactAdd(pxExact, ptJoined, ptId)
+	nN = Len(pxExact)
+	for i = 1 to nN
+		if pxExact[i][1] = ptJoined
+			if pxExact[i][2] != ptId
+				pxExact[i][2] = ""
+			end
+			return
+		end
+	end
+	pxExact + [ ptJoined, ptId ]
+end
+func _StzSemLangExactGet(pxExact, ptJoined)
+	nN = Len(pxExact)
+	for i = 1 to nN
+		if pxExact[i][1] = ptJoined
+			return pxExact[i][2]
+		end
+	end
+	return ""
+end
+# Deterministic exact-name lookup: is this (joined) word EXACTLY an
+# operation's method name? Powers multi-word phrase resolution ("remove
+# duplicates" -> removeduplicates -> METHOD_REMOVEDUPLICATES). Triggers
+# the lazy growth on first use.
+
+func StzSemanticExactId(pxWord)
+	if not IsString(pxWord) or pxWord = ""
+		return ""
+	end
+	StzSemanticLexicon()
+	xTW = Lower(Trim(pxWord))
+	nN = Len($vStzSemExactNames)
+	for i = 1 to nN
+		if $vStzSemExactNames[i][1] = xTW
+			return $vStzSemExactNames[i][2]
+		end
+	end
+	return ""
+end
+	func @StzSemanticExactId(pxWord)
+		return StzSemanticExactId(pxWord)
+	end
+# Introspection: all candidates with their lexical scores, best first.
+
+func StzResolveSemanticXT(pxWord)
+
+	if not IsString(pxWord)
+		return []
+	end
+
+	xLex = StzSemanticLexicon()
+	nLex = Len(xLex)
+	vTexts = []
+	for i = 1 to nLex
+		vTexts + xLex[i][2]
+	end
+
+	xScores = _StzLexScoreAllIdf(Lower(Trim(pxWord)), vTexts)
+	xOut = []
+	nS = Len(xScores)
+	for i = 1 to nS
+		if xScores[i][2] > 0.0f
+			xOut + [ xLex[xScores[i][1]][1], xScores[i][2] ]
+		end
+	end
+
+	xOut = Reverse(SortListsOn(xOut, 2))   # best first
+	return xOut
+end
+	func @StzResolveSemanticXT(pxWord)
+		return StzResolveSemanticXT(pxWord)
+	end
+#--- PRIVATE HELPERS
+
+# Only action-like IDs may be fallback targets: structural IDs (OBJECT_*,
+# CREATE_OBJECT, VALUE_INDICATOR, CONTEXT_IGNORED) would corrupt programs.
+
+func _StzSemIdEligible(pxId)
+	if Left(pxId, 7) = "METHOD_" or Left(pxId, 9) = "MODIFIER_" or
+	   Left(pxId, 7) = "OUTPUT_"
+		return 1
+	end
+	return 0
+end
+# The KIND of an operation ("action" mutates / "query" returns); hand-
+# authored ops without :kind default to action.
+
+func _StzSemKindOf(ptId)
+	nN = Len($vSemanticOperations)
+	for i = 1 to nN
+		if $vSemanticOperations[i][:semantic_id] = ptId
+			if StzIsTrue(HasKey($vSemanticOperations[i], :kind))
+				return $vSemanticOperations[i][:kind]
+			end
+			return "action"
+		end
+	end
+	return ""
+end
+func _StzSemOpKnown(pxId)
+	# fast path: the flat id list maintained by StzGrowSemanticOperations()
+	if Len($vStzSemOpIds) > 0
+		return ring_find($vStzSemOpIds, pxId) > 0
+	end
+	nN = Len($vSemanticOperations)
+	for i = 1 to nN
+		if $vSemanticOperations[i][:semantic_id] = pxId
+			return 1
+		end
+	end
+	return 0
+end
+# The retrieval TAGS a method's #@ aka lines give, or "" -- only the lines
+# that read as tags: no sentence punctuation, and no comma-separated part
+# longer than four words. Read from the owning class's source, once.
+func _StzSemAkaTagsOf(ptOwner, ptMethod)
+	if not $bStzSemAkaTagMapBuilt
+		_StzSemBuildAkaTagMap()
+	end
+	tKey = Lower(String(ptOwner)) + "|" + Lower(String(ptMethod))
+	nN = Len($vStzSemAkaTagMap)
+	for i = 1 to nN
+		if $vStzSemAkaTagMap[i][1] = tKey
+			return $vStzSemAkaTagMap[i][2]
+		end
+	end
+	return ""
+end
+func _StzSemBuildAkaTagMap
+	$bStzSemAkaTagMapBuilt = true
+	xOwners = []
+	xRecs = _StzSemHarvest()
+	nR = Len(xRecs)
+	for i = 1 to nR
+		if Len(xRecs[i]) >= 4 and xRecs[i][4] != ""
+			tOwner = Lower(String(xRecs[i][4]))
+			if Len(StzFind(tOwner, xOwners)) = 0
+				xOwners + tOwner
+			end
+		end
+	end
+	nO = Len(xOwners)
+	for o = 1 to nO
+		tSrc = _StzResolveSource(xOwners[o])
+		if tSrc = "" or not FExists(tSrc)
+			loop
+		end
+		xL = Str2List(Read(tSrc))
+		nL = Len(xL)
+		tTags = ""
+		for k = 1 to nL
+			tT = Trim(xL[k])
+			if Lower(Left(tT, 6)) = "#@ aka"
+				tOne = _StzSemTagLine(Trim(SubStr(tT, 7, Len(tT) - 6)))
+				if tOne != ""
+					tTags += " " + tOne
+				end
+			elseif Lower(Left(tT, 4)) = "def " or Lower(Left(tT, 5)) = "func "
+				if tTags != ""
+					tD = tT
+					if Lower(Left(tD, 5)) = "func "
+						tD = "def " + SubStr(tD, 6, Len(tD) - 5)
+					end
+					tName = _StzDefName(tD)
+					if tName != ""
+						$vStzSemAkaTagMap + [ xOwners[o] + "|" + Lower(tName), Trim(tTags) ]
+					end
+				end
+				tTags = ""
+			elseif tT != "" and Left(tT, 1) != "#"
+				tTags = ""
+			end
+		end
+	end
+end
+# One #@ aka line as tags (commas become spaces), or "" when it is a sentence.
+func _StzSemTagLine(ptText)
+	tC = Trim(String(ptText))
+	if tC = ""
+		return ""
+	end
+	xP = [ ".", ":", "(", "[", "=", ";" ]
+	for i = 1 to Len(xP)
+		if StzFindFirst(xP[i], tC) > 0
+			return ""
+		end
+	end
+	xT = StzSplit(tC, ",")
+	for i = 1 to Len(xT)
+		if Len(StzSplit(Trim(xT[i]), " ")) > 4
+			return ""
+		end
+	end
+	return StzReplace(tC, ",", " ")
+end
+func _StzSemBagAdd(pxBags, ptId, ptWords)
+	if ptWords = ""
+		return
+	end
+	nN = Len(pxBags)
+	for i = 1 to nN
+		if pxBags[i][1] = ptId
+			pxBags[i][2] += " " + ptWords
+			return
+		end
+	end
+	pxBags + [ ptId, ptWords ]
+end
+# The candidate form-family BASE words of a method name, lowercased --
+# the operation a record's aka should fold into. Uppercased -> uppercase;
+# IsUppercased -> (strip the predicate is/are/has) -> uppercase; fluent
+# UppercaseQ -> uppercase. Reuses the reflect form grammar.
+
+func _StzSemBaseCands(ptName)
+	xF = _StzFormOf(ptName)
+	if xF[1] = "predicate" or xF[1] = "negative"
+		if xF[2] = ""
+			return []
+		end
+		xOut = [ xF[2] ]
+		xDeeper = _StzSiblingBases(xF[2])
+		nD = Len(xDeeper)
+		for i = 1 to nD
+			if ring_find(xOut, xDeeper[i]) = 0
+				xOut + xDeeper[i]
+			end
+		end
+		return xOut
+	end
+	return _StzSiblingBases(ptName)
+end

@@ -28,7 +28,7 @@ graph/stzGraph.haro 3
 graph/stzStoryboard.haro 8
 gui/stzUiDocument.ring 8
 image/stzVision.ring 4
-natural/stzNatural.ring 2
+natural/stzNatural.haro 2
 neural/stzNeuralModel.haro 2
 neural/stzOutputSchema.haro 1
 platform/stzPlatform.ring 6

@@ -1,0 +1,2928 @@
+﻿# Enhanced Multilingual Softanza Natural Programming System
+# Extended with Context Interpolation Support
+
+#-- [Previous global definitions remain the same]
+$vLanguageDefinitions = [
+	[
+		[:code, "en"],
+		[:name, "english"],
+		[:script, "latin"],
+		
+		[:ignored_words, [
+			"is", "are", "should", "must", "can", "will", "the",
+			"this", "that", "these", "those", "and", "then", "also",
+			"plus", "with", "using", "to", "by", "containing", "be",
+			"being", "decorated", "final", "result", "object", "at",
+			"position", "a", "it", "on", "inside", "very", "much",
+			"thank", "you", "please", "nice",
+			"its", "it's", "of", "me", "as", "in", "does", "do"
+		]],
+		
+		[:semantic_mappings, [
+			[[:natural, "create"], [:semantic, "CREATE_OBJECT"]],
+			[[:natural, "make"], [:semantic, "CREATE_OBJECT"]],
+			[[:natural, "new"], [:semantic, "CREATE_OBJECT"]],
+			
+			[[:natural, "string"], [:semantic, "OBJECT_STRING"]],
+			[[:natural, "text"], [:semantic, "OBJECT_STRING"]],
+			[[:natural, "stzstring"], [:semantic, "OBJECT_STRING"]],
+
+			[[:natural, "list"], [:semantic, "OBJECT_LIST"]],
+			[[:natural, "stzlist"], [:semantic, "OBJECT_LIST"]],
+
+			[[:natural, "number"], [:semantic, "OBJECT_NUMBER"]],
+			[[:natural, "stznumber"], [:semantic, "OBJECT_NUMBER"]],
+
+			[[:natural, "with"], [:semantic, "VALUE_INDICATOR"]],
+			[[:natural, "holding"], [:semantic, "VALUE_INDICATOR"]],
+
+			# multi-object naming: 'Create a list with [...] called basket'
+			# then 'Use basket' to switch the live object
+			[[:natural, "called"], [:semantic, "NAME_INDICATOR"]],
+			[[:natural, "named"],  [:semantic, "NAME_INDICATOR"]],
+			[[:natural, "call"],   [:semantic, "NAME_INDICATOR"]],
+			[[:natural, "use"],    [:semantic, "SWITCH_OBJECT"]],
+
+			# VALUE binding: 'Keep it as sep' captures the current result
+			# (a query's answer, else the live content) under a name that
+			# later RECALLS as a variable in value/parameter positions
+			[[:natural, "keep"],     [:semantic, "KEEP_INDICATOR"]],
+			[[:natural, "store"],    [:semantic, "KEEP_INDICATOR"]],
+			[[:natural, "remember"], [:semantic, "KEEP_INDICATOR"]],
+			
+			[[:natural, "uppercase"], [:semantic, "METHOD_UPPERCASE"]],
+			[[:natural, "lowercase"], [:semantic, "METHOD_LOWERCASE"]],
+			[[:natural, "capitalize"], [:semantic, "METHOD_CAPITALIZE"]],
+			[[:natural, "capitalise"], [:semantic, "METHOD_CAPITALIZE"]],
+			[[:natural, "reverse"], [:semantic, "METHOD_REVERSE"]],
+			[[:natural, "sort"], [:semantic, "METHOD_SORT"]],
+			[[:natural, "trim"], [:semantic, "METHOD_TRIM"]],
+			[[:natural, "replace"], [:semantic, "METHOD_REPLACE"]],
+			[[:natural, "substitute"], [:semantic, "METHOD_REPLACE"]],
+			[[:natural, "change"], [:semantic, "METHOD_REPLACE"]],
+
+			[[:natural, "spacify"], [:semantic, "METHOD_SPACIFY"]],
+			[[:natural, "addspaces"], [:semantic, "METHOD_SPACIFY"]],
+			[[:natural, "box"], [:semantic, "METHOD_BOX"]],
+			[[:natural, "frame"], [:semantic, "METHOD_BOX"]],
+			[[:natural, "rounded"], [:semantic, "MODIFIER_ROUNDED"]],
+
+			[[:natural, "increment"], [:semantic, "METHOD_INCREMENT"]],
+			[[:natural, "decrement"], [:semantic, "METHOD_DECREMENT"]],
+			[[:natural, "multiply"], [:semantic, "METHOD_MULTIPLY"]],
+			[[:natural, "divide"], [:semantic, "METHOD_DIVIDE"]],
+			
+			[[:natural, "show"], [:semantic, "OUTPUT_DISPLAY"]],
+			[[:natural, "display"], [:semantic, "OUTPUT_DISPLAY"]],
+			[[:natural, "print"], [:semantic, "OUTPUT_DISPLAY"]],
+			
+			[[:natural, "screen"], [:semantic, "CONTEXT_IGNORED"]]
+		]]
+	],
+	
+	[
+		[:code, "ha"],
+		[:name, "hausa"],
+		[:script, "latin"],
+		
+		[:ignored_words, [
+			"da", "dole", "kuma", "a", "ciki", "shi", "wannan",
+			"kan", "na", "gode", "sosai", "susai"
+		]],
+		
+		[:semantic_mappings, [
+			[[:natural, "yi"], [:semantic, "CREATE_OBJECT"]],
+			[[:natural, "rubutu"], [:semantic, "OBJECT_STRING"]],
+			[[:natural, "rubuti"], [:semantic, "OBJECT_STRING"]],
+			[[:natural, "dauke"], [:semantic, "VALUE_INDICATOR"]],
+			[[:natural, "É—auke"], [:semantic, "VALUE_INDICATOR"]],
+			[[:natural, "raba"], [:semantic, "METHOD_SPACIFY"]],
+			[[:natural, "maida"], [:semantic, "METHOD_UPPERCASE"]],
+			[[:natural, "maiÉ—a"], [:semantic, "METHOD_UPPERCASE"]],
+			[[:natural, "datsa"], [:semantic, "METHOD_TRIM"]],
+			[[:natural, "akwati"], [:semantic, "METHOD_BOX"]],
+			[[:natural, "zagaye"], [:semantic, "MODIFIER_ROUNDED"]],
+			[[:natural, "nuna"], [:semantic, "OUTPUT_DISPLAY"]],
+			[[:natural, "allo"], [:semantic, "CONTEXT_IGNORED"]]
+		]]
+	]
+]
+
+$vSemanticOperations = [
+	[
+		[:semantic_id, "OBJECT_STRING"],
+		[:object_type, "stzString"],
+		[:constructor, "StzStringQ(@)"],
+		[:variable, "oStr"]
+	],
+
+	[
+		[:semantic_id, "OBJECT_LIST"],
+		[:object_type, "stzList"],
+		[:constructor, "StzListQ(@)"],
+		[:variable, "oList"]
+	],
+
+	[
+		[:semantic_id, "OBJECT_NUMBER"],
+		[:object_type, "stzNumber"],
+		[:constructor, "StzNumberQ(@)"],
+		[:variable, "oNum"]
+	],
+
+	[
+		[:semantic_id, "METHOD_UPPERCASE"],
+		[:stz_method, "Uppercase"],
+		[:stz_signature, "@var.Uppercase()"],
+		[:applies_to, ["stzString", "stzList"]]
+	],
+
+	[
+		[:semantic_id, "METHOD_LOWERCASE"],
+		[:stz_method, "Lowercase"],
+		[:stz_signature, "@var.Lowercase()"],
+		[:applies_to, ["stzString", "stzList"]]
+	],
+
+	[
+		[:semantic_id, "METHOD_CAPITALIZE"],
+		[:stz_method, "Capitalize"],
+		[:stz_signature, "@var.Capitalize()"],
+		[:applies_to, ["stzString", "stzList"]]
+	],
+
+	[
+		[:semantic_id, "METHOD_REVERSE"],
+		[:stz_method, "Reverse"],
+		[:stz_signature, "@var.Reverse()"],
+		[:applies_to, ["stzString", "stzList"]]
+	],
+
+	[
+		[:semantic_id, "METHOD_SORT"],
+		[:stz_method, "Sort"],
+		[:stz_signature, "@var.Sort()"],
+		[:applies_to, ["stzString", "stzList"]]
+	],
+
+	[
+		[:semantic_id, "METHOD_TRIM"],
+		[:stz_method, "Trim"],
+		[:stz_signature, "@var.Trim()"],
+		[:applies_to, ["stzString", "stzList"]]
+	],
+
+	[
+		[:semantic_id, "METHOD_SPACIFY"],
+		[:stz_method, "Spacify"],
+		[:stz_signature, "@var.Spacify()"],
+		[:applies_to, ["stzString"]]
+	],
+
+	[
+		[:semantic_id, "METHOD_REPLACE"],
+		[:stz_method, "Replace"],
+		[:stz_signature, "@var.Replace(@param1, @param2)"],
+		[:requires_params, 2],
+		[:applies_to, ["stzString"]]
+	],
+
+	[
+		[:semantic_id, "METHOD_BOX"],
+		[:stz_method, "Box"],
+		[:stz_signature, "@var.Box()"],
+		[:supports_modifiers, 1],
+		[:applies_to, ["stzString"]],
+		[:modifiers, [
+			[
+				[:semantic_id, "MODIFIER_ROUNDED"],
+				[:stz_method, "BoxXT"],
+				[:stz_param, ":Rounded = 1"]
+			]
+		]]
+	],
+
+	[
+		[:semantic_id, "METHOD_INCREMENT"],
+		[:stz_method, "Increment"],
+		[:stz_signature, "@var.Increment()"],
+		[:applies_to, ["stzNumber"]]
+	],
+
+	[
+		[:semantic_id, "METHOD_DECREMENT"],
+		[:stz_method, "Decrement"],
+		[:stz_signature, "@var.Decrement()"],
+		[:applies_to, ["stzNumber"]]
+	],
+
+	[
+		[:semantic_id, "METHOD_MULTIPLY"],
+		[:stz_method, "MultiplyBy"],
+		[:stz_signature, "@var.MultiplyBy(@param1)"],
+		[:requires_params, 1],
+		[:applies_to, ["stzNumber"]]
+	],
+
+	[
+		[:semantic_id, "METHOD_DIVIDE"],
+		[:stz_method, "DivideBy"],
+		[:stz_signature, "@var.DivideBy(@param1)"],
+		[:requires_params, 1],
+		[:applies_to, ["stzNumber"]]
+	],
+
+	[
+		[:semantic_id, "OUTPUT_DISPLAY"],
+		[:stz_signature, "? @var.Content()"]
+	]
+]
+
+#-- GLOBAL FUNCTIONS WITH CONTEXT SUPPORT
+
+func NaturallyInXT(xLang, xContext, pxCode)
+	# Handle: NaturallyInXT(xContext, "code")
+	if IsList(xLang) and IsString(xContext)
+		return new stzNaturalEngine("en", "", xLang, xContext)
+	end
+	
+	# Handle: NaturallyInXT("lang", xContext, "code")
+	if IsString(xLang) and IsList(xContext) and IsString(pxCode)
+		return new stzNaturalEngine(xLang, "", xContext, pxCode)
+	end
+	
+	# Fallback
+	return new stzNaturalEngine("en", "", [], "")
+end
+func NaturallyXT(xContext, pxCode)
+	# Handle: NaturallyXT(xContext, "code")
+	if IsList(xContext) and IsString(pxCode)
+		return new stzNaturalEngine("en", "", xContext, pxCode)
+	end
+	
+	# Fallback
+	return new stzNaturalEngine("en", "", [], "")
+end
+func NaturallyIn(xLang, pxCode)
+	return NaturallyInXT(xLang, [], pxCode)
+end
+func Naturally(pxCode)
+	return NaturallyXT([], pxCode)
+end
+#--- THE TWO MARKUP SEEDS (NATURAL_VISION step 5) ----------------------------
+# stzNaturalMarkup is retired, but two of its ideas graduate in modern form:
+#   1. LITERATE BLOCKS -- its #< ... #> fence, kept as a fence only: natural
+#      programs embedded in any document (a tutorial, a spec, a paper),
+#      extracted and run by the REAL engine. Executable documentation.
+#   2. NATURAL TEMPLATES -- its {#n} parameter slots, kept as fill-in holes:
+#      one narration written once, instantiated with different values.
+# No markup interpreter exists anymore -- both seeds are thin doors into
+# Naturally()/NaturallyIn().
+
+# The natural blocks of a document: every #< ... #> fence's inner text,
+# in document order. Text outside the fences is prose and stays prose.
+
+func StzNaturalBlocks(pxDoc)
+	if not IsString(pxDoc)
+		return []
+	end
+	xOut = []
+	xParts = StzSplit(pxDoc, "#<")
+	nP = Len(xParts)
+	for i = 2 to nP
+		nEnd = StzFindFirst("#>", xParts[i])
+		if nEnd > 0
+			tBlock = Trim(StzMid(xParts[i], 1, nEnd - 1))
+			if tBlock != ""
+				xOut + tBlock
+			end
+		end
+	end
+	return xOut
+end
+	func @StzNaturalBlocks(ptDoc)
+		return StzNaturalBlocks(ptDoc)
+	end
+# Run every natural block of a document; returns the list of ENGINES, one
+# per block, so the caller reads each block's Result()/Answers()/
+# Understood() -- a document whose examples EXECUTE and can be verified.
+
+func NaturallyFromDoc(ptDoc)
+	return NaturallyFromDocIn("en", ptDoc)
+end
+	func @NaturallyFromDoc(ptDoc)
+		return NaturallyFromDocIn("en", ptDoc)
+	end
+func NaturallyFromDocIn(pxLang, ptDoc)
+	xBlocks = StzNaturalBlocks(ptDoc)
+	xOut = []
+	nB = Len(xBlocks)
+	for i = 1 to nB
+		xOut + NaturallyIn(pxLang, xBlocks[i])
+	end
+	return xOut
+end
+	func @NaturallyFromDocIn(pxLang, ptDoc)
+		return NaturallyFromDocIn(pxLang, ptDoc)
+	end
+# NATURAL TEMPLATES: a narration with {#1}, {#2}, ... holes, instantiated
+# with real values. Values render as literals the tokenizer already reads
+# (strings quoted -- double quotes, so apostrophes survive; lists in
+# @@-form; numbers plain). Unfilled holes REFUSE loudly: a template is a
+# contract, not a suggestion.
+
+func _StzNaturalRenderValue(pxValue)
+	pxValue = _StzYesAsNumber(pxValue)
+	if IsString(pxValue)
+		return '"' + pxValue + '"'
+	elseif IsNumber(pxValue)
+		return StzRoundText(pxValue)
+	elseif IsList(pxValue)
+		return @@(pxValue)
+	end
+	StzRaise("Incorrect template value! Only strings, numbers and lists render into a narration.")
+end
+func NaturallyWith(ptTemplate, pxArgs)
+	return NaturallyWithIn("en", ptTemplate, pxArgs)
+end
+	func @NaturallyWith(ptTemplate, pxArgs)
+		return NaturallyWithIn("en", ptTemplate, pxArgs)
+	end
+func NaturallyWithIn(pxLang, pxTemplate, pxArgs)
+	if not ( IsString(pxTemplate) and IsList(pxArgs) )
+		StzRaise("Incorrect params! pcTemplate must be a string and paArgs a list.")
+	end
+	xC = pxTemplate
+	nA = Len(pxArgs)
+	for i = 1 to nA
+		xC = StzReplace(xC, "{#" + String(i) + "}", _StzNaturalRenderValue(pxArgs[i]))
+	end
+	if StzFindFirst("{#", xC) > 0
+		StzRaise("Unfilled template hole! The narration still contains a {#n} slot with no value for it.")
+	end
+	return NaturallyIn(pxLang, xC)
+end
+	func @NaturallyWithIn(pxLang, ptTemplate, pxArgs)
+		return NaturallyWithIn(pxLang, ptTemplate, pxArgs)
+	end
+# LINT a natural narration WITHOUT running it: which words would not be
+# understood, and what the writer probably meant. Returns
+# [ :understood = TRUE/FALSE, :unresolved = [ [word, suggestion], ... ] ].
+
+func StzNaturalLintIn(tLang, xCode)
+	oEngine = new stzNaturalEngine(tLang, "", [], "")
+	return oEngine.Analyze(xCode)
+end
+	func @StzNaturalLintIn(tLang, xCode)
+		return StzNaturalLintIn(tLang, xCode)
+	end
+func StzNaturalLint(xCode)
+	return StzNaturalLintIn("en", xCode)
+end
+# STRICT natural execution (the agent posture): any word the language does
+# not understand RAISES with suggestions instead of degrading -- and an
+# optional operation allow-list makes everything off the list impossible.
+
+func NaturallyStrictIn(tLang, xCode, pxAllowedOps)
+	oEngine = new stzNaturalEngine(tLang, "", [], "")
+	oEngine.SetStrict(1)
+	if IsList(pxAllowedOps) and Len(pxAllowedOps) > 0
+		oEngine.SetAllowedOperations(pxAllowedOps)
+	end
+	oEngine.Execute(xCode)
+	return oEngine
+end
+	func @NaturallyStrictIn(tLang, xCode, pxAllowedOps)
+		return NaturallyStrictIn(tLang, xCode, pxAllowedOps)
+	end
+func NaturallyStrict(xCode)
+	return NaturallyStrictIn("en", xCode, [])
+end
+# PREDICTIVE SUGGEST: what can be said next after a partial narration.
+
+func StzNaturalSuggestIn(tLang, xPartial)
+	oEngine = new stzNaturalEngine(tLang, "", [], "")
+	return oEngine.SuggestNext(xPartial)
+end
+	func @StzNaturalSuggestIn(tLang, xPartial)
+		return StzNaturalSuggestIn(tLang, xPartial)
+	end
+func StzNaturalSuggest(xPartial)
+	return StzNaturalSuggestIn("en", xPartial)
+end
+	func @StzNaturalSuggest(xPartial)
+		return StzNaturalSuggest(xPartial)
+	end
+	func @NaturallyStrict(xCode)
+		return NaturallyStrict(xCode)
+	end
+	func @StzNaturalLint(xCode)
+		return StzNaturalLint(xCode)
+	end
+#-- NATURAL ENGINE CLASS WITH CONTEXT
+
+# Reads a narration written in plain words, turns it into Ring code on a text, list or number, runs it and keeps what it understood.
+#
+# Build it with Naturally("..."), NaturallyIn(lang, "...") or NaturallyXT(context, "..."): the
+# narration runs when the engine is built, so Result, Answers and Understood are ready at once. A
+# narration creates an object (Create a string with 'ring'), applies methods (Uppercase it), asks
+# questions (Is it lowercase ?) and may name objects (called basket, Use basket) or keep values
+# (Keep it as sep). Execution is permissive: a word the language does not know degrades to data and
+# is listed by Unresolved; SetStrict(1) turns that into an error, and SetAllowedOperations limits
+# what may be said. A narration that creates no object raises Unsupported object type!. Understood
+# paraphrases the reading back, Analyze checks a narration without running it, and SuggestNext
+# offers the next words. Most roots are the internal steps of Execute (tokenising, resolving words,
+# writing the code); the reader methods are Result, Answers, Understood, Unresolved, Tokens and
+# Values. Only the English pack covers the full lexicon: other languages (ha, ar and more)
+# understand the words of their pack.
+#
+#   receiver   o1 = Naturally("Create a string with 'ring' Uppercase it")
+#   example    ? o1.Result()
+#              #--> RING
+#              ? o1.Understood()
+#              #--> create a string with ring -> uppercase
+#              ? Naturally("Create a string with 'ring' Is it lowercase ? Does it contain 'g' ?").AllYes()
+#              #--> 1
+#              ? @@( o1.Analyze("Create a string with 'abc' Flibber it") )
+#              #--> [ [ "understood", 0 ], [ "unresolved", [ [ "Flibber", "" ] ] ] ]
+#   see        stzObject, stzString, StzNaturalLint, StzNaturalSuggest, NaturallyStrict
+class stzNaturalEngine from stzObject
+	@tLanguage = "en"
+	@tLangCode = "en"	# normalized code ("fr" even when created as "french")
+	@xIgnoredWords = []
+	@xMappings = []
+	@xValues = []
+	@vTokenIsWord = []	# provenance: TRUE = bare word, FALSE = quoted string
+				# or list literal (those must NEVER be fallback-resolved)
+	@xUnresolved = []	# [ [word, suggestion], ... ] -- action-position words
+				# the language could not understand (see Unresolved())
+	@vNamedObjects = []	# [ [name, var, type], ... ] -- the multi-object
+				# registry ('called basket' ... 'Use basket')
+	@vNamedValues = []	# [ [name, var], ... ] -- VALUE bindings ('Keep it
+				# as sep'); recalled as variables where values go
+	@xSemanticTokens = []
+	@vConsumedTokens = []	# token indexes already used as values/params
+				# (needed once params may sit BEFORE their verb)
+	@bStrict = false		# strict mode: unresolved words RAISE (for agents)
+	@xAllowedOps = []	# operation allow-list ([] = everything permitted):
+				# a capability sandbox -- forbidden actions are
+				# grammatically impossible, not just discouraged
+	@xDigitMap = []		# per-language digit/punctuation normalization
+	# ROLE-BASED GRAMMAR flags, declared per language pack: SOV-family
+	# languages put the object/value before the creation verb and the
+	# parameters before their action verb
+	@bObjectBeforeCreate = false
+	@bParamsBeforeVerb = false
+	@tCurrentObject = ""
+	@tCurrentVariable = ""
+	@vDefineRecallState = []
+	@bDebugMode = false
+	@vDebugLog = []
+	@xResult
+	@vAnswers = []
+	@tNaturalCode = ""
+	@tOriginalCode = ""
+	@xContext = []
+
+	# Builds an engine for one narration in a language and runs it at once, so Result and Answers are ready after the call.
+	#
+	#   xLang          the language code or name, for example en or hausa, where an unknown one
+	#                  falls back to en and a first argument that is not a language is read as the
+	#                  narration
+	#   xCode          the narration, or an empty text when the narration comes last
+	#   xContext       the context list of [ key, value ] pairs, or an empty list
+	#   xContextCode   the narration with {key} holes to fill from the context
+	#   returns        nothing; the object is built
+	#   note           Naturally(code), NaturallyIn(lang, code) and NaturallyXT(context, code) are
+	#                  the functions that build it
+	#   warning        raises an error when the narration creates no object, for example
+	#                  Naturally("flibber flobber"): the code generator ends with Unsupported object
+	#                  type!
+	#   see            Execute, Naturally, NaturallyIn
+	def init(xLang, xCode, xContext, xContextCode)
+		# Handle context-enabled calls
+		if IsList(xContext) and IsString(xContextCode)
+			@xContext = xContext
+			@tOriginalCode = xContextCode
+			@tLanguage = StzLower(xLang)
+			# Accept any DEFINED language (code "ha" or name "hausa") --
+			# IsLanguageAbbreviation() alone rejected full names.
+			if @tLanguage = "" or
+			   Len(this.FindLanguageDefinition(@tLanguage)) = 0
+				@tLanguage = "en"
+			end
+			this.LoadLanguageData()
+
+			tInterpolated = this.InterpolateContext(xContextCode, xContext)
+			@tNaturalCode = tInterpolated
+			this.Execute(tInterpolated)
+			return
+		end
+		
+		# Handle original patterns
+		if xCode != ""
+			@tLanguage = StzLower(xLang)
+			@tNaturalCode = xCode
+			@tOriginalCode = xCode
+		else
+			if StzIsTrue(IsLanguageAbbreviation(xLang))
+				@tLanguage = StzLower(xLang)
+			else
+				@tLanguage = "en"
+				if xLang != ""
+					@tNaturalCode = xLang
+					@tOriginalCode = xLang
+				end
+			end
+		end
+		
+		this.LoadLanguageData()
+		
+		if @tNaturalCode != ""
+			this.Execute(@tNaturalCode)
+		end
+	end
+	# Returns the narration with every {key} hole replaced by its context value written in Ring form.
+	#
+	#   xCode      the narration with {key} or {a.b.c} holes
+	#   xContext   the list of [ key, value ] pairs
+	#   returns    a text
+	#   note       text values arrive quoted, so write {name} without quotes: '{name}' makes the
+	#              narration fail to evaluate; keys are matched without regard to case
+	#   warning    a hole with no value does not stay: {zip} became the quoted text not_found,
+	#              because the lookup answer is compared in its written form with the not-found
+	#              marker
+	#   see        GetContextValue, FindContextPlaceholders
+	def InterpolateContext(tCode, xContext)
+		if Len(xContext) = 0
+			return tCode
+		end
+		
+		tResult = tCode
+		
+		# Extract all {key} or {key.nested.path} patterns
+
+		xMatches = StzStringQ(tCode).SubStringsBoundedBy([ "{", "}" ])
+
+		nMatchesLen = Len(xMatches)
+		for i = 1 to nMatchesLen
+			tKey = xMatches[i]
+			tValue = @@(this.GetContextValue(tKey, xContext))
+
+			if tValue != :not_found
+				tResult = StzReplace(tResult, "{" + tKey + "}", tValue)
+			end
+		end
+		
+		return tResult
+	end
+	# Returns the {...} holes of a narration, in the order they stand, each with its braces.
+	#
+	#   pxCode     the narration to scan
+	#   returns    a list of texts; empty when none is found
+	#   note       Hello {name} from {c} gives [ "{name}", "{c}" ], x{a} gives [ "{a}" ] and
+	#              {a}{b} gives two holes; a hole holding a pair of braces is one hole, so {a{b}}
+	#              is a single one; an opening brace that is never closed is skipped; holes
+	#              count characters, so a Hebrew name works; InterpolateContext does not use it
+	#   see        InterpolateContext
+	def FindContextPlaceholders(pxCode)
+		xResult = []
+		if not IsString(pxCode)
+			return xResult
+		end
+		oCode = new stzString(pxCode)
+		xChars = oCode.Chars()
+		nLen = Len(xChars)
+		xI = 1
+		
+		while xI <= nLen
+			if xChars[xI] = "{"
+				# Find closing }
+				nEnd = xI + 1
+				nDepth = 1
+				
+				while nEnd <= nLen and nDepth > 0
+					tChar = xChars[nEnd]
+					if tChar = "{"
+						nDepth++
+					elseif tChar = "}"
+						nDepth--
+					end
+					nEnd++
+				end
+				
+				if nDepth = 0
+					tPlaceholder = oCode.Section(xI, nEnd - 1)
+					xResult + tPlaceholder
+					xI = nEnd
+				else
+					xI++
+				end
+			else
+				xI++
+			end
+		end
+		
+		return xResult
+	end
+	# Returns the value of a key in the context, following dotted paths such as user.profile.city.
+	#
+	#   xKey       the key or the dotted path
+	#   xContext   the list of [ key, value ] pairs, nested for paths
+	#   returns    the value, or the marker not_found when the key or a step of the path is missing
+	#   note       keys are matched without regard to case; the marker is the symbol :NOT_FOUND,
+	#              which is the text not_found, so a value that is that text cannot be told from a
+	#              miss
+	#   see        NormalizeKey, FindInList, InterpolateContext
+	def GetContextValue(xKey, xContext)
+		# Handle nested keys like "user.profile.name"
+		if StzFindFirst(".", xKey) > 0
+			xParts = @Split(xKey, ".")
+			xCurrent = xContext
+			
+			nPartsLen = Len(xParts)
+			for i = 1 to nPartsLen
+				tPart = Trim(xParts[i])
+				
+				# Normalize key (case-insensitive, capitalize first letter)
+				tNormalized = this.NormalizeKey(tPart)
+				
+				if IsList(xCurrent)
+					xCurrent = this.FindInList(xCurrent, tNormalized)
+					if xCurrent = :not_found
+						return :not_found
+					end
+				else
+					return :not_found
+				end
+			end
+			
+			return xCurrent
+		else
+			# Simple key lookup
+			tNormalized = this.NormalizeKey(xKey)
+			return this.FindInList(xContext, tNormalized)
+		end
+	end
+	# Returns a context key in its canonical form: trimmed, first letter upper case, the rest lower case.
+	#
+	#   xKey       the key as written
+	#   returns    a text
+	#   note       uSER with spaces becomes User; an empty text stays empty
+	#   see        GetContextValue, FindInList
+	def NormalizeKey(xKey)
+		xKey = Trim(xKey)
+		if StzLen(xKey) = 0
+			return xKey
+		end
+		
+		# Capitalize first letter, lowercase rest
+		return StzUpper(@StzMid(xKey, 1, 1)) + StzLower(StzMid(xKey, 2, StzLen(xKey) - 1))
+	end
+	# Returns the value of the first [ key, value ] pair whose normalised key equals the given one.
+	#
+	#   xList      the list of [ key, value ] pairs
+	#   xKey       the key, already normalised
+	#   returns    the value, or the marker not_found
+	#   note       the key must be given in normalised form (Name, not name); the source marks it
+	#              for review
+	#   see        NormalizeKey, GetContextValue
+	def FindInList(xList, tKey) #TODO// Review it
+		nLen = Len(xList)
+		for i = 1 to nLen
+			if IsList(xList[i]) and Len(xList[i]) = 2
+				if IsString(xList[i][1])
+					tNormalized = this.NormalizeKey(xList[i][1])
+					if tNormalized = tKey
+						return xList[i][2]
+					end
+				end
+			end
+		end
+		return :not_found
+	end
+	
+	# Reads a narration, turns it into Ring code and runs it, replacing what an earlier run left.
+	#
+	#   xCode      the narration
+	#   returns    nothing; read the outcome with Result, Answers and Understood
+	#   note       Result is the last thing produced; the code is written by
+	#              GenerateCodeFromSemantics and run by RunGeneratedCode, which reads it and runs
+	#              no text as code
+	#   warning    a text that is empty or not a text is ignored and the earlier state stays; a
+	#              narration that creates no object raises an error
+	#   see        Process, Result, Analyze
+	def Execute(xCode)
+		if not IsString(xCode) or Trim(xCode) = ""
+			return
+		end
+		
+		@tNaturalCode = xCode
+		this.AddToDebugLog("Executing natural code")
+		this.AddToDebugLog("Code length: " + StzTextOf(StzLen(xCode)) + " chars")
+		
+		this.TokenizeCode(xCode)
+	
+		this.AddToDebugLog("Raw values: " + String(Len(@xValues)) + " items")
+		
+		this.Process()
+	end
+	# Splits a narration into its raw tokens and clears the state of any earlier run.
+	#
+	#   xCode      the narration
+	#   returns    nothing; read the tokens with Values
+	#   note       internal step of Execute; it also maps foreign digits when the language declares
+	#              a digit map
+	#   see        SmartSplit, Values, Execute
+	def TokenizeCode(xCode)
+		@xValues = []
+		@vAnswers = []
+		@vTokenIsWord = []
+		@xUnresolved = []
+		@vNamedObjects = []
+		@vNamedValues = []
+		@vConsumedTokens = []
+		xCode = this.NormalizeForeignDigits(Trim(xCode))
+		xTokens = this.SmartSplit(xCode)
+		@xValues = xTokens
+	end
+	# Splits a narration into words, keeping a quoted string as one token and a bracketed list as one real list.
+	#
+	#   xCode      the narration
+	#   returns    a list of tokens
+	#   note       internal step of TokenizeCode; Create a list with [1, 2, 3] and 'x y' gives the
+	#              words, one list [ 1, 2, 3 ] and the text x y without its quotes
+	#   see        TokenizeCode, PairedQuoteSections
+	def SmartSplit(xCode)
+	    xResult = []
+	    oStr = new stzString(xCode)
+	    
+	    # Find all protected sections (lists AND standalone strings)
+	    xListSections = oStr.FindSubStringsBoundedByIBZZ([ "[", "]" ])
+	    
+	    # For strings, only find those OUTSIDE of lists.
+	    # NOTE: BoundedByIBZZ with identical single-char bounds OVERLAPS by
+	    # design (each closer is reused as the next opener) -- right for
+	    # substring analytics, wrong for quote pairing: with six quotes it
+	    # would protect the gaps BETWEEN values too. Pair quotes manually
+	    # (1st-2nd, 3rd-4th, ...) instead.
+	    xAllQuoteSections = Merge([
+	        this.PairedQuoteSections(xCode, '"'),
+	        this.PairedQuoteSections(xCode, "'")
+	    ])
+	    
+	    # Filter out quote sections that are inside list sections
+	    xStringSections = []
+	    nAllQuoteSections1Len = Len(xAllQuoteSections)
+	    for iLoopAllQuoteSections1 = 1 to nAllQuoteSections1Len
+	    	xQuoteSection = xAllQuoteSections[iLoopAllQuoteSections1]
+	        bInsideList = false
+	        nListSections1Len = Len(xListSections)
+	        for iLoopListSections1 = 1 to nListSections1Len
+	        	xListSection = xListSections[iLoopListSections1]
+	            if xQuoteSection[1] >= xListSection[1] and xQuoteSection[2] <= xListSection[2]
+	                bInsideList = true
+	                exit
+	            end
+	        end
+	        if not bInsideList
+	            xStringSections + xQuoteSection
+	        end
+	    end
+	    
+	    xProtectedSections = Merge([xListSections, xStringSections])
+	    
+	    # Get splittable sections (the gaps around the protected ones).
+	    # NOTE: FindAntiSectionsZZ() is the find-form and takes a SUBSTRING
+	    # since the finder refactor -- the section-form is AntiSectionsZZ().
+	    xSplittableSections = oStr.AntiSectionsZZ(xProtectedSections)
+	    
+	    # Merge and sort by position
+	    xAllSections = []
+
+	    nLen = Len(xSplittableSections)
+	    for i = 1 to nLen
+		xPair = xSplittableSections[i]
+	        xAllSections + [[:pos, xPair[1]], [:type, "splittable"], [:pair, xPair]]
+	    end
+
+	    nLen = Len(xListSections)
+	    for i = 1 to nLen
+		xPair = xListSections[i]
+	        xAllSections + [[:pos, xPair[1]], [:type, "list"], [:pair, xPair]]
+	    end
+
+	    nLen = Len(xStringSections)
+	    for i = 1 to nLen
+		xPair = xStringSections[i]
+	        xAllSections + [[:pos, xPair[1]], [:type, "string"], [:pair, xPair]]
+	    end
+	    
+	    xAllSections = SortListsOn(xAllSections, 1)
+	    nLen = Len(xAllSections)
+
+	    # Process in order
+
+	    for i = 1 to nLen
+		xSection = xAllSections[i]
+	        xPair = xSection[:pair]
+	        tSection = oStr.Section(xPair[1], xPair[2])
+	        
+	        if xSection[:type] = "splittable"
+	            # ALL whitespace separates words (multiline narrations:
+	            # newlines/tabs must not glue "it\nreverse" into one token)
+	            tSection = StzReplace(tSection, Char(13), " ")
+	            tSection = StzReplace(tSection, Char(10), " ")
+	            tSection = StzReplace(tSection, Char(9), " ")
+	            xWords = @Split(tSection, " ")
+		    nLenWords = Len(xWords)
+
+		    for j = 1 to nLenWords
+	                if Trim(xWords[j]) != ""
+	                    xResult + xWords[j]
+	                    @vTokenIsWord + 1
+	                end
+	            end
+
+	        elseif xSection[:type] = "list"
+	            # nested brackets can mis-pair the section -- degrade to a
+	            # literal string token instead of dying in eval
+	            try
+	                if not StzIsTrue(StzIsPlainListLiteral(tSection))
+	                    StzRaise("Can't proceed! The list text names something; only literal data is read here.")
+	                end
+	                xCode = 'xResult + ' + tSection
+	                Eval(xCode)
+	            catch
+	                xResult + tSection
+	            end
+	            @vTokenIsWord + 0
+
+	        else  # string
+	            # Remove quotes -- StzMid is (start, COUNT): keep len-2 chars
+	            xResult + @StzMid(tSection, 2, StzLen(tSection) - 2)
+	            @vTokenIsWord + 0
+	        end
+	    end
+	    
+	    return xResult
+	end
+	# TRUE if a token is bracketed, or is two digit runs joined by a colon, so it may be evaluated as a list.
+	#
+	#   xVal       the token text
+	#   returns    1 or 0
+	#   note       [1,2] and 3:4 answer 1, abc answers 0
+	#   see        SmartSplit
+	#@ aka  Only these SHAPES may be eval'd as list literals: a bracketed [ ... ] form, or a pure numeric range like 1:5. Prose that isListInString() mistakes for a range ("note:") is rejected.
+	def LooksEvalSafeList(xVal)
+		xVal = Trim(xVal)
+		if StzLeft(xVal, 1) = "[" and StzRight(xVal, 1) = "]"
+			return 1
+		end
+		nPos = StzFindFirst(":", xVal)
+		if nPos > 1 and nPos < StzLen(xVal)
+			tL = StzLeft(xVal, nPos - 1)
+			tR = StzRight(xVal, StzLen(xVal) - nPos)
+			if StzIsTrue(IsDigit(tL)) and StzIsTrue(IsDigit(tR))
+				return 1
+			end
+		end
+		return 0
+	end
+	# Returns the start and end positions of the quoted sections, pairing quotes first with second, third with fourth.
+	#
+	#   xCode      the narration
+	#   xQuote     the quote character, a single or a double quote
+	#   returns    a list of [ start, end ] pairs, quotes included
+	#   note       an apostrophe between two letters, as in it's, is part of a word and opens
+	#              nothing; an unmatched last quote is ignored
+	#   see        SmartSplit
+	#@ aka  Non-overlapping quote pairing: positions 1-2, 3-4, ... form the quoted sections. An unmatched trailing quote is simply ignored. An apostrophe with a LETTER on both sides is part of a word ("it's", "don't"), not a string delimiter.
+	def PairedQuoteSections(xCode, xQuote)
+		xRaw = StzFind(xQuote, xCode)
+		xPos = []
+		nRaw = Len(xRaw)
+		nStrLen = StzLen(xCode)
+		for nK = 1 to nRaw
+			xP = xRaw[nK]
+			if xP > 1 and xP < nStrLen
+				if IsAlpha(StzMid(xCode, xP - 1, 1)) and
+				   IsAlpha(StzMid(xCode, xP + 1, 1))
+					loop	# contraction, keep it inside the word
+				end
+			end
+			xPos + xP
+		end
+		xOut = []
+		nLen = Len(xPos)
+		nK = 1
+		while nK + 1 <= nLen
+			xOut + [ xPos[nK], xPos[nK+1] ]
+			nK += 2
+		end
+		return xOut
+	end
+	# Returns the narration with the language's own digits turned into ASCII digits outside quoted text.
+	#
+	#   xCode      the narration
+	#   returns    a text
+	#   note       an Arabic-Indic three becomes 3 when the engine runs ar; the same text for
+	#              English, which declares no digit map
+	#   see        MapDigits, LoadLanguageData
+	#@ aka  Normalize the language's digits and list punctuation OUTSIDE quoted strings (Arabic-Indic numerals in a value list must become ASCII for the list eval; a quoted string keeps its script untouched).
+	def NormalizeForeignDigits(tCode)
+		if Len(@xDigitMap) = 0
+			return tCode
+		end
+		tOut = ""
+		tChunk = ""
+		nN = Len(tCode)
+		nI = 1
+		while nI <= nN
+			xC = tCode[nI]
+			if xC = "'" or xC = Char(34)
+				# contraction guard: a letter-flanked apostrophe is
+				# part of a word, not a string delimiter
+				bDelim = true
+				if xC = "'" and nI > 1 and nI < nN
+					if IsAlpha(tCode[nI-1]) and IsAlpha(tCode[nI+1])
+						bDelim = false
+					end
+				end
+				if bDelim
+					tOut += this.MapDigits(tChunk)
+					tChunk = ""
+					xQ = xC
+					tOut += String(xC)
+					nI++
+					while nI <= nN
+						tOut += tCode[nI]
+						if tCode[nI] = xQ
+							exit
+						end
+						nI++
+					end
+					nI++
+					loop
+				end
+			end
+			tChunk += String(xC)
+			nI++
+		end
+		tOut += this.MapDigits(tChunk)
+		return tOut
+	end
+	# Returns a piece of text with each digit of the language's digit map replaced.
+	#
+	#   tChunk     the unquoted piece of text
+	#   returns    a text
+	#   note       internal step of NormalizeForeignDigits; the same text for English
+	#   see        NormalizeForeignDigits
+	def MapDigits(tChunk)
+		if tChunk = ""
+			return tChunk
+		end
+		nN = Len(@xDigitMap)
+		for k = 1 to nN
+			tChunk = StzReplace(tChunk, @xDigitMap[k][1], @xDigitMap[k][2])
+		end
+		return tChunk
+	end
+	# Returns a word without the punctuation that clings to its end, such as ? ! . , ; : and the Arabic question mark and comma.
+	#
+	#   xWord      the word
+	#   returns    a text; a non-text is returned unchanged
+	#   note       empty? becomes empty
+	#   see        PhraseResolve
+	#@ aka  A word without clinging trailing punctuation ("empty?" -> "empty"). BYTE-based whole-mark matching (StzLeft/StzRight take byte counts while StzLen counts codepoints -- mixing them mangles multibyte words; exact byte-suffix comparison is UTF-8-safe).
+	def StripEdgePunct(xWord)
+		if not IsString(xWord)
+			return xWord
+		end
+		xTW = Trim(xWord)
+		xPunct = [ "?", "!", ".", ",", ";", ":",
+		           StzChar(1567), StzChar(1548) ]	# + Arabic ? and ,
+		nP = Len(xPunct)
+		bAgain = true
+		while bAgain and Len(xTW) > 0
+			bAgain = false
+			for p = 1 to nP
+				tM = xPunct[p]
+				nM = Len(tM)
+				if Len(xTW) >= nM and Right(xTW, nM) = tM
+					xTW = Left(xTW, Len(xTW) - nM)
+					bAgain = true
+					exit
+				end
+			end
+		end
+		return xTW
+	end
+	# Reads up to three words from a position and returns the method they name together, when no single word is known.
+	#
+	#   nStart     the index of the first word in Values
+	#   returns    a list [ semantic id, index of the next token, matched phrase ], or [ "", 0, "" ]
+	#   note       internal step; after tokenising Create a string with abc Remove its duplicates,
+	#              position 6 answers METHOD_REMOVEDUPLICATES, 9 and remove duplicates; ignored
+	#              words such as its are skipped
+	#   see        ToSemantic, ConvertToSemanticTokens
+	#@ aka  MULTI-WORD PHRASE resolution: head word + up to two following content words (ignored words skipped), longest EXACT method-name join wins -- "remove [its] duplicates" -> removeduplicates, "is [it] empty" -> isempty. Returns [ semanticId, nextIndex, matchedPhrase ] or [ "", 0, "" ]. Only consulted when at least one word is dictionary-unknown, so pure-dictionary programs never pay the lazy lexicon gr
+	def PhraseResolve(nStart)
+		nStart = Integer(nStart)
+		# tokens are CANONICALIZED per language (attached articles and
+		# pronoun suffixes stripped), so the inflected Arabic
+		# "remove its-duplicates" joins to the same form as the pack's
+		# "remove the-duplicates". Identity for English.
+		tHeadRaw = StzLower(this.StripEdgePunct(@xValues[nStart]))
+		bHeadUnknown = ( this.ToSemantic(tHeadRaw) = "" )
+		xWords = [ StzSemLangCanonToken(@tLangCode, tHeadRaw) ]
+		xEnds = [ nStart ]
+		nLen = Len(@xValues)
+		xJ = nStart + 1
+		while xJ <= nLen and Len(xWords) < 3 and (xJ - nStart) <= 4
+			if not ( Len(@vTokenIsWord) >= xJ and @vTokenIsWord[xJ] = 1 )
+				exit
+			end
+			if not IsString(@xValues[xJ])
+				exit
+			end
+			xTW = StzSemLangNormToken(@tLangCode,
+				StzLower(this.StripEdgePunct(@xValues[xJ])))
+			if this.IsIgnoredWord(xTW)
+				xJ++
+				loop
+			end
+			xWords + StzSemLangCanonToken(@tLangCode, xTW)
+			xEnds + xJ
+			xJ++
+		end
+
+		nW = Len(xWords)
+		if nW < 2
+			return [ "", 0, "" ]
+		end
+
+		bUnknown = false
+		for k = 1 to nW
+			if this.ToSemantic(xWords[k]) = ""
+				bUnknown = true
+				exit
+			end
+		end
+		if not bUnknown
+			return [ "", 0, "" ]
+		end
+
+		for n = nW to 2 step -1
+			tJoin = ""
+			tShown = ""
+			for k = 1 to n
+				tJoin += String(xWords[k])
+				tShown += String(xWords[k])
+				if k < n
+					tShown += " "
+				end
+			end
+			tId = StzSemanticExactIdInLang(@tLangCode, tJoin)
+			if tId != ""
+				return [ tId, xEnds[n] + 1, tShown ]
+			end
+			# en number morphology on the join: each position may need
+			# its -s toggled ("removes its duplicate" ->
+			# "removeduplicates"). Verified: only an exact hit counts.
+			if @tLangCode = "en"
+				xAltJ = _StzSemEnJoinVariants(xWords, n)
+				nAltJ = Len(xAltJ)
+				for kJ = 1 to nAltJ
+					tId = StzSemanticExactIdInLang("en", xAltJ[kJ][1])
+					if tId != ""
+						return [ tId, xEnds[n] + 1, xAltJ[kJ][2] ]
+					end
+				end
+			end
+		end
+
+		# no exact join: for PACK languages, let the shared IDF ranker
+		# decide from the rare content words ("vire les doublons" -- the
+		# unlisted verb contributes nothing, the rare word carries it).
+		# Only when the HEAD is dictionary-unknown: a known head (a
+		# CREATE verb, say) must never be swallowed into a scored phrase.
+		if bHeadUnknown
+			if @tLangCode != "en"
+				tId = StzResolveSemanticPhraseInLang(@tLangCode, xWords)
+			else
+				# same strict ranker for English: exact-first, then IDF
+				# with the unique-winner margin -- ambiguity refuses,
+				# never guesses ("drop duplicates" -> RemoveDuplicates
+				# because the aka words carry it). HARD GATE: a scored
+				# phrase may only be made of words the dictionary does
+				# NOT know -- a known word (uppercase) or an ignored
+				# head (and) must never be swallowed by a score.
+				bEligible = not this.IsIgnoredWord(xWords[1])
+				if bEligible
+					for k = 1 to nW
+						if this.ToSemantic(xWords[k]) != ""
+							bEligible = false
+							exit
+						end
+					end
+				end
+				tId = ""
+				if bEligible
+					tSp = ""
+					for k = 1 to nW
+						tSp += String(xWords[k])
+						if k < nW
+							tSp += " "
+						end
+					end
+					tId = StzResolveSemantic(tSp)
+				end
+			end
+			if tId != ""
+				tShown = ""
+				for k = 1 to nW
+					tShown += String(xWords[k])
+					if k < nW
+						tShown += " "
+					end
+				end
+				return [ tId, xEnds[nW] + 1, tShown ]
+			end
+		end
+		return [ "", 0, "" ]
+	end
+	# Reads the language pack of the engine's language: its ignored words, mappings, word-order flags and digit map.
+	#
+	#   returns    nothing
+	#   note       init calls it; an unknown language name was already replaced by en
+	#   see        FindLanguageDefinition, IgnoredWords, Mappings
+	def LoadLanguageData
+		xLangDef = this.FindLanguageDefinition(@tLanguage)
+		if Len(xLangDef) > 0
+			@tLangCode = StzLower(xLangDef[:code])
+			if StzIsTrue(HasKey(xLangDef, :ignored_words))
+				@xIgnoredWords = xLangDef[:ignored_words]
+			end
+			if StzIsTrue(HasKey(xLangDef, :semantic_mappings))
+				@xMappings = xLangDef[:semantic_mappings]
+			end
+			# word-order grammar (SOV-family packs declare these)
+			@bObjectBeforeCreate = false
+			@bParamsBeforeVerb = false
+			if StzIsTrue(HasKey(xLangDef, :object_before_create))
+				@bObjectBeforeCreate = StzIsTrue(xLangDef[:object_before_create])
+			end
+			if StzIsTrue(HasKey(xLangDef, :params_before_verb))
+				@bParamsBeforeVerb = StzIsTrue(xLangDef[:params_before_verb])
+			end
+			@xDigitMap = []
+			if StzIsTrue(HasKey(xLangDef, :digit_map))
+				@xDigitMap = xLangDef[:digit_map]
+			end
+		end
+	end
+	# TRUE if words the language does not list may still be resolved through the shared lexicon.
+	#
+	#   returns    1 or 0
+	#   note       always 1 for English; for another language it is whether a language pack exists
+	#   see        LoadLanguageData
+	#@ aka  May unknown words of the active language be resolved at all? English always (the unified lexicon); others when a pack exists.
+	def LangResolvable
+		if @tLangCode = "en"
+			return 1
+		end
+		return StzHasLanguagePack(@tLangCode)
+	end
+	# Switches strict mode on or off; when on, a narration with a word the language does not understand raises an error.
+	#
+	#   pxOn       1 to be strict, 0 to degrade unknown words to literals
+	#   returns    nothing
+	#   note       the error names each word and the nearest known one, for example Strict natural
+	#              mode: not understood: 'Flibber'; set it before Execute
+	#   see        SetAllowedOperations, Unresolved
+	def SetStrict(pxOn)
+		@bStrict = StzIsTrue(pxOn)
+	end
+	# Sets the list of operations a narration may use; anything else raises an error.
+	#
+	#   pxIds      the operation ids allowed, for example METHOD_TRIM, where an empty list allows
+	#              everything
+	#   returns    nothing
+	#   note       a forbidden operation raises Operation not permitted in this world:
+	#              METHOD_UPPERCASE; set it before Execute
+	#   see        SetStrict, GetSemanticOperation
+	def SetAllowedOperations(pxIds)
+		@xAllowedOps = pxIds
+	end
+	# Returns the language pack whose code or name matches, or an empty list.
+	#
+	#   tCode      the language code or name, for example ha or hausa
+	#   returns    a list; [ ] when no pack matches
+	#   see        LoadLanguageData, Language
+	def FindLanguageDefinition(tCode)
+		nLen = Len($vLanguageDefinitions)
+		for i = 1 to nLen
+			vLang = $vLanguageDefinitions[i]
+			if vLang[:code] = tCode or vLang[:name] = tCode
+				return vLang
+			end
+		end
+		return []
+	end
+	# Turns the tokens into semantic tokens, raises in strict mode for unknown words, then generates the code and runs it.
+	#
+	#   returns    nothing
+	#   note       internal step of Execute; calling it again runs the generated code again
+	#   see        Execute, GenerateCodeFromSemantics
+	def Process
+		@xSemanticTokens = this.ConvertToSemanticTokens()
+
+		# STRICT mode (the agent posture): a narration with ANY word the
+		# language could not understand must not run half-blind -- raise
+		# with machine-readable diagnostics so the caller self-corrects
+		if @bStrict and Len(@xUnresolved) > 0
+			tMsg = "Strict natural mode: not understood:"
+			nU = Len(@xUnresolved)
+			for i = 1 to nU
+				tMsg += " '" + @xUnresolved[i][1] + "'"
+				if @xUnresolved[i][2] != ""
+					tMsg += " (did you mean '" + @xUnresolved[i][2] + "'?)"
+				end
+			end
+			StzRaise(tMsg)
+		end
+		this.AddToDebugLog("Tokens: " + String(Len(@xSemanticTokens)))
+		
+		tCode = this.GenerateCodeFromSemantics()
+
+		this.AddToDebugLog("Generated code:")
+		this.AddToDebugLog(tCode)
+		
+		if Trim(tCode) != ""
+			this.RunGeneratedCode(tCode)
+		end
+	end
+	# Runs the code GenerateCodeFromSemantics wrote, line by line, reading each line and running no
+	# text as code.
+	#
+	#   tCode      the generated code; Code() shows the same text
+	#   returns    nothing; Result and Answers hold what it produced
+	#   note       the generator writes a closed set of line shapes, and each is done here: an
+	#              object built by the lexicon's constructor (oStr = StzStringQ("abc")), a name
+	#              given to it (o_basket = oStr), a value kept (v_sep = o_basket.Content(), v_x =
+	#              @result), a method called (oStr.Replace("a", "b")), a query (@result =
+	#              oStr.Size(), then @vAnswers + @result), and a display (? oStr.Content()). A
+	#              method or constructor is called by its checked name; its arguments are literals
+	#              or names already bound
+	#   warning    a line of any other shape raises, quoting the line
+	#   see        GenerateCodeFromSemantics, Code, Result
+	def RunGeneratedCode(tCode)
+		xNames = []	# [ [ lowered name, slot ], ... ]
+		xSlots = []	# the values; an alias shares its slot, so a method changes both
+		xLines = Str2List(StzReplace(tCode, Char(13), ""))
+		nLines = Len(xLines)
+		for iLine = 1 to nLines
+			tLine = Trim(xLines[iLine])
+			if tLine = ""
+				loop
+			end
+
+			# ? <expr>
+			if Left(tLine, 1) = "?"
+				? this._GenValue(Trim(SubStr(tLine, 2)), xNames, xSlots)
+				loop
+			end
+
+			# @vAnswers + @result
+			if StzLower(tLine) = "@aanswers + @result"
+				@vAnswers + @xResult
+				loop
+			end
+
+			nEq = this._GenTopLevelEquals(tLine)
+			if nEq = 0
+				# <name>.<Method>(<args>)
+				this._GenValue(tLine, xNames, xSlots)
+				loop
+			end
+
+			tLeft = Trim(Left(tLine, nEq - 1))
+			tRight = Trim(SubStr(tLine, nEq + 1))
+
+			if StzLower(tLeft) = "@result"
+				@xResult = this._GenValue(tRight, xNames, xSlots)
+				loop
+			end
+
+			if not StzIsTrue(StzIsPlainIdentifier(tLeft))
+				StzRaise("Can't run the generated line: " + tLine)
+			end
+
+			# an alias: the name shares the slot of the object it names
+			nAlias = this._GenSlotOf(tRight, xNames)
+			if nAlias > 0 and IsObject(xSlots[nAlias])
+				this._GenBind(tLeft, nAlias, xNames)
+				loop
+			end
+
+			xSlots + this._GenValue(tRight, xNames, xSlots)
+			this._GenBind(tLeft, Len(xSlots), xNames)
+		end
+	end
+	# The position of the = that assigns in a generated line, 0 when the line assigns nothing.
+	def _GenTopLevelEquals(ptLine)
+		tQ = ""
+		nDepth = 0
+		nLen = Len(ptLine)
+		for i = 1 to nLen
+			xC = ptLine[i]
+			if tQ != ""
+				if xC = tQ  tQ = ""  end
+				loop
+			end
+			if xC = '"' or xC = "'" or xC = "`"
+				tQ = xC
+			elseif xC = "(" or xC = "["
+				nDepth++
+			elseif xC = ")" or xC = "]"
+				nDepth--
+			elseif xC = "=" and nDepth = 0
+				return i
+			end
+		end
+		return 0
+	end
+	# Binds a name to a slot, replacing an earlier binding of the same name.
+	def _GenBind(ptName, pnSlot, pxNames)
+		tName = StzLower(ptName)
+		nNames = Len(pxNames)
+		for i = 1 to nNames
+			if pxNames[i][1] = tName
+				pxNames[i][2] = pnSlot
+				return
+			end
+		end
+		pxNames + [ tName, pnSlot ]
+	end
+	# The slot a name is bound to, 0 when it is not bound.
+	def _GenSlotOf(pxName, pxNames)
+		tName = StzLower(Trim(pxName))
+		nNames = Len(pxNames)
+		for i = 1 to nNames
+			if pxNames[i][1] = tName
+				return Integer(pxNames[i][2])
+			end
+		end
+		return 0
+	end
+	# The value of a right-hand side: a bound name, @result, a literal, Func(args) or
+	# name.Method(args).
+	def _GenValue(pxExpr, pxNames, pxSlots)
+		tExpr = Trim(pxExpr)
+		if StzLower(tExpr) = "@result"
+			return @xResult
+		end
+		nSlot = this._GenSlotOf(tExpr, pxNames)
+		if nSlot > 0
+			return pxSlots[nSlot]
+		end
+
+		# name.Method(args): the dot that follows a plain name
+		nDot = SubStr(tExpr, ".")
+		nParen = SubStr(tExpr, "(")
+		if nDot > 1 and (nParen = 0 or nDot < nParen) and
+		   StzIsTrue(StzIsPlainIdentifier(Left(tExpr, nDot - 1)))
+			nSlot = this._GenSlotOf(Left(tExpr, nDot - 1), pxNames)
+			if nSlot = 0
+				StzRaise("Can't run the generated line: '" + Left(tExpr, nDot - 1) + "' is not bound.")
+			end
+			xAll = this._GenCall(SubStr(tExpr, nDot + 1), pxNames, pxSlots)
+			return StzCallMethodOn(pxSlots[nSlot], xAll[1], xAll[2])
+		end
+
+		# Func(args): a constructor of the lexicon, a global function
+		if nParen > 1 and StzIsTrue(StzIsPlainIdentifier(Trim(Left(tExpr, nParen - 1))))
+			xAll = this._GenCall(tExpr, pxNames, pxSlots)
+			xF = xAll[1]
+			if not StzIsTrue(this._GenIsConstructor(xF))
+				StzRaise("Can't run the generated line: '" + String(xF) + "' is not a constructor of the lexicon.")
+			end
+			switch Len(xAll[2])
+			case 0
+				return call xF()
+			case 1
+				return call xF(xAll[2][1])
+			case 2
+				return call xF(xAll[2][1], xAll[2][2])
+			case 3
+				return call xF(xAll[2][1], xAll[2][2], xAll[2][3])
+			end
+			StzRaise("Can't run the generated line: at most 3 arguments.")
+		end
+
+		return StzLiteralValue(tExpr)
+	end
+	# 1 when pxName is the function of one of the lexicon's constructors (StzStringQ, StzListQ ...):
+	# the only functions a generated line may call.
+	def _GenIsConstructor(pxName)
+		tName = StzLower(Trim(pxName))
+		nOps = Len($vSemanticOperations)
+		for i = 1 to nOps
+			xOp = $vSemanticOperations[i]
+			nPairs = Len(xOp)
+			for j = 1 to nPairs
+				if IsList(xOp[j]) and Len(xOp[j]) = 2 and xOp[j][1] = "constructor" and
+				   IsString(xOp[j][2])
+					tCons = xOp[j][2]
+					nCut = SubStr(tCons, "(")
+					if nCut > 1 and StzLower(Trim(Left(tCons, nCut - 1))) = tName
+						return 1
+					end
+				end
+			end
+		end
+		return 0
+	end
+	# Reads Name(arg, ...) into [ cName, aValues ]: each argument a bound name or a literal.
+	def _GenCall(pxCall, pxNames, pxSlots)
+		tCall = Trim(pxCall)
+		nOpen = SubStr(tCall, "(")
+		if nOpen = 0
+			if not StzIsTrue(StzIsPlainIdentifier(tCall))
+				StzRaise("Can't run the generated call: " + pxCall)
+			end
+			return [ tCall, [] ]
+		end
+		tName = Trim(Left(tCall, nOpen - 1))
+		if not StzIsTrue(StzIsPlainIdentifier(tName)) or Right(tCall, 1) != ")"
+			StzRaise("Can't run the generated call: " + pxCall)
+		end
+		tInside = SubStr(tCall, nOpen + 1, Len(tCall) - nOpen - 1)
+		xArgs = []
+		tArg = ""
+		tQ = ""
+		nDepth = 0
+		nLen = Len(tInside)
+		for i = 1 to nLen
+			xC = tInside[i]
+			if tQ != ""
+				if xC = tQ  tQ = ""  end
+				tArg += String(xC)
+				loop
+			end
+			if xC = '"' or xC = "'" or xC = "`"
+				tQ = xC
+			elseif xC = "[" or xC = "("
+				nDepth++
+			elseif xC = "]" or xC = ")"
+				nDepth--
+			elseif xC = "," and nDepth = 0
+				xArgs + this._GenArg(tArg, pxNames, pxSlots)
+				tArg = ""
+				loop
+			end
+			tArg += String(xC)
+		end
+		if Trim(tArg) != ""
+			xArgs + this._GenArg(tArg, pxNames, pxSlots)
+		end
+		return [ tName, xArgs ]
+	end
+	def _GenArg(pxArg, pxNames, pxSlots)
+		tArg = Trim(pxArg)
+		nSlot = this._GenSlotOf(tArg, pxNames)
+		if nSlot > 0
+			return pxSlots[nSlot]
+		end
+		if StzLower(tArg) = "@result"
+			return @xResult
+		end
+		return StzLiteralValue(tArg)
+	end
+	# Returns the tokens as semantic records and notes which action words could not be understood.
+	#
+	#   returns    a list of records with type, value and original
+	#   note       internal step of Process; the records are typed semantic or literal, and a
+	#              literal also carries word, 1 for a bare word and 0 for a quoted text or a list
+	#   see        ToSemantic, Unresolved
+	def ConvertToSemanticTokens
+		xTokens = []
+
+		nLen = Len(@xValues)
+		this.AddToDebugLog("Converting to semantic tokens")
+
+		xI = 1
+		while xI <= nLen
+			xValue = @xValues[xI]
+
+			if IsString(xValue) and StzIsTrue(IsListInString(xValue)) and
+			   StzIsTrue(this.LooksEvalSafeList(xValue))
+				# isListInString() can false-positive on plain prose
+				# ("note:" reads as range syntax) -- LooksEvalSafeList()
+				# filters those, and if the eval still fails we fall
+				# through to normal word handling instead of dying.
+				bParsed = false
+				try
+					if not StzIsTrue(StzIsPlainListLiteral(xValue))
+						StzRaise("Can't proceed! The list text names something; only literal data is read here.")
+					end
+					tCode = 'xListValue = ' + xValue
+					Eval(tCode)
+					bParsed = true
+				catch
+				end
+				if bParsed
+					xTokens + [[:type, "literal"], [:value, xListValue], [:word, 0]]
+					this.AddToDebugLog("List literal parsed: " + StzTextOf(StzLen(xListValue)) + " items")
+					xI++
+					loop
+				end
+			end
+
+			if not IsString(xValue)
+				xValue = @@(xValue)
+			end
+
+			this.AddToDebugLog("Processing: '" + xValue + "'")
+
+			# Provenance: quoted strings and list literals are VALUES --
+			# they are never ignored-word-filtered and never interpreted
+			# ('Create a string with "this"' must keep "this" even though
+			# the bare word this is an ignored word; 'with "show"' must
+			# not become OUTPUT_DISPLAY).
+			bWord = true
+			if Len(@vTokenIsWord) >= xI
+				bWord = StzIsTrue(@vTokenIsWord[xI])
+			end
+
+			if not bWord
+				xTokens + [[:type, "literal"], [:value, xValue], [:word, 0]]
+				this.AddToDebugLog("Literal (quoted value)")
+				xI++
+				loop
+			end
+
+			# interpretation looks at the word without clinging
+			# punctuation ("empty?" reads as "empty") and without the
+			# language's marks (Arabic tanween/shadda/tatweel: the
+			# writer's diacritized word must match the plain dictionary)
+			tCheck = StzSemLangNormToken(@tLangCode,
+				this.StripEdgePunct(xValue))
+
+			# MULTI-WORD PHRASE resolution (longest exact match first):
+			# "Remove its duplicates" -> removeduplicates, "Uppercase the
+			# substring" -> uppercasesubstring, "Is it empty" -> isempty --
+			# and in any REGISTERED language: "enleve les doublons" (fr) /
+			# Arabic equivalents match their pack's phrase map the same
+			# way. Deterministic (exact joins only), and value positions
+			# are excluded by the same FallbackEligible guard.
+			if StzIsTrue(this.LangResolvable()) and StzIsTrue(this.FallbackEligible(xTokens))
+				xPh = this.PhraseResolve(xI)
+				if xPh[1] != ""
+					xTokens + [[:type, "semantic"], [:value, xPh[1]], [:original, xPh[3]]]
+					this.AddToDebugLog("Phrase: '" + String(xPh[3]) + "' -> " + String(xPh[1]))
+					xI = xPh[2]
+					loop
+				end
+			end
+
+			if this.IsIgnoredWord(tCheck)
+				this.AddToDebugLog("Ignored")
+				xI++
+				loop
+			end
+
+			tSemantic = this.ToSemantic(tCheck)
+
+			# Unified-lexicon fallback (natural <-> reflect unification):
+			# a bare WORD the dictionary doesn't know (quoted values never
+			# reach here -- see the provenance branch above -- and value
+			# positions are excluded by FallbackEligible) is resolved
+			# against the shared semantic lexicon (en) or the language's
+			# registered pack (fr, ar, ...).
+			bEligible = StzIsTrue(this.FallbackEligible(xTokens))
+			if tSemantic = "" and StzIsTrue(this.LangResolvable()) and bEligible
+				tSemantic = StzResolveSemanticInLang(@tLangCode, tCheck)
+				if tSemantic != ""
+					this.AddToDebugLog("Unified lexicon: '" + tCheck + "' -> " + tSemantic)
+				end
+			end
+
+			if tSemantic != ""
+				bLiteral = StzIsTrue(this.ShouldTreatAsLiteral(xTokens, tSemantic, xValue))
+
+				if bLiteral
+					xTokens + [[:type, "literal"], [:value, xValue], [:word, 1]]
+					this.AddToDebugLog("Literal (context)")
+				else
+					xTokens + [[:type, "semantic"], [:value, tSemantic], [:original, xValue]]
+					this.AddToDebugLog("Semantic: " + tSemantic)
+				end
+			else
+				xTokens + [[:type, "literal"], [:value, xValue], [:word, 1]]
+				this.AddToDebugLog("Literal")
+				# UNDERSTANDABILITY: an action-position word nobody
+				# understood -- report it, with the nearest known
+				# word as a suggestion (never blocks execution).
+				# bEligible was captured BEFORE this literal joined
+				# xTokens, so it judges the word's own position.
+				if StzIsTrue(this.LangResolvable()) and bEligible and
+				   StzLen(tCheck) >= 3
+					tSug = StzSuggestWord(@tLangCode, tCheck)
+					@xUnresolved + [ tCheck, tSug ]
+				end
+			end
+			xI++
+		end
+
+		return xTokens
+	end
+	# TRUE if the next word must stay data because of the token before it, as after called, use, keep or a method that needs parameters.
+	#
+	#   xTokens       the semantic tokens read so far
+	#   tSemantic     the meaning found for the word
+	#   tValue        the word
+	#   returns       1 or 0
+	#   note          internal step; it answers 0 for an empty list and 1 after a NAME_INDICATOR
+	#   see           FallbackEligible, ConvertToSemanticTokens
+	def ShouldTreatAsLiteral(xTokens, tSemantic, tValue)
+		nLen = Len(xTokens)
+		if nLen = 0
+			return 0
+		end
+		
+		xLast = xTokens[nLen]
+		
+		if xLast[:type] = "semantic"
+			# a VALUE or a NAME: even a dictionary word ('called box')
+			# stays literal here. NB: in postpositional grammars the
+			# VALUE precedes its indicator ("[...] ile"), so the word
+			# AFTER the indicator is ordinary -- no forcing there.
+			if ( xLast[:value] = "VALUE_INDICATOR" and not @bObjectBeforeCreate ) or
+			   xLast[:value] = "NAME_INDICATOR" or
+			   xLast[:value] = "SWITCH_OBJECT" or
+			   xLast[:value] = "KEEP_INDICATOR"
+				return 1
+			end
+		end
+
+		if xLast[:type] = "literal" and nLen >= 2
+			xBeforeLast = xTokens[nLen-1]
+			if xBeforeLast[:type] = "semantic" and StzLeft(xBeforeLast[:value], 7) = "METHOD_"
+				xOp = this.GetSemanticOperation(xBeforeLast[:value])
+				if Len(xOp) > 0 and StzIsTrue(HasKey(xOp, :requires_params)) and xOp[:requires_params] > 0
+					return 1
+				end
+			end
+		end
+		
+		return 0
+	end
+	# TRUE if an unknown word here may be guessed as an action; not right after an object, a value marker or a method awaiting parameters.
+	#
+	#   xTokens     the semantic tokens read so far
+	#   returns     1 or 0
+	#   note        internal step; it answers 1 for an empty list and 0 after an OBJECT_ token
+	#   see         ShouldTreatAsLiteral
+	#@ aka  May an unknown word at the current position be fallback-resolved to an action? NO whenever the word sits in a VALUE position: right after an OBJECT_* (it is the creation value: Create a string with capitals), right after a VALUE_INDICATOR, or right after a METHOD_* that still expects parameters (Replace dot with underscore). In all those spots the word must stay a literal -- resolution would corru
+	def FallbackEligible(xTokens)
+		nLen = Len(xTokens)
+		if nLen = 0
+			return 1	# first token of a block: action position
+		end
+
+		xLast = xTokens[nLen]
+		if xLast[:type] = "semantic"
+			tVal = xLast[:value]
+
+			if StzLeft(tVal, 7) = "OBJECT_" or
+			   ( tVal = "VALUE_INDICATOR" and not @bObjectBeforeCreate ) or
+			   tVal = "NAME_INDICATOR" or tVal = "SWITCH_OBJECT" or
+			   tVal = "KEEP_INDICATOR"
+				return 0
+			end
+
+			if StzLeft(tVal, 7) = "METHOD_"
+				xOp = this.GetSemanticOperation(tVal)
+				if Len(xOp) > 0 and StzIsTrue(HasKey(xOp, :requires_params)) and
+				   xOp[:requires_params] > 0
+					return 0
+				end
+			end
+		end
+
+		return 1
+	end
+	# TRUE if the word is one the language skips, such as the, it or please, compared without regard to case.
+	#
+	#   tWord      the word
+	#   returns    1 or 0
+	#   see        LoadLanguageData, IgnoredWords
+	def IsIgnoredWord(tWord)
+		return StzFindFirst(StzLower(tWord), @xIgnoredWords) > 0
+	end
+	# Returns the meaning id of a word in the language, for example METHOD_UPPERCASE, or an empty text if it has none.
+	#
+	#   tWord      the word
+	#   returns    a text
+	#   note       a leading @ marks a definition and a trailing @ a recall, giving @METHOD_BOX and
+	#              METHOD_BOX@; English plurals and verb forms are found, so creates gives
+	#              CREATE_OBJECT
+	#   see        PhraseResolve, Mappings
+	def ToSemantic(tWord)
+		tLower = StzLower(tWord)
+
+		bDefine = StzLeft(tLower, 1) = "@"
+		bRecall = StzRight(tLower, 1) = "@"
+		
+		if bDefine
+			tLower = @StzMid(tLower, 2, StzLen(tLower) - 1)
+		elseif bRecall
+			tLower = StzLeft(tLower, StzLen(tLower) - 1)
+		end
+		
+		nLen = Len(@xMappings)
+		for i = 1 to nLen
+			vMap = @xMappings[i]
+			if vMap[:natural] = tLower
+				tSemantic = vMap[:semantic]
+				if bDefine
+					return "@" + tSemantic
+				elseif bRecall
+					return tSemantic + "@"
+				end
+				return tSemantic
+			end
+		end
+		# English number / third-person morphology, VERIFIED against the
+		# dictionary itself ("creates" -> "create"). OBJECT_* words are
+		# deliberately EXCLUDED: "a list of strings" must never let
+		# "strings" hijack the creation type -- plural type words are
+		# served by StzTypeFromWord() instead.
+		if @tLangCode = "en"
+			xVarT = _StzSemEnNumberVariants(tLower)
+			nVT = Len(xVarT)
+			for iVT = 1 to nVT
+				for i = 1 to nLen
+					vMap = @xMappings[i]
+					if vMap[:natural] = xVarT[iVT]
+						tSemantic = vMap[:semantic]
+						if StzLeft(tSemantic, 7) != "OBJECT_"
+							if bDefine
+								return "@" + tSemantic
+							elseif bRecall
+								return tSemantic + "@"
+							end
+							return tSemantic
+						end
+					end
+				end
+			end
+		end
+		return ""
+	end
+	# Returns the Ring code the semantic tokens stand for, ending with the line that sets @result.
+	#
+	#   returns    a text of Ring lines
+	#   note       Code is the same call
+	#   warning    raises Unsupported object type! when the narration created no object, as on an
+	#              engine that has run nothing
+	#   see        Execute, Process
+	def GenerateCodeFromSemantics
+		xCodeLines = []
+		nLen = Len(@xSemanticTokens)
+		# consumption tracking is per-GENERATION (Code() regenerates)
+		@vConsumedTokens = []
+		@vNamedObjects = []
+		@vNamedValues = []
+
+		xI = 1
+
+		while xI <= nLen
+			xToken = @xSemanticTokens[xI]
+			
+			if xToken[:type] = "semantic"
+				tSemantic = xToken[:value]
+				nLenSem = StzLen(tSemantic)
+
+				if StzLeft(tSemantic, 1) = "@"
+					tClean = @StzMid(tSemantic, 2, nLenSem - 1)
+					@vDefineRecallState + [[:semantic, tClean], [:index, xI]]
+					xI++
+					loop
+				end
+				
+				if StzRight(tSemantic, 1) = "@"
+					tClean = StzLeft(tSemantic, nLenSem - 1)
+					xResult = this.ProcessMethodWithModifiers(xI, tClean)
+					if StzLen(xResult[:code]) > 0
+						xCodeLines + xResult[:code]
+					end
+					xI = xResult[:next_index]
+					loop
+				end
+				
+				if tSemantic = "CREATE_OBJECT"
+					xResult = this.ProcessObjectCreation(xI)
+					if StzLen(xResult[:code]) > 0
+						xCodeLines + xResult[:code]
+					end
+					xI = xResult[:next_index]
+
+				elseif tSemantic = "NAME_INDICATOR"
+					# '... called basket': alias the live object under
+					# o_<name> (Ring objects assign by REFERENCE, so the
+					# alias survives the default var being rebound by a
+					# later creation) and register it
+					xResult = this.ProcessObjectNaming(xI)
+					if StzLen(xResult[:code]) > 0
+						xCodeLines + xResult[:code]
+					end
+					xI = xResult[:next_index]
+
+				elseif tSemantic = "SWITCH_OBJECT"
+					# 'Use basket': the named object becomes the live one
+					xI = this.ProcessObjectSwitch(xI)
+
+				elseif tSemantic = "KEEP_INDICATOR"
+					# 'Keep it as sep': bind the current result -- the
+					# last query's answer if one just ran, else the live
+					# object's content -- to a named VALUE variable
+					bQ = false
+					nCL2 = Len(xCodeLines)
+					if nCL2 > 0 and StzLeft(xCodeLines[nCL2], 10) = "@result = "
+						bQ = true
+					end
+					xResult = this.ProcessValueKeep(xI, bQ)
+					if StzLen(xResult[:code]) > 0
+						xCodeLines + xResult[:code]
+					end
+					xI = xResult[:next_index]
+
+				elseif StzLeft(tSemantic, 7) = "METHOD_"
+					xResult = this.ProcessMethod(xI, tSemantic)
+					if StzLen(xResult[:code]) > 0
+						xCodeLines + xResult[:code]
+					end
+					xI = xResult[:next_index]
+					
+				elseif tSemantic = "OUTPUT_DISPLAY"
+					xOp = this.GetSemanticOperation(tSemantic)
+					if Len(xOp) > 0
+						tCode = StzReplace(xOp[:stz_signature], "@var", @tCurrentVariable)
+						xCodeLines + tCode
+					end
+					xI++
+				else
+					xI++
+				end
+			else
+				xI++
+			end
+		end
+
+		if Trim(@tCurrentVariable) = ""
+			Raise("Unsupported object type!")
+		end
+
+		# the natural contract for @result: the last thing produced. A
+		# trailing QUERY line already set it; otherwise it is the live
+		# object's final content.
+		tCode = JoinXT(xCodeLines, StzChar(10))
+		nCL = Len(xCodeLines)
+		if not ( nCL > 0 and StzLeft(xCodeLines[nCL], 10) = "@result = " )
+			tCode += StzChar(10) + "@result = " + @tCurrentVariable + ".Content()"
+		end
+		return tCode
+	end
+	# Returns the token index where a @-marked definition of a method began, or 0 when there is none.
+	#
+	#   tSemantic     the semantic id, for example METHOD_BOX
+	#   returns       a number
+	#   note          internal; it serves the @Box ... box@ define and recall form
+	#   see           ToSemantic
+	def FindDefineIndex(tSemantic)
+		nLen = Len(@vDefineRecallState)
+		for i = 1 to nLen
+			if @vDefineRecallState[i][:semantic] = tSemantic
+				return @vDefineRecallState[i][:index]
+			end
+		end
+		return 0
+	end
+	# Turns a create-object token and its type and value into the line that builds the object.
+	#
+	#   nIndex     the index of the CREATE_OBJECT token
+	#   returns    a list [ :code = Ring line, :next_index = the next token ]
+	#   note       internal step; index 1 of Create a string with a.b.c gives oStr =
+	#              StzStringQ("a.b.c") and next index 4
+	#   see        ProcessMethod, GenerateCodeFromSemantics
+	def ProcessObjectCreation(nIndex)
+		nIndex = Integer(nIndex)
+
+		nLen = Len(@xSemanticTokens)
+		tObjectType = ""
+		xValue = ""
+		tValRef = ""
+		nNextIndex = nIndex + 1
+
+		if @bObjectBeforeCreate = true
+			# VERB-FINAL grammar (SOV family): "[ 3, 1, 3 ] with a list
+			# create" -- the object word and its value sit BEFORE the
+			# creation verb: scan backward for the nearest OBJECT_, then
+			# the nearest unconsumed literal before the verb
+			for i = nIndex - 1 to 1 step -1
+				xToken = @xSemanticTokens[i]
+				if xToken[:type] = "semantic" and StzLeft(xToken[:value], 7) = "OBJECT_"
+					tObjectType = xToken[:value]
+					exit
+				end
+			end
+			for j = nIndex - 1 to 1 step -1
+				xNextToken = @xSemanticTokens[j]
+				if xNextToken[:type] = "literal" and
+				   ring_find(@vConsumedTokens, j) = 0
+					xValue = xNextToken[:value]
+					tValRef = this.ValueRefOf(xNextToken)
+					@vConsumedTokens + j
+					exit
+				end
+			end
+			nNextIndex = nIndex + 1
+		else
+			for i = nIndex+1 to nLen
+				xToken = @xSemanticTokens[i]
+				if xToken[:type] = "semantic" and StzLeft(xToken[:value], 7) = "OBJECT_"
+					tObjectType = xToken[:value]
+
+					for j = i+1 to nLen
+						xNextToken = @xSemanticTokens[j]
+						if xNextToken[:type] = "literal"
+							xValue = xNextToken[:value]
+							tValRef = this.ValueRefOf(xNextToken)
+							@vConsumedTokens + j
+							nNextIndex = j + 1
+							exit 2
+						end
+					end
+				end
+			end
+		end
+
+		if tObjectType != ""
+			xOp = this.GetSemanticOperation(tObjectType)
+
+			if Len(xOp) > 0
+				@tCurrentObject = xOp[:object_type]
+				@tCurrentVariable = xOp[:variable]
+				tConstructor = xOp[:constructor]
+				
+				if tValRef != ""
+					# a RECALLED value: construct from the bound variable
+					tConstructor = StzReplace(tConstructor, "@", tValRef)
+				elseif StzIsTrue(IsListInString(xValue))
+					tConstructor = StzReplace(tConstructor, "@", xValue)
+				else
+
+					tConstructor = StzReplace(tConstructor, "@", '"' + xValue + '"')
+				end
+				
+				tCode = @tCurrentVariable + " = " + tConstructor
+				return [[:code, tCode], [:next_index, nNextIndex]]
+			end
+		end
+		
+		xResult = [[:code, ""], [:next_index, nIndex+1]]
+		return xResult
+	end
+	# Turns a called or named token into the line that aliases the live object under that name.
+	#
+	#   nIndex     the index of the NAME_INDICATOR token
+	#   returns    a list [ :code, :next_index ]
+	#   note       internal step; the alias is o_ followed by the name, and the name is also
+	#              registered in NamedObjects
+	#   see        ProcessObjectSwitch, NamedObjects
+	#@ aka  '... called <name>': alias the CURRENT object as o_<name>. The next literal token after NAME_INDICATOR is the name (guards make sure it stayed literal even if it collides with a dictionary word).
+	def ProcessObjectNaming(nIndex)
+		nIndex = Integer(nIndex)
+		nLen = Len(@xSemanticTokens)
+		for k = nIndex + 1 to nLen
+			xToken = @xSemanticTokens[k]
+			if xToken[:type] = "literal" and IsString(xToken[:value])
+				# the registry KEY keeps the name as written (any
+				# script); the Ring VARIABLE must stay ASCII, so
+				# non-Latin names get a generated one
+				tName = StzLower(Trim(xToken[:value]))
+				if tName = "" or Trim(@tCurrentVariable) = ""
+					exit
+				end
+				tVar = this.SanitizedName(tName)
+				if tVar != ""
+					tVar = "o_" + tVar
+				else
+					tVar = "o_named" + String(Len(@vNamedObjects) + 1)
+				end
+				@vNamedObjects + [ tName, tVar, @tCurrentObject ]
+				# NATURAL_VISION step 3: a named object IS a world
+				# entity ("call it basket" -> basket:list). StzKnow
+				# is idempotent, so code regeneration re-runs safely.
+				tTypeWord = StzLower(@tCurrentObject)
+				if StzLeft(tTypeWord, 3) = "stz"
+					tTypeWord = StzMidToEnd(tTypeWord, 4)
+				end
+				StzKnowXT(tName, tTypeWord, [ [ "source", "naturally" ] ])
+				tAlias = tVar + " = " + @tCurrentVariable
+				@tCurrentVariable = tVar
+				this.AddToDebugLog("Named object: " + tName + " -> " + tVar)
+				return [[:code, tAlias], [:next_index, k + 1]]
+			end
+			exit
+		end
+		return [[:code, ""], [:next_index, nIndex + 1]]
+	end
+	# Makes a previously named object the live one and returns the index after the name.
+	#
+	#   nIndex     the index of the SWITCH_OBJECT token
+	#   returns    a number, the next token index
+	#   note       internal step; an unknown name is skipped
+	#   see        ProcessObjectNaming, NamedObjects
+	#@ aka  'Use <name>': switch the live object to a previously named one. Unknown names are skipped with a debug note (permissive execution).
+	def ProcessObjectSwitch(nIndex)
+		nIndex = Integer(nIndex)
+		nLen = Len(@xSemanticTokens)
+		for k = nIndex + 1 to nLen
+			xToken = @xSemanticTokens[k]
+			if xToken[:type] = "literal" and IsString(xToken[:value])
+				tName = StzLower(Trim(xToken[:value]))
+				nReg = Len(@vNamedObjects)
+				for r = 1 to nReg
+					if @vNamedObjects[r][1] = tName
+						@tCurrentVariable = @vNamedObjects[r][2]
+						@tCurrentObject = @vNamedObjects[r][3]
+						this.AddToDebugLog("Switched to: " + tName)
+						return k + 1
+					end
+				end
+				this.AddToDebugLog("Unknown object name: " + tName)
+				return k + 1
+			end
+			exit
+		end
+		return nIndex + 1
+	end
+	# Turns a keep token into the line that binds the current result to a named variable.
+	#
+	#   nIndex        the index of the KEEP_INDICATOR token
+	#   pxFromQuery   1 when a query line just set the result, else 0
+	#   returns       a list [ :code, :next_index ]
+	#   note          internal step; the variable is v_ followed by the name, bound to the live
+	#                 content or to the last answer
+	#   see           ValueRefOf
+	#@ aka  'Keep it as <name>': bind the current result to a VALUE variable. pxFromQuery says whether a query line just set @result.
+	def ProcessValueKeep(nIndex, pxFromQuery)
+		nIndex = Integer(nIndex)
+		nLen = Len(@xSemanticTokens)
+		for k = nIndex + 1 to nLen
+			xToken = @xSemanticTokens[k]
+			if xToken[:type] = "literal" and IsString(xToken[:value])
+				tName = StzLower(Trim(xToken[:value]))
+				if tName = "" or Trim(@tCurrentVariable) = ""
+					exit
+				end
+				tVar = this.SanitizedName(tName)
+				if tVar != ""
+					tVar = "v_" + tVar
+				else
+					tVar = "v_value" + String(Len(@vNamedValues) + 1)
+				end
+				@vNamedValues + [ tName, tVar ]
+				if StzIsTrue(pxFromQuery)
+					tBind = tVar + " = @result"
+				else
+					tBind = tVar + " = " + @tCurrentVariable + ".Content()"
+				end
+				this.AddToDebugLog("Kept value: " + tName + " -> " + tVar)
+				return [[:code, tBind], [:next_index, k + 1]]
+			end
+			exit
+		end
+		return [[:code, ""], [:next_index, nIndex + 1]]
+	end
+	# Returns the variable that a bare word recalls, or an empty text.
+	#
+	#   pxToken    a literal token record with type, value and word
+	#   returns    a text
+	#   note       only a bare word recalls; a quoted text never does
+	#   see        ProcessValueKeep
+	#@ aka  RECALL: the bound variable for a literal token, or "" -- only bare WORDS recall (a quoted 'sep' is data, never a reference).
+	def ValueRefOf(pxToken)
+		if pxToken[:type] != "literal" or not IsString(pxToken[:value])
+			return ""
+		end
+		if not ( StzIsTrue(HasKey(pxToken, :word)) and StzIsTrue(pxToken[:word]) )
+			return ""
+		end
+		tName = StzLower(Trim(pxToken[:value]))
+		nReg = Len(@vNamedValues)
+		for r = 1 to nReg
+			if @vNamedValues[r][1] = tName
+				return @vNamedValues[r][2]
+			end
+		end
+		return ""
+	end
+	# Returns a name in lower case, keeping only ASCII letters, digits and underscore.
+	#
+	#   xValue     the name as written
+	#   returns    a text
+	#   note       My Basket-1 becomes mybasket1
+	#   see        ProcessObjectNaming
+	def SanitizedName(xValue)
+		tOut = ""
+		tLow = StzLower(Trim(xValue))
+		nL = Len(tLow)
+		for k = 1 to nL
+			tCh = tLow[k]
+			nA = Ascii(tCh)
+			if (nA >= 97 and nA <= 122) or (nA >= 48 and nA <= 57) or nA = 95
+				tOut += tCh
+			end
+		end
+		return tOut
+	end
+	# Returns the objects named so far with called, as [ name, variable, type ] rows.
+	#
+	#   returns    a list of rows
+	#   note       rebuilt each time the code is generated
+	#   see        ProcessObjectNaming, ProcessObjectSwitch
+	def NamedObjects
+		return @vNamedObjects
+	end
+	# Turns a method token and its parameters into the line that calls it on the live object.
+	#
+	#   nIndex        the index of the METHOD_ token
+	#   xSemantic     the semantic id of the method
+	#   returns       a list [ :code, :next_index ]
+	#   note          internal step; METHOD_REPLACE at the right index gives oStr.Replace(".", "_");
+	#                 an unknown id gives an empty code and the next index
+	#   see           ExtractMethodParameters, GetSemanticOperation
+	def ProcessMethod(nIndex, xSemantic)
+		nIndex = Integer(nIndex)
+		this.AddToDebugLog("Processing method: " + String(xSemantic))
+
+		xOp = this.GetSemanticOperation(xSemantic)
+		if Len(xOp) = 0
+			return [[:code, ""], [:next_index, nIndex+1]]
+		end
+
+		# CAPABILITY SANDBOX: with an allow-list set, an operation off
+		# the list is grammatically impossible -- strict mode raises,
+		# permissive mode skips with a note
+		if Len(@xAllowedOps) > 0 and ring_find(@xAllowedOps, xSemantic) = 0
+			if @bStrict
+				StzRaise("Operation not permitted in this world: " + String(xSemantic))
+			end
+			this.AddToDebugLog("Blocked by allow-list: " + String(xSemantic))
+			return [[:code, ""], [:next_index, nIndex+1]]
+		end
+
+		# GROWN operations carry the class they were harvested from --
+		# applying a stzList verb to a stzString object would R14, so
+		# enforce :applies_to for them (hand-authored ops keep their
+		# historical advisory behavior).
+		if StzIsTrue(HasKey(xOp, :grown)) and StzIsTrue(HasKey(xOp, :applies_to))
+			bApplies = false
+			xTo = xOp[:applies_to]
+			nTo = Len(xTo)
+			for i = 1 to nTo
+				if Lower(xTo[i]) = Lower(@tCurrentObject)
+					bApplies = true
+					exit
+				end
+			end
+			if not bApplies
+				this.AddToDebugLog("Skipped " + String(xSemantic) + " -- not applicable to " + @tCurrentObject)
+				return [[:code, ""], [:next_index, nIndex+1]]
+			end
+		end
+
+		tCode = StzReplace(xOp[:stz_signature], "@var", @tCurrentVariable)
+
+		# QUERY operations (passive / predicate forms) RETURN a value
+		# instead of mutating: their call becomes the current @result
+		# ("Is it empty", "its Reversed copy"). If a query is the LAST
+		# step, @result keeps its value (see GenerateCodeFromSemantics).
+		if StzIsTrue(HasKey(xOp, :kind)) and xOp[:kind] = "query"
+			tCode = "@result = " + tCode + StzChar(10) +
+			          "@aAnswers + @result"
+		end
+
+		if StzIsTrue(HasKey(xOp, :requires_params)) and xOp[:requires_params] > 0
+			xResult = this.ExtractMethodParameters(nIndex, xOp[:requires_params])
+			xParams = xResult[:params]
+			nNextIndex = xResult[:next_index]
+			nLen = Len(xParams)
+
+			for i = 1 to nLen
+				tPlaceholder = "@param" + String(i)
+				if IsList(xParams[i]) and Len(xParams[i]) = 2 and
+				   xParams[i][1] = Char(2)
+					# a RECALLED value: emit the bound variable itself
+					tParamValue = xParams[i][2]
+				elseif IsString(xParams[i])
+					tParamValue = '"' + String(xParams[i]) + '"'
+				elseif IsList(xParams[i])
+					tParamValue = @@(xParams[i])
+				else
+					tParamValue = StzRoundText(xParams[i])
+				end
+				tCode = StzReplace(tCode, tPlaceholder, tParamValue)
+			end
+
+			# a parameter the natural code never supplied: emit NOTHING
+			# rather than broken Ring code (matters for grown operations
+			# whose verbs can appear in prose without arguments)
+			if StzFindFirst("@param", tCode) > 0
+				this.AddToDebugLog("Skipped " + String(xSemantic) + " -- missing parameter(s)")
+				return [[:code, ""], [:next_index, nNextIndex]]
+			end
+
+			return [[:code, tCode], [:next_index, nNextIndex]]
+		end
+		
+		return [[:code, tCode], [:next_index, nIndex+1]]
+	end
+	# Collects the literals that follow a method word as its parameters.
+	#
+	#   nIndex        the index of the METHOD_ token
+	#   nParamCount   how many parameters the method takes
+	#   returns       a list [ :params = the values, :next_index ]
+	#   note          internal step; in a language whose parameters come before the verb it reads
+	#                 backwards
+	#   see           ProcessMethod, ExtractParamsBackward
+	def ExtractMethodParameters(nIndex, nParamCount)
+		nParamCount = Integer(nParamCount)
+		nIndex = Integer(nIndex)
+		if @bParamsBeforeVerb = true
+			return this.ExtractParamsBackward(nIndex, nParamCount)
+		end
+		xParams = []
+		nLen = Len(@xSemanticTokens)
+		nLastIndex = nIndex
+
+		for i = nIndex+1 to nLen
+			xToken = @xSemanticTokens[i]
+			nLastIndex = i
+
+			if xToken[:type] = "semantic" and xToken[:value] = "VALUE_INDICATOR"
+				loop
+			end
+
+			if xToken[:type] = "literal"
+				tRef = this.ValueRefOf(xToken)
+				if tRef != ""
+					xParams + [ Char(2), tRef ]
+				else
+					xParams + xToken[:value]
+				end
+				@vConsumedTokens + i
+				if Len(xParams) = nParamCount
+					exit
+				end
+			end
+
+			if xToken[:type] = "semantic" and
+			   (StzLeft(xToken[:value], 7) = "METHOD_" or xToken[:value] = "OUTPUT_DISPLAY")
+				nLastIndex = i - 1
+				exit
+			end
+		end
+
+		return [[:params, xParams], [:next_index, nLastIndex + 1]]
+	end
+	# Collects the unused literals before a verb as its parameters, for languages that put them first.
+	#
+	#   nIndex        the index of the verb token
+	#   nParamCount   how many parameters the verb takes
+	#   returns       a list [ :params, :next_index ]
+	#   note          internal step; for English it finds none
+	#   see           ExtractMethodParameters
+	#@ aka  VERB-FINAL grammar: the parameters precede their verb ("'.'" instead- of "'_'" put). Walk backward to the previous action/creation boundary collecting unconsumed literals, keep the LAST nParamCount in textual order, and mark them consumed so no later verb re-grabs them.
+	def ExtractParamsBackward(nIndex, nParamCount)
+		nParamCount = Integer(nParamCount)
+		nIndex = Integer(nIndex)
+		xFound = []    # [ [tokenIndex, value], ... ] in textual order
+		for i = nIndex - 1 to 1 step -1
+			xToken = @xSemanticTokens[i]
+			if xToken[:type] = "semantic"
+				tV = xToken[:value]
+				if StzLeft(tV, 7) = "METHOD_" or tV = "CREATE_OBJECT" or
+				   tV = "OUTPUT_DISPLAY"
+					exit	# previous clause boundary
+				end
+				loop		# indicators/objects pass through
+			end
+			if xToken[:type] = "literal" and
+			   ring_find(@vConsumedTokens, i) = 0
+				tRef = this.ValueRefOf(xToken)
+				if tRef != ""
+					xFound + [ i, [ Char(2), tRef ] ]
+				else
+					xFound + [ i, xToken[:value] ]
+				end
+			end
+		end
+		# xFound is reverse-textual: keep the FIRST nParamCount found
+		# (= the literals nearest the verb), restored to textual order
+		xParams = []
+		nTake = nParamCount
+		if nTake > Len(xFound)
+			nTake = Len(xFound)
+		end
+		for i = nTake to 1 step -1
+			xParams + xFound[i][2]
+			@vConsumedTokens + xFound[i][1]
+		end
+		return [[:params, xParams], [:next_index, nIndex + 1]]
+	end
+	# Turns a method token and its modifiers, such as rounded for a box, into the line that calls it.
+	#
+	#   nIndex        the index of the METHOD_ token
+	#   tSemantic     the semantic id of the method
+	#   returns       a list [ :code, :next_index ]
+	#   note          internal step; Box with the modifier rounded gives BoxXT with Rounded = 1
+	#   see           ProcessMethod, FindDefineIndex
+	def ProcessMethodWithModifiers(nIndex, tSemantic)
+		nIndex = Integer(nIndex)
+		xOp = this.GetSemanticOperation(tSemantic)
+		if Len(xOp) = 0
+			return [[:code, ""], [:next_index, nIndex+1]]
+		end
+		
+		tCode = StzReplace(xOp[:stz_signature], "@var", @tCurrentVariable)
+
+		if StzIsTrue(HasKey(xOp, :supports_modifiers)) and xOp[:supports_modifiers] = 1
+			nLen = Len(@xSemanticTokens)
+			for i = nIndex+1 to nLen
+				xToken = @xSemanticTokens[i]
+				if xToken[:type] = "semantic"
+					nModLen = Len(xOp[:modifiers])
+					for j = 1 to nModLen
+						xMod = xOp[:modifiers][j]
+						if xMod[:semantic_id] = xToken[:value]
+							tCode = StzReplace(tCode, xOp[:stz_method], xMod[:stz_method])
+							tCode = StzReplace(tCode, "()", "([" + String(xMod[:stz_param]) + "])")
+							exit 2
+						end
+					end
+				end
+			end
+		end
+		
+		return [[:code, tCode], [:next_index, nIndex+1]]
+	end
+	# Returns the record that tells how a semantic id is turned into Ring code, or an empty list.
+	#
+	#   tSemanticId   the semantic id, for example METHOD_TRIM
+	#   returns       a list; [ ] for an unknown id
+	#   note          the record carries the method name, the call signature and the types it
+	#                 applies to
+	#   see           ProcessMethod, SetAllowedOperations
+	def GetSemanticOperation(tSemanticId)
+		nLen = Len($vSemanticOperations)
+		for i = 1 to nLen
+			xOp = $vSemanticOperations[i]
+			if xOp[:semantic_id] = tSemanticId
+				return xOp
+			end
+		end
+		return []
+	end
+	def Code
+		return this.GenerateCodeFromSemantics()
+	end
+	# Returns the last thing the narration produced: the live object's content, or the answer of a trailing question.
+	#
+	#   returns    the value; empty before any run
+	#   see        Answers, Execute
+	def Result
+		return @xResult
+	end
+	# Returns the answer of every question in the narration, in order.
+	#
+	#   returns    a list
+	#   note       Is it lowercase ? Does it contain 'g' ? on ring gives [ 1, 1 ]
+	#   see        AllYes, AnyYes, Result
+	#@ aka  INTERROGATIVE NARRATIONS (the stzChainOfTruth absorption, NATURAL_VISION step 4): every QUERY in the narration records its answer, in order. A chain of truth is now just a narration that asks several questions: Naturally("Create a string with 'ring' Is it lowercase ? Does it contain 'g' ?").AllYes() #--> 1 Result() stays "the last thing produced" (unchanged contract); Answers() exposes the full re
+	def Answers
+		return @vAnswers
+	end
+	# generous truthiness: a number answers yes when nonzero, a string when
+	# non-empty, a list when it has items (predicate queries answer 1/0)
+	def _IsYes(pxAnswer)
+		pxAnswer = _StzYesAsNumber(pxAnswer)
+		if IsNumber(pxAnswer)
+			return StzExactOf(pxAnswer) != 0
+		elseif IsString(pxAnswer)
+			return pxAnswer != ""
+		elseif IsList(pxAnswer)
+			return Len(pxAnswer) > 0
+		end
+		return 0
+	end
+	# TRUE if the narration asked at least one question and every answer is yes.
+	#
+	#   returns    1 or 0
+	#   note       a number is yes when not 0, a text when not empty, a list when not empty; 0 when
+	#              no question was asked
+	#   see        AnyYes, Answers
+	def AllYes
+		nAy = Len(@vAnswers)
+		if nAy = 0
+			return 0
+		end
+		for iAy = 1 to nAy
+			if not StzIsTrue(this._IsYes(@vAnswers[iAy]))
+				return 0
+			end
+		end
+		return 1
+	end
+		def AllTrue
+			return this.AllYes()
+		end
+	# TRUE if at least one answer of the narration is yes.
+	#
+	#   returns    1 or 0
+	#   see        AllYes, Answers
+	def AnyYes
+		nAy = Len(@vAnswers)
+		for iAy = 1 to nAy
+			if StzIsTrue(this._IsYes(@vAnswers[iAy]))
+				return 1
+			end
+		end
+		return 0
+	end
+		def AnyTrue
+			return this.AnyYes()
+		end
+	# Returns the narration as it was given.
+	#
+	#   returns    a text
+	#   note       with a context it is the text with its {key} holes
+	#   see        NaturalCode
+	def OriginalCode
+		return @tOriginalCode
+	end
+	# Returns the narration that was run, after the context was filled in.
+	#
+	#   returns    a text
+	#   see        OriginalCode, InterpolateContext
+	def NaturalCode
+		return @tNaturalCode
+	end
+	# Returns what the engine understood, in plain words and in order, as steps joined by arrows.
+	#
+	#   returns    a text
+	#   note       Create a string with 'ring' Uppercase it reads create a string with ring ->
+	#              uppercase; read it before trusting a loosely worded narration
+	#   see        Unresolved, UnderstoodAll
+	#@ aka  PARAPHRASE-BACK (the Boeing-CPL trust loop): say what was UNDERSTOOD, in plain words derived from the interpreted tokens -- so the writer of a loosely-phrased (or vocalized Arabic) narration sees the canonical reading before trusting the result.
+	def Understood
+		bEn = ( @tLangCode = "en" )
+		xSteps = []
+		nLen = Len(@xSemanticTokens)
+		nI = 1
+		while nI <= nLen
+			xTok = @xSemanticTokens[nI]
+			if xTok[:type] != "semantic"
+				nI++
+				loop
+			end
+			tSem = xTok[:value]
+			if tSem = "CREATE_OBJECT"
+				tT = ""
+				tTid = ""
+				tV = ""
+				if @bObjectBeforeCreate = true
+					# SOV: the object word and value came BEFORE the verb
+					for j = nI - 1 to 1 step -1
+						xT2 = @xSemanticTokens[j]
+						if tTid = "" and xT2[:type] = "semantic" and
+						   StzLeft(xT2[:value], 7) = "OBJECT_"
+							tTid = xT2[:value]
+						elseif tV = "" and xT2[:type] = "literal"
+							if IsString(xT2[:value])
+								tV = xT2[:value]
+							else
+								tV = @@(xT2[:value])
+							end
+						end
+					end
+				else
+					for j = nI + 1 to nLen
+						xT2 = @xSemanticTokens[j]
+						if xT2[:type] = "semantic" and StzLeft(xT2[:value], 7) = "OBJECT_"
+							tTid = xT2[:value]
+						elseif xT2[:type] = "literal" and tV = ""
+							if IsString(xT2[:value])
+								tV = xT2[:value]
+							else
+								tV = @@(xT2[:value])
+							end
+							exit
+						end
+					end
+				end
+				if bEn
+					if tTid != ""
+						tT = Lower(StzRight(tTid, StzLen(tTid) - 7))
+					end
+					tStep = "create a " + tT
+					if tV != ""
+						tStep += " with " + tV
+					end
+				else
+					# linearize with the pack's OWN words, in the pack's
+					# OWN word order (SOV packs put the value first)
+					tCr = StzLinearizeId(@tLangCode, "CREATE_OBJECT")
+					tOb = ""
+					if tTid != ""
+						tOb = StzLinearizeId(@tLangCode, tTid)
+					end
+					tWi = StzLinearizeId(@tLangCode, "VALUE_INDICATOR")
+					if @bObjectBeforeCreate = true
+						tStep = tV + " " + tWi + " " + tOb + " " + tCr
+					else
+						tStep = tCr + " " + tOb
+						if tV != ""
+							tStep += " " + tWi + " " + tV
+						end
+					end
+				end
+				xSteps + tStep
+			elseif StzLeft(tSem, 7) = "METHOD_"
+				xOp2 = this.GetSemanticOperation(tSem)
+				if Len(xOp2) > 0 and StzIsTrue(HasKey(xOp2, :stz_method))
+					bQ2 = ( StzIsTrue(HasKey(xOp2, :kind)) and xOp2[:kind] = "query" )
+					if bEn
+						tVerb = Lower(_StzSplitCamel(xOp2[:stz_method]))
+						if bQ2
+							xSteps + ("ask: " + tVerb)
+						else
+							xSteps + tVerb
+						end
+					else
+						tVerb = StzLinearizeId(@tLangCode, tSem)
+						if bQ2
+							xSteps + (tVerb + " ?")
+						else
+							xSteps + tVerb
+						end
+					end
+				end
+			elseif tSem = "OUTPUT_DISPLAY"
+				if bEn
+					xSteps + "show it"
+				else
+					xSteps + StzLinearizeId(@tLangCode, "OUTPUT_DISPLAY")
+				end
+			elseif tSem = "NAME_INDICATOR"
+				if nI < nLen and @xSemanticTokens[nI+1][:type] = "literal"
+					if bEn
+						xSteps + ("call it " + @xSemanticTokens[nI+1][:value])
+					else
+						xSteps + (StzLinearizeId(@tLangCode, "NAME_INDICATOR") + " " + @xSemanticTokens[nI+1][:value])
+					end
+					nI++
+				end
+			elseif tSem = "SWITCH_OBJECT"
+				if nI < nLen and @xSemanticTokens[nI+1][:type] = "literal"
+					if bEn
+						xSteps + ("switch to " + @xSemanticTokens[nI+1][:value])
+					else
+						xSteps + (StzLinearizeId(@tLangCode, "SWITCH_OBJECT") + " " + @xSemanticTokens[nI+1][:value])
+					end
+					nI++
+				end
+			elseif tSem = "KEEP_INDICATOR"
+				if nI < nLen and @xSemanticTokens[nI+1][:type] = "literal"
+					if bEn
+						xSteps + ("keep it as " + @xSemanticTokens[nI+1][:value])
+					else
+						xSteps + (StzLinearizeId(@tLangCode, "KEEP_INDICATOR") + " " + @xSemanticTokens[nI+1][:value])
+					end
+					nI++
+				end
+			end
+			nI++
+		end
+		tOut = ""
+		nS = Len(xSteps)
+		for nI = 1 to nS
+			tOut += String(xSteps[nI])
+			if nI < nS
+				tOut += " -> "
+			end
+		end
+		return tOut
+	end
+	# Returns what could be said next after a partial narration, completing a half-typed last word.
+	#
+	#   xPartial     the narration so far
+	#   returns      a list of texts; empty for anything but a text
+	#   note         after Create a string with 'abc' it offers uppercase, lowercase, reverse and
+	#                more; the prefix upp completes to uppercase and its kin
+	#   see          StzNaturalSuggest
+	def SuggestNext(xPartial)
+		if not IsString(xPartial)
+			return []
+		end
+		# mid-word? extract the trailing prefix (never inside a quote
+		# or a value literal)
+		tPrefix = ""
+		tBase = xPartial
+		nN = Len(xPartial)
+		if nN > 0 and ring_find([ " ", Char(9), Char(10), Char(13) ], Right(xPartial, 1)) = 0
+			xK = nN
+			while xK > 0 and ring_find([ " ", Char(9), Char(10), Char(13) ], xPartial[xK]) = 0
+				xK--
+			end
+			xTW = Right(xPartial, nN - xK)
+			if not StzIsTrue(StzFindFirst("'", xTW)) and not StzIsTrue(StzFindFirst(Char(34), xTW)) and
+			   not StzIsTrue(StzFindFirst("[", xTW))
+				tPrefix = StzLower(xTW)
+				tBase = Left(xPartial, xK)
+			end
+		end
+
+		this.Analyze(tBase)
+
+		# state = the last SEMANTIC token... but a LITERAL after it means
+		# the slot it opened is already FILLED (value given, name given):
+		# the narration is ready for its next action
+		tState = ""
+		nT = Len(@xSemanticTokens)
+		nLastSem = 0
+		for i = nT to 1 step -1
+			if @xSemanticTokens[i][:type] = "semantic"
+				tState = @xSemanticTokens[i][:value]
+				nLastSem = i
+				exit
+			end
+		end
+		if nLastSem > 0 and nLastSem < nT
+			for i = nLastSem + 1 to nT
+				if @xSemanticTokens[i][:type] = "literal"
+					if StzLeft(tState, 7) = "OBJECT_" or
+					   tState = "VALUE_INDICATOR" or
+					   tState = "NAME_INDICATOR" or
+					   tState = "KEEP_INDICATOR" or
+					   tState = "SWITCH_OBJECT"
+						tState = "READY"
+					end
+					exit
+				end
+			end
+		end
+		bHasObject = false
+		for i = 1 to nT
+			if @xSemanticTokens[i][:type] = "semantic" and
+			   @xSemanticTokens[i][:value] = "CREATE_OBJECT"
+				bHasObject = true
+				exit
+			end
+		end
+
+		xSug = []
+		if tState = "" and not bHasObject
+			xSug = StzMappingWordsOf(@tLangCode, "CREATE_OBJECT", 4)
+		elseif tState = "CREATE_OBJECT"
+			xSug = StzMappingWordsOf(@tLangCode, "OBJECT_STRING", 2)
+			xT2 = StzMappingWordsOf(@tLangCode, "OBJECT_LIST", 2)
+			xT3 = StzMappingWordsOf(@tLangCode, "OBJECT_NUMBER", 2)
+			nX = Len(xT2)
+			for i = 1 to nX xSug + xT2[i] end
+			nX = Len(xT3)
+			for i = 1 to nX xSug + xT3[i] end
+		elseif StzLeft(tState, 7) = "OBJECT_"
+			# the value indicator may be an ignored word (en 'with'), so
+			# offer the indicator AND the value shapes together
+			xSug = StzMappingWordsOf(@tLangCode, "VALUE_INDICATOR", 2)
+			xSug + "'a value'"
+			xSug + "[ 1, 2, 3 ]"
+			xSug + "42"
+		elseif tState = "VALUE_INDICATOR"
+			xSug = [ "'a value'", "[ 1, 2, 3 ]", "42" ]
+		elseif tState = "NAME_INDICATOR" or tState = "KEEP_INDICATOR"
+			xSug = [ "<a name>" ]
+		elseif tState = "SWITCH_OBJECT"
+			# names live in the TOKEN stream (Analyze does not run the
+			# codegen that fills the registry): every literal right
+			# after a NAME_INDICATOR is a named object
+			for i = 1 to nT - 1
+				if @xSemanticTokens[i][:type] = "semantic" and
+				   @xSemanticTokens[i][:value] = "NAME_INDICATOR" and
+				   @xSemanticTokens[i+1][:type] = "literal"
+					xSug + StzLower(Trim(@xSemanticTokens[i+1][:value]))
+				end
+			end
+			if Len(xSug) = 0
+				xSug = [ "<a named object>" ]
+			end
+		else
+			# an object lives (or a step just completed): action verbs,
+			# plus the closing moves. Phrases span words, so ALSO try the
+			# base's last word + the typed prefix ("remove d" beats "d")
+			tPrefix2 = ""
+			if tPrefix != ""
+				xBW = @Split(Trim(tBase), " ")
+				nBW = Len(xBW)
+				if nBW > 0 and IsAlpha(xBW[nBW])
+					tPrefix2 = StzLower(xBW[nBW]) + " " + tPrefix
+				end
+			end
+			xSug = []
+			if tPrefix = ""
+				# no prefix: the CURATED dictionary verbs read best
+				# (grown names are for completion, not browsing)
+				xSug = StzPackPhrases(@tLangCode, "", 9)
+			else
+				if tPrefix2 != ""
+					if @tLangCode = "en"
+						xSug = StzSuggestVerbPhrases(tPrefix2, 9)
+					else
+						xSug = StzPackPhrases(@tLangCode, tPrefix2, 9)
+					end
+				end
+				if Len(xSug) = 0
+					if @tLangCode = "en"
+						xSug = StzSuggestVerbPhrases(tPrefix, 9)
+					else
+						xSug = StzPackPhrases(@tLangCode, tPrefix, 9)
+					end
+				end
+			end
+			if tPrefix = ""
+				xTail = StzMappingWordsOf(@tLangCode, "OUTPUT_DISPLAY", 1)
+				nX = Len(xTail)
+				for i = 1 to nX xSug + xTail[i] end
+				if @tLangCode = "en"
+					xSug + "called <name>"
+					xSug + "keep it as <name>"
+				end
+			end
+			return xSug
+		end
+
+		# prefix filter for the category modes
+		if tPrefix != ""
+			xF = []
+			nX = Len(xSug)
+			for i = 1 to nX
+				if Left(StzLower(xSug[i]), Len(tPrefix)) = tPrefix
+					xF + xSug[i]
+				end
+			end
+			return xF
+		end
+		return xSug
+	end
+	# Returns the action words the engine could not understand, each with the nearest known word.
+	#
+	#   returns    a list of [ word, suggestion ] pairs
+	#   note       the suggestion is an empty text when nothing is near; the words keep the case
+	#              they were written in
+	#   see        UnderstoodAll, Analyze
+	#@ aka  UNDERSTANDABILITY: the action-position words this run could not interpret, each with the nearest known word as a suggestion -- [ [word, suggestion], ... ]. Execution is permissive (unknown words degrade to literals); this is the honest report of it.
+	def Unresolved
+		return @xUnresolved
+	end
+	# TRUE if every action word of the narration was understood.
+	#
+	#   returns    TRUE or FALSE
+	#   see        Unresolved, Analyze
+	def UnderstoodAll
+		return Len(@xUnresolved) = 0
+	end
+	# Reads a narration without running it and reports which words would not be understood.
+	#
+	#   xCode      the narration to check, where an empty or non-text one is reported as understood
+	#   returns    a list [ :understood = 1 or 0, :unresolved = pairs of word and suggestion ]
+	#   note       it replaces the engine's narration and tokens but runs no code
+	#   see        Unresolved, StzNaturalLint
+	#@ aka  Dry run: tokenize + interpret WITHOUT generating or executing any code. Returns the lint report.
+	def Analyze(xCode)
+		if not IsString(xCode) or Trim(xCode) = ""
+			return [ [:understood, 1], [:unresolved, []] ]
+		end
+		@tNaturalCode = xCode
+		this.TokenizeCode(xCode)
+		@xSemanticTokens = this.ConvertToSemanticTokens()
+		return [ [:understood, this.UnderstoodAll()], [:unresolved, @xUnresolved] ]
+	end
+	# Returns the context list the engine was built with.
+	#
+	#   returns    a list; empty without a context
+	#   see        InterpolateContext, NaturalCode
+	def Context
+		return @xContext
+	end
+	# Switches the debug log on and empties it.
+	#
+	#   returns    nothing
+	#   see        DisableDebug, DebugLog, AddToDebugLog
+	#--- DEBUG ---
+	def EnableDebug
+		@bDebugMode = true
+		@vDebugLog = []
+	end
+	# Switches the debug log off, keeping what it holds.
+	#
+	#   returns    nothing
+	#   see        EnableDebug, ClearDebugLog
+	def DisableDebug
+		@bDebugMode = false
+	end
+	# Appends a message with a clock reading to the debug log, only while debug is on.
+	#
+	#   tMessage   the message
+	#   returns    nothing
+	#   note       when debug is off the call does nothing
+	#   see        EnableDebug, DebugLog
+	def AddToDebugLog(tMessage)
+		if @bDebugMode
+			@vDebugLog + [[:timestamp, Clock()], [:message, tMessage]]
+		end
+	end
+	# Returns the debug log as records of timestamp and message.
+	#
+	#   returns    a list of records
+	#   note       a run with debug on logs about twenty lines, starting with Executing natural code
+	#   see        EnableDebug, ClearDebugLog
+	def DebugLog
+		return @vDebugLog
+	end
+	# Empties the debug log.
+	#
+	#   returns    nothing
+	#   see        DebugLog, ClearDebug
+	def ClearDebugLog
+		@vDebugLog = []
+	end
+	# Empties the debug log.
+	#
+	#   returns    nothing
+	#   note       the same effect as ClearDebugLog
+	#   see        ClearDebugLog
+	def ClearDebug
+		@vDebugLog = []
+	end
+	# Returns the language the engine runs, as given and lower-cased, or en for an unknown one.
+	#
+	#   returns    a text
+	#   note       a name such as hausa stays hausa; it is not turned into the code
+	#   see        LoadLanguageData, FindLanguageDefinition
+	#--- ACCESSORS ---
+	def Language
+		return @tLanguage
+	end
+	# Returns the words the language skips.
+	#
+	#   returns    a list of texts
+	#   see        IsIgnoredWord, LoadLanguageData
+	def IgnoredWords
+		return @xIgnoredWords
+	end
+	# Returns the language's word-to-meaning table.
+	#
+	#   returns    a list of [ :natural = word, :semantic = id ] records
+	#   see        ToSemantic, LoadLanguageData
+	def Mappings
+		return @xMappings
+	end
+	# Returns the raw tokens of the last narration read.
+	#
+	#   returns    a list of tokens
+	#   see        TokenizeCode, Tokens
+	def Values
+		return @xValues
+	end
+	# Returns the semantic tokens of the last narration, as records of type, value and original.
+	#
+	#   returns    a list of records
+	#   see        Values, ConvertToSemanticTokens
+	def Tokens
+		return @xSemanticTokens
+	end
+	# Returns the type name of the object the narration is working on, such as stzString.
+	#
+	#   returns    a text
+	#   note       empty before any object is created
+	#   see        NamedObjects
+	def Object
+		return @tCurrentObject
+	end
+end

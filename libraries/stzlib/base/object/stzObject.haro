@@ -3306,7 +3306,7 @@ class stzObject
 			StzRaise("Incorrect param type! pcType must be a Ring type or Softanza type in plural.")
 		end
 
-		tCode = 'bResult = This.IsListOf'+ pxType + '()'
+		tCode = 'bResult = this.IsListOf'+ pxType + '()'
 
 		if not StzIsTrue(StzIsPlainIdentifier(pxType))  StzRaise("Can't proceed! '" + pxType + "' is not a plain name, and a name is all that is run here.")  end
 		Eval(tCode)
@@ -7064,11 +7064,11 @@ class stzObject
 			end
 			bGot = false
 			if tId != ""
-				nOps = ring_len($aSemanticOperations)
+				nOps = ring_len($vSemanticOperations)
 				for i = 1 to nOps
-					if $aSemanticOperations[i][:semantic_id] = tId and
-					   StzIsTrue(HasKey($aSemanticOperations[i], :stz_method))
-						tCand = Lower($aSemanticOperations[i][:stz_method])
+					if $vSemanticOperations[i][:semantic_id] = tId and
+					   StzIsTrue(HasKey($vSemanticOperations[i], :stz_method))
+						tCand = Lower($vSemanticOperations[i][:stz_method])
 						if StzFindFirst(tCand, ring_methods(this)) > 0
 							tM = tCand
 							bGot = true
@@ -7090,7 +7090,7 @@ class stzObject
 		# (paParams[i]), never pasted into the code as source (Haro: no text
 		# run as code, and a text parameter cannot end its own literal)
 		if not StzIsTrue(StzIsPlainIdentifier(tM))  StzRaise("NNL: the method to call must be a plain name.")  end
-		tCode = "xNNL = This." + tM + "("
+		tCode = "xNNL = this." + tM + "("
 		nP = ring_len(pxParams)
 		for i = 1 to nP
 			tCode += "pxParams[" + String(i) + "]"
@@ -7175,7 +7175,7 @@ class stzObject
 	def _NNLNounCount(pxMethod)
 		if StzFindFirst(StzLower(pxMethod), ring_methods(this)) > 0
 			if not StzIsTrue(StzIsPlainIdentifier(pxMethod))  StzRaise("Can't proceed! '" + pxMethod + "' is not a plain name, and a name is all that is run here.")  end
-			Eval("nNNL = This." + StzLower(pxMethod) + "()")
+			Eval("nNNL = this." + StzLower(pxMethod) + "()")
 			return nNNL
 		end
 		# SELECTIONAL ATTACHMENT (anaphora without markers): the current

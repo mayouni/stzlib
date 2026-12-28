@@ -1,0 +1,3556 @@
+#---------------------------------------------------------------------------#
+#  stzQuestion -- ILLOCUTIONARY FORCE for NNL chains (the author's design)   #
+#                                                                            #
+#  A question is a FRAME: a sentence-initial force word opens it, particles  #
+#  and nouns fill its constituent slots, and the first PLAIN-form word (no   #
+#  Q) closes it and returns the ANSWER as data -- the house Q-convention     #
+#  applied to interrogation: Q chains, plain answers.                        #
+#                                                                            #
+#      WhatIsQ().TheQ().FirstCharQ().Of("Ring")          --> "R"             #
+#      WhatQ().TheQ().FirstCharQ().OfQ("Ring").Is()      --> "R"             #
+#      IsQ().TheQ().LengthQ().OfQ("Ring").IsQ().                             #
+#          TheSameAsQ().TheQ().LengthQ().Of("Ruby")      --> 1               #
+#      HowManyQ().VowelsQ().Of("Ring")                   --> 1               #
+#                                                                            #
+#  DESIGN LAWS (doc/design/NNL_REVIEW.md):                                   #
+#  - DECOMPOSITION: one word = one method. TheQ() stands ALONE; nouns are    #
+#    GENERATED from the semantic lexicon between the markers below --        #
+#    particles compose with nouns, they are never fused into TheLengthQ-     #
+#    style methods (that road rebuilt the alias explosion).                  #
+#  - MARKERLESS frames: no inheritance from stzObject -- the frame is a      #
+#    slot-filling machine, not a value; it must not inherit hundreds of      #
+#    value methods that would execute instead of record.                     #
+#  - ACCOUNTABILITY: aspects resolve through the ONE lexicon (morphology     #
+#    included) and refuse with a suggestion; every answer records Why().     #
+#---------------------------------------------------------------------------#
+
+# --- the force words (sentence-initial; English subject-aux inversion) ----
+
+# Whether one answer is less than another; a text beside a number is read as a number, as in "12.50" beside 12.
+func _StzNnlLess(pxA, pxB)
+	if IsNumber(pxA) and IsString(pxB)
+		pxB = StzValueOf(pxB)
+	elseif IsString(pxA) and IsNumber(pxB)
+		pxA = StzValueOf(pxA)
+	end
+	return StzIsLess(pxA, pxB)
+end
+func WhatQ
+	return new stzQuestion("what")
+end
+func WhatIsQ
+	return new stzQuestion("what")
+end
+func HowManyQ
+	return new stzQuestion("howmany")
+end
+# the nominal counting frame: "the number of letters in 'ring'"
+func NumberOfQ
+	return new stzQuestion("howmany")
+end
+	func TheNumberOfQ
+		return new stzQuestion("howmany")
+	end
+func IsQ
+	return new stzQuestion("is")
+end
+func DoesQ
+	return new stzQuestion("is")
+end
+# Builds a question word by word and returns its answer as data when the first plain-form word closes it.
+#
+# A question is a frame: a force word opens it (WhatQ, HowManyQ, IsQ), articles and nouns fill its
+# slots, and the first closer without a Q (Of, Is, OrNot) computes the answer. A comparison opens
+# the right-hand side with TheSameAsQ, DifferentFromQ, MoreThanQ or LessThanQ. Nouns such as
+# FirstCharQ, VowelsQ or LengthQ are generated from the semantic lexicon and only record the aspect;
+# the computation happens at the closer, through the accountable dispatcher. Every answer is
+# certain, records its reason in Why() and joins the session ask-record. The frame has no stzObject
+# parent on purpose.
+#
+#   receiver   o1 = WhatQ()
+#   example    ? o1.TheQ().FirstCharQ().Of("Ring")
+#              #--> R
+#              ? HowManyQ().VowelsQ().Of("Ring")
+#              #--> 1
+#              ? IsQ().TheQ().LengthQ().OfQ("Ringo").MoreThanQ().TheQ().LengthQ().Of("Ruby")
+#              #--> 1
+#              ? Why()
+#              #--> yes: 5 is more than 4
+#   see        WhatQ, HowManyQ, IsQ, Why
+class stzQuestion
+
+	@tForce = ""       # what | howmany | is
+	@tAspect = ""      # the LEFT constituent's aspect (lexicon stem)
+	@tAspect2 = ""     # the RIGHT constituent's aspect ("" = same as left)
+	@xLeftHost = ""
+	@bLeftSet = false
+	@tComparator = ""  # "" | same | different | more | less
+	@nSide = 1
+	@bCount1 = false       # "the number of <noun>" -- count mode per side
+	@bCount2 = false
+	@xRightHost = ""   # side-2 host recorded OPEN (for the OrNot tag)
+	@bRightSet = false
+	@tWhy = ""
+
+	# Opens a question frame with its illocutionary force: what, howmany or is; the force is not validated.
+	#
+	#   pxForce    the force word: what for a wh-question, howmany for a count, is for a polar
+	#              comparison
+	#   returns    nothing; the object is built
+	#   see        WhatQ, HowManyQ, IsQ
+	def init(pxForce)
+		@tForce = pxForce
+	end
+	  #--------------------------------------------------------------#
+	 #  GRAMMAR PARTICLES -- one word each, written once             #
+	#--------------------------------------------------------------#
+
+	# Adds the article the to the sentence and changes nothing, so a chain reads as English.
+	#
+	#   returns    the question itself, so the chain goes on
+	#   see        AQ, AnQ
+	def TheQ
+		return this
+	end
+	# Adds the article a to the sentence and changes nothing, so a chain reads as English.
+	#
+	#   returns    the question itself, so the chain goes on
+	#   see        TheQ, AnQ
+	def AQ
+		return this
+	end
+	# Adds the article an to the sentence and changes nothing, so a chain reads as English.
+	#
+	#   returns    the question itself, so the chain goes on
+	#   see        TheQ, AQ
+	def AnQ
+		return this
+	end
+	# Puts the current side of the question in count mode, as in the number of letters in ring.
+	#
+	#   returns    the question itself, so the chain goes on
+	#   see        HowManyQ, Of
+	#@ aka  NO mid-chain IsQ() and NO NotQ() -- both were linguistically wrong (author's ruling): the sentence-initial IsQ() IS the fronted copula (subject-aux inversion), so a second one doubles it; and English negates comparisons with ANTONYM comparators (DifferentFromQ), predicates with negative FORMS (IsNot*/DoesNot*), and questions with the TAG ("..., or not?" -> OrNot()).
+	def NumberOfQ
+		if @nSide = 1
+			@bCount1 = true
+		else
+			@bCount2 = true
+		end
+		return this
+	end
+	  #--------------------------------------------------------------#
+	 #  COMPARATORS -- open the RIGHT constituent slot               #
+	#--------------------------------------------------------------#
+
+	# Opens the right-hand side of a comparison that asks whether the two aspects are equal.
+	#
+	#   returns    the question itself, so the chain goes on
+	#   see        DifferentFromQ, MoreThanQ, OrNot
+	def TheSameAsQ
+		@tComparator = "same"
+		@nSide = 2
+		return this
+	end
+		def SameAsQ
+			return this.TheSameAsQ()
+		end
+	# Opens the right-hand side of a comparison that asks whether the two aspects differ, the way English negates a comparison.
+	#
+	#   returns    the question itself, so the chain goes on
+	#   see        TheSameAsQ, LessThanQ
+	def DifferentFromQ
+		@tComparator = "different"
+		@nSide = 2
+		return this
+	end
+	# Opens the right-hand side of a comparison that asks whether the left aspect is greater than the right.
+	#
+	#   returns    the question itself, so the chain goes on
+	#   see        LessThanQ, TheSameAsQ
+	def MoreThanQ
+		@tComparator = "more"
+		@nSide = 2
+		return this
+	end
+	# Opens the right-hand side of a comparison that asks whether the left aspect is smaller than the right.
+	#
+	#   returns    the question itself, so the chain goes on
+	#   see        MoreThanQ, TheSameAsQ
+	def LessThanQ
+		@tComparator = "less"
+		@nSide = 2
+		return this
+	end
+	  #--------------------------------------------------------------#
+	 #  CONSTITUENT FILLING                                          #
+	#--------------------------------------------------------------#
+
+	# a NOUN fills the current side's aspect slot (nouns are generated
+	# below; this is their single landing point)
+	def _Noun(ptOp)
+		if @nSide = 1
+			@tAspect = ptOp
+		else
+			@tAspect2 = ptOp
+		end
+		return this
+	end
+	# genitive, OPEN form: records the current side's host, the
+	# sentence goes on (side 2 stays open for the OrNot tag)
+	def OfQ(pxHost)
+		if @nSide = 2
+			@xRightHost = pxHost
+			@bRightSet = true
+			return this
+		end
+		@xLeftHost = pxHost
+		@bLeftSet = true
+		return this
+	end
+		# locative flavor: "the number of letters IN ring"
+		def InQ(pxHost)
+			return this.OfQ(pxHost)
+		end
+	  #--------------------------------------------------------------#
+	 #  CLOSERS -- plain form: answer as DATA (the Q-convention)     #
+	#--------------------------------------------------------------#
+
+	# Closes the question with its last host and returns the answer as data; OfQ and InQ record the host and keep the frame open.
+	#
+	#   pxHost     the value the aspect is taken of, such as Ring
+	#   returns    the answer: the value asked for, a count, or 1 or 0 for a comparison
+	#   note       on the right-hand side it supplies the second host; In and InQ are the locative
+	#              spelling
+	#   warning    raises when no aspect was named, such as FirstCharQ
+	#   see        OrNot, Is, Why
+	#@ aka  genitive, CLOSING form: supplies the last missing host and fires
+	def Of(pxHost)
+		if @nSide = 2
+			return this._Answer(pxHost)
+		end
+		@xLeftHost = pxHost
+		@bLeftSet = true
+		return this._Answer("")
+	end
+		# locative CLOSING form
+		def in(pxHost)
+			return this.Of(pxHost)
+		end
+	# Closes a polar question with the tag or not; it does not negate, it answers the question already asked.
+	#
+	#   returns    the answer, 1 or 0 for a comparison, the value for a wh-question
+	#   warning    raises when no host was given at all
+	#   see        Of, Is, TheSameAsQ
+	#@ aka  the TAG-QUESTION closer: "Is X the same as Y, or not?" -- plain form (it returns the answer); the tag does not negate, it just closes the polar question (author's formulation)
+	def OrNot
+		if @nSide = 2 and @bRightSet = true
+			return this._Answer(@xRightHost)
+		end
+		if @bLeftSet = true
+			return this._Answer("")
+		end
+		StzRaise("NNL question: nothing to answer yet -- no constituent was given.")
+	end
+	# Closes a question whose host is already given, as in what the first char of Ring is.
+	#
+	#   returns    the answer: the value asked for, a count, or 1 or 0
+	#   warning    raises when no host was given
+	#   see        Of, OrNot
+	#@ aka  copula, CLOSING form: "What the first char of Ring IS"
+	def Is
+		if not @bLeftSet
+			StzRaise("NNL question: nothing to answer yet -- no constituent was given.")
+		end
+		return this._Answer("")
+	end
+	# Returns the reason of the last answer this question gave, such as yes: 4 is the same as 4.
+	#
+	#   returns    a text; empty until the question has been answered
+	#   see        Of, Is
+	def Why
+		return @tWhy
+	end
+	  #--------------------------------------------------------------#
+	 #  THE ANSWERING MACHINERY                                      #
+	#--------------------------------------------------------------#
+
+	# compute an aspect of a host THROUGH the accountable dispatcher
+	# (morphology + refusal-with-suggestion for free)
+	def _Compute(pxAspect, pxHost, pxCount)
+		oQh = Q(pxHost)
+		if @tForce = "howmany" or StzIsTrue(pxCount) = true
+			# "how many vowels" counts: prefer the NumberOf twin
+			if StzFindFirst("numberof" + pxAspect, ring_methods(oQh)) > 0
+				return oQh._NNLCall("numberof" + pxAspect, [])
+			end
+			xQh = oQh._NNLCall(pxAspect, [])
+			if IsList(xQh)
+				return Len(xQh)
+			end
+			return xQh
+		end
+		return oQh._NNLCall(pxAspect, [])
+	end
+	def _Answer(pxRightHost)
+		if @tAspect = ""
+			StzRaise("NNL question: no aspect was named (say a noun like FirstCharQ()).")
+		end
+		# EVIDENTIALITY: frame answers are computed, hence CERTAIN
+		$nStzLastCertainty = 1
+		xLeft = this._Compute(@tAspect, @xLeftHost, @bCount1)
+
+		if @tComparator = ""
+			# a WH-question: the answer IS the missing constituent
+			@tWhy = "answered: " + @@(xLeft)
+			$tStzLastWhyB = @tWhy
+			$vStzAskAnswers + xLeft
+			return xLeft
+		end
+
+		# a POLAR comparison: compute the right side, compare, answer 1/0
+		tAsp2 = @tAspect2
+		if tAsp2 = ""
+			tAsp2 = @tAspect
+		end
+		xRight = this._Compute(tAsp2, pxRightHost, @bCount2)
+
+		bYes = false
+		tRel = ""
+		if @tComparator = "same"
+			bYes = StzIsTrue(Q(xLeft).IsEqualTo(xRight))
+			tRel = "the same as"
+		elseif @tComparator = "different"
+			bYes = not StzIsTrue(Q(xLeft).IsEqualTo(xRight))
+			tRel = "different from"
+		elseif @tComparator = "more"
+			bYes = _StzNnlLess(xRight, xLeft)
+			tRel = "more than"
+		elseif @tComparator = "less"
+			bYes = _StzNnlLess(xLeft, xRight)
+			tRel = "less than"
+		end
+
+		if bYes
+			@tWhy = "yes: " + @@(xLeft) + " is " + tRel + " " + @@(xRight)
+		else
+			@tWhy = "no: " + @@(xLeft) + " is not " + tRel + " " + @@(xRight)
+		end
+		$tStzLastWhyB = @tWhy
+		if bYes
+			$vStzAskAnswers + 1
+			return 1
+		end
+		$vStzAskAnswers + 0
+		return 0
+	end
+	  #--------------------------------------------------------------#
+	 #  HAND-WRITTEN ASPECT NOUNS (not lexicon op names)             #
+	#--------------------------------------------------------------#
+	# 'length' is not an operation name (the op is NumberOfChars); the
+	# dispatcher resolves it through the lexicon bags, so the noun only
+	# needs to exist as a WORD here.
+
+	def LengthQ
+		return this._Noun("length")
+	end
+	def SizeQ
+		return this._Noun("size")
+	end
+	# <nnl-question-nouns>
+	# GENERATED from the semantic lexicon (scratchpad gen_question_nouns.py):
+	# every arity-0 QUERY op and every NumberOf* counter becomes a noun the
+	# question frame can name. Each is a recorder -- computing happens at
+	# the closer through the accountable dispatcher. Do not edit; regenerate.
+
+	def ACharQ
+		return this._Noun("achar")
+	end
+	def APositionQ
+		return this._Noun("aposition")
+	end
+	def ARandomCharQ
+		return this._Noun("arandomchar")
+	end
+	def ARandomPositionQ
+		return this._Noun("arandomposition")
+	end
+	def ARandomSectionQ
+		return this._Noun("arandomsection")
+	end
+	def ASectionQ
+		return this._Noun("asection")
+	end
+	def AbsQ
+		return this._Noun("abs")
+	end
+	def AbsoluteQ
+		return this._Noun("absolute")
+	end
+	def AllAreEqualQ
+		return this._Noun("allareequal")
+	end
+	def AllCharsAreEvenQ
+		return this._Noun("allcharsareeven")
+	end
+	def AllCharsAreOddQ
+		return this._Noun("allcharsareodd")
+	end
+	def AllCharsArePositiveQ
+		return this._Noun("allcharsarepositive")
+	end
+	def AllDozensQ
+		return this._Noun("alldozens")
+	end
+	def AllHundredsQ
+		return this._Noun("allhundreds")
+	end
+	def AllItemsAreEmptyListsQ
+		return this._Noun("allitemsareemptylists")
+	end
+	def AllItemsAreEqualQ
+		return this._Noun("allitemsareequal")
+	end
+	def AllItemsAreListsQ
+		return this._Noun("allitemsarelists")
+	end
+	def AllItemsAreListsOfSameSizeQ
+		return this._Noun("allitemsarelistsofsamesize")
+	end
+	def AllItemsHaveSameTypeQ
+		return this._Noun("allitemshavesametype")
+	end
+	def AllPathsQ
+		return this._Noun("allpaths")
+	end
+	def AllUnitsQ
+		return this._Noun("allunits")
+	end
+	def AnyCharQ
+		return this._Noun("anychar")
+	end
+	def AnyPositionQ
+		return this._Noun("anyposition")
+	end
+	def AnySectionQ
+		return this._Noun("anysection")
+	end
+	def AreContiguousQ
+		return this._Noun("arecontiguous")
+	end
+	def AreLanguageAbbreviationsQ
+		return this._Noun("arelanguageabbreviations")
+	end
+	def AsWellQ
+		return this._Noun("aswell")
+	end
+	def AttributesQ
+		return this._Noun("attributes")
+	end
+	def AutoLemmatizedQ
+		return this._Noun("autolemmatized")
+	end
+	def AutoStemmedQ
+		return this._Noun("autostemmed")
+	end
+	def AverageQ
+		return this._Noun("average")
+	end
+	def AverageCharsPerSentenceQ
+		return this._Noun("averagecharspersentence")
+	end
+	def AverageOfNumbersQ
+		return this._Noun("averageofnumbers")
+	end
+	def AverageWordsPerSentenceQ
+		return this._Noun("averagewordspersentence")
+	end
+	def BFormQ
+		return this._Noun("bform")
+	end
+	def BisectQ
+		return this._Noun("bisect")
+	end
+	def BothAreListsQ
+		return this._Noun("botharelists")
+	end
+	def BothAreNumbersQ
+		return this._Noun("botharenumbers")
+	end
+	def BothAreObjectsQ
+		return this._Noun("bothareobjects")
+	end
+	def BothAreStringsQ
+		return this._Noun("botharestrings")
+	end
+	def BoundsQ
+		return this._Noun("bounds")
+	end
+	def BoundsRemovedQ
+		return this._Noun("boundsremoved")
+	end
+	def BoxedQ
+		return this._Noun("boxed")
+	end
+	def BoxedDashedQ
+		return this._Noun("boxeddashed")
+	end
+	def BoxedRoundQ
+		return this._Noun("boxedround")
+	end
+	def BoxedRoundDashedQ
+		return this._Noun("boxedrounddashed")
+	end
+	def BoxedRoundedQ
+		return this._Noun("boxedrounded")
+	end
+	def BoxedRoundedDashedQ
+		return this._Noun("boxedroundeddashed")
+	end
+	def BoxifyQ
+		return this._Noun("boxify")
+	end
+	def BytecodesQ
+		return this._Noun("bytecodes")
+	end
+	def BytecodesPerCharQ
+		return this._Noun("bytecodesperchar")
+	end
+	def BytesQ
+		return this._Noun("bytes")
+	end
+	def BytesPerCharQ
+		return this._Noun("bytesperchar")
+	end
+	def CapitalCasedQ
+		return this._Noun("capitalcased")
+	end
+	def CapitalizedQ
+		return this._Noun("capitalized")
+	end
+	def CaseFoldedQ
+		return this._Noun("casefolded")
+	end
+	def CentralCharQ
+		return this._Noun("centralchar")
+	end
+	def CentralItemQ
+		return this._Noun("centralitem")
+	end
+	def CentralItemPositionQ
+		return this._Noun("centralitemposition")
+	end
+	def CentralPositionQ
+		return this._Noun("centralposition")
+	end
+	def CharCaseQ
+		return this._Noun("charcase")
+	end
+	def CharsQ
+		return this._Noun("chars")
+	end
+	def CharsAndTheirCountsQ
+		return this._Noun("charsandtheircounts")
+	end
+	def CharsAndTheirUnicodesQ
+		return this._Noun("charsandtheirunicodes")
+	end
+	def CharsAndUnicodesQ
+		return this._Noun("charsandunicodes")
+	end
+	def CharsAndUnicodesUQ
+		return this._Noun("charsandunicodesu")
+	end
+	def CharsBoxedQ
+		return this._Noun("charsboxed")
+	end
+	def CharsInvertedQ
+		return this._Noun("charsinverted")
+	end
+	def CharsNamesQ
+		return this._Noun("charsnames")
+	end
+	def CharsReversedQ
+		return this._Noun("charsreversed")
+	end
+	def CharsUQ
+		return this._Noun("charsu")
+	end
+	def ClassNameQ
+		return this._Noun("classname")
+	end
+	def ClassifiedQ
+		return this._Noun("classified")
+	end
+	def CommonLogarithmQ
+		return this._Noun("commonlogarithm")
+	end
+	def CompactedQ
+		return this._Noun("compacted")
+	end
+	def ConsecutiveSubStringsQ
+		return this._Noun("consecutivesubstrings")
+	end
+	def ConsecutiveSubStringsZQ
+		return this._Noun("consecutivesubstringsz")
+	end
+	def ConsecutiveSubStringsZZQ
+		return this._Noun("consecutivesubstringszz")
+	end
+	def ContainsADecimalPartQ
+		return this._Noun("containsadecimalpart")
+	end
+	def ContainsAFinalNumberQ
+		return this._Noun("containsafinalnumber")
+	end
+	def ContainsAFractionalPartQ
+		return this._Noun("containsafractionalpart")
+	end
+	def ContainsASignQ
+		return this._Noun("containsasign")
+	end
+	def ContainsATrailingNumberQ
+		return this._Noun("containsatrailingnumber")
+	end
+	def ContainsAnEndingNumberQ
+		return this._Noun("containsanendingnumber")
+	end
+	def ContainsArabicQ
+		return this._Noun("containsarabic")
+	end
+	def ContainsAtLeastOneNonDuplicatedItemQ
+		return this._Noun("containsatleastonenonduplicateditem")
+	end
+	def ContainsBillionsQ
+		return this._Noun("containsbillions")
+	end
+	def ContainsCentralItemQ
+		return this._Noun("containscentralitem")
+	end
+	def ContainsConsecutiveDuplicatesQ
+		return this._Noun("containsconsecutiveduplicates")
+	end
+	def ContainsDecimalPartQ
+		return this._Noun("containsdecimalpart")
+	end
+	def ContainsDiacriticsQ
+		return this._Noun("containsdiacritics")
+	end
+	def ContainsDigitsQ
+		return this._Noun("containsdigits")
+	end
+	def ContainsDozensQ
+		return this._Noun("containsdozens")
+	end
+	def ContainsDupSecutiveItemsQ
+		return this._Noun("containsdupsecutiveitems")
+	end
+	def ContainsDuplicatedItemsQ
+		return this._Noun("containsduplicateditems")
+	end
+	def ContainsDuplicatedSubStringsQ
+		return this._Noun("containsduplicatedsubstrings")
+	end
+	def ContainsDuplicatesQ
+		return this._Noun("containsduplicates")
+	end
+	def ContainsEmptyStringsQ
+		return this._Noun("containsemptystrings")
+	end
+	def ContainsFractionalPartQ
+		return this._Noun("containsfractionalpart")
+	end
+	def ContainsHundredsQ
+		return this._Noun("containshundreds")
+	end
+	def ContainsHundredsOfBillionsQ
+		return this._Noun("containshundredsofbillions")
+	end
+	def ContainsHundredsOfMillionsQ
+		return this._Noun("containshundredsofmillions")
+	end
+	def ContainsHundredsOfThousandsQ
+		return this._Noun("containshundredsofthousands")
+	end
+	def ContainsHundredsOfTrillionsQ
+		return this._Noun("containshundredsoftrillions")
+	end
+	def ContainsHybridOrientationQ
+		return this._Noun("containshybridorientation")
+	end
+	def ContainsInvisibleCharsQ
+		return this._Noun("containsinvisiblechars")
+	end
+	def ContainsItemsNonDuplicatedQ
+		return this._Noun("containsitemsnonduplicated")
+	end
+	def ContainsLatinQ
+		return this._Noun("containslatin")
+	end
+	def ContainsLettersQ
+		return this._Noun("containsletters")
+	end
+	def ContainsListsQ
+		return this._Noun("containslists")
+	end
+	def ContainsManyBillionsQ
+		return this._Noun("containsmanybillions")
+	end
+	def ContainsManyDozensQ
+		return this._Noun("containsmanydozens")
+	end
+	def ContainsManyHundredsQ
+		return this._Noun("containsmanyhundreds")
+	end
+	def ContainsManyHundredsOfBillionsQ
+		return this._Noun("containsmanyhundredsofbillions")
+	end
+	def ContainsManyHundredsOfMillionsQ
+		return this._Noun("containsmanyhundredsofmillions")
+	end
+	def ContainsManyHundredsOfThousandsQ
+		return this._Noun("containsmanyhundredsofthousands")
+	end
+	def ContainsManyHundredsOfTrillionsQ
+		return this._Noun("containsmanyhundredsoftrillions")
+	end
+	def ContainsManyMillionsQ
+		return this._Noun("containsmanymillions")
+	end
+	def ContainsManyOnesQ
+		return this._Noun("containsmanyones")
+	end
+	def ContainsManyTensOfBillionsQ
+		return this._Noun("containsmanytensofbillions")
+	end
+	def ContainsManyTensOfMillionsQ
+		return this._Noun("containsmanytensofmillions")
+	end
+	def ContainsManyTensOfThousandsQ
+		return this._Noun("containsmanytensofthousands")
+	end
+	def ContainsManyTensOfTrillionsQ
+		return this._Noun("containsmanytensoftrillions")
+	end
+	def ContainsManyThousandsQ
+		return this._Noun("containsmanythousands")
+	end
+	def ContainsManyThousandsOfMillionsQ
+		return this._Noun("containsmanythousandsofmillions")
+	end
+	def ContainsManyThousandsOfThousandsQ
+		return this._Noun("containsmanythousandsofthousands")
+	end
+	def ContainsManyTrillionsQ
+		return this._Noun("containsmanytrillions")
+	end
+	def ContainsManyZerosQ
+		return this._Noun("containsmanyzeros")
+	end
+	def ContainsMarkersQ
+		return this._Noun("containsmarkers")
+	end
+	def ContainsMarquersQ
+		return this._Noun("containsmarquers")
+	end
+	def ContainsMillionsQ
+		return this._Noun("containsmillions")
+	end
+	def ContainsNoDuplicatesQ
+		return this._Noun("containsnoduplicates")
+	end
+	def ContainsNoDuplicationsQ
+		return this._Noun("containsnoduplications")
+	end
+	def ContainsNoNumbersQ
+		return this._Noun("containsnonumbers")
+	end
+	def ContainsNoObjectsQ
+		return this._Noun("containsnoobjects")
+	end
+	def ContainsNoStringsQ
+		return this._Noun("containsnostrings")
+	end
+	def ContainsNonDuplicatedItemsQ
+		return this._Noun("containsnonduplicateditems")
+	end
+	def ContainsObjectsQ
+		return this._Noun("containsobjects")
+	end
+	def ContainsOneOrMoreListsQ
+		return this._Noun("containsoneormorelists")
+	end
+	def ContainsOnesQ
+		return this._Noun("containsones")
+	end
+	def ContainsOnlyDigitsQ
+		return this._Noun("containsonlydigits")
+	end
+	def ContainsOnlyEmptyListsQ
+		return this._Noun("containsonlyemptylists")
+	end
+	def ContainsOnlyLettersQ
+		return this._Noun("containsonlyletters")
+	end
+	def ContainsOnlyLettersAndNumbersQ
+		return this._Noun("containsonlylettersandnumbers")
+	end
+	def ContainsOnlyListsQ
+		return this._Noun("containsonlylists")
+	end
+	def ContainsOnlyListsWithSameNumberOfItemsQ
+		return this._Noun("containsonlylistswithsamenumberofitems")
+	end
+	def ContainsOnlyNumbersQ
+		return this._Noun("containsonlynumbers")
+	end
+	def ContainsOnlySpacesQ
+		return this._Noun("containsonlyspaces")
+	end
+	def ContainsOnlyUniSizeListsQ
+		return this._Noun("containsonlyunisizelists")
+	end
+	def ContainsPairsQ
+		return this._Noun("containspairs")
+	end
+	def ContainsSeveralBillionsQ
+		return this._Noun("containsseveralbillions")
+	end
+	def ContainsSeveralDozensQ
+		return this._Noun("containsseveraldozens")
+	end
+	def ContainsSeveralHundredsQ
+		return this._Noun("containsseveralhundreds")
+	end
+	def ContainsSeveralHundredsOfBillionsQ
+		return this._Noun("containsseveralhundredsofbillions")
+	end
+	def ContainsSeveralHundredsOfMillionsQ
+		return this._Noun("containsseveralhundredsofmillions")
+	end
+	def ContainsSeveralHundredsOfThousandsQ
+		return this._Noun("containsseveralhundredsofthousands")
+	end
+	def ContainsSeveralHundredsOfTrillionsQ
+		return this._Noun("containsseveralhundredsoftrillions")
+	end
+	def ContainsSeveralMillionsQ
+		return this._Noun("containsseveralmillions")
+	end
+	def ContainsSeveralOnesQ
+		return this._Noun("containsseveralones")
+	end
+	def ContainsSeveralTensOfBillionsQ
+		return this._Noun("containsseveraltensofbillions")
+	end
+	def ContainsSeveralTensOfMillionsQ
+		return this._Noun("containsseveraltensofmillions")
+	end
+	def ContainsSeveralTensOfThousandsQ
+		return this._Noun("containsseveraltensofthousands")
+	end
+	def ContainsSeveralTensOfTrillionsQ
+		return this._Noun("containsseveraltensoftrillions")
+	end
+	def ContainsSeveralThousandsQ
+		return this._Noun("containsseveralthousands")
+	end
+	def ContainsSeveralThousandsOfMillionsQ
+		return this._Noun("containsseveralthousandsofmillions")
+	end
+	def ContainsSeveralThousandsOfThousandsQ
+		return this._Noun("containsseveralthousandsofthousands")
+	end
+	def ContainsSeveralTrillionsQ
+		return this._Noun("containsseveraltrillions")
+	end
+	def ContainsSeveralZerosQ
+		return this._Noun("containsseveralzeros")
+	end
+	def ContainsSignQ
+		return this._Noun("containssign")
+	end
+	def ContainsSinglesQ
+		return this._Noun("containssingles")
+	end
+	def ContainsTensOfBillionsQ
+		return this._Noun("containstensofbillions")
+	end
+	def ContainsTensOfMillionsQ
+		return this._Noun("containstensofmillions")
+	end
+	def ContainsTensOfThousandsQ
+		return this._Noun("containstensofthousands")
+	end
+	def ContainsTensOfTrillionsQ
+		return this._Noun("containstensoftrillions")
+	end
+	def ContainsThousandsQ
+		return this._Noun("containsthousands")
+	end
+	def ContainsThousandsOfMillionsQ
+		return this._Noun("containsthousandsofmillions")
+	end
+	def ContainsThousandsOfThousandsQ
+		return this._Noun("containsthousandsofthousands")
+	end
+	def ContainsTrillionsQ
+		return this._Noun("containstrillions")
+	end
+	def ContainsTwoListsQ
+		return this._Noun("containstwolists")
+	end
+	def ContainsTwoNumbersQ
+		return this._Noun("containstwonumbers")
+	end
+	def ContainsTwoObjectsQ
+		return this._Noun("containstwoobjects")
+	end
+	def ContainsTwoStringsQ
+		return this._Noun("containstwostrings")
+	end
+	def ContainsVowelsQ
+		return this._Noun("containsvowels")
+	end
+	def ContainsZerosQ
+		return this._Noun("containszeros")
+	end
+	def ContentQ
+		return this._Noun("content")
+	end
+	def ContentUQ
+		return this._Noun("contentu")
+	end
+	def ContentWordsQ
+		return this._Noun("contentwords")
+	end
+	def CosineQ
+		return this._Noun("cosine")
+	end
+	def CotangentQ
+		return this._Noun("cotangent")
+	end
+	def DecimalPartNumericValueQ
+		return this._Noun("decimalpartnumericvalue")
+	end
+	def DecimalPartValueQ
+		return this._Noun("decimalpartvalue")
+	end
+	def DecrementedQ
+		return this._Noun("decremented")
+	end
+	def DeepStringifiedQ
+		return this._Noun("deepstringified")
+	end
+	def DerivativeSigmoidQ
+		return this._Noun("derivativesigmoid")
+	end
+	def DetectedLanguageQ
+		return this._Noun("detectedlanguage")
+	end
+	def DiacriticsRemovedQ
+		return this._Noun("diacriticsremoved")
+	end
+	def DigitCountQ
+		return this._Noun("digitcount")
+	end
+	def DigitSumQ
+		return this._Noun("digitsum")
+	end
+	def DigitsQ
+		return this._Noun("digits")
+	end
+	def DividorsQ
+		return this._Noun("dividors")
+	end
+	def DivirdosQ
+		return this._Noun("divirdos")
+	end
+	def DivisorsQ
+		return this._Noun("divisors")
+	end
+	def DotlessQ
+		return this._Noun("dotless")
+	end
+	def DotsOnLettersRemovedQ
+		return this._Noun("dotsonlettersremoved")
+	end
+	def DotsRemovedQ
+		return this._Noun("dotsremoved")
+	end
+	def DozensQ
+		return this._Noun("dozens")
+	end
+	def DozensInBillionsQ
+		return this._Noun("dozensinbillions")
+	end
+	def DozensInHundredsQ
+		return this._Noun("dozensinhundreds")
+	end
+	def DozensInMillionsQ
+		return this._Noun("dozensinmillions")
+	end
+	def DozensInThousandsQ
+		return this._Noun("dozensinthousands")
+	end
+	def DozensInTrillionsQ
+		return this._Noun("dozensintrillions")
+	end
+	def DupOriginsQ
+		return this._Noun("duporigins")
+	end
+	def DupSecutiveSubStringsRemovedQ
+		return this._Noun("dupsecutivesubstringsremoved")
+	end
+	def DuplicateCharsZQ
+		return this._Noun("duplicatecharsz")
+	end
+	def DuplicateItemsZQ
+		return this._Noun("duplicateitemsz")
+	end
+	def DuplicatedCharsRemovedQ
+		return this._Noun("duplicatedcharsremoved")
+	end
+	def DuplicatedItemsQ
+		return this._Noun("duplicateditems")
+	end
+	def DuplicatedItemsZQ
+		return this._Noun("duplicateditemsz")
+	end
+	def DuplicatedStringsQ
+		return this._Noun("duplicatedstrings")
+	end
+	def DuplicatedSubStringsQ
+		return this._Noun("duplicatedsubstrings")
+	end
+	def DuplicatesQ
+		return this._Noun("duplicates")
+	end
+	def DuplicatesRemovedQ
+		return this._Noun("duplicatesremoved")
+	end
+	def DuplicatesXTZQ
+		return this._Noun("duplicatesxtz")
+	end
+	def DuplicatesZQ
+		return this._Noun("duplicatesz")
+	end
+	def DuplicationsQ
+		return this._Noun("duplications")
+	end
+	def DuplicationsZQ
+		return this._Noun("duplicationsz")
+	end
+	def EachCharBoxRoundedQ
+		return this._Noun("eachcharboxrounded")
+	end
+	def EachCharBoxedQ
+		return this._Noun("eachcharboxed")
+	end
+	def EachCharBoxedDashedQ
+		return this._Noun("eachcharboxeddashed")
+	end
+	def EachCharBoxedRoundedQ
+		return this._Noun("eachcharboxedrounded")
+	end
+	def EachCharBoxedRoundedDashedQ
+		return this._Noun("eachcharboxedroundeddashed")
+	end
+	def EndsWithAFinalNumberQ
+		return this._Noun("endswithafinalnumber")
+	end
+	def EndsWithANumberQ
+		return this._Noun("endswithanumber")
+	end
+	def EndsWithATrailingNumberQ
+		return this._Noun("endswithatrailingnumber")
+	end
+	def EndsWithNumberQ
+		return this._Noun("endswithnumber")
+	end
+	def EngineQ
+		return this._Noun("engine")
+	end
+	def EscapedForRegexQ
+		return this._Noun("escapedforregex")
+	end
+	def EscapedHtmlQ
+		return this._Noun("escapedhtml")
+	end
+	def ExponentialQ
+		return this._Noun("exponential")
+	end
+	def FactorialQ
+		return this._Noun("factorial")
+	end
+	def FactorsQ
+		return this._Noun("factors")
+	end
+	def FibonacciQ
+		return this._Noun("fibonacci")
+	end
+	def FirstAndLastItemsQ
+		return this._Noun("firstandlastitems")
+	end
+	def FirstCharQ
+		return this._Noun("firstchar")
+	end
+	def FirstCharRemovedQ
+		return this._Noun("firstcharremoved")
+	end
+	def FirstHalfQ
+		return this._Noun("firsthalf")
+	end
+	def FirstHalfAndItsPositionQ
+		return this._Noun("firsthalfanditsposition")
+	end
+	def FirstHalfAndItsSectionQ
+		return this._Noun("firsthalfanditssection")
+	end
+	def FirstHalfAndPositionQ
+		return this._Noun("firsthalfandposition")
+	end
+	def FirstHalfAndSectionQ
+		return this._Noun("firsthalfandsection")
+	end
+	def FirstHalfXTZQ
+		return this._Noun("firsthalfxtz")
+	end
+	def FirstHalfXTZZQ
+		return this._Noun("firsthalfxtzz")
+	end
+	def FirstHalfZQ
+		return this._Noun("firsthalfz")
+	end
+	def FirstHalfZZQ
+		return this._Noun("firsthalfzz")
+	end
+	def FirstItemQ
+		return this._Noun("firstitem")
+	end
+	def FirstLineQ
+		return this._Noun("firstline")
+	end
+	def FirstNonSpaceCharQ
+		return this._Noun("firstnonspacechar")
+	end
+	def FirstNonSpaceCharPositionQ
+		return this._Noun("firstnonspacecharposition")
+	end
+	def FirstSentenceQ
+		return this._Noun("firstsentence")
+	end
+	def FirstWordQ
+		return this._Noun("firstword")
+	end
+	def FlattenedQ
+		return this._Noun("flattened")
+	end
+	def FleschKincaidGradeQ
+		return this._Noun("fleschkincaidgrade")
+	end
+	def FleschReadingEaseQ
+		return this._Noun("fleschreadingease")
+	end
+	def FractionalPartNumericValueQ
+		return this._Noun("fractionalpartnumericvalue")
+	end
+	def FractionalPartValueQ
+		return this._Noun("fractionalpartvalue")
+	end
+	def FrequenciesQ
+		return this._Noun("frequencies")
+	end
+	def GetRoundQ
+		return this._Noun("getround")
+	end
+	def GreatestQ
+		return this._Noun("greatest")
+	end
+	def HTMLEscapeQ
+		return this._Noun("htmlescape")
+	end
+	def HalvesQ
+		return this._Noun("halves")
+	end
+	def HalvesAndPositionsQ
+		return this._Noun("halvesandpositions")
+	end
+	def HalvesAndSectionsQ
+		return this._Noun("halvesandsections")
+	end
+	def HalvesXTZQ
+		return this._Noun("halvesxtz")
+	end
+	def HalvesXTZZQ
+		return this._Noun("halvesxtzz")
+	end
+	def HalvesZQ
+		return this._Noun("halvesz")
+	end
+	def HalvesZZQ
+		return this._Noun("halveszz")
+	end
+	def HasADecimalPartQ
+		return this._Noun("hasadecimalpart")
+	end
+	def HasAFractionalPartQ
+		return this._Noun("hasafractionalpart")
+	end
+	def HasASignQ
+		return this._Noun("hasasign")
+	end
+	def HasBillionsQ
+		return this._Noun("hasbillions")
+	end
+	def HasCentralCharQ
+		return this._Noun("hascentralchar")
+	end
+	def HasCentralItemQ
+		return this._Noun("hascentralitem")
+	end
+	def HasDecimalPartQ
+		return this._Noun("hasdecimalpart")
+	end
+	def HasDiacriticsQ
+		return this._Noun("hasdiacritics")
+	end
+	def HasDuplicatedCharsQ
+		return this._Noun("hasduplicatedchars")
+	end
+	def HasDuplicatesQ
+		return this._Noun("hasduplicates")
+	end
+	def HasFractionalPartQ
+		return this._Noun("hasfractionalpart")
+	end
+	def HasHundredsQ
+		return this._Noun("hashundreds")
+	end
+	def HasHundredsOfBillionsQ
+		return this._Noun("hashundredsofbillions")
+	end
+	def HasHundredsOfMillionsQ
+		return this._Noun("hashundredsofmillions")
+	end
+	def HasHundredsOfThousandsQ
+		return this._Noun("hashundredsofthousands")
+	end
+	def HasHundredsOfTrillionsQ
+		return this._Noun("hashundredsoftrillions")
+	end
+	def HasLeadingAndTrailingCharsQ
+		return this._Noun("hasleadingandtrailingchars")
+	end
+	def HasLeadingCharsQ
+		return this._Noun("hasleadingchars")
+	end
+	def HasLeadingItemsQ
+		return this._Noun("hasleadingitems")
+	end
+	def HasLeadingSubStringQ
+		return this._Noun("hasleadingsubstring")
+	end
+	def HasManyBillionsQ
+		return this._Noun("hasmanybillions")
+	end
+	def HasManyHundredsQ
+		return this._Noun("hasmanyhundreds")
+	end
+	def HasManyHundredsOfBillionsQ
+		return this._Noun("hasmanyhundredsofbillions")
+	end
+	def HasManyHundredsOfMillionsQ
+		return this._Noun("hasmanyhundredsofmillions")
+	end
+	def HasManyHundredsOfThousandsQ
+		return this._Noun("hasmanyhundredsofthousands")
+	end
+	def HasManyHundredsOfTrillionsQ
+		return this._Noun("hasmanyhundredsoftrillions")
+	end
+	def HasManyOnesQ
+		return this._Noun("hasmanyones")
+	end
+	def HasManyTensOfBillionsQ
+		return this._Noun("hasmanytensofbillions")
+	end
+	def HasManyTensOfThousandsQ
+		return this._Noun("hasmanytensofthousands")
+	end
+	def HasManyTensOfTrillionsQ
+		return this._Noun("hasmanytensoftrillions")
+	end
+	def HasManyThousandsQ
+		return this._Noun("hasmanythousands")
+	end
+	def HasManyThousandsOfMillionsQ
+		return this._Noun("hasmanythousandsofmillions")
+	end
+	def HasManyThousandsOfThousandsQ
+		return this._Noun("hasmanythousandsofthousands")
+	end
+	def HasManyTrillionsQ
+		return this._Noun("hasmanytrillions")
+	end
+	def HasManyZerosQ
+		return this._Noun("hasmanyzeros")
+	end
+	def HasMarkQ
+		return this._Noun("hasmark")
+	end
+	def HasMayTensOfMillionsQ
+		return this._Noun("hasmaytensofmillions")
+	end
+	def HasMillionsQ
+		return this._Noun("hasmillions")
+	end
+	def HasOnesQ
+		return this._Noun("hasones")
+	end
+	def HasRepeatedLeadingCharsQ
+		return this._Noun("hasrepeatedleadingchars")
+	end
+	def HasRepeatedLeadingItemsQ
+		return this._Noun("hasrepeatedleadingitems")
+	end
+	def HasRepeatedTrailingCharsQ
+		return this._Noun("hasrepeatedtrailingchars")
+	end
+	def HasRepeatedTrailingItemsQ
+		return this._Noun("hasrepeatedtrailingitems")
+	end
+	def HasSeveralBillionsQ
+		return this._Noun("hasseveralbillions")
+	end
+	def HasSeveralHundredsQ
+		return this._Noun("hasseveralhundreds")
+	end
+	def HasSeveralHundredsOfBillionsQ
+		return this._Noun("hasseveralhundredsofbillions")
+	end
+	def HasSeveralHundredsOfMillionsQ
+		return this._Noun("hasseveralhundredsofmillions")
+	end
+	def HasSeveralHundredsOfThousandsQ
+		return this._Noun("hasseveralhundredsofthousands")
+	end
+	def HasSeveralHundredsOfTrillionsQ
+		return this._Noun("hasseveralhundredsoftrillions")
+	end
+	def HasSeveralMilllionsQ
+		return this._Noun("hasseveralmilllions")
+	end
+	def HasSeveralOnesQ
+		return this._Noun("hasseveralones")
+	end
+	def HasSeveralTensOfBillionsQ
+		return this._Noun("hasseveraltensofbillions")
+	end
+	def HasSeveralTensOfMillionsQ
+		return this._Noun("hasseveraltensofmillions")
+	end
+	def HasSeveralTensOfThousandsQ
+		return this._Noun("hasseveraltensofthousands")
+	end
+	def HasSeveralTensOfTrillionsQ
+		return this._Noun("hasseveraltensoftrillions")
+	end
+	def HasSeveralThousandsQ
+		return this._Noun("hasseveralthousands")
+	end
+	def HasSeveralThousandsOfMillionsQ
+		return this._Noun("hasseveralthousandsofmillions")
+	end
+	def HasSeveralThousandsOfThousandsQ
+		return this._Noun("hasseveralthousandsofthousands")
+	end
+	def HasSeveralTrillionsQ
+		return this._Noun("hasseveraltrillions")
+	end
+	def HasSeveralZerosQ
+		return this._Noun("hasseveralzeros")
+	end
+	def HasSignQ
+		return this._Noun("hassign")
+	end
+	def HasSynonymsQ
+		return this._Noun("hassynonyms")
+	end
+	def HasTensOfBillionsQ
+		return this._Noun("hastensofbillions")
+	end
+	def HasTensOfMillionsQ
+		return this._Noun("hastensofmillions")
+	end
+	def HasTensOfThousandsQ
+		return this._Noun("hastensofthousands")
+	end
+	def HasTensOfTrillionsQ
+		return this._Noun("hastensoftrillions")
+	end
+	def HasThousandsQ
+		return this._Noun("hasthousands")
+	end
+	def HasThousandsOfMillionsQ
+		return this._Noun("hasthousandsofmillions")
+	end
+	def HasThousandsOfThousandsQ
+		return this._Noun("hasthousandsofthousands")
+	end
+	def HasTrailingCharsQ
+		return this._Noun("hastrailingchars")
+	end
+	def HasTrailingItemsQ
+		return this._Noun("hastrailingitems")
+	end
+	def HasTrailingSubStringQ
+		return this._Noun("hastrailingsubstring")
+	end
+	def HasTrillionsQ
+		return this._Noun("hastrillions")
+	end
+	def HasVowelsQ
+		return this._Noun("hasvowels")
+	end
+	def HasZerosQ
+		return this._Noun("haszeros")
+	end
+	def HexUnicodeQ
+		return this._Noun("hexunicode")
+	end
+	def HexUnicodesQ
+		return this._Noun("hexunicodes")
+	end
+	def HighestQ
+		return this._Noun("highest")
+	end
+	def HistogramQ
+		return this._Noun("histogram")
+	end
+	def HowManyDigitsQ
+		return this._Noun("howmanydigits")
+	end
+	def HowManyDuplicatesQ
+		return this._Noun("howmanyduplicates")
+	end
+	def HowManyItemsQ
+		return this._Noun("howmanyitems")
+	end
+	def HowManyLeadingCharQ
+		return this._Noun("howmanyleadingchar")
+	end
+	def HowManySubStringsQ
+		return this._Noun("howmanysubstrings")
+	end
+	def HowManyTrailingCharQ
+		return this._Noun("howmanytrailingchar")
+	end
+	def HowManyWordsQ
+		return this._Noun("howmanywords")
+	end
+	def HsManyMillionsQ
+		return this._Noun("hsmanymillions")
+	end
+	def HtmlDecodedQ
+		return this._Noun("htmldecoded")
+	end
+	def HtmlEncodedQ
+		return this._Noun("htmlencoded")
+	end
+	def HtmlEscapedQ
+		return this._Noun("htmlescaped")
+	end
+	def HundredsInBillionsQ
+		return this._Noun("hundredsinbillions")
+	end
+	def HundredsInHundredsQ
+		return this._Noun("hundredsinhundreds")
+	end
+	def HundredsInMillionsQ
+		return this._Noun("hundredsinmillions")
+	end
+	def HundredsInThousandsQ
+		return this._Noun("hundredsinthousands")
+	end
+	def HundredsInTrillionsQ
+		return this._Noun("hundredsintrillions")
+	end
+	def HyperbolicCosineQ
+		return this._Noun("hyperboliccosine")
+	end
+	def HyperbolicSineQ
+		return this._Noun("hyperbolicsine")
+	end
+	def InPercentageQ
+		return this._Noun("inpercentage")
+	end
+	def IncrementedQ
+		return this._Noun("incremented")
+	end
+	def IndexQ
+		return this._Noun("index")
+	end
+	def InfereTypeQ
+		return this._Noun("inferetype")
+	end
+	def InitialsQ
+		return this._Noun("initials")
+	end
+	def IntegerPartQ
+		return this._Noun("integerpart")
+	end
+	def IntegerPartNumericValueQ
+		return this._Noun("integerpartnumericvalue")
+	end
+	def IntegerPartStringValueQ
+		return this._Noun("integerpartstringvalue")
+	end
+	def IntegerPartStringValueWithoutSignQ
+		return this._Noun("integerpartstringvaluewithoutsign")
+	end
+	def IntegerPartToHexFormQ
+		return this._Noun("integerparttohexform")
+	end
+	def IntegerPartToOctalFormQ
+		return this._Noun("integerparttooctalform")
+	end
+	def IntegerPartValueQ
+		return this._Noun("integerpartvalue")
+	end
+	def IntegerPartWithoutSignQ
+		return this._Noun("integerpartwithoutsign")
+	end
+	def IntegersQ
+		return this._Noun("integers")
+	end
+	def IntergerPartQ
+		return this._Noun("intergerpart")
+	end
+	def IntergerPartStringValueQ
+		return this._Noun("intergerpartstringvalue")
+	end
+	def IntergersQ
+		return this._Noun("intergers")
+	end
+	def InverseQ
+		return this._Noun("inverse")
+	end
+	def InversedQ
+		return this._Noun("inversed")
+	end
+	def IsACharQ
+		return this._Noun("isachar")
+	end
+	def IsACharNameQ
+		return this._Noun("isacharname")
+	end
+	def IsAClassQ
+		return this._Noun("isaclass")
+	end
+	def IsADigitQ
+		return this._Noun("isadigit")
+	end
+	def IsADigitInStringQ
+		return this._Noun("isadigitinstring")
+	end
+	def IsAFunctionQ
+		return this._Noun("isafunction")
+	end
+	def IsAFunctionNameQ
+		return this._Noun("isafunctionname")
+	end
+	def IsAHashListQ
+		return this._Noun("isahashlist")
+	end
+	def IsAHexUnicodeQ
+		return this._Noun("isahexunicode")
+	end
+	def IsALetterQ
+		return this._Noun("isaletter")
+	end
+	def IsAListQ
+		return this._Noun("isalist")
+	end
+	def IsAListOfCharsQ
+		return this._Noun("isalistofchars")
+	end
+	def IsAListOfListsQ
+		return this._Noun("isalistoflists")
+	end
+	def IsAListOfListsOfNumbersQ
+		return this._Noun("isalistoflistsofnumbers")
+	end
+	def IsAListOfNumbersQ
+		return this._Noun("isalistofnumbers")
+	end
+	def IsAListOfPairsQ
+		return this._Noun("isalistofpairs")
+	end
+	def IsAListOfPairsOfNumbersQ
+		return this._Noun("isalistofpairsofnumbers")
+	end
+	def IsAListOfPairsOfStringsQ
+		return this._Noun("isalistofpairsofstrings")
+	end
+	def IsAListOfStringsQ
+		return this._Noun("isalistofstrings")
+	end
+	def IsANumberQ
+		return this._Noun("isanumber")
+	end
+	def IsAObjectQ
+		return this._Noun("isaobject")
+	end
+	def IsAPairQ
+		return this._Noun("isapair")
+	end
+	def IsAPairOfNumbersQ
+		return this._Noun("isapairofnumbers")
+	end
+	def IsAPairQQ
+		return this._Noun("isapairq")
+	end
+	def IsAPrimeQ
+		return this._Noun("isaprime")
+	end
+	def IsAPrimeNumberQ
+		return this._Noun("isaprimenumber")
+	end
+	def IsARealInStringQ
+		return this._Noun("isarealinstring")
+	end
+	def IsASetQ
+		return this._Noun("isaset")
+	end
+	def IsAStringQ
+		return this._Noun("isastring")
+	end
+	def IsAllLettersQ
+		return this._Noun("isallletters")
+	end
+	def IsAlmostAFunctionCallQ
+		return this._Noun("isalmostafunctioncall")
+	end
+	def IsAlphaStringQ
+		return this._Noun("isalphastring")
+	end
+	def IsAnIntegerQ
+		return this._Noun("isaninteger")
+	end
+	def IsAnObjectQ
+		return this._Noun("isanobject")
+	end
+	def IsAnRGBColorQ
+		return this._Noun("isanrgbcolor")
+	end
+	def IsAndColAtNamedParamQ
+		return this._Noun("isandcolatnamedparam")
+	end
+	def IsAndColAtPositionNamedParamQ
+		return this._Noun("isandcolatpositionnamedparam")
+	end
+	def IsAndColumnAtNamedParamQ
+		return this._Noun("isandcolumnatnamedparam")
+	end
+	def IsAndColumnAtPositionNamedParamQ
+		return this._Noun("isandcolumnatpositionnamedparam")
+	end
+	def IsAndColumnNamedNamedParamQ
+		return this._Noun("isandcolumnnamednamedparam")
+	end
+	def IsAndColumnNamedParamQ
+		return this._Noun("isandcolumnnamedparam")
+	end
+	def IsAndNamedParamQ
+		return this._Noun("isandnamedparam")
+	end
+	def IsAndPositionNamedParamQ
+		return this._Noun("isandpositionnamedparam")
+	end
+	def IsAndReturnNamedParamQ
+		return this._Noun("isandreturnnamedparam")
+	end
+	def IsAndReturnNthNamedParamQ
+		return this._Noun("isandreturnnthnamedparam")
+	end
+	def IsAndReturningNamedParamQ
+		return this._Noun("isandreturningnamedparam")
+	end
+	def IsAndReturningNthNamedParamQ
+		return this._Noun("isandreturningnthnamedparam")
+	end
+	def IsAndRowAtNamedParamQ
+		return this._Noun("isandrowatnamedparam")
+	end
+	def IsAndRowAtPositionNamedParamQ
+		return this._Noun("isandrowatpositionnamedparam")
+	end
+	def IsAndRowNamedParamQ
+		return this._Noun("isandrownamedparam")
+	end
+	def IsAndcColNamedNamedParamQ
+		return this._Noun("isandccolnamednamedparam")
+	end
+	def IsAndcColNamedParamQ
+		return this._Noun("isandccolnamedparam")
+	end
+	def IsArabicQ
+		return this._Noun("isarabic")
+	end
+	def IsArabicScriptQ
+		return this._Noun("isarabicscript")
+	end
+	def IsAtCharsNamedParamQ
+		return this._Noun("isatcharsnamedparam")
+	end
+	def IsAtNamedParamQ
+		return this._Noun("isatnamedparam")
+	end
+	def IsAtOrAtPositionNamedParamQ
+		return this._Noun("isatoratpositionnamedparam")
+	end
+	def IsAtPositionNamedParamQ
+		return this._Noun("isatpositionnamedparam")
+	end
+	def IsBalancedQ
+		return this._Noun("isbalanced")
+	end
+	def IsBetweenColAtNamedParamQ
+		return this._Noun("isbetweencolatnamedparam")
+	end
+	def IsBetweenColAtPositionNamedParamQ
+		return this._Noun("isbetweencolatpositionnamedparam")
+	end
+	def IsBetweenColumnAtNamedParamQ
+		return this._Noun("isbetweencolumnatnamedparam")
+	end
+	def IsBetweenColumnAtPositionNamedParamQ
+		return this._Noun("isbetweencolumnatpositionnamedparam")
+	end
+	def IsBetweenColumnNamedParamQ
+		return this._Noun("isbetweencolumnnamedparam")
+	end
+	def IsBetweenNamedParamQ
+		return this._Noun("isbetweennamedparam")
+	end
+	def IsBetweenPositionNamedParamQ
+		return this._Noun("isbetweenpositionnamedparam")
+	end
+	def IsBetweenPositionsNamedParamQ
+		return this._Noun("isbetweenpositionsnamedparam")
+	end
+	def IsBetweenRowAtNamedParamQ
+		return this._Noun("isbetweenrowatnamedparam")
+	end
+	def IsBetweenRowAtPositionNamedParamQ
+		return this._Noun("isbetweenrowatpositionnamedparam")
+	end
+	def IsBetweenRowNamedParamQ
+		return this._Noun("isbetweenrownamedparam")
+	end
+	def IsBetweencColNamedParamQ
+		return this._Noun("isbetweenccolnamedparam")
+	end
+	def IsBigNumberQ
+		return this._Noun("isbignumber")
+	end
+	def IsBlankQ
+		return this._Noun("isblank")
+	end
+	def IsBooleanQ
+		return this._Noun("isboolean")
+	end
+	def IsByColOrByColNumberNamedParamQ
+		return this._Noun("isbycolorbycolnumbernamedparam")
+	end
+	def IsByNamedParamQ
+		return this._Noun("isbynamedparam")
+	end
+	def IsByOrUsingOrWithNamedParamQ
+		return this._Noun("isbyorusingorwithnamedparam")
+	end
+	def IsByOrWithOrUsingNamedParamQ
+		return this._Noun("isbyorwithorusingnamedparam")
+	end
+	def IsByRowNamedParamQ
+		return this._Noun("isbyrownamedparam")
+	end
+	def IsCamelCaseQ
+		return this._Noun("iscamelcase")
+	end
+	def IsCapitalcaseQ
+		return this._Noun("iscapitalcase")
+	end
+	def IsCaseSensitiveNamedParamQ
+		return this._Noun("iscasesensitivenamedparam")
+	end
+	def IsCharQ
+		return this._Noun("ischar")
+	end
+	def IsCharNameQ
+		return this._Noun("ischarname")
+	end
+	def IsCharsSortedAscQ
+		return this._Noun("ischarssortedasc")
+	end
+	def IsCharsSortedAscendingQ
+		return this._Noun("ischarssortedascending")
+	end
+	def IsCharsSortedDescQ
+		return this._Noun("ischarssorteddesc")
+	end
+	def IsCharsSortedDescendingQ
+		return this._Noun("ischarssorteddescending")
+	end
+	def IsCircledDigitQ
+		return this._Noun("iscircleddigit")
+	end
+	def IsCircledNumberQ
+		return this._Noun("iscirclednumber")
+	end
+	def IsComingNamedParamQ
+		return this._Noun("iscomingnamedparam")
+	end
+	def IsCommonScriptQ
+		return this._Noun("iscommonscript")
+	end
+	def IsContiguousQ
+		return this._Noun("iscontiguous")
+	end
+	def IsContiguousListInNormalFormQ
+		return this._Noun("iscontiguouslistinnormalform")
+	end
+	def IsContiguousListInShortFormQ
+		return this._Noun("iscontiguouslistinshortform")
+	end
+	def IsContiguousListInStringQ
+		return this._Noun("iscontiguouslistinstring")
+	end
+	def IsControlQ
+		return this._Noun("iscontrol")
+	end
+	def IsCountryAbbreviationQ
+		return this._Noun("iscountryabbreviation")
+	end
+	def IsCountryCodeQ
+		return this._Noun("iscountrycode")
+	end
+	def IsCountryIdentifierQ
+		return this._Noun("iscountryidentifier")
+	end
+	def IsCountryNameQ
+		return this._Noun("iscountryname")
+	end
+	def IsCountryNumberQ
+		return this._Noun("iscountrynumber")
+	end
+	def IsCountryPhoneCodeQ
+		return this._Noun("iscountryphonecode")
+	end
+	def IsCurrencyNameQ
+		return this._Noun("iscurrencyname")
+	end
+	def IsCurrencySymbolQ
+		return this._Noun("iscurrencysymbol")
+	end
+	def IsDigitQ
+		return this._Noun("isdigit")
+	end
+	def IsDigitPalindromeQ
+		return this._Noun("isdigitpalindrome")
+	end
+	def IsDirectionOrGoingNamedParamQ
+		return this._Noun("isdirectionorgoingnamedparam")
+	end
+	def IsEmailLikeQ
+		return this._Noun("isemaillike")
+	end
+	def IsEmptyQ
+		return this._Noun("isempty")
+	end
+	def IsEqualToNamedParamQ
+		return this._Noun("isequaltonamedparam")
+	end
+	def IsEvenQ
+		return this._Noun("iseven")
+	end
+	def IsEvenOrOddQ
+		return this._Noun("isevenorodd")
+	end
+	def IsFalseQ
+		return this._Noun("isfalse")
+	end
+	def IsFardiOrZawjiQ
+		return this._Noun("isfardiorzawji")
+	end
+	def IsFromNamedParamQ
+		return this._Noun("isfromnamedparam")
+	end
+	def IsFromOrOfNamedParamQ
+		return this._Noun("isfromorofnamedparam")
+	end
+	def IsFromPositionNamedParamQ
+		return this._Noun("isfrompositionnamedparam")
+	end
+	def IsFuncQ
+		return this._Noun("isfunc")
+	end
+	def IsHanScriptQ
+		return this._Noun("ishanscript")
+	end
+	def IsHashListQ
+		return this._Noun("ishashlist")
+	end
+	def IsHexUnicodeQ
+		return this._Noun("ishexunicode")
+	end
+	def IsHexUnicodeInStringQ
+		return this._Noun("ishexunicodeinstring")
+	end
+	def IsHybridScriptQ
+		return this._Noun("ishybridscript")
+	end
+	def IsHybridcaseQ
+		return this._Noun("ishybridcase")
+	end
+	def IsIdentifierQ
+		return this._Noun("isidentifier")
+	end
+	def IsInANamedParamQ
+		return this._Noun("isinanamedparam")
+	end
+	def IsInLowercaseQ
+		return this._Noun("isinlowercase")
+	end
+	def IsInNamedParamQ
+		return this._Noun("isinnamedparam")
+	end
+	def IsInOrInListNamedParamQ
+		return this._Noun("isinorinlistnamedparam")
+	end
+	def IsInOrInStringNamedParamQ
+		return this._Noun("isinorinstringnamedparam")
+	end
+	def IsInheritedScriptQ
+		return this._Noun("isinheritedscript")
+	end
+	def IsIntegerQ
+		return this._Noun("isinteger")
+	end
+	def IsIntegerOrRealQ
+		return this._Noun("isintegerorreal")
+	end
+	def IsIntergerOrRealQ
+		return this._Noun("isintergerorreal")
+	end
+	def IsIsBoundedByNamedParamQ
+		return this._Noun("isisboundedbynamedparam")
+	end
+	def IsIsogramQ
+		return this._Noun("isisogram")
+	end
+	def IsItemQ
+		return this._Noun("isitem")
+	end
+	def IsKebabCaseQ
+		return this._Noun("iskebabcase")
+	end
+	def IsLanguageAbbreviationQ
+		return this._Noun("islanguageabbreviation")
+	end
+	def IsLanguageCodeQ
+		return this._Noun("islanguagecode")
+	end
+	def IsLanguageIdentifierQ
+		return this._Noun("islanguageidentifier")
+	end
+	def IsLanguageNameQ
+		return this._Noun("islanguagename")
+	end
+	def IsLanguageNameOrAbbreviationQ
+		return this._Noun("islanguagenameorabbreviation")
+	end
+	def IsLanguageNumberQ
+		return this._Noun("islanguagenumber")
+	end
+	def IsLatinQ
+		return this._Noun("islatin")
+	end
+	def IsLatinScriptQ
+		return this._Noun("islatinscript")
+	end
+	def IsLeftToRightQ
+		return this._Noun("islefttoright")
+	end
+	def IsLetterQ
+		return this._Noun("isletter")
+	end
+	def IsListInNormalFormQ
+		return this._Noun("islistinnormalform")
+	end
+	def IsListInShortFormQ
+		return this._Noun("islistinshortform")
+	end
+	def IsListInStringQ
+		return this._Noun("islistinstring")
+	end
+	def IsListOfCharsQ
+		return this._Noun("islistofchars")
+	end
+	def IsListOfEmptyListsQ
+		return this._Noun("islistofemptylists")
+	end
+	def IsListOfHashListsQ
+		return this._Noun("islistofhashlists")
+	end
+	def IsListOfListsQ
+		return this._Noun("islistoflists")
+	end
+	def IsListOfListsOfNumbersQ
+		return this._Noun("islistoflistsofnumbers")
+	end
+	def IsListOfListsOfSameSizeQ
+		return this._Noun("islistoflistsofsamesize")
+	end
+	def IsListOfNumbersQ
+		return this._Noun("islistofnumbers")
+	end
+	def IsListOfNumbersAndPairsOfNumbersQ
+		return this._Noun("islistofnumbersandpairsofnumbers")
+	end
+	def IsListOfPairsQ
+		return this._Noun("islistofpairs")
+	end
+	def IsListOfPairsOfNumbersQ
+		return this._Noun("islistofpairsofnumbers")
+	end
+	def IsListOfPairsOfStringsQ
+		return this._Noun("islistofpairsofstrings")
+	end
+	def IsListOfStringsQ
+		return this._Noun("islistofstrings")
+	end
+	def IsLocaleAbbreviationQ
+		return this._Noun("islocaleabbreviation")
+	end
+	def IsLocaleListQ
+		return this._Noun("islocalelist")
+	end
+	def IsLongLanguageAbbreviationQ
+		return this._Noun("islonglanguageabbreviation")
+	end
+	def IsLowercaseQ
+		return this._Noun("islowercase")
+	end
+	def IsLowercasedQ
+		return this._Noun("islowercased")
+	end
+	def IsMadeOfDigitsQ
+		return this._Noun("ismadeofdigits")
+	end
+	def IsMadeOfLettersQ
+		return this._Noun("ismadeofletters")
+	end
+	def IsMadeOfNumbersQ
+		return this._Noun("ismadeofnumbers")
+	end
+	def IsMadeOfNumbersAndStringsQ
+		return this._Noun("ismadeofnumbersandstrings")
+	end
+	def IsMadeOfNumbersOrStringsQ
+		return this._Noun("ismadeofnumbersorstrings")
+	end
+	def IsMadeOfStringsQ
+		return this._Noun("ismadeofstrings")
+	end
+	def IsMadeOfUniSizeListsQ
+		return this._Noun("ismadeofunisizelists")
+	end
+	def IsMadeOfUniformListsQ
+		return this._Noun("ismadeofuniformlists")
+	end
+	def IsMarkerQ
+		return this._Noun("ismarker")
+	end
+	def IsMarquerQ
+		return this._Noun("ismarquer")
+	end
+	def IsMemberQ
+		return this._Noun("ismember")
+	end
+	def IsMultilingualStringQ
+		return this._Noun("ismultilingualstring")
+	end
+	def IsNamedObjectQ
+		return this._Noun("isnamedobject")
+	end
+	def IsNamedParamQ
+		return this._Noun("isnamedparam")
+	end
+	def IsNegativeQ
+		return this._Noun("isnegative")
+	end
+	def IsNegativeIntegerQ
+		return this._Noun("isnegativeinteger")
+	end
+	def IsNestedQ
+		return this._Noun("isnested")
+	end
+	def IsNorNamedParamQ
+		return this._Noun("isnornamedparam")
+	end
+	def IsNotAListQ
+		return this._Noun("isnotalist")
+	end
+	def IsNotANumberQ
+		return this._Noun("isnotanumber")
+	end
+	def IsNotAStringQ
+		return this._Noun("isnotastring")
+	end
+	def IsNotAnObjectQ
+		return this._Noun("isnotanobject")
+	end
+	def IsNotEmptyQ
+		return this._Noun("isnotempty")
+	end
+	def IsNotEvenQ
+		return this._Noun("isnoteven")
+	end
+	def IsNotHashListQ
+		return this._Noun("isnothashlist")
+	end
+	def IsNotInLowercaseQ
+		return this._Noun("isnotinlowercase")
+	end
+	def IsNotLetterQ
+		return this._Noun("isnotletter")
+	end
+	def IsNotOddQ
+		return this._Noun("isnotodd")
+	end
+	def IsNotSignedQ
+		return this._Noun("isnotsigned")
+	end
+	def IsNumberInStringQ
+		return this._Noun("isnumberinstring")
+	end
+	def IsNumericStringQ
+		return this._Noun("isnumericstring")
+	end
+	def IsOddQ
+		return this._Noun("isodd")
+	end
+	def IsOddOrEvenQ
+		return this._Noun("isoddoreven")
+	end
+	def IsOfNamedParamQ
+		return this._Noun("isofnamedparam")
+	end
+	def IsOfOrOfSubStringNamedParamQ
+		return this._Noun("isoforofsubstringnamedparam")
+	end
+	def IsOfSizeNamedParamQ
+		return this._Noun("isofsizenamedparam")
+	end
+	def IsOneDigitQ
+		return this._Noun("isonedigit")
+	end
+	def IsPairQ
+		return this._Noun("ispair")
+	end
+	def IsPairOfNumbersQ
+		return this._Noun("ispairofnumbers")
+	end
+	def IsPairOfStringsQ
+		return this._Noun("ispairofstrings")
+	end
+	def IsPairQQ
+		return this._Noun("ispairq")
+	end
+	def IsPalindromeQ
+		return this._Noun("ispalindrome")
+	end
+	def IsPalindromeNumberQ
+		return this._Noun("ispalindromenumber")
+	end
+	def IsPalindromeWordsQ
+		return this._Noun("ispalindromewords")
+	end
+	def IsPangramQ
+		return this._Noun("ispangram")
+	end
+	def IsPerfectQ
+		return this._Noun("isperfect")
+	end
+	def IsPerfectNumberQ
+		return this._Noun("isperfectnumber")
+	end
+	def IsPluralOfAStzTypeQ
+		return this._Noun("ispluralofastztype")
+	end
+	def IsPluralOfStzTypeQ
+		return this._Noun("ispluralofstztype")
+	end
+	def IsPositionNamedParamQ
+		return this._Noun("ispositionnamedparam")
+	end
+	def IsPositionOrPositionsNamedParamQ
+		return this._Noun("ispositionorpositionsnamedparam")
+	end
+	def IsPositiveQ
+		return this._Noun("ispositive")
+	end
+	def IsPositiveIntegerQ
+		return this._Noun("ispositiveinteger")
+	end
+	def IsPrimeQ
+		return this._Noun("isprime")
+	end
+	def IsPrimeNumberQ
+		return this._Noun("isprimenumber")
+	end
+	def IsRGBColorQ
+		return this._Noun("isrgbcolor")
+	end
+	def IsRealQ
+		return this._Noun("isreal")
+	end
+	def IsRealInStringQ
+		return this._Noun("isrealinstring")
+	end
+	def IsRealNumberQ
+		return this._Noun("isrealnumber")
+	end
+	def IsReturnNamedParamQ
+		return this._Noun("isreturnnamedparam")
+	end
+	def IsReturnNthNamedParamQ
+		return this._Noun("isreturnnthnamedparam")
+	end
+	def IsReturnedAsNamedParamQ
+		return this._Noun("isreturnedasnamedparam")
+	end
+	def IsReturningNamedParamQ
+		return this._Noun("isreturningnamedparam")
+	end
+	def IsReturningNthNamedParamQ
+		return this._Noun("isreturningnthnamedparam")
+	end
+	def IsRightToLeftQ
+		return this._Noun("isrighttoleft")
+	end
+	def IsScriptQ
+		return this._Noun("isscript")
+	end
+	def IsScriptAbbreviationQ
+		return this._Noun("isscriptabbreviation")
+	end
+	def IsScriptCodeQ
+		return this._Noun("isscriptcode")
+	end
+	def IsScriptIdentifierQ
+		return this._Noun("isscriptidentifier")
+	end
+	def IsScriptNameQ
+		return this._Noun("isscriptname")
+	end
+	def IsScriptNumberQ
+		return this._Noun("isscriptnumber")
+	end
+	def IsSeedNamedParamQ
+		return this._Noun("isseednamedparam")
+	end
+	def IsSetQ
+		return this._Noun("isset")
+	end
+	def IsShortLanguageAbbreviationQ
+		return this._Noun("isshortlanguageabbreviation")
+	end
+	def IsSignedQ
+		return this._Noun("issigned")
+	end
+	def IsSingleQ
+		return this._Noun("issingle")
+	end
+	def IsSizeNamedParamQ
+		return this._Noun("issizenamedparam")
+	end
+	def IsSnakeCaseQ
+		return this._Noun("issnakecase")
+	end
+	def IsSortedQ
+		return this._Noun("issorted")
+	end
+	def IsSortedInAscendingQ
+		return this._Noun("issortedinascending")
+	end
+	def IsSortedInDescendingQ
+		return this._Noun("issortedindescending")
+	end
+	def IsStartingAtNamedParamQ
+		return this._Noun("isstartingatnamedparam")
+	end
+	def IsStepNamedParamQ
+		return this._Noun("isstepnamedparam")
+	end
+	def IsStoppingAtNamedParamQ
+		return this._Noun("isstoppingatnamedparam")
+	end
+	def IsStopwordQ
+		return this._Noun("isstopword")
+	end
+	def IsStrictlyNegativeQ
+		return this._Noun("isstrictlynegative")
+	end
+	def IsStrictlyPositiveQ
+		return this._Noun("isstrictlypositive")
+	end
+	def IsStzNumberQ
+		return this._Noun("isstznumber")
+	end
+	def IsTitleCasedQ
+		return this._Noun("istitlecased")
+	end
+	def IsTitlecaseQ
+		return this._Noun("istitlecase")
+	end
+	def IsToNamedParamQ
+		return this._Noun("istonamedparam")
+	end
+	def IsToOrOfNamedParamQ
+		return this._Noun("istoorofnamedparam")
+	end
+	def IsToOrToPositionQ
+		return this._Noun("istoortoposition")
+	end
+	def IsToPositionNamedParamQ
+		return this._Noun("istopositionnamedparam")
+	end
+	def IsToPositionOrToQ
+		return this._Noun("istopositionorto")
+	end
+	def IsTrueQ
+		return this._Noun("istrue")
+	end
+	def IsUnsignedQ
+		return this._Noun("isunsigned")
+	end
+	def IsUppercaseQ
+		return this._Noun("isuppercase")
+	end
+	def IsUppercasedQ
+		return this._Noun("isuppercased")
+	end
+	def IsUrlLikeQ
+		return this._Noun("isurllike")
+	end
+	def IsUsingOrWithOrByNamedParamQ
+		return this._Noun("isusingorwithorbynamedparam")
+	end
+	def IsVowelQ
+		return this._Noun("isvowel")
+	end
+	def IsWhereNamedParamQ
+		return this._Noun("iswherenamedparam")
+	end
+	def IsWithNamedParamQ
+		return this._Noun("iswithnamedparam")
+	end
+	def IsWithOrByNamedParamQ
+		return this._Noun("iswithorbynamedparam")
+	end
+	def IsWithOrByOrUsingNamedParamQ
+		return this._Noun("iswithorbyorusingnamedparam")
+	end
+	def IsWithRowNamedParamQ
+		return this._Noun("iswithrownamedparam")
+	end
+	def IsWordQ
+		return this._Noun("isword")
+	end
+	def IsZawjiOrFardiQ
+		return this._Noun("iszawjiorfardi")
+	end
+	def IsZeroQ
+		return this._Noun("iszero")
+	end
+	def ItemsQ
+		return this._Noun("items")
+	end
+	def ItemsAndTheirNumberOfOccurrenceQ
+		return this._Noun("itemsandtheirnumberofoccurrence")
+	end
+	def ItemsAndTheirPositionsQ
+		return this._Noun("itemsandtheirpositions")
+	end
+	def ItemsAndTheirTypesQ
+		return this._Noun("itemsandtheirtypes")
+	end
+	def ItemsAreEmptyListsQ
+		return this._Noun("itemsareemptylists")
+	end
+	def ItemsAreListsOfSameSizeQ
+		return this._Noun("itemsarelistsofsamesize")
+	end
+	def ItemsCountQ
+		return this._Noun("itemscount")
+	end
+	def ItemsHaveSameTypeQ
+		return this._Noun("itemshavesametype")
+	end
+	def ItemsReversedQ
+		return this._Noun("itemsreversed")
+	end
+	def ItemsSortedInAscendingQ
+		return this._Noun("itemssortedinascending")
+	end
+	def ItemsZQ
+		return this._Noun("itemsz")
+	end
+	def KFormQ
+		return this._Noun("kform")
+	end
+	def KeywordsQ
+		return this._Noun("keywords")
+	end
+	def LanguageQ
+		return this._Noun("language")
+	end
+	def LanguageAbbreviationFormQ
+		return this._Noun("languageabbreviationform")
+	end
+	def LargestQ
+		return this._Noun("largest")
+	end
+	def LastAndFirstItemsQ
+		return this._Noun("lastandfirstitems")
+	end
+	def LastCharQ
+		return this._Noun("lastchar")
+	end
+	def LastCharRemovedQ
+		return this._Noun("lastcharremoved")
+	end
+	def LastItemQ
+		return this._Noun("lastitem")
+	end
+	def LastLineQ
+		return this._Noun("lastline")
+	end
+	def LastNonSpaceCharQ
+		return this._Noun("lastnonspacechar")
+	end
+	def LastNonSpaceCharPositionQ
+		return this._Noun("lastnonspacecharposition")
+	end
+	def LastSentenceQ
+		return this._Noun("lastsentence")
+	end
+	def LastWordQ
+		return this._Noun("lastword")
+	end
+	def LastZQ
+		return this._Noun("lastz")
+	end
+	def LeadingCharsRemovedQ
+		return this._Noun("leadingcharsremoved")
+	end
+	def LeadingItemsQ
+		return this._Noun("leadingitems")
+	end
+	def LeadingSpacesRemovedQ
+		return this._Noun("leadingspacesremoved")
+	end
+	def LeastFrequentQ
+		return this._Noun("leastfrequent")
+	end
+	def LeftBoundQ
+		return this._Noun("leftbound")
+	end
+	def LeftCharQ
+		return this._Noun("leftchar")
+	end
+	def LeftCharRemovedQ
+		return this._Noun("leftcharremoved")
+	end
+	def LemmaQ
+		return this._Noun("lemma")
+	end
+	def LemmatizedQ
+		return this._Noun("lemmatized")
+	end
+	def LemmatizedWordsQ
+		return this._Noun("lemmatizedwords")
+	end
+	def LettersQ
+		return this._Noun("letters")
+	end
+	def LexicalDiversityQ
+		return this._Noun("lexicaldiversity")
+	end
+	def LinesQ
+		return this._Noun("lines")
+	end
+	def ListQ
+		return this._Noun("list")
+	end
+	def LongestSentenceInWordsQ
+		return this._Noun("longestsentenceinwords")
+	end
+	def LowercasedQ
+		return this._Noun("lowercased")
+	end
+	def LowestQ
+		return this._Noun("lowest")
+	end
+	def MFormQ
+		return this._Noun("mform")
+	end
+	def MarkerQ
+		return this._Noun("marker")
+	end
+	def MarkersAreSortedQ
+		return this._Noun("markersaresorted")
+	end
+	def MarkersAreSortedAscendingQ
+		return this._Noun("markersaresortedascending")
+	end
+	def MarkersAreSortedInAscendingQ
+		return this._Noun("markersaresortedinascending")
+	end
+	def MarkersAreSortedInDescendingQ
+		return this._Noun("markersaresortedindescending")
+	end
+	def MarkersAreUnsortedQ
+		return this._Noun("markersareunsorted")
+	end
+	def MarkersSortingOrderQ
+		return this._Noun("markerssortingorder")
+	end
+	def MarquerQ
+		return this._Noun("marquer")
+	end
+	def MarquersAreSortedQ
+		return this._Noun("marquersaresorted")
+	end
+	def MarquersAreSortedInAscendingQ
+		return this._Noun("marquersaresortedinascending")
+	end
+	def MarquersAreSortedInDescendingQ
+		return this._Noun("marquersaresortedindescending")
+	end
+	def MarquersAreUnsortedQ
+		return this._Noun("marquersareunsorted")
+	end
+	def MarquersSortingOrderQ
+		return this._Noun("marquerssortingorder")
+	end
+	def MaxQ
+		return this._Noun("max")
+	end
+	def MaxNumberQ
+		return this._Noun("maxnumber")
+	end
+	def MaxNumberOfDigitsQ
+		return this._Noun("maxnumberofdigits")
+	end
+	def MaxNumberOfDigitsTheNumberCanContainQ
+		return this._Noun("maxnumberofdigitsthenumbercancontain")
+	end
+	def MaxRoundQ
+		return this._Noun("maxround")
+	end
+	def MeanQ
+		return this._Noun("mean")
+	end
+	def MeanOfNumbersQ
+		return this._Noun("meanofnumbers")
+	end
+	def MedianQ
+		return this._Noun("median")
+	end
+	def MergedQ
+		return this._Noun("merged")
+	end
+	def MetaphoneQ
+		return this._Noun("metaphone")
+	end
+	def MethodsQ
+		return this._Noun("methods")
+	end
+	def MiddleQ
+		return this._Noun("middle")
+	end
+	def MinQ
+		return this._Noun("min")
+	end
+	def MinNumberQ
+		return this._Noun("minnumber")
+	end
+	def ModeQ
+		return this._Noun("mode")
+	end
+	def MostFrequentQ
+		return this._Noun("mostfrequent")
+	end
+	def MostFrequentCharQ
+		return this._Noun("mostfrequentchar")
+	end
+	def MostFrequentWordQ
+		return this._Noun("mostfrequentword")
+	end
+	def MostNegativeSentenceQ
+		return this._Noun("mostnegativesentence")
+	end
+	def MostPositiveSentenceQ
+		return this._Noun("mostpositivesentence")
+	end
+	def NamesQ
+		return this._Noun("names")
+	end
+	def NaturalLogarithmQ
+		return this._Noun("naturallogarithm")
+	end
+	def NegativeScoreQ
+		return this._Noun("negativescore")
+	end
+	def NestingDepthQ
+		return this._Noun("nestingdepth")
+	end
+	def NeutralScoreQ
+		return this._Noun("neutralscore")
+	end
+	def NoItemsAreDuplicatedQ
+		return this._Noun("noitemsareduplicated")
+	end
+	def NonDuplicatedItemsQ
+		return this._Noun("nonduplicateditems")
+	end
+	def NonDuplicatedItemsAndTheirPositionsQ
+		return this._Noun("nonduplicateditemsandtheirpositions")
+	end
+	def NonDuplicatedItemsZQ
+		return this._Noun("nonduplicateditemsz")
+	end
+	def NormalizedNFCQ
+		return this._Noun("normalizednfc")
+	end
+	def NormalizedNFDQ
+		return this._Noun("normalizednfd")
+	end
+	def NormalizedNFKCQ
+		return this._Noun("normalizednfkc")
+	end
+	def NormalizedNFKDQ
+		return this._Noun("normalizednfkd")
+	end
+	def NounsQ
+		return this._Noun("nouns")
+	end
+	def NullsStrippedQ
+		return this._Noun("nullsstripped")
+	end
+	def NumberQ
+		return this._Noun("number")
+	end
+	def NumberFormQ
+		return this._Noun("numberform")
+	end
+	def NumberOfBytesQ
+		return this._Noun("numberofbytes")
+	end
+	def NumberOfBytesPerCharQ
+		return this._Noun("numberofbytesperchar")
+	end
+	def NumberOfCharsQ
+		return this._Noun("numberofchars")
+	end
+	def NumberOfClassesQ
+		return this._Noun("numberofclasses")
+	end
+	def NumberOfConsecutiveSubStringsQ
+		return this._Noun("numberofconsecutivesubstrings")
+	end
+	def NumberOfDecimalsQ
+		return this._Noun("numberofdecimals")
+	end
+	def NumberOfDigitsQ
+		return this._Noun("numberofdigits")
+	end
+	def NumberOfDigitsInDecimalPartQ
+		return this._Noun("numberofdigitsindecimalpart")
+	end
+	def NumberOfDigitsInFractionalPartQ
+		return this._Noun("numberofdigitsinfractionalpart")
+	end
+	def NumberOfDigitsInIntegerPartQ
+		return this._Noun("numberofdigitsinintegerpart")
+	end
+	def NumberOfDigitsTheNumberActuallyContainsQ
+		return this._Noun("numberofdigitsthenumberactuallycontains")
+	end
+	def NumberOfDuplicatedItemsQ
+		return this._Noun("numberofduplicateditems")
+	end
+	def NumberOfDuplicatedStringsQ
+		return this._Noun("numberofduplicatedstrings")
+	end
+	def NumberOfDuplicatesQ
+		return this._Noun("numberofduplicates")
+	end
+	def NumberOfDuplicationsQ
+		return this._Noun("numberofduplications")
+	end
+	def NumberOfEmptyLinesQ
+		return this._Noun("numberofemptylines")
+	end
+	def NumberOfIntegersQ
+		return this._Noun("numberofintegers")
+	end
+	def NumberOfItemsQ
+		return this._Noun("numberofitems")
+	end
+	def NumberOfItemsBQ
+		return this._Noun("numberofitemsb")
+	end
+	def NumberOfItemsUQ
+		return this._Noun("numberofitemsu")
+	end
+	def NumberOfLargestQ
+		return this._Noun("numberoflargest")
+	end
+	def NumberOfLeadingCharsQ
+		return this._Noun("numberofleadingchars")
+	end
+	def NumberOfLeadingItemsQ
+		return this._Noun("numberofleadingitems")
+	end
+	def NumberOfLeadingNumberDigitsQ
+		return this._Noun("numberofleadingnumberdigits")
+	end
+	def NumberOfLettersQ
+		return this._Noun("numberofletters")
+	end
+	def NumberOfLevelsQ
+		return this._Noun("numberoflevels")
+	end
+	def NumberOfLinesQ
+		return this._Noun("numberoflines")
+	end
+	def NumberOfListsQ
+		return this._Noun("numberoflists")
+	end
+	def NumberOfMarkersQ
+		return this._Noun("numberofmarkers")
+	end
+	def NumberOfMarquersQ
+		return this._Noun("numberofmarquers")
+	end
+	def NumberOfNamedObjectsQ
+		return this._Noun("numberofnamedobjects")
+	end
+	def NumberOfNonDuplicatedItemsQ
+		return this._Noun("numberofnonduplicateditems")
+	end
+	def NumberOfNonEmptyLinesQ
+		return this._Noun("numberofnonemptylines")
+	end
+	def NumberOfNonStzObjectsQ
+		return this._Noun("numberofnonstzobjects")
+	end
+	def NumberOfNumbersQ
+		return this._Noun("numberofnumbers")
+	end
+	def NumberOfObjectsQ
+		return this._Noun("numberofobjects")
+	end
+	def NumberOfOccurrenceOfEachItemQ
+		return this._Noun("numberofoccurrenceofeachitem")
+	end
+	def NumberOfOccurrenceOfItemsQ
+		return this._Noun("numberofoccurrenceofitems")
+	end
+	def NumberOfOccurrencesOfLargestItemQ
+		return this._Noun("numberofoccurrencesoflargestitem")
+	end
+	def NumberOfOccurrencesOfSmallestItemQ
+		return this._Noun("numberofoccurrencesofsmallestitem")
+	end
+	def NumberOfPairsQ
+		return this._Noun("numberofpairs")
+	end
+	def NumberOfParagraphsQ
+		return this._Noun("numberofparagraphs")
+	end
+	def NumberOfQObjectsQ
+		return this._Noun("numberofqobjects")
+	end
+	def NumberOfRepeatedLeadingCharsQ
+		return this._Noun("numberofrepeatedleadingchars")
+	end
+	def NumberOfRepeatedLeadingItemsQ
+		return this._Noun("numberofrepeatedleadingitems")
+	end
+	def NumberOfRepeatedTrailingCharsQ
+		return this._Noun("numberofrepeatedtrailingchars")
+	end
+	def NumberOfRepeatedTrailingItemsQ
+		return this._Noun("numberofrepeatedtrailingitems")
+	end
+	def NumberOfRoundsWeCanAddBeforeMaxRoundIsReachedQ
+		return this._Noun("numberofroundswecanaddbeforemaxroundisreached")
+	end
+	def NumberOfScriptsQ
+		return this._Noun("numberofscripts")
+	end
+	def NumberOfSentencesQ
+		return this._Noun("numberofsentences")
+	end
+	def NumberOfSmallestQ
+		return this._Noun("numberofsmallest")
+	end
+	def NumberOfStringsQ
+		return this._Noun("numberofstrings")
+	end
+	def NumberOfStzObjectsQ
+		return this._Noun("numberofstzobjects")
+	end
+	def NumberOfSubStringsQ
+		return this._Noun("numberofsubstrings")
+	end
+	def NumberOfSubStringsUQ
+		return this._Noun("numberofsubstringsu")
+	end
+	def NumberOfTrailingCharsQ
+		return this._Noun("numberoftrailingchars")
+	end
+	def NumberOfTrailingItemsQ
+		return this._Noun("numberoftrailingitems")
+	end
+	def NumberOfTrailingNumberDigitsQ
+		return this._Noun("numberoftrailingnumberdigits")
+	end
+	def NumberOfUniqueNamedObjectsQ
+		return this._Noun("numberofuniquenamedobjects")
+	end
+	def NumberOfUniqueSubStringsQ
+		return this._Noun("numberofuniquesubstrings")
+	end
+	def NumberOfUnnamedObjectsQ
+		return this._Noun("numberofunnamedobjects")
+	end
+	def NumberOfVowelsQ
+		return this._Noun("numberofvowels")
+	end
+	def NumberOfWordsQ
+		return this._Noun("numberofwords")
+	end
+	def NumberRoundQ
+		return this._Noun("numberround")
+	end
+	def NumberWithSignQ
+		return this._Noun("numberwithsign")
+	end
+	def NumbericValueQ
+		return this._Noun("numbericvalue")
+	end
+	def NumbersAndStringsQ
+		return this._Noun("numbersandstrings")
+	end
+	def NumbersAndStringsZQ
+		return this._Noun("numbersandstringsz")
+	end
+	def NumbersAsSectionsQ
+		return this._Noun("numbersassections")
+	end
+	def ObjectifiedQ
+		return this._Noun("objectified")
+	end
+	def OnlyLatinLettersQ
+		return this._Noun("onlylatinletters")
+	end
+	def OrientationQ
+		return this._Noun("orientation")
+	end
+	def POSTagsQ
+		return this._Noun("postags")
+	end
+	def PairifiedQ
+		return this._Noun("pairified")
+	end
+	def PairifyQ
+		return this._Noun("pairify")
+	end
+	def ParagraphsQ
+		return this._Noun("paragraphs")
+	end
+	def PartOfSpeechTagsQ
+		return this._Noun("partofspeechtags")
+	end
+	def PathsQ
+		return this._Noun("paths")
+	end
+	def PercentQ
+		return this._Noun("percent")
+	end
+	def PositionOfCentralCharQ
+		return this._Noun("positionofcentralchar")
+	end
+	def PositiveScoreQ
+		return this._Noun("positivescore")
+	end
+	def PrimeDividorsQ
+		return this._Noun("primedividors")
+	end
+	def PrimeDivirdosQ
+		return this._Noun("primedivirdos")
+	end
+	def PrimeDivisorsQ
+		return this._Noun("primedivisors")
+	end
+	def PrimeFactorsQ
+		return this._Noun("primefactors")
+	end
+	def ProductQ
+		return this._Noun("product")
+	end
+	def ProfileQ
+		return this._Noun("profile")
+	end
+	def RandomCharQ
+		return this._Noun("randomchar")
+	end
+	def RandomItemQ
+		return this._Noun("randomitem")
+	end
+	def RandomItemsQ
+		return this._Noun("randomitems")
+	end
+	def RandomPositionQ
+		return this._Noun("randomposition")
+	end
+	def RandomSectionQ
+		return this._Noun("randomsection")
+	end
+	def RandomizedQ
+		return this._Noun("randomized")
+	end
+	def RankedQ
+		return this._Noun("ranked")
+	end
+	def ReadabilityExplainedQ
+		return this._Noun("readabilityexplained")
+	end
+	def ReadabilityGradeQ
+		return this._Noun("readabilitygrade")
+	end
+	def ReadingEaseQ
+		return this._Noun("readingease")
+	end
+	def ReduceQ
+		return this._Noun("reduce")
+	end
+	def RepresentsAHexUnicodeQ
+		return this._Noun("representsahexunicode")
+	end
+	def RepresentsAHexUnicodeInStringQ
+		return this._Noun("representsahexunicodeinstring")
+	end
+	def RepresentsBinaryNumberQ
+		return this._Noun("representsbinarynumber")
+	end
+	def RepresentsCalculableIntegerQ
+		return this._Noun("representscalculableinteger")
+	end
+	def RepresentsCalculableNumberQ
+		return this._Noun("representscalculablenumber")
+	end
+	def RepresentsCalculableRealNumberQ
+		return this._Noun("representscalculablerealnumber")
+	end
+	def RepresentsDecimalNumberQ
+		return this._Noun("representsdecimalnumber")
+	end
+	def RepresentsHexNumberQ
+		return this._Noun("representshexnumber")
+	end
+	def RepresentsIntegerQ
+		return this._Noun("representsinteger")
+	end
+	def RepresentsNumberQ
+		return this._Noun("representsnumber")
+	end
+	def RepresentsNumberInBinaryFormQ
+		return this._Noun("representsnumberinbinaryform")
+	end
+	def RepresentsNumberInDecimalFormQ
+		return this._Noun("representsnumberindecimalform")
+	end
+	def RepresentsNumberInHexFormQ
+		return this._Noun("representsnumberinhexform")
+	end
+	def RepresentsNumberInOctalFormQ
+		return this._Noun("representsnumberinoctalform")
+	end
+	def RepresentsNumberInUnicodeHexFormQ
+		return this._Noun("representsnumberinunicodehexform")
+	end
+	def RepresentsOctalNumberQ
+		return this._Noun("representsoctalnumber")
+	end
+	def RepresentsRealInStringQ
+		return this._Noun("representsrealinstring")
+	end
+	def RepresentsRealNumberQ
+		return this._Noun("representsrealnumber")
+	end
+	def RepresentsSignedIntegerQ
+		return this._Noun("representssignedinteger")
+	end
+	def RepresentsSignedNumberQ
+		return this._Noun("representssignednumber")
+	end
+	def RepresentsSignedRealNumberQ
+		return this._Noun("representssignedrealnumber")
+	end
+	def RepresentsUnsignedIntegerQ
+		return this._Noun("representsunsignedinteger")
+	end
+	def RepresentsUnsignedNumberQ
+		return this._Noun("representsunsignednumber")
+	end
+	def RepresentsUnsignedRealNumberQ
+		return this._Noun("representsunsignedrealnumber")
+	end
+	def ReturnTypeQ
+		return this._Noun("returntype")
+	end
+	def ReversedQ
+		return this._Noun("reversed")
+	end
+	def RightBoundQ
+		return this._Noun("rightbound")
+	end
+	def RightCharQ
+		return this._Noun("rightchar")
+	end
+	def RightCharRemovedQ
+		return this._Noun("rightcharremoved")
+	end
+	def RoundQ
+		return this._Noun("round")
+	end
+	def RoundedToMaxQ
+		return this._Noun("roundedtomax")
+	end
+	def ScriptQ
+		return this._Noun("script")
+	end
+	def ScriptsQ
+		return this._Noun("scripts")
+	end
+	def SecondHalfQ
+		return this._Noun("secondhalf")
+	end
+	def SecondHalfAndItsPositionQ
+		return this._Noun("secondhalfanditsposition")
+	end
+	def SecondHalfAndItsSectionQ
+		return this._Noun("secondhalfanditssection")
+	end
+	def SecondHalfAndPositionQ
+		return this._Noun("secondhalfandposition")
+	end
+	def SecondHalfAndSectionQ
+		return this._Noun("secondhalfandsection")
+	end
+	def SecondHalfXTZQ
+		return this._Noun("secondhalfxtz")
+	end
+	def SecondHalfXTZZQ
+		return this._Noun("secondhalfxtzz")
+	end
+	def SecondHalfZQ
+		return this._Noun("secondhalfz")
+	end
+	def SecondHalfZZQ
+		return this._Noun("secondhalfzz")
+	end
+	def SectionsOfSameItemsQ
+		return this._Noun("sectionsofsameitems")
+	end
+	def SentencesQ
+		return this._Noun("sentences")
+	end
+	def SentimentQ
+		return this._Noun("sentiment")
+	end
+	def SentimentCompoundQ
+		return this._Noun("sentimentcompound")
+	end
+	def SentimentExplainedQ
+		return this._Noun("sentimentexplained")
+	end
+	def SentimentScoreQ
+		return this._Noun("sentimentscore")
+	end
+	def ShortenedQ
+		return this._Noun("shortened")
+	end
+	def ShortestSentenceInWordsQ
+		return this._Noun("shortestsentenceinwords")
+	end
+	def ShowTaggedQ
+		return this._Noun("showtagged")
+	end
+	def ShuffledQ
+		return this._Noun("shuffled")
+	end
+	def SigmoidQ
+		return this._Noun("sigmoid")
+	end
+	def SignRemovedQ
+		return this._Noun("signremoved")
+	end
+	def SimplifiedQ
+		return this._Noun("simplified")
+	end
+	def SineQ
+		return this._Noun("sine")
+	end
+	def SinglifiedQ
+		return this._Noun("singlified")
+	end
+	def SizeInBytesQ
+		return this._Noun("sizeinbytes")
+	end
+	def SizeInBytesPerCharQ
+		return this._Noun("sizeinbytesperchar")
+	end
+	def SmallestQ
+		return this._Noun("smallest")
+	end
+	def SortedQ
+		return this._Noun("sorted")
+	end
+	def SoundexQ
+		return this._Noun("soundex")
+	end
+	def SpacesRemovedQ
+		return this._Noun("spacesremoved")
+	end
+	def SpacifiedQ
+		return this._Noun("spacified")
+	end
+	def SquareRootQ
+		return this._Noun("squareroot")
+	end
+	def SqueezedQ
+		return this._Noun("squeezed")
+	end
+	def StandardDeviationQ
+		return this._Noun("standarddeviation")
+	end
+	def StartsWithALeadingNumberQ
+		return this._Noun("startswithaleadingnumber")
+	end
+	def StartsWithANumberQ
+		return this._Noun("startswithanumber")
+	end
+	def StartsWithNumberQ
+		return this._Noun("startswithnumber")
+	end
+	def StddevQ
+		return this._Noun("stddev")
+	end
+	def StemQ
+		return this._Noun("stem")
+	end
+	def StemmedQ
+		return this._Noun("stemmed")
+	end
+	def StemmedWordsQ
+		return this._Noun("stemmedwords")
+	end
+	def StringQ
+		return this._Noun("string")
+	end
+	def StringCaseQ
+		return this._Noun("stringcase")
+	end
+	def StringValueQ
+		return this._Noun("stringvalue")
+	end
+	def StringifiedQ
+		return this._Noun("stringified")
+	end
+	def StringsAndNumbersQ
+		return this._Noun("stringsandnumbers")
+	end
+	def StringsAndNumbersZQ
+		return this._Noun("stringsandnumbersz")
+	end
+	def StringsLowercasedQ
+		return this._Noun("stringslowercased")
+	end
+	def StringsUppercasedQ
+		return this._Noun("stringsuppercased")
+	end
+	def StyleProfileQ
+		return this._Noun("styleprofile")
+	end
+	def StzClassQ
+		return this._Noun("stzclass")
+	end
+	def StzClassNameQ
+		return this._Noun("stzclassname")
+	end
+	def StzTypeQ
+		return this._Noun("stztype")
+	end
+	def SubStringsQ
+		return this._Noun("substrings")
+	end
+	def SubStringsUQ
+		return this._Noun("substringsu")
+	end
+	def SubStringsZQ
+		return this._Noun("substringsz")
+	end
+	def SubStringsZZQ
+		return this._Noun("substringszz")
+	end
+	def SubstrinksQ
+		return this._Noun("substrinks")
+	end
+	def SubstrongsQ
+		return this._Noun("substrongs")
+	end
+	def SumQ
+		return this._Noun("sum")
+	end
+	def SumOfDecimalsQ
+		return this._Noun("sumofdecimals")
+	end
+	def SumOfDigitsQ
+		return this._Noun("sumofdigits")
+	end
+	def SumOfIntegersQ
+		return this._Noun("sumofintegers")
+	end
+	def SumOfNumbersQ
+		return this._Noun("sumofnumbers")
+	end
+	def SupportedLemmaLanguagesQ
+		return this._Noun("supportedlemmalanguages")
+	end
+	def SupportedStemmerLanguagesQ
+		return this._Noun("supportedstemmerlanguages")
+	end
+	def TaggedWordsQ
+		return this._Noun("taggedwords")
+	end
+	def TangentQ
+		return this._Noun("tangent")
+	end
+	def TextQ
+		return this._Noun("text")
+	end
+	def TheStringQ
+		return this._Noun("thestring")
+	end
+	def TitlecasedQ
+		return this._Noun("titlecased")
+	end
+	def ToBFormQ
+		return this._Noun("tobform")
+	end
+	def ToBinaryQ
+		return this._Noun("tobinary")
+	end
+	def ToBinaryFormQ
+		return this._Noun("tobinaryform")
+	end
+	def ToBinaryFormNoPrefixQ
+		return this._Noun("tobinaryformnoprefix")
+	end
+	def ToBinaryFormWithoutPrefixQ
+		return this._Noun("tobinaryformwithoutprefix")
+	end
+	def ToBinaryNoPrefixQ
+		return this._Noun("tobinarynoprefix")
+	end
+	def ToBinaryWithoutPrefixQ
+		return this._Noun("tobinarywithoutprefix")
+	end
+	def ToCodeQ
+		return this._Noun("tocode")
+	end
+	def ToHexQ
+		return this._Noun("tohex")
+	end
+	def ToHexFormQ
+		return this._Noun("tohexform")
+	end
+	def ToHexFormWithoutPrefixQ
+		return this._Noun("tohexformwithoutprefix")
+	end
+	def ToHexUnicodeQ
+		return this._Noun("tohexunicode")
+	end
+	def ToHexWithoutPrefixQ
+		return this._Noun("tohexwithoutprefix")
+	end
+	def ToKFormQ
+		return this._Noun("tokform")
+	end
+	def ToListQ
+		return this._Noun("tolist")
+	end
+	def ToListInAStringQ
+		return this._Noun("tolistinastring")
+	end
+	def ToListInAStringInShortFormQ
+		return this._Noun("tolistinastringinshortform")
+	end
+	def ToListInNormalFormQ
+		return this._Noun("tolistinnormalform")
+	end
+	def ToListInShortFormQ
+		return this._Noun("tolistinshortform")
+	end
+	def ToListInStringQ
+		return this._Noun("tolistinstring")
+	end
+	def ToListInStringInShortFormQ
+		return this._Noun("tolistinstringinshortform")
+	end
+	def ToListInStringNFQ
+		return this._Noun("tolistinstringnf")
+	end
+	def ToListInStringSFQ
+		return this._Noun("tolistinstringsf")
+	end
+	def ToListOfCharsQ
+		return this._Noun("tolistofchars")
+	end
+	def ToListOfStzCharsQ
+		return this._Noun("tolistofstzchars")
+	end
+	def ToMFormQ
+		return this._Noun("tomform")
+	end
+	def ToOctalQ
+		return this._Noun("tooctal")
+	end
+	def ToOctalFormQ
+		return this._Noun("tooctalform")
+	end
+	def ToOctalFormWithoutPrefixQ
+		return this._Noun("tooctalformwithoutprefix")
+	end
+	def ToPairsQ
+		return this._Noun("topairs")
+	end
+	def ToSetQ
+		return this._Noun("toset")
+	end
+	def ToSetOfItemsQ
+		return this._Noun("tosetofitems")
+	end
+	def ToSlugQ
+		return this._Noun("toslug")
+	end
+	def ToStringQ
+		return this._Noun("tostring")
+	end
+	def ToUnicodeHexQ
+		return this._Noun("tounicodehex")
+	end
+	def ToUnicodeHexFormQ
+		return this._Noun("tounicodehexform")
+	end
+	def TopKeyPhraseQ
+		return this._Noun("topkeyphrase")
+	end
+	def TrailingCharsRemovedQ
+		return this._Noun("trailingcharsremoved")
+	end
+	def TrailingItemsQ
+		return this._Noun("trailingitems")
+	end
+	def TrailingSpacesRemovedQ
+		return this._Noun("trailingspacesremoved")
+	end
+	def TrimmedQ
+		return this._Noun("trimmed")
+	end
+	def TrimmedLeftQ
+		return this._Noun("trimmedleft")
+	end
+	def TrimmedRightQ
+		return this._Noun("trimmedright")
+	end
+	def TripletsQ
+		return this._Noun("triplets")
+	end
+	def TypeTokenRatioQ
+		return this._Noun("typetokenratio")
+	end
+	def TypesQ
+		return this._Noun("types")
+	end
+	def TypesAndTheirSectionsQ
+		return this._Noun("typesandtheirsections")
+	end
+	def TypesUQ
+		return this._Noun("typesu")
+	end
+	def TypesZZQ
+		return this._Noun("typeszz")
+	end
+	def UnicodeQ
+		return this._Noun("unicode")
+	end
+	def UnicodePerCharQ
+		return this._Noun("unicodeperchar")
+	end
+	def UnicodesQ
+		return this._Noun("unicodes")
+	end
+	def UnicodesPerCharQ
+		return this._Noun("unicodesperchar")
+	end
+	def UniqueQ
+		return this._Noun("unique")
+	end
+	def UniqueCharsQ
+		return this._Noun("uniquechars")
+	end
+	def UniqueCharsAndUnicodesQ
+		return this._Noun("uniquecharsandunicodes")
+	end
+	def UniqueItemsQ
+		return this._Noun("uniqueitems")
+	end
+	def UniqueSubStringsQ
+		return this._Noun("uniquesubstrings")
+	end
+	def UniqueTypesQ
+		return this._Noun("uniquetypes")
+	end
+	def UniqueWordsQ
+		return this._Noun("uniquewords")
+	end
+	def UnitsQ
+		return this._Noun("units")
+	end
+	def UnitsInBillionsQ
+		return this._Noun("unitsinbillions")
+	end
+	def UnitsInHundredsQ
+		return this._Noun("unitsinhundreds")
+	end
+	def UnitsInMillionsQ
+		return this._Noun("unitsinmillions")
+	end
+	def UnitsInThousandsQ
+		return this._Noun("unitsinthousands")
+	end
+	def UnitsInTrillionsQ
+		return this._Noun("unitsintrillions")
+	end
+	def UnspacifiedQ
+		return this._Noun("unspacified")
+	end
+	def UnzipQ
+		return this._Noun("unzip")
+	end
+	def UnzippedQ
+		return this._Noun("unzipped")
+	end
+	def UppercasedQ
+		return this._Noun("uppercased")
+	end
+	def UrlDecodedQ
+		return this._Noun("urldecoded")
+	end
+	def UrlEncodedQ
+		return this._Noun("urlencoded")
+	end
+	def ValueQ
+		return this._Noun("value")
+	end
+	def VarianceQ
+		return this._Noun("variance")
+	end
+	def VowelQ
+		return this._Noun("vowel")
+	end
+	def VowelNQ
+		return this._Noun("voweln")
+	end
+	def VowelNBQ
+		return this._Noun("vowelnb")
+	end
+	def VowelsQ
+		return this._Noun("vowels")
+	end
+	def VowelsBQ
+		return this._Noun("vowelsb")
+	end
+	def WalkBackAndForthQ
+		return this._Noun("walkbackandforth")
+	end
+	def WalkForthAndBackQ
+		return this._Noun("walkforthandback")
+	end
+	def WithoutDiacriticsQ
+		return this._Noun("withoutdiacritics")
+	end
+	def WithoutDotsQ
+		return this._Noun("withoutdots")
+	end
+	def WithoutDotsOnLettersQ
+		return this._Noun("withoutdotsonletters")
+	end
+	def WithoutDuplicationQ
+		return this._Noun("withoutduplication")
+	end
+	def WithoutSapcesQ
+		return this._Noun("withoutsapces")
+	end
+	def WithoutSpacesQ
+		return this._Noun("withoutspaces")
+	end
+	def WithoutStopwordsQ
+		return this._Noun("withoutstopwords")
+	end
+	def WordsQ
+		return this._Noun("words")
+	end
+	def WordsAndTheirCountsQ
+		return this._Noun("wordsandtheircounts")
+	end
+	def WordsForSearchQ
+		return this._Noun("wordsforsearch")
+	end
+	def WordsLemmatizedQ
+		return this._Noun("wordslemmatized")
+	end
+	def WordsStemmedQ
+		return this._Noun("wordsstemmed")
+	end
+	def WordsWithPOSQ
+		return this._Noun("wordswithpos")
+	end
+	def ZerosRemovedQ
+		return this._Noun("zerosremoved")
+	end
+	def rndItemsQ
+		return this._Noun("rnditems")
+	end
+end
+	# </nnl-question-nouns>

@@ -8,7 +8,7 @@
 #      builds the full token plan BEFORE executing (SOV reordering,          #
 #      StzNaturalPlanFor). The FQ/FFQ method wrappers were already dropped   #
 #      during string modularization.                                         #
-#    - the _ActionsXT form glossary -> stzNaturalLangData.ring (pure         #
+#    - the _ActionsXT form glossary -> stzNaturalLangData.haro (pure         #
 #      lexicon data, Source 2 of StzSemanticLexicon).                        #
 #  What REMAINS here is the context-memory trio, still consumed by live      #
 #  code (stzObject B-suffix comparisons, the stzFuncs QM family, and the     #
@@ -20,25 +20,26 @@
 
 $xLastValue = ""
 
-func QRT(p, pcType)
-	if NOT isString(pcType)
+func QRT(xP, pxType)
+	if not IsString(pxType)
 		StzRaise("Invalid param type! pcType should be a string containing the name of a softanza class.")
-	ok
+	end
 
-	if Q(pcType).IsStzClassName()
-		_cCode_ = "oResult = new " + pcType + '(p)'
+	if StzIsTrue(Q(pxType).IsStzClassName())
+		tCode = "oResult = new " + pxType + '(xP)'
 
-		if NOT StzIsPlainIdentifier(pcType)  StzRaise("Can't proceed! '" + pcType + "' is not a plain name, and a name is all that is run here.")  ok
-		eval(_cCode_)
+		if not StzIsTrue(StzIsPlainIdentifier(pxType))  StzRaise("Can't proceed! '" + pxType + "' is not a plain name, and a name is all that is run here.")  end
+		Eval(tCode)
 
 		return oResult
 	else
 		StzRaise("Unsupported Softanza type!")
-	ok
-
-func LastValue()
+	end
+end
+func LastValue
 	return $xLastValue
-
-func SetLastValue(value)
-	$xLastValue = value
-	$tStzExpectMode = :Exactly
+end
+func SetLastValue(xValue)
+	$xLastValue = xValue
+	$tStzExpectMode = :exactly
+end

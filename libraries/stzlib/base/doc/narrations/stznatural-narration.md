@@ -27,7 +27,7 @@ Let’s explore how it works—and why it matters.
 
 `stzNatural` rests on three cleanly separated pillars:
 
-### 1. **Language Definitions** (`$aLanguageDefinitions`)
+### 1. **Language Definitions** (`$vLanguageDefinitions`)
 A pure data structure mapping words in any language to semantic identifiers:
 ```ring
 [:natural = "uppercase", :semantic = "METHOD_UPPERCASE"],
@@ -36,7 +36,7 @@ A pure data structure mapping words in any language to semantic identifiers:
 ```
 Add Swahili? Arabic? Just append a new block. No recompilation needed.
 
-### 2. **Semantic Operations** (`$aSemanticOperations`)
+### 2. **Semantic Operations** (`$vSemanticOperations`)
 Language-agnostic definitions of what each semantic ID *does*:
 ```ring
 [
@@ -191,7 +191,7 @@ Want to support **French**?
 ```
 
 Need a **new method** like `encrypt`?
-1. Add to `$aSemanticOperations`:
+1. Add to `$vSemanticOperations`:
    ```ring
    [:semantic_id = "METHOD_ENCRYPT", :stz_signature = "@var.Encrypt()"]
    ```

@@ -1,0 +1,1040 @@
+# THE WORLD (NATURAL_VISION step 3) -- the single shared entity registry.
+# Everything that NAMES a thing feeds it, everything that WONDERS about a
+# thing queries it:
+#   - Naturally() named objects  ("call it basket")   -> StzKnow, automatic
+#   - stzText.RegisterNamedEntities()  (NER)          -> StzKnow, explicit
+#   - stzChainOfTruth's _@ entity hook                -> AddEntity (legacy)
+#   - WhatIs("basket")                                -> [ "list" ]
+# Declared HERE (the world IS a list of entities); stzChainOfTruth used to
+# own it, which put the knowledge floor inside one legacy surface.
+$oWorldEntities = new stzListOfEntities
+$vStzSuppositions = []   # the HYPOTHETICAL overlay (see SupposeQ below)
+$oStzWhatIsDoc = ""   # lazy self-doc index for the WhatIs library fallback
+$vStzRelations = []      # the world's EDGES: triples [ from, relation, to ]
+$vStzRelationRules = []  # graph laws per relation: [ relation, :Unique | :Symmetric | :Transitive ]
+
+func WorldEntities
+	return $oWorldEntities
+end
+	func @WorldEntities
+		return $oWorldEntities
+	end
+# Idempotent world registration: the same (name, type) pair registers ONCE
+# and silently -- unlike AddEntity, which raises on duplicates. Returns 1
+# when the entity was new, 0 when it was already known. Naturally() calls
+# this on every code regeneration, so silence on repeats is the contract.
+
+func StzKnow(pxName, pxType)
+	return StzKnowXT(pxName, pxType, [])
+end
+	func @StzKnow(pxName, pxType)
+		return StzKnowXT(pxName, pxType, [])
+	end
+func StzKnowXT(pxName, pxType, pxProps)
+	if not ( IsString(pxName) and IsString(pxType) )
+		return 0
+	end
+	tName = StzLower(Trim(pxName))
+	tType = StzLower(Trim(pxType))
+	if tName = ""
+		return 0
+	end
+	if tType = ""
+		tType = "undefined"
+	end
+	# exact (name, type) PAIR check -- AddEntity's own guard tests name and
+	# type independently, which both over-fires and raises; the world wants
+	# quiet idempotence
+	xAll = $oWorldEntities.Entities()
+	nAll = Len(xAll)
+	for i = 1 to nAll
+		if xAll[i][:name] = tName and xAll[i][:type] = tType
+			return 0
+		end
+	end
+	xEnt = [ [ "name", tName ], [ "type", tType ] ]
+	if IsList(pxProps)
+		nP = Len(pxProps)
+		for i = 1 to nP
+			if IsList(pxProps[i]) and Len(pxProps[i]) = 2 and IsString(pxProps[i][1])
+				xEnt + [ StzLower(pxProps[i][1]), pxProps[i][2] ]
+			end
+		end
+	end
+	oEnt = new stzEntity(xEnt)
+	# AppendEntity bypasses AddEntity's raise-on-duplicate; the PAIR check
+	# above already guaranteed uniqueness
+	$oWorldEntities.AppendEntity(oEnt.Content())
+	# R1 dual-write: the default knowledge graph grows alongside the world
+	_StzDKGAddFactOnce(tName, "is-a", tType)
+	return 1
+end
+	func @StzKnowXT(pxName, pxType, pxProps)
+		return StzKnowXT(pxName, pxType, pxProps)
+	end
+# THE HYPOTHETICAL CONTEXT (the SupposeQ frontier): an assumption is an
+# OVERLAY on the world, never a commitment -- the world stays clean while
+# the discourse reasons "as if". The reasoning primitive of an agent:
+#
+#     SupposeQ("tomato").IsAQ(:Fruit)      # "Suppose tomato is a fruit"
+#     ? WhatIs("tomato")                    #--> [ "fruit" ]  (while supposed)
+#     ForgetSuppositions()                  # discard -- the world unchanged
+#     CommitSuppositions()                  # ...or conclude: StzKnow each
+#
+# Suppose -> ask -> commit or forget: deterministic sandboxed reasoning.
+
+func SupposeQ(ptName)
+	return new stzSupposition(ptName)
+end
+func SuppositionsSoFar
+	return $vStzSuppositions
+end
+func ForgetSuppositions
+	$vStzSuppositions = []
+end
+func CommitSuppositions
+	nSup = Len($vStzSuppositions)
+	for iSup = 1 to nSup
+		StzKnow($vStzSuppositions[iSup][1], $vStzSuppositions[iSup][2])
+	end
+	$vStzSuppositions = []
+	return nSup
+end
+# WhatIs: the world query from the oldest Softanza vision --
+#   ? WhatIs("apple")  #--> [ "fruit", "company" ]
+# Returns the list of TYPES the world knows for that name; [] when the
+# world has never heard of it.
+
+# WhatIs -- ONE interrogative family, TWO knowledge sources: the entity
+# WORLD answers first (types, suppositions overlay included); when the
+# world is silent, the LIBRARY answers through Ask()'s retrieval
+# pipeline (self-doc corpus), accepting only NAME-EXACT method hits --
+# deterministic, no guessing.
+func WhatIs(pxName)
+	if not IsString(pxName)
+		return []
+	end
+	tName = StzLower(Trim(pxName))
+	xOut = _StzWorldTypesOf(tName)
+	# the world's EDGES answer too: "capital-of france"
+	xRel = RelationsOf(tName)
+	nRel = Len(xRel)
+	for i = 1 to nRel
+		xOut + (String(xRel[i][1]) + " " + String(xRel[i][2]))
+	end
+	if Len(xOut) > 0
+		return xOut
+	end
+	# the world is silent -- ask the LIBRARY: a deterministic name-sites
+	# sweep over the wide doc index, reporting EVERY class that defines
+	# the method (grouped per distinct method name)
+	vSites = _StzWhatIsDocIndex()._NameSites(tName)
+	nS = Len(vSites)
+	if nS = 0
+		return []
+	end
+	xGrp = []   # [ methodName, [classes...], description ]
+	for i = 1 to nS
+		tMn = vSites[i][2]
+		bF = false
+		nG = Len(xGrp)
+		for j = 1 to nG
+			if xGrp[j][1] = tMn
+				if ring_find(xGrp[j][2], vSites[i][1]) = 0
+					xGrp[j][2] + vSites[i][1]
+				end
+				# keep the RICHEST description across the sites: a
+				# real doc (own or inherited) beats a bare section
+				# anchor from another class
+				if IsString(vSites[i][3]) and
+				   Len(vSites[i][3]) > Len(xGrp[j][3])
+					xGrp[j][3] = vSites[i][3]
+				end
+				bF = true
+				exit
+			end
+		end
+		if bF = false
+			tD = ""
+			if IsString(vSites[i][3])
+				tD = vSites[i][3]
+			end
+			xGrp + [ tMn, [ vSites[i][1] ], tD ]
+		end
+	end
+	nG = Len(xGrp)
+	for i = 1 to nG
+		tCls = ""
+		nC = Len(xGrp[i][2])
+		for j = 1 to nC
+			if j > 1
+				tCls += ", "
+			end
+			tCls += String(xGrp[i][2][j])
+		end
+		# readable block: bullet line, description indented on its
+		# own line, a blank line after -- printing the list breathes
+		tAns = "- the method " + String(xGrp[i][1]) + " (on " + tCls + ")"
+		if xGrp[i][3] != ""
+			tAns += Char(10) + "  " + String(xGrp[i][3])
+		end
+		if i < nG
+			tAns += Char(10)   # separator BETWEEN blocks only, none trailing
+		end
+		xOut + tAns
+	end
+	return xOut
+end
+	func @WhatIs(pxName)
+		return WhatIs(pxName)
+	end
+# --- GRAPH-GOVERNED RELATIONS -----------------------------------------
+# The entity world grows EDGES: named relations between entities,
+# governed by deterministic graph LAWS declared per relation:
+#   :Unique     -- a given FROM bears the relation ONCE (a country has
+#                  one capital); a second declaration is REFUSED with Why
+#   :Symmetric  -- knowing a-R-b auto-knows b-R-a (married-to)
+#   :Transitive -- AreRelated() walks the chain (part-of: piston ->
+#                  engine -> car), narrating the path in Why()
+# Deterministic, hence CERTAIN in the evidential register.
+
+func StzKnowRelation(pxFrom, pxRel, pxTo)
+	if not (IsString(pxFrom) and IsString(pxRel) and IsString(pxTo))
+		return 0
+	end
+	tF = StzLower(Trim(pxFrom))
+	tR = StzLower(Trim(pxRel))
+	tT = StzLower(Trim(pxTo))
+	if tF = "" or tR = "" or tT = ""
+		return 0
+	end
+	$nStzLastCertainty = 1
+	# the :Unique law: one FROM, one edge of this relation
+	if StzIsTrue(_StzRelationHasRule(tR, :unique))
+		nN = Len($vStzRelations)
+		for i = 1 to nN
+			if $vStzRelations[i][1] = tF and $vStzRelations[i][2] = tR and
+			   $vStzRelations[i][3] != tT
+				$tStzLastWhyB = "no: '" + tF + "' already bears '" + tR +
+					"' (to '" + $vStzRelations[i][3] + "'; the relation is :Unique)"
+				return 0
+			end
+		end
+	end
+	_StzAddRelationTriple(tF, tR, tT)
+	if StzIsTrue(_StzRelationHasRule(tR, :symmetric))
+		_StzAddRelationTriple(tT, tR, tF)
+	end
+	$tStzLastWhyB = "yes: '" + tF + "' " + tR + " '" + tT + "'"
+	return 1
+end
+	func @StzKnowRelation(pxFrom, pxRel, pxTo)
+		return StzKnowRelation(pxFrom, pxRel, pxTo)
+	end
+func _StzAddRelationTriple(ptF, ptR, ptT)
+	nN = Len($vStzRelations)
+	for i = 1 to nN
+		if $vStzRelations[i][1] = ptF and $vStzRelations[i][2] = ptR and
+		   $vStzRelations[i][3] = ptT
+			return
+		end
+	end
+	$vStzRelations + [ ptF, ptR, ptT ]
+	# R1 dual-write: the default knowledge graph records the same edge
+	_StzDKGAddFactOnce(ptF, ptR, ptT)
+end
+# Declare a graph LAW for a relation (:Unique / :Symmetric / :Transitive).
+# :Symmetric applies RETROACTIVELY (existing edges gain their reverses).
+func StzConstrainRelation(pxRel, ptRule)
+	tR = StzLower(Trim(pxRel))
+	tL = StzLower(Trim(String(ptRule)))
+	if tR = "" or tL = ""
+		return 0
+	end
+	if not StzIsTrue(_StzRelationHasRule(tR, tL))
+		$vStzRelationRules + [ tR, tL ]
+	end
+	# R1: the law also lives on the default knowledge graph -- recorded
+	# in its ontology and, where derivational, armed as a stzGraphRule
+	StzKGConstrainRelation(tR, tL)
+	if tL = "symmetric"
+		nN = Len($vStzRelations)
+		for i = 1 to nN
+			if $vStzRelations[i][2] = tR
+				_StzAddRelationTriple($vStzRelations[i][3], tR, $vStzRelations[i][1])
+			end
+		end
+	end
+	return 1
+end
+func _StzRelationHasRule(ptRel, ptRule)
+	tL = StzLower(Trim(String(ptRule)))
+	nN = Len($vStzRelationRules)
+	for i = 1 to nN
+		if $vStzRelationRules[i][1] = ptRel and $vStzRelationRules[i][2] = tL
+			return 1
+		end
+	end
+	return 0
+end
+# The outgoing edges of an entity: [ [relation, to], ... ]
+func RelationsOf(pxName)
+	xOut = []
+	if not IsString(pxName)
+		return xOut
+	end
+	tN = StzLower(Trim(pxName))
+	nN = Len($vStzRelations)
+	for i = 1 to nN
+		if $vStzRelations[i][1] = tN
+			xOut + [ $vStzRelations[i][2], $vStzRelations[i][3] ]
+		end
+	end
+	return xOut
+end
+	func @RelationsOf(pxName)
+		return RelationsOf(pxName)
+	end
+# The relation linking a to b ("" when none). For a :Transitive relation
+# the CHAIN counts too -- the path is narrated in Why().
+func AreRelated(pxA, pxB)
+	if not (IsString(pxA) and IsString(pxB))
+		return ""
+	end
+	tA = StzLower(Trim(pxA))
+	tB = StzLower(Trim(pxB))
+	$nStzLastCertainty = 1
+	nN = Len($vStzRelations)
+	# direct edge first
+	for i = 1 to nN
+		if $vStzRelations[i][1] = tA and $vStzRelations[i][3] = tB
+			$tStzLastWhyB = "yes: '" + tA + "' " + $vStzRelations[i][2] +
+				" '" + tB + "'"
+			return $vStzRelations[i][2]
+		end
+	end
+	# transitive chains, one relation at a time
+	nR = Len($vStzRelationRules)
+	for i = 1 to nR
+		if $vStzRelationRules[i][2] = "transitive"
+			tPath = _StzRelationChain($vStzRelationRules[i][1], tA, tB)
+			if tPath != ""
+				$tStzLastWhyB = "yes: " + tPath
+				return $vStzRelationRules[i][1]
+			end
+		end
+	end
+	$tStzLastWhyB = "no: nothing relates '" + tA + "' to '" + tB + "'"
+	return ""
+end
+	func @AreRelated(pxA, pxB)
+		return AreRelated(pxA, pxB)
+	end
+# Walk ptRel edges from pxA toward pxB (depth-capped); the narrated path
+# ("piston part-of engine part-of car") or "".
+func _StzRelationChain(ptRel, ptA, ptB)
+	xFront = [ [ ptA, ptA ] ]   # [ node, path-so-far ]
+	xSeen = [ ptA ]
+	nDepth = 0
+	while Len(xFront) > 0 and nDepth < 16
+		nDepth++
+		xNext = []
+		nF = Len(xFront)
+		for f = 1 to nF
+			tNode = xFront[f][1]
+			tPath = xFront[f][2]
+			nN = Len($vStzRelations)
+			for i = 1 to nN
+				if $vStzRelations[i][1] = tNode and $vStzRelations[i][2] = ptRel
+					tTo = $vStzRelations[i][3]
+					tNewPath = tPath + " " + ptRel + " " + tTo
+					if tTo = ptB
+						return tNewPath
+					end
+					if ring_find(xSeen, tTo) = 0
+						xSeen + tTo
+						xNext + [ tTo, tNewPath ]
+					end
+				end
+			end
+		end
+		xFront = xNext
+	end
+	return ""
+end
+func ForgetRelations
+	$vStzRelations = []
+	$vStzRelationRules = []
+	# R1: keep the default knowledge graph in step (entities survive,
+	# relation edges and laws go)
+	_StzDKGRebuildFromWorld()
+end
+# the raw world lookup (entities + the supposition overlay) -- the piece
+# the Ask() world door calls, so the two doors can meet without recursion
+func _StzWorldTypesOf(pxName)
+	if not IsString(pxName)
+		return []
+	end
+	tName = StzLower(Trim(pxName))
+	xOut = []
+	xAll = $oWorldEntities.Entities()
+	nAll = Len(xAll)
+	for i = 1 to nAll
+		if xAll[i][:name] = tName and ring_find(xOut, xAll[i][:type]) = 0
+			xOut + xAll[i][:type]
+		end
+	end
+	# the hypothetical overlay answers too, while it stands
+	nSup = Len($vStzSuppositions)
+	for i = 1 to nSup
+		if $vStzSuppositions[i][1] = tName and
+		   ring_find(xOut, $vStzSuppositions[i][2]) = 0
+			xOut + $vStzSuppositions[i][2]
+		end
+	end
+	return xOut
+end
+# lazy cross-class doc index for the WhatIs library door. WIDE on
+# purpose: WhatIs answers about the LIBRARY, so it sees the main domain
+# classes -- unlike Ask()'s lean default set (tuned for the neural
+# index). Built once on first use (~4s), instant after.
+func _StzWhatIsDocIndex
+	if IsObject($oStzWhatIsDoc)
+		return $oStzWhatIsDoc
+	end
+	$oStzWhatIsDoc = StzLibDocQ([ "stzString", "stzList", "stzNumber",
+		"stzChar", "stzText", "stzListOfTexts", "stzListOfStrings",
+		"stzListOfNumbers", "stzListOfLists", "stzHashList", "stzTable" ])
+	return $oStzWhatIsDoc
+end
+# THE WORLD DOOR of Ask(): a "what is X / who is X" question consults
+# the entity world. Returns [] or [ name, sentence ].
+func _StzWorldDoorEntry(pxQuestion)
+	if not IsString(pxQuestion)
+		return []
+	end
+	tQ = StzLower(ring_trim(pxQuestion))
+	tQ = ring_trim(StzReplace(tQ, "?", " "))
+	tN = ""
+	if StzFindFirst("what is ", tQ) = 1
+		tN = ring_trim(Right(tQ, Len(tQ) - 8))
+	elseif StzFindFirst("who is ", tQ) = 1
+		tN = ring_trim(Right(tQ, Len(tQ) - 7))
+	end
+	if tN = ""
+		return []
+	end
+	xT = _StzWorldTypesOf(tN)
+	nT = Len(xT)
+	if nT = 0
+		return []
+	end
+	tS = tN + " is " + _StzArticleFor(xT[1]) + " " + String(xT[1])
+	for i = 2 to nT
+		tS += " (and " + _StzArticleFor(xT[i]) + " " + String(xT[i]) + ")"
+	end
+	return [ tN, tS ]
+end
+# name-exact OR voice-sibling (the library's own form system: active
+# Verb() / passive Verbed()) -- deterministic, no fuzzy guessing
+func _StzNamesAreFormSiblings(ptA, ptB)
+	if ptA = ptB
+		return true
+	end
+	if ptA = ptB + "d" or ptA = ptB + "ed" or
+	   ptB = ptA + "d" or ptB = ptA + "ed"
+		return true
+	end
+	return false
+end
+func _StzArticleFor(pxWord)
+	if IsString(pxWord) and pxWord != "" and
+	   ring_find([ "a", "e", "i", "o", "u" ], StzLower(Left(pxWord, 1))) > 0
+		return "an"
+	end
+	return "a"
+end
+func StzListOfEntitiesQ(pxList)
+	return new stzListOfEntities(pxList)
+end
+# Error-message dispatcher used by stzListOfEntities.AddEntity*.
+# Codes map to the same human-readable messages the original
+# (max-tier) module exposed -- keep wording terse but identifiable.
+func stzListOfEntitiesError(ptCode)
+	switch ptCode
+	case :cannotaddthisentitytwice
+		return "Can't add the same entity twice to a stzListOfEntities."
+	case :cannotaddentitywithoutname
+		return "Can't add an entity without a :name key."
+	case :cannotaddnotahashlist
+		return "Can't add a non-hashlist value as an entity."
+	else
+		return "Unknown stzListOfEntities error: " + ptCode
+	end
+end
+func IsListOfEntities(pxList)
+	if CheckingParams()
+		if not IsList(pxList)
+			StzRaise("Incorrect param type!")
+		end
+	end
+
+	bResult = true
+	nLen = Len(pxList)
+
+	for i = 1 to nLen
+		if not StzIsTrue(IsEntity(pxList[i]))
+			bResult = false
+			exit
+		end
+	end i
+
+	return bResult
+end
+	#< @FunctionAlternativeForms
+
+	func @IsListOfEntities(pxList)
+		return IsListOfEntities(pxList)
+	end
+	func IsAListOfEntities(pxList)
+		return IsListOfEntities(pxList)
+	end
+	func @IsAListOfEntities(pxList)
+		return IsListOfEntities(pxList)
+	end
+	#>
+
+class stzEntities from stzListOfEntities
+end
+# Holds a list of entities, each a name with a type, such as apple/fruit, and answers questions about them by name and by type.
+#
+# An entity is a hashlist with a :name and a :type. AddEntity lowercases both and refuses a
+# duplicate, AppendEntity adds without any check, and the finders answer positions
+# (FindEntityByName, FindEntitiesByType) or the entities themselves (EntitiesOfType, FilterByTypeQ).
+# The shared world registry that WhatIs reads is one such list, reached by WorldEntities().
+# AddEntity refuses too much: a new entity whose name and whose type are both already in the list is
+# refused even when no single entity has both.
+#
+#   receiver   o1 = new stzListOfEntities([ [ :name = "apple", :type = "fruit" ], [ :name = "tesla",
+#              :type = "company" ] ])
+#   example    o1.AddEntity([ :name = "Pear", :type = "Fruit" ])
+#              ? @@( o1.Names() )
+#              #--> [ "apple", "tesla", "pear" ]
+#              ? @@( o1.UniqueTypes() )
+#              #--> [ "fruit", "company" ]
+#              ? o1.CountByType("fruit")
+#              #--> 2
+#              ? @@( o1.FilterByTypeQ("fruit").Names() )
+#              #--> [ "apple", "pear" ]
+#   see        stzEntity, stzList, stzSupposition
+class stzListOfEntities from stzList
+	@xListOfEntities = []
+
+	# Builds the list from a list of entities, each a hashlist with a name and a type; anything else raises an error.
+	#
+	#   pxList     the entities, such as [ [ :name = "apple", :type = "fruit" ] ], or an empty list
+	#   returns    nothing; the object is built
+	#   note       the list is stored as given: names and types are not lowercased here, unlike
+	#              AddEntity
+	#   warning    a list that is not empty and not a list of hashlists raises Can't create the
+	#              stzListOfEntities object
+	#   see        AddEntity, Content
+	def init(pxList)
+		if IsList(pxList) and
+		   ( StzIsTrue(Q(pxList).IsEmpty()) or StzIsTrue(Q(pxList).IsListOfHashLists()) )
+			@xListOfEntities = pxList
+		else
+			StzRaise("Can't create the stzListOfEntities object! You must provide a list of hashlists.")
+		end
+	end
+	# Returns the held list of entities, each one a hashlist.
+	#
+	#   returns    a list of hashlists
+	#   note       Value is the same call
+	#   see        Entities, EntityN
+	def Content
+		return @xListOfEntities
+	end
+		# Returns the held list of entities, each one a hashlist.
+		#
+		#   returns    a list of hashlists
+		#   note       the same call as Content
+		#   see        Content, Entities
+		def Value
+			return Content()
+		end
+	# Returns a new list holding the same entities; adding to the copy leaves this list unchanged.
+	#
+	#   returns    a new stzListOfEntities
+	#   see        Content
+	def Copy
+		return new stzListOfEntities(this.Content())
+	end
+	def ListOfEntities
+		return this.Content()
+	end
+		def Entities
+			return this.ListOfEntities()
+		end
+	# Adds an entity after lowercasing its name and type; raises an error when the entity has no name or is not a hashlist.
+	#
+	#   pxEntity   a hashlist with at least a :name key, such as [ :name = "Pear", :type = "Fruit" ]
+	#   returns    nothing
+	#   note       AppendEntity adds without any check
+	#   warning    refuses a new entity as a duplicate whenever its name is already in the list AND
+	#              its type is already in the list, even on different entities, so apple/company is
+	#              refused after apple/fruit and tesla/company; an entity with no :type key raises
+	#              an error as well
+	#   see        AppendEntity, AddEntities, ContainsEntity
+	def AddEntity(pxEntity)
+		if StzIsTrue(@IsHashList(pxEntity))
+			if StzIsTrue(HasKey(pxEntity, :name))
+
+				if StzIsTrue(this.ContainsName(pxEntity[:name])) and
+				   StzIsTrue(this.ContainsType(pxEntity[:type]))
+					StzRaise(stzListOfEntitiesError(:cannotaddthisentitytwice))
+				else
+					pxEntity[:name] = StzLower(pxEntity[:name])
+					pxEntity[:type] = StzLower(pxEntity[:type])
+					@xListOfEntities + pxEntity
+				end
+
+			else
+				StzRaise(stzListOfEntitiesError(:cannotaddentitywithoutname))
+			end
+		else
+			StzRaise(stzListOfEntitiesError(:cannotaddnotahashlist))
+		end
+	end
+		# Adds the entity exactly as given, without lowercasing it and without any check for duplicates.
+		#
+		#   pxEntity   the hashlist to add as it is
+		#   returns    nothing
+		#   note       the world registry uses it to add entities it has already checked
+		#   warning    a hashlist is not required, so a bad entity can enter the list
+		#   see        AddEntity
+		def AppendEntity(pxEntity)
+		@xListOfEntities + pxEntity
+		end
+	# Adds each entity of the list with AddEntity, in order; the first refused entity raises and stops the loop.
+	#
+	#   pxEntities   a list of hashlists, each as for AddEntity
+	#   returns      nothing
+	#   warning      the entities before the refused one stay added
+	#   see          AddEntity
+	def AddEntities(pxEntities)
+			nEntities1Len = Len(pxEntities)
+			for iLoopEntities1 = 1 to nEntities1Len
+				xEntity = pxEntities[iLoopEntities1]
+				this.AddEntity(xEntity)
+			end
+	end
+	# Returns the names of the entities, in order, in lower case.
+	#
+	#   returns    a list of text
+	#   note       Names is the same call
+	#   see        EntitiesTypes, FindEntityByName
+	def EntitiesNames
+		xResult = []
+		xThisEntities9 = this.Entities()
+		nThisEntities9Len = Len(xThisEntities9)
+		for iLoopThisEntities9 = 1 to nThisEntities9Len
+			xEntity = xThisEntities9[iLoopThisEntities9]
+			xResult + xEntity[:name]
+		end
+		return xResult
+	end
+		def Names
+			return this.EntitiesNames()
+		end
+	# Returns the type of every entity, in order, repeated when several entities share one.
+	#
+	#   returns    a list of text
+	#   note       Types is the same call
+	#   see        UniqueTypes, EntitiesNames
+	def EntitiesTypes
+		xResult = []
+		xThisEntities8 = this.Entities()
+		nThisEntities8Len = Len(xThisEntities8)
+		for iLoopThisEntities8 = 1 to nThisEntities8Len
+			xEntity = xThisEntities8[iLoopThisEntities8]
+			xResult + xEntity[:type]
+		end
+		return xResult
+	end
+		def Types
+			return this.EntitiesTypes()
+		end
+	# Returns each type once, in the order it first appears.
+	#
+	#   returns    a list of text
+	#   see        EntitiesTypes, CountByType
+	def UniqueTypes
+		# Was `StzListQ(...).Duplicates()` -- double bug:
+		# (1) Duplicates() only exists in the monolithic archive,
+		#     never ported to modular stzList -> R14 unreachable.
+		# (2) Even if it existed, Duplicates would return the DUPED
+		#     items, not the uniques -- inverted semantics relative
+		#     to the method name.
+		return StzListQ( this.Types() ).Unique()
+	end
+	# Returns the entity at a position, counted from 1.
+	#
+	#   xN         the position, from 1 to NumberOfEntities
+	#   returns    a hashlist
+	#   note       Entity is the same call
+	#   warning    a position out of range raises Index out of range!
+	#   see        FirstEntity, LastEntity, FindEntityByName
+	def EntityN(xN)
+		xN = Integer(xN)
+		if xN > 0 and xN <= this.NumberOfEntities()
+			return this.Entities()[xN]
+		else
+			StzRaise("Index out of range!")
+		end
+	end
+		def Entity(xN)
+			return this.EntityN(xN)
+		end
+	# Returns the first entity of the list.
+	#
+	#   returns    a hashlist
+	#   warning    an empty list raises List is empty!
+	#   see        LastEntity, EntityN
+	def FirstEntity
+		if this.NumberOfEntities() > 0
+			return this.EntityN(1)
+		else
+			StzRaise("List is empty!")
+		end
+	end
+	# Returns the last entity of the list.
+	#
+	#   returns    a hashlist
+	#   warning    an empty list raises List is empty!
+	#   see        FirstEntity, EntityN
+	def LastEntity
+		if this.NumberOfEntities() > 0
+			return this.EntityN( this.NumberOfEntities() )
+		else
+			StzRaise("List is empty!")
+		end
+	end
+	# Returns how many entities the list holds.
+	#
+	#   returns    a number
+	#   note       Size and Count are the same call
+	#   see        IsEmpty, CountByType
+	def NumberOfEntities
+		return Len( this.Entities() )
+	end
+		def Size
+			return this.NumberOfEntities()
+		end
+		def Count
+			return this.NumberOfEntities()
+		end
+	# TRUE if the list holds no entity.
+	#
+	#   returns    1 or 0
+	#   see        NumberOfEntities, Clear
+	def IsEmpty
+		return this.NumberOfEntities() = 0
+	end
+	# Removes the first entity with this name; an unknown name raises an error.
+	#
+	#   ptName     the entity's name, matched without regard to case
+	#   returns    nothing
+	#   warning    an unknown name raises Entity not found!
+	#   see        RemoveEntityN, Clear, FindEntityByName
+	def RemoveEntity(ptName)
+		xN = this.FindEntityByName(ptName)
+		if xN > 0
+			Del(@xListOfEntities, xN)
+		else
+			StzRaise("Entity not found!")
+		end
+	end
+		# Removes the entity at a position, counted from 1.
+		#
+		#   xN         the position, from 1 to NumberOfEntities
+		#   returns    nothing
+		#   warning    a position out of range raises Index out of range!
+		#   see        RemoveEntity, EntityN
+		def RemoveEntityN(xN)
+			xN = Integer(xN)
+			if xN > 0 and xN <= this.NumberOfEntities()
+				Del(@xListOfEntities, xN)
+			else
+				StzRaise("Index out of range!")
+			end
+		end
+	# Returns the position of the first entity with this name, or 0 when there is none.
+	#
+	#   ptName     the entity's name, matched without regard to case
+	#   returns    a number
+	#   see        FindEntitiesByType, ContainsName, EntityN
+	def FindEntityByName(ptName)
+		nN = 0
+		xThisEntities7 = this.Entities()
+		nThisEntities7Len = Len(xThisEntities7)
+		for iLoopThisEntities7 = 1 to nThisEntities7Len
+			xEntity = xThisEntities7[iLoopThisEntities7]
+			nN++
+			if xEntity[:name] = StzLower(ptName)
+				return nN
+			end
+		end
+		return 0
+	end
+	# Returns the positions of every entity of this type, in order.
+	#
+	#   ptType     the type, matched without regard to case
+	#   returns    a list of numbers; an empty list when none
+	#   see        FindEntityByName, EntitiesOfType
+	def FindEntitiesByType(ptType)
+		xResult = []
+		nN = 0
+		xThisEntities6 = this.Entities()
+		nThisEntities6Len = Len(xThisEntities6)
+		for iLoopThisEntities6 = 1 to nThisEntities6Len
+			xEntity = xThisEntities6[iLoopThisEntities6]
+			nN++
+			if xEntity[:type] = StzLower(ptType)
+				xResult + nN
+			end
+		end
+		return xResult
+	end
+	# Returns the entities of this type, as hashlists, in order.
+	#
+	#   ptType     the type, matched without regard to case
+	#   returns    a list of hashlists; an empty list when none
+	#   see        FilterByTypeQ, FindEntitiesByType
+	def EntitiesOfType(ptType)
+		xResult = []
+		xThisEntities5 = this.Entities()
+		nThisEntities5Len = Len(xThisEntities5)
+		for iLoopThisEntities5 = 1 to nThisEntities5Len
+			xEntity = xThisEntities5[iLoopThisEntities5]
+			if xEntity[:type] = StzLower(ptType)
+				xResult + xEntity
+			end
+		end
+		return xResult
+	end
+	# TRUE if an entity with this name is in the list.
+	#
+	#   ptName     the entity's name, matched without regard to case
+	#   returns    1 or 0
+	#   note       HasEntity is the same call
+	#   see        ContainsName, FindEntityByName
+	def ContainsEntity(ptName)
+		return this.FindEntityByName(ptName) > 0
+	end
+		def HasEntity(ptName)
+			return this.ContainsEntity(ptName)
+		end
+	# TRUE if an entity with this name is in the list.
+	#
+	#   ptName     the entity's name, matched without regard to case
+	#   returns    1 or 0
+	#   note       HasName is the same call
+	#   see        ContainsEntity, ContainsType
+	def ContainsName(ptName)
+		bResult = false
+		xThisEntities4 = this.Entities()
+		nThisEntities4Len = Len(xThisEntities4)
+		for iLoopThisEntities4 = 1 to nThisEntities4Len
+			xEntity = xThisEntities4[iLoopThisEntities4]
+			if xEntity[:name] = StzLower(ptName)
+				bResult = true
+				exit
+			end
+		end
+		return bResult
+	end
+		def HasName(ptName)
+			return this.ContainsName(ptName)
+		end
+	# TRUE if at least one entity has this type.
+	#
+	#   ptType     the type, matched without regard to case
+	#   returns    1 or 0
+	#   note       HasType is the same call
+	#   see        ContainsName, CountByType
+	def ContainsType(ptType)
+		bResult = false
+		xThisEntities3 = this.Entities()
+		nThisEntities3Len = Len(xThisEntities3)
+		for iLoopThisEntities3 = 1 to nThisEntities3Len
+			xEntity = xThisEntities3[iLoopThisEntities3]
+			if xEntity[:type] = StzLower(ptType)
+				bResult = true
+				exit
+			end
+		end
+		return bResult
+	end
+		def HasType(ptType)
+			return this.ContainsType(ptType)
+		end
+	# Returns how many entities have this type.
+	#
+	#   ptType     the type, matched without regard to case
+	#   returns    a number
+	#   see        EntitiesOfType, NumberOfEntities
+	def CountByType(ptType)
+		nCount = 0
+		xThisEntities2 = this.Entities()
+		nThisEntities2Len = Len(xThisEntities2)
+		for iLoopThisEntities2 = 1 to nThisEntities2Len
+			xEntity = xThisEntities2[iLoopThisEntities2]
+			if xEntity[:type] = StzLower(ptType)
+				nCount++
+			end
+		end
+		return nCount
+	end
+	# Removes every entity, which leaves an empty list.
+	#
+	#   returns    nothing
+	#   see        RemoveEntity, IsEmpty
+	def Clear
+		@xListOfEntities = []
+	end
+	# Reorders the entities by name, in ascending byte order of the lower-case names.
+	#
+	#   returns    nothing
+	#   see        SortByType, EntitiesNames
+	def SortByName
+		# Sort hashlists by the :name key value. No stzList SortedBy --
+		# do it inline with a hoisted-length pass + insertion sort over
+		# the small entity list (usually < a few hundred items).
+		xData = @xListOfEntities
+		nLen = Len(xData)
+		for i = 2 to nLen
+			xCur = xData[i]
+			xJ = i - 1
+			while xJ >= 1 and StrCmp(xData[xJ][:name], xCur[:name]) > 0
+				xData[xJ + 1] = xData[xJ]
+				xJ--
+			end
+			xData[xJ + 1] = xCur
+		end
+		@xListOfEntities = xData
+	end
+	# Reorders the entities by type, in ascending byte order; entities of one type keep their relative order.
+	#
+	#   returns    nothing
+	#   see        SortByName, EntitiesTypes
+	def SortByType
+		xData = @xListOfEntities
+		nLen = Len(xData)
+		for i = 2 to nLen
+			xCur = xData[i]
+			xJ = i - 1
+			while xJ >= 1 and StrCmp(xData[xJ][:type], xCur[:type]) > 0
+				xData[xJ + 1] = xData[xJ]
+				xJ--
+			end
+			xData[xJ + 1] = xCur
+		end
+		@xListOfEntities = xData
+	end
+	# Returns a new list that holds only the entities of this type, ready for chaining; this list is unchanged.
+	#
+	#   ptType     the type, matched without regard to case
+	#   returns    a new stzListOfEntities
+	#   see        EntitiesOfType, CountByType
+	#@ aka  Cuts the entities of one type into their own list -- an OBJECT, hence Q. For the plain data, EntitiesOfType() already answers.
+	def FilterByTypeQ(ptType)
+		return new stzListOfEntities( this.EntitiesOfType(ptType) )
+	end
+	# Prints a heading with the number of entities, then one numbered line per entity with its name and type.
+	#
+	#   returns    nothing; it writes to the console
+	#   see        NumberOfEntities, EntitiesNames
+	def Show
+		? "List of Entities (" + String(this.NumberOfEntities()) + " entities):"
+		? "================================================"
+		
+		if StzIsTrue(this.IsEmpty())
+			? "(empty)"
+		else
+			nN = 0
+			xThisEntities1 = this.Entities()
+			nThisEntities1Len = Len(xThisEntities1)
+			for iLoopThisEntities1 = 1 to nThisEntities1Len
+				xEntity = xThisEntities1[iLoopThisEntities1]
+				nN++
+				oEntity = new stzEntity(xEntity)
+				? String(nN) + ". " + oEntity.Name() + " (" + oEntity.Type() + ")"
+			end
+		end
+end
+	end
+# Records what is supposed about a name, as an overlay on the world that WhatIs reads and that can be forgotten or committed.
+#
+# A supposition is the sentence Suppose X is a fruit: SupposeQ(name) builds it, IsAQ records the
+# assumption and AndQ lets the sentence go on. The world of entities is not changed; WhatIs answers
+# with the supposed types while they are held, ForgetSuppositions discards them and
+# CommitSuppositions makes each one known to the world.
+#
+#   receiver   o1 = SupposeQ("tomato")
+#   example    o1.IsAQ(:Fruit).AndQ().IsAQ(:Company)
+#              ? @@( SuppositionsSoFar() )
+#              #--> [ [ "tomato", "fruit" ], [ "tomato", "company" ] ]
+#              ? @@( WhatIs("tomato") )
+#              #--> [ "fruit", "company" ]
+#              ForgetSuppositions()
+#              ? @@( WhatIs("tomato") )
+#              #--> [ ]
+#   see        stzListOfEntities, stzEntity
+class stzSupposition
+	@tName = ""
+
+	# Builds a supposition about one name, trimmed and lowercased.
+	#
+	#   pxName     the name of the thing supposed about, as text
+	#   returns    nothing; the object is built
+	#   see        IsAQ, Name
+	def init(pxName)
+		@tName = StzLower(Trim(pxName))
+	end
+	# Records the assumption that the name is of this type in the shared overlay, once, and returns the supposition so a sentence can go on.
+	#
+	#   pxType     the type supposed, as text, trimmed and lowercased
+	#   returns    the supposition itself, so calls chain
+	#   note       the world is untouched: the overlay is read by WhatIs and ends with
+	#              ForgetSuppositions or CommitSuppositions
+	#   see        AndQ, Name
+	#@ aka  "Suppose X IS A fruit" -- records the assumption in the overlay
+	def IsAQ(pxType)
+		tT = StzLower(Trim(String(pxType)))
+		nSp = Len($vStzSuppositions)
+		for iSp = 1 to nSp
+			if $vStzSuppositions[iSp][1] = @tName and
+			   $vStzSuppositions[iSp][2] = tT
+				return this
+			end
+		end
+		$vStzSuppositions + [ @tName, tT ]
+		return this
+	end
+	# Returns the supposition unchanged, so that a sentence such as Suppose tomato is a fruit and a company reads naturally.
+	#
+	#   returns    the supposition itself
+	#   see        IsAQ
+	#@ aka  "...and (is) a company" -- the conjunction keeps supposing
+	def AndQ
+		return this
+	end
+	# Returns the name the supposition is about, trimmed and lowercased.
+	#
+	#   returns    a text
+	#   see        init, IsAQ
+	def Name
+		return @tName
+	end
+end

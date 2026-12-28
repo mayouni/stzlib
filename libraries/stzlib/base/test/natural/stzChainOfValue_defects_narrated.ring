@@ -374,10 +374,10 @@ func Calls()
 	]
 
 func RunOne(pcVar, pcCall)
-	$cOneOrManyLoops = :One
+	$tOneOrManyLoops = :One
 	$bExecuteCode = 1
-	$pStopValue = ""
-	$cValueInitiator = :OnlyWhen
+	$xStopValue = ""
+	$tValueInitiator = :OnlyWhen
 	$bRandomPass = 1
 	oRun = new stzChainOfValue(pcVar)
 	cErr = ""

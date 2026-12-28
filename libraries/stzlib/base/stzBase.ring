@@ -964,21 +964,21 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
 
 # Loading files related to NATURAL module
 
-    load "natural/stzChainOfTruth.ring"
-    load "natural/stzChainOfValue.ring"
+    load "natural/stzChainOfTruth.haro"
+    load "natural/stzChainOfValue.haro"
 
-    load "natural/stzEntity.ring"
-    load "natural/stzListOfEntities.ring"
-    load "natural/stzKnowledgeWorld.ring"
+    load "natural/stzEntity.haro"
+    load "natural/stzListOfEntities.haro"
+    load "natural/stzKnowledgeWorld.haro"
 
-    load "natural/stzNaturalCode.ring"
-    load "natural/stzNNL.ring"
-    load "natural/stzQuestion.ring"
-    load "natural/stzConstraints.ring"
-    load "natural/stzTruthChain.ring"
-    load "natural/stzSemanticResolver.ring"
-    load "natural/stzNatural.ring"
-    load "natural/stzNaturalLangData.ring"
+    load "natural/stzNaturalCode.haro"
+    load "natural/stzNNL.haro"
+    load "natural/stzQuestion.haro"
+    load "natural/stzConstraints.haro"
+    load "natural/stzTruthChain.haro"
+    load "natural/stzSemanticResolver.haro"
+    load "natural/stzNatural.haro"
+    load "natural/stzNaturalLangData.haro"
 
     # conversation/ -- CONVERSATIONAL PROGRAMMING as a domain (R3b):
     # stzConversation (entry) runs the wise-coding loop over the R1
