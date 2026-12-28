@@ -18,7 +18,7 @@
 
 use crate::yielder::{self, FILTERS, List, REDUCTIONS, TRANSFORMS, Value};
 use std::ffi::{c_int, c_void};
-use stz_seam::{Answer, Args, HostApi, Refusal, RppList, RppVal, TAG_INT, TAG_LIST, TAG_NUM, TAG_STR, call, host};
+use stz_seam::{Answer, Args, HostApi, LIST_DEPTH, Refusal, RppList, RppVal, TAG_INT, TAG_LIST, TAG_NUM, TAG_STR, call, host};
 
 /// The arguments of a call as Haro passes them, for reading a list.
 ///
@@ -36,9 +36,16 @@ unsafe fn raw<'a>(args: *const RppVal, argc: u32) -> &'a [RppVal] {
 /// The values of a Haro list: a number is an integer when whole and inside i64, a float otherwise; a text a string;
 /// a list a nested list; an item of any other kind is skipped, as the bridge skips it.
 ///
+/// `level` is the list's own, the argument being level 1. A list deeper than `LIST_DEPTH` is refused, as `Args::list_any`
+/// refuses it: this function calls itself once a level, and a list a JSON text made 100,000 deep ran out of the stack,
+/// which ends the program and which no `try` catches (SECURITY-DEEPLIST-01).
+///
 /// # Safety
 /// `list` is a list Haro lent for the call.
-unsafe fn read_list(h: &HostApi, list: RppList) -> Vec<Value> {
+unsafe fn read_list(h: &HostApi, list: RppList, level: usize) -> Result<Vec<Value>, String> {
+    if level > LIST_DEPTH {
+        return Err(format!("is a list nested deeper than {LIST_DEPTH} levels, the deepest read"));
+    }
     // SAFETY: list_len is Haro's, given a list it lent.
     let n = unsafe { (h.list_len)(list) };
     let mut out = Vec::with_capacity(usize::try_from(n).unwrap_or(0));
@@ -68,13 +75,13 @@ unsafe fn read_list(h: &HostApi, list: RppList) -> Vec<Value> {
                 let sub = unsafe { (h.list_list)(list, i) };
                 if !sub.is_null() {
                     // SAFETY: as this function's contract says.
-                    out.push(Value::List(unsafe { read_list(h, sub) }));
+                    out.push(Value::List(unsafe { read_list(h, sub, level + 1) }?));
                 }
             }
             _ => {}
         }
     }
-    out
+    Ok(out)
 }
 
 /// Argument `k` as a list of values, or None when it is not a list (the bridge's `islist` check).
@@ -87,7 +94,7 @@ fn list_arg(a: &Args, vals: &[RppVal], k: usize) -> Result<Option<Vec<Value>>, R
     let addr = usize::try_from(v.bits).map_err(|_| a.refuse(format!("argument {k} is a list this machine cannot address")))?;
     let list = std::ptr::with_exposed_provenance_mut::<c_void>(addr);
     // SAFETY: a list argument is lent by Haro for the call.
-    Ok(Some(unsafe { read_list(h, list) }))
+    unsafe { read_list(h, list, 1) }.map(Some).map_err(|why| a.refuse(format!("argument {k} {why}")))
 }
 
 /// Argument `k`, an operation number: an unsigned 8-bit integer, as the bridge reads it, below `count`.

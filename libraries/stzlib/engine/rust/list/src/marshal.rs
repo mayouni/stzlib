@@ -9,7 +9,7 @@
 //! types and the resulting storage `Mode` both. An object becomes null, as Zig's object test makes it.
 
 use std::ffi::c_void;
-use stz_seam::{HostApi, TAG_INT, TAG_LIST, TAG_NUM, TAG_OBJ, TAG_STR};
+use stz_seam::{HostApi, LIST_DEPTH, TAG_INT, TAG_LIST, TAG_NUM, TAG_OBJ, TAG_STR};
 
 use crate::list::{List, Mode, Plain};
 use stz_valuecore as core;
@@ -72,7 +72,14 @@ fn number(num: f64) -> Plain {
 }
 
 /// marshalRingListToValue: a nested list, each item by its own kind.
-fn to_value(l: &HaroList) -> Plain {
+///
+/// `level` is the list's own, the argument being level 1. A list deeper than `LIST_DEPTH` is refused, as the seam's own
+/// reader refuses it: this function calls itself once a level, and a list a JSON text made 100,000 deep ran out of the
+/// stack, which ends the program and which no `try` catches (SECURITY-DEEPLIST-01).
+fn to_value(l: &HaroList, level: usize) -> Result<Plain, String> {
+    if level > LIST_DEPTH {
+        return Err(format!("is a list nested deeper than {LIST_DEPTH} levels, the deepest read"));
+    }
     let mut out = Vec::new();
     for i in 1..=l.len() {
         match l.tag(i) {
@@ -80,21 +87,21 @@ fn to_value(l: &HaroList) -> Plain {
             TAG_STR => out.push(Plain::Str(l.text(i))),
             TAG_LIST => {
                 if let Some(sub) = l.sub(i) {
-                    out.push(to_value(&sub));
+                    out.push(to_value(&sub, level + 1)?);
                 }
             }
             TAG_OBJ => out.push(Plain::Null),
             _ => {}
         }
     }
-    Plain::List(out)
+    Ok(Plain::List(out))
 }
 
 /// marshalRingList: the items, and the storage list.zig ends in.
-pub fn from_haro(l: &HaroList) -> (Vec<Plain>, Mode) {
+pub fn from_haro(l: &HaroList) -> Result<(Vec<Plain>, Mode), String> {
     let n = l.len();
     if n == 0 {
-        return (Vec::new(), Mode::Boxed);
+        return Ok((Vec::new(), Mode::Boxed));
     }
     let mut items: Vec<Plain> = Vec::new();
     let mut mode = Mode::Ints;
@@ -139,7 +146,7 @@ pub fn from_haro(l: &HaroList) -> (Vec<Plain>, Mode) {
             TAG_LIST => {
                 if let Some(sub) = l.sub(i) {
                     mode = Mode::Boxed;
-                    items.push(to_value(&sub));
+                    items.push(to_value(&sub, 2)?);
                 }
             }
             TAG_OBJ => {
@@ -149,7 +156,7 @@ pub fn from_haro(l: &HaroList) -> (Vec<Plain>, Mode) {
             _ => {}
         }
     }
-    (items, mode)
+    Ok((items, mode))
 }
 
 /// The engine list a Haro list marshals into.
@@ -158,16 +165,16 @@ pub fn from_haro(l: &HaroList) -> (Vec<Plain>, Mode) {
 /// something first needs them (`List::dense`). It ends as `from_haro` would: dense ints while every number is whole,
 /// else dense floats with every item a float. A -0 is the int 0 to `number`, so it is kept as 0
 /// (RUST-LISTMARSHAL-SPEED-01).
-pub fn list_from_haro(l: &HaroList) -> List {
+pub fn list_from_haro(l: &HaroList) -> Result<List, String> {
     let n = l.len();
     if n > 0 && (1..=n).all(|i| matches!(l.tag(i), TAG_INT | TAG_NUM)) {
         // adding 0 turns -0 into 0 and leaves every other number as it is
         let nums: Vec<f64> = (1..=n).map(|i| l.num(i) + 0.0).collect();
         let mode = if nums.iter().all(|&x| matches!(number(x), Plain::Int(_))) { Mode::Ints } else { Mode::Floats };
-        return List::dense(mode, nums);
+        return Ok(List::dense(mode, nums));
     }
-    let (items, mode) = from_haro(l);
-    List::with_mode(&items, mode)
+    let (items, mode) = from_haro(l)?;
+    Ok(List::with_mode(&items, mode))
 }
 
 /// A new Haro list being built; it holds one reference until it is pushed into a parent or placed in `out`.

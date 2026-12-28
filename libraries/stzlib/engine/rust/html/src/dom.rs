@@ -15,6 +15,8 @@
 //! an empty text past them; a released document's handle is refused (the seam's rule) where Zig also refuses it, and a
 //! second free releases nothing, where Zig raises.
 
+use std::collections::HashMap;
+
 /// One attribute: its name, and its value (empty for a bare attribute), as byte ranges of the source.
 struct Attr {
     name: (usize, usize),
@@ -314,6 +316,7 @@ fn parse_inner(input: &[u8]) -> Doc {
     let mut elements: Vec<Element> = Vec::new();
     let mut attrs: Vec<Attr> = Vec::new();
     let mut depth: u32 = 0;
+    let closes = Closes::of(&s);
     let mut i = 0usize;
     while i < len {
         if s[i] != b'<' {
@@ -413,13 +416,13 @@ fn parse_inner(input: &[u8]) -> Doc {
         let content_end = if self_close {
             p
         } else if eq_ignore_case(tag_slice, b"script") || eq_ignore_case(tag_slice, b"style") {
-            let close: &[u8] = if eq_ignore_case(tag_slice, b"script") { b"</script" } else { b"</style" };
-            index_of_pos(&s, p, close).unwrap_or(len)
+            let at = if eq_ignore_case(tag_slice, b"script") { &closes.script } else { &closes.style };
+            first_from(at, p).unwrap_or(len)
         } else if is_void_tag(tag_slice) {
             p
         } else {
             depth += 1;
-            find_matching_close(&s, p, tag_slice)
+            closes.matching(p, tag_slice).unwrap_or(len)
         };
         elements.push(Element {
             tag: (tag_start, tag_end - tag_start),
@@ -440,24 +443,54 @@ fn index_of_pos(h: &[u8], start: usize, needle: &[u8]) -> Option<usize> {
     h[start..].windows(needle.len()).position(|w| w == needle).map(|k| k + start)
 }
 
-/// `findMatchingClose`: the first `</name` whose name equals `tag`, the case set aside, at or after `start`; the end
-/// of the source when there is none.
-fn find_matching_close(src: &[u8], start: usize, tag: &[u8]) -> usize {
-    let mut i = start;
-    while i < src.len() {
-        if src[i] == b'<' && i + 1 < src.len() && src[i + 1] == b'/' {
-            let name_start = i + 2;
-            let mut p = name_start;
+/// Every closing tag of a source, listed in one pass. An element ends at the first closing tag of its name, and searching
+/// the source again for each element took a time that grew with the square of the page: 200 KB of `<p>` never closed took
+/// 2.3 s, and 1 MB of nested tags 46 s (SECURITY-HTMLCOST-01, 2026-12-28).
+struct Closes {
+    /// the places of each name's closing tags, in order; the name in lower case
+    by_name: HashMap<Vec<u8>, Vec<usize>>,
+    /// the places of `</script` and of `</style`, as written: what ends a script or a style body
+    script: Vec<usize>,
+    style: Vec<usize>,
+}
+
+impl Closes {
+    fn of(src: &[u8]) -> Closes {
+        let mut c = Closes { by_name: HashMap::new(), script: Vec::new(), style: Vec::new() };
+        let mut i = 0usize;
+        while i + 1 < src.len() {
+            if src[i] != b'<' || src[i + 1] != b'/' {
+                i += 1;
+                continue;
+            }
+            if starts_with(src, i, b"</script") {
+                c.script.push(i);
+            } else if starts_with(src, i, b"</style") {
+                c.style.push(i);
+            }
+            let first = i + 2;
+            let mut p = first;
             while p < src.len() && is_tag_name_char(src[p]) {
                 p += 1;
             }
-            if eq_ignore_case(&src[name_start..p], tag) {
-                return i;
+            if p > first {
+                c.by_name.entry(src[first..p].to_ascii_lowercase()).or_default().push(i);
             }
+            // a name holds no `<`, so the next closing tag begins at p at the earliest
+            i = p;
         }
-        i += 1;
+        c
     }
-    src.len()
+
+    /// The place of the first closing tag of `tag` at or after `start`, the case of the letters set aside.
+    fn matching(&self, start: usize, tag: &[u8]) -> Option<usize> {
+        first_from(self.by_name.get(&tag.to_ascii_lowercase())?, start)
+    }
+}
+
+/// The first of these places, in rising order, at or after `start`.
+fn first_from(places: &[usize], start: usize) -> Option<usize> {
+    places.get(places.partition_point(|&x| x < start)).copied()
 }
 
 /// `extractText`: the bytes outside tags, the bodies of script and style left out.
@@ -529,6 +562,55 @@ mod tests {
 
     fn doc(s: &str) -> Doc {
         parse(s.as_bytes()).unwrap()
+    }
+
+    /// The search the parser made for each element before `Closes`: Zig's `findMatchingClose`.
+    fn searched_close(src: &[u8], start: usize, tag: &[u8]) -> Option<usize> {
+        let mut i = start;
+        while i < src.len() {
+            if src[i] == b'<' && i + 1 < src.len() && src[i + 1] == b'/' {
+                let name_start = i + 2;
+                let mut p = name_start;
+                while p < src.len() && is_tag_name_char(src[p]) {
+                    p += 1;
+                }
+                if eq_ignore_case(&src[name_start..p], tag) {
+                    return Some(i);
+                }
+            }
+            i += 1;
+        }
+        None
+    }
+
+    #[test]
+    fn a_closing_tag_is_found_where_the_search_found_it() {
+        const PARTS: [&str; 22] = [
+            "<", "</", "</p", "</P>", "</p>", "</div>", "</DIV ", "</script", "</SCRIPT>", "</style", "</scripty>", "p", "x",
+            ">", " ", "/", "<p>", "<!--", "-->", "</-", "</a:b>", "\u{e9}",
+        ];
+        const TAGS: [&[u8]; 7] = [b"p", b"P", b"div", b"script", b"scripty", b"-", b"a"];
+        let mut seed = 20_261_228_u64;
+        let mut found = 0;
+        for _ in 0..20_000 {
+            let mut doc = String::new();
+            for _ in 0..12 {
+                seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+                doc.push_str(PARTS[usize::try_from((seed >> 33) % 22).unwrap()]);
+            }
+            let src = doc.as_bytes();
+            let closes = Closes::of(src);
+            for start in [0, src.len() / 3, src.len() / 2, src.len()] {
+                for tag in TAGS {
+                    let want = searched_close(src, start, tag);
+                    assert_eq!(closes.matching(start, tag), want, "{doc:?} from {start}, {tag:?}");
+                    found += usize::from(want.is_some());
+                }
+                assert_eq!(first_from(&closes.script, start), index_of_pos(src, start, b"</script"), "{doc:?}");
+                assert_eq!(first_from(&closes.style, start), index_of_pos(src, start, b"</style"), "{doc:?}");
+            }
+        }
+        assert!(found > 50_000, "the random documents close too few tags to compare: {found}");
     }
 
     #[test]
