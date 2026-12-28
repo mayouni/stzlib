@@ -37,6 +37,11 @@ pub fn v3() -> bool {
     *V3.get_or_init(|| has_v3() && std::env::var_os("STZ_NEURAL_CPU").is_none_or(|v| v != "v2"))
 }
 
+/// The copy that runs, in the spelling `STZ_NEURAL_CPU` takes.
+pub fn name() -> &'static str {
+    if v3() { "v3" } else { "v2" }
+}
+
 /// # Safety
 /// ggml-cpu.h's: a graph built by this library's ggml.
 pub unsafe fn ggml_graph_plan(cgraph: *const GgmlCgraph, n_threads: c_int, threadpool: *mut GgmlThreadpool) -> GgmlCplan {

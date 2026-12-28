@@ -408,3 +408,23 @@ from 222570dd1):
 stz_http was tested as c698f2de..., and the stz_reactor of the HTTP/2 section is named as be4bf93e...: both were built
 outside such a folder, and differ from the shared build's bytes in the source paths of C asserts, as the four above did.
 stz_stats is stzlib-math's (f1d871ae3), and stz_voice is a rebuild of the Zig (41abe7499).
+
+## The level has a name: SUBSTRATE-CPULEVEL-RECORD-01 (2026-12-28)
+
+Asked by the substrate compass through Central: the two levels round differently, so one model and one prompt can answer
+differently on two processors, and no record said which level answered. **`stzengineneuralcpulevel()`** answers "v3" or
+"v2", the spelling STZ_NEURAL_CPU takes: a record that holds "v2" is repeated anywhere with STZ_NEURAL_CPU=v2. A record of
+"v3" is repeated on any processor that has it; on one that has not, it cannot be.
+
+- The name is this library's own, after the table's 204 (PORTING.md section 5). The Zig library and the stz_neural staged
+  from 5a6884771 do not have it: a caller asks whether it is registered before it calls.
+- It says how graphs are computed on the processor. An answer computed on the GPU is not covered by it.
+- Asking settles the level for the process, as the first graph does.
+- The record is stzlib-security's: `model.call`. The engine's own `model.run` record (neural/src/ledger.rs) could carry
+  the level too, for a call that passes no door; its text is that desk's to choose.
+
+**Checked**, sha256 d3e0aa939bb928407cdc7107f9f2a2915fc065cbe7f40f96d20aa750204ae8e5: neural_cpulevel 9 of 9, a new guard;
+neural_guard with the heavy scene 1,338 of 1,338 at v3 and at v2, its count of names revised (part A0, revision 3) to allow
+the Rust library's own; the seam gate, 204 names in place and one after. One sentence embedded twice at each level gave
+-0.092033 at v3 and -0.091820 at v2 as its first number, the same both times, with the right name beside it.
+These bytes replace 931e4bed... in the list above, for the next build of stz_neural.

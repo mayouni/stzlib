@@ -9,6 +9,9 @@
 # Each case is a child process, because a process settles its level once. The expected values are read from the text
 # above: STZ_NEURAL_CPU=v2 answers "v2" on every machine; anything else answers what the processor gives, "v2" or "v3".
 #
+# REVISION 2 (2026-12-28). Revision 1 lacked the declaration that lets it start its children, and wrote a comparison's
+# answer as 1 where Haro writes true. Both are this file's own text; no value expected of the library changed.
+#
 # RUN, from this folder:   STZ_NEURAL_DLL=<library under test> haro neural_cpulevel.haro
 # The exit code is the number of assertions that failed or did not run.
 
@@ -34,7 +37,11 @@ if Len(sysargv) >= 3
 			tA = stzengineneuralcpulevel()
 			SysSet("STZ_NEURAL_CPU", "v2")
 			nSum = stzengineneuralcomputesmoke()
-			? "ANSWER " + String(tA = stzengineneuralcpulevel()) + " " + String(nSum)
+			tSame = "moved"
+			if tA = stzengineneuralcpulevel()
+				tSame = "same"
+			end
+			? "ANSWER " + tSame + " " + String(nSum)
 		elseif tCase = "extra"
 			? "ANSWER " + stzengineneuralcpulevel(1)
 		end
@@ -46,6 +53,9 @@ if Len(sysargv) >= 3
 end
 
 # ---- the guard ----
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one child case of a part of the neural guard" + $tQ)
 $nPass = 0
 $nFail = 0
 ? "neural cpu level guard -- library: " + $tDll
@@ -86,7 +96,7 @@ Chk("STZ_NEURAL_CPU=v2: v2", Child("level", "v2"), "ANSWER v2")
 Chk("  and again", Child("twice", "v2"), "ANSWER v2 v2")
 Chk("STZ_NEURAL_CPU=v3 cannot give more than the processor has", Child("level", "v3"), tOwn)
 Chk("another word is not v2", Child("level", "V2"), tOwn)
-Chk("settled once: the variable changed later moves nothing, and a graph computes", Child("around", ""), "ANSWER 1 1")
+Chk("settled once: the variable changed later moves nothing, and a graph computes", Child("around", ""), "ANSWER same 1")
 tRef = Child("extra", "")
 Chk("an argument is refused", Left(tRef, 8), "REFUSED ")
 Chk("  by the native's own name", Yes(SubStr(Lower(tRef), "stzengineneuralcpulevel") > 0 and SubStr(tRef, "(R3)") = 0), "yes")
