@@ -1,0 +1,84 @@
+# ROW 6'S PICTURE -- MATH-BRANCH-CUT-01: the complex plane with its branch cut drawn.
+#
+# FROZEN BEFORE THE FIGURE CODE IT JUDGES. The policy is written in stzComplex's
+# header and held by complex_cut_narrated.haro: log and the square root cut along
+# the negative real axis. The figure draws that cut when it is asked with
+# [ "cut", 1 ]: a heavy line from the frame's left edge to 0 along the real axis,
+# named, with the points' notes kept clear of it.
+#
+# The picture written beside this guard, complex_cut.png, puts two points just
+# above and just below the cut and names each with its logarithm, computed by
+# stzComplex in the engine: the imaginary parts differ by almost 2 pi, which is the
+# cut seen. A person looks at it; the checks below hold its geometry.
+#
+#   cd libraries/stzlib/base/test/math
+#   haro complex_plane_cut_narrated.haro          (STZ_ENGINE_DIR names the engine root)
+load "../../stzBase.ring"
+
+$nPass = 0
+$nFail = 0
+
+vfZ = new stzComplex(-2.0f, 0.4f).Logarithm()
+vfW = new stzComplex(-2.0f, -0.4f).Logarithm()
+tZ = "z: log z = " + _FfNum(vfZ[1], 2) + " + " + _FfNum(vfZ[2], 2) + "i"
+tW = "w: log w = " + _FfNum(vfW[1], 2) + " - " + _FfNum(-vfW[2], 2) + "i"
+oFig = StzMathFigureQ("complexplane", [ [ "points", [ [ -2, 0.4, tZ ], [ -2, -0.4, tW ] ] ], [ "cut", 1 ], [ "range", [ 3 ] ],
+	[ "label", "The cut of log: just above it and just below it, the logarithms differ by almost 2 pi i" ] ])
+oDg = oFig.Diagram()
+oS = oDg.Substance()
+
+? "-- 1. THE CUT IS DECLARED WHERE THE POLICY PUTS IT"
+chk("the figure declares the cut", StzIsTrue(oS.HasObject("cut")))
+chk("it starts at the frame's left edge", _Near(oS.DataOf("cut", "x0"), oS.DataOf("fr", "x0"), 0.000001f))
+chk("and ends at 0: the frame's centre", _Near(oS.DataOf("cut", "x1"), oS.DataOf("fr", "cx"), 0.000001f))
+chk("both ends on the real axis", _Near(oS.DataOf("cut", "y0"), oS.DataOf("fr", "cy"), 0.000001f) and _Near(oS.DataOf("cut", "y1"), oS.DataOf("fr", "cy"), 0.000001f))
+chk("it is named for what it is", StkFindFirst("cut", oS.LabelOf("cut")) > 0)
+chk("the figure says so in its reason", StkFindFirst("branch cut", oFig.Why()) > 0)
+
+? "-- 2. THE CUT IS DRAWN, AND THE NOTES KEEP CLEAR OF IT"
+vxLine = oDg.ShapeOf("cut.icon")
+chk("the cut is drawn as a shape of its own", Len(vxLine) > 0)
+oRep = StzCheckPictures([ [ "complex/cut", oDg ] ])
+chk("the picture raises no finding: the notes clear the cut and its name  [" + String(oRep.NumberOfFindings()) + "]", oRep.NumberOfFindings() = 0)
+tPng = oDg.ToPNG("complex_cut.png")
+chk("the picture is written: complex_cut.png, " + String(Len(tPng)) + " bytes", Len(tPng) > 1000 and FExists("complex_cut.png"))
+
+? "-- 3. THE TWO SIDES OF THE CUT, IN THE NAMES"
+chk("z = -2 + 0.4i, just above the cut: its log's imaginary part is near +pi (2.94)", _Near(vfZ[2], 2.9441970937399127f, 0.000000000001f))
+chk("w = -2 - 0.4i, just below it: near -pi (-2.94); the jump across is 5.89, almost 2 pi", _Near(vfW[2], -2.9441970937399127f, 0.000000000001f) and _Near(vfZ[2] - vfW[2], 5.888394187479825f, 0.000000000001f))
+
+? "-- 4. WITHOUT THE ASK, NO CUT; A WRONG ASK IS REFUSED"
+oPlain = StzMathFigureQ("complexplane", [ [ "points", [ [ 1, 1 ] ] ] ])
+chk("NEGATIVE: a plane not asked for its cut draws none", not StzIsTrue(oPlain.Diagram().Substance().HasObject("cut")))
+tMsg = ""
+try
+	StzMathFigureQ("complexplane", [ [ "points", [ [ 1, 1 ] ] ], [ "cut", "yes" ] ])
+catch oErr
+	tMsg = oErr.Message()
+end
+chk("a cut asked with a text is refused by name", StkFindFirst(":cut is TRUE or FALSE", tMsg) > 0)
+
+? "=============================================================="
+? " " + String($nPass) + " ok, " + String($nFail) + " failed"
+? "=============================================================="
+if $nFail > 0
+	Shutdown(1)
+end
+
+func chk(tLabel, bCond)
+	if bCond
+		$nPass++
+		? "   ok   " + tLabel
+	else
+		$nFail++
+		? "  FAIL  " + tLabel
+	end
+end
+
+func _Near(pnA, pnB, pnTol)
+	fD = Float(pnA) - Float(pnB)
+	if fD < 0.0f
+		fD = -fD
+	end
+	return fD <= Float(pnTol)
+end
