@@ -62,6 +62,7 @@ func StzComplexPlaneDomain
 	oO.AddType("Ray")
 	oO.AddType("Arc")
 	oO.AddType("Unit")
+	oO.AddType("Cut")
 	oO.AddConstructor("Note", [ "Point" ])
 	oO.AddConstructor("Ray", [ "Point" ])
 	oO.AddConstructor("Arc", [ "Point" ])
@@ -91,7 +92,7 @@ end
 #---------------------------------------------------------------------#
 
 func StzComplexPlaneFigureKeys
-	return [ "points", "roots", "unit", "show", "label", "range" ]
+	return [ "points", "roots", "unit", "show", "label", "range", "cut" ]
 end
 func StzComplexPlaneFigureFrom(pxSpec)
 	return StzComplexPlaneFigureFromXT("", pxSpec)
@@ -211,6 +212,20 @@ func StzComplexPlaneFigureFromXT(poFont, pxSpec)
 		oS.SetData("unit", "r", nK)
 	end
 
+	# the branch cut of log and the square root: the negative real axis, from the frame's left edge to 0
+	oS.SetData("fr", "cut", 0)
+	if xD[:cut]
+		oS.SetData("fr", "cut", 1)
+		tCut = "the cut of log and the square root"
+		oS.Declare("Cut", "cut")
+		oS.Label("cut", tCut)
+		oS.SetData("cut", "x0", nL)  oS.SetData("cut", "y0", nCy)
+		oS.SetData("cut", "x1", nCx)  oS.SetData("cut", "y1", nCy)
+		# its name stands above its left end, inside the frame
+		oS.SetData("cut", "lx", nL + 8.0f + Float(_FfTextWidth(poFont, tCut, StzComplexPlaneFigureTypeSize())) / 2.0f)
+		oS.SetData("cut", "ly", nCy - 13.0f)
+	end
+
 	# the points and their notes; a root is hollow, a given point filled
 	for i = 1 to Len(vP)
 		xRe = vP[i][1]
@@ -299,6 +314,7 @@ func StzComplexPlaneFigureWhy(poSubstance)
 			StzTextOf(poSubstance.DataOf("fr", "degree"))
 	end
 	if poSubstance.DataOf("fr", "unit") = 1  tC += ", the unit circle"  end
+	if poSubstance.DataOf("fr", "cut") = 1  tC += ", the branch cut of log and the square root along the negative real axis"  end
 	return tC
 end
 #-- the declaration, read and refused by name -------------------------
@@ -311,14 +327,14 @@ func _CpDeclaration(pxSpec)
 	for i = 1 to Len(pxSpec)
 		xE = pxSpec[i]
 		if not IsList(xE) or Len(xE) != 2 or not IsString(xE[1])
-			StzRaise("StzComplexPlaneFigure: entry " + i + " of the declaration is not a key and a value.")
+			StzRaise("StzComplexPlaneFigure: entry " + String(i) + " of the declaration is not a key and a value.")
 		end
 		if not _FfIn(vtKeys, StzLower(xE[1]))
 			StzRaise("StzComplexPlaneFigure: ':" + xE[1] + "' is not a key of a complex plane -- " +
 				"the keys are " + @@(vtKeys) + ".")
 		end
 	end
-	vD = [ [:points, []], [:roots, []], [:unit, false], [:show, []], [:label, ""], [:range, []] ]
+	vD = [ [:points, []], [:roots, []], [:unit, false], [:show, []], [:label, ""], [:range, []], [:cut, false] ]
 	vP = _FfGet(pxSpec, "points", [])
 	if not IsList(vP)
 		StzRaise("StzComplexPlaneFigure: :points is a list of [ re, im ] or [ re, im, name ].")
@@ -363,6 +379,12 @@ func _CpDeclaration(pxSpec)
 		StzRaise("StzComplexPlaneFigure: :unit is TRUE or FALSE.")
 	end
 	vD[:unit] = (xU != 0)
+	# THE BRANCH CUT (MATH-BRANCH-CUT-01): log and the square root cut along the negative real axis
+	xCut = _FfGet(pxSpec, "cut", 0)
+	if not IsNumber(xCut)
+		StzRaise("StzComplexPlaneFigure: :cut is TRUE or FALSE.")
+	end
+	vD[:cut] = (xCut != 0)
 	vSh = _FfGet(pxSpec, "show", [])
 	if IsList(vSh) and Len(vSh) > 0
 		if Len(vSh) != 2 or not IsNumber(vSh[1]) or not IsNumber(vSh[2])
@@ -370,12 +392,14 @@ func _CpDeclaration(pxSpec)
 		end
 		vD[:show] = [ vSh[1], vSh[2] ]
 	end
-	nR = _FfGet(pxSpec, "range", "")
-	if IsNumber(nR)
-		if nR <= 0
+	xRange = _FfGet(pxSpec, "range", "")
+	if IsNumber(xRange)
+		if xRange <= 0
 			StzRaise("StzComplexPlaneFigure: :range is the half-width of the window, a positive number.")
 		end
-		vD[:range] = [ nR ]
+		vD[:range] = [ xRange ]
+	elseif not (IsString(xRange) and xRange = "")
+		StzRaise("StzComplexPlaneFigure: :range is the half-width of the window, a positive number.")
 	end
 	tL = _FfGet(pxSpec, "label", "")
 	if not IsString(tL)
@@ -443,6 +467,16 @@ func StzComplexPlaneStyle
 		[ :ensure, "disjoint", [ "n.text", "f.text", 6 ] ] ])
 	oO.ForAll("Note n; Unit u", [
 		[ :ensure, "disjoint", [ "n.text", "u.icon", 3 ] ] ])
+	# THE CUT: a heavy line in the colour of a warning, its name above it, the points over it and the notes clear
+	oO.ForAll("Cut c", [
+		[ :shape, "c.icon", :line, [ [:x1, "c.x0"], [:y1, "c.y0"], [:x2, "c.x1"], [:y2, "c.y1"],
+		                             [:stroke, "danger"], [:strokeWidth, 3.5] ] ],
+		[ :shape, "c.text", :text, [ [:cx, "c.lx"], [:cy, "c.ly"], [:size, nT], [:fill, "danger"] ] ] ])
+	oO.ForAll("Cut c; Point p", [
+		[ :layer, "p.icon", :above, "c.icon" ] ])
+	oO.ForAll("Note n; Cut c", [
+		[ :ensure, "disjoint", [ "n.text", "c.icon", 4 ] ],
+		[ :ensure, "disjoint", [ "n.text", "c.text", 4 ] ] ])
 	# THE SHOWN POINT: its ray with |z| written beside it, its argument
 	# arc with arg z written past it
 	oO.ForAllWhere("Ray r; Point p", "r := Ray(p)", [

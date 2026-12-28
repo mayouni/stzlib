@@ -13,6 +13,10 @@
 #
 #   cd libraries/stzlib/base/test/math
 #   haro complex_plane_cut_narrated.haro          (STZ_ENGINE_DIR names the engine root)
+#
+# REVISION 2026-12-28, stated: the window was asked as [ "range", [ 3 ] ]; :range is a number, so it is
+# [ "range", 3 ] -- the figure now refuses a list there by name, where the converter left a letter error. And the
+# points' names read "log z is ... for z", since the figure writes a named point as "name = value".
 load "../../stzBase.ring"
 
 $nPass = 0
@@ -20,9 +24,9 @@ $nFail = 0
 
 vfZ = new stzComplex(-2.0f, 0.4f).Logarithm()
 vfW = new stzComplex(-2.0f, -0.4f).Logarithm()
-tZ = "z: log z = " + _FfNum(vfZ[1], 2) + " + " + _FfNum(vfZ[2], 2) + "i"
-tW = "w: log w = " + _FfNum(vfW[1], 2) + " - " + _FfNum(-vfW[2], 2) + "i"
-oFig = StzMathFigureQ("complexplane", [ [ "points", [ [ -2, 0.4, tZ ], [ -2, -0.4, tW ] ] ], [ "cut", 1 ], [ "range", [ 3 ] ],
+tZ = "log z is " + _FfNum(vfZ[1], 2) + " + " + _FfNum(vfZ[2], 2) + "i for z"
+tW = "log w is " + _FfNum(vfW[1], 2) + " - " + _FfNum(-vfW[2], 2) + "i for w"
+oFig = StzMathFigureQ("complexplane", [ [ "points", [ [ -2, 0.4, tZ ], [ -2, -0.4, tW ] ] ], [ "cut", 1 ], [ "range", 3 ],
 	[ "label", "The cut of log: just above it and just below it, the logarithms differ by almost 2 pi i" ] ])
 oDg = oFig.Diagram()
 oS = oDg.Substance()
