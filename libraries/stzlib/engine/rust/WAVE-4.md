@@ -597,3 +597,8 @@ Guards on the staging folder, run by this desk, haro v0.97.2, all green: string 
 1,262, list 462, http 283 with the staged stz_testsrv, bytes 173, html 145, yielder 132, display 116, csv 105, stringart 82,
 testsrv 74, polyglot 50, memory_refusals 58 on both string libraries, polyglot_time 7; neural 1,338, heavy scene included,
 and neural_arithmetic 18.
+
+**When they ran.** The light guards ran on 2026-12-29 at 13:37 and 13:38, before the copy of 13:57:45. This desk's
+neural_guard and neural_arithmetic ran at 16:39 to 16:42, after it. Before the copy, stz_neural had on the staging folder
+the Haro desk's own run (neural_guard 1,319 passed, 0 failed, 19 not run; neural_arithmetic 18), and here 1,338 of 1,338 on
+the same bytes in this desk's build. The Principal has since been asked in the Haro desk's chat, and answered "Keep them".
