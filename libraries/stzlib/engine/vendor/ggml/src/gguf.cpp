@@ -458,6 +458,7 @@ bool gguf_read_emplace_helper(const struct gguf_reader & gr, std::vector<struct 
             GGML_LOG_ERROR("%s: encountered length_error while reading value for key '%s'\n", __func__, key.c_str());
             return false;
         } catch (std::bad_alloc &) {
+                stz_ggml_alloc_failed(); // SOFTANZA PATCH (NEURAL-NOMEMORY-01)
             GGML_LOG_ERROR("%s: encountered bad_alloc error while reading value for key '%s'\n", __func__, key.c_str());
             return false;
         }
@@ -472,8 +473,7 @@ bool gguf_read_emplace_helper(const struct gguf_reader & gr, std::vector<struct 
     return true;
 }
 
-static struct gguf_context * gguf_init_from_reader(const struct gguf_reader & gr, struct gguf_init_params params) {
-    struct gguf_context * ctx = new gguf_context;
+static struct gguf_context * gguf_init_from_reader(const struct gguf_reader & gr, struct gguf_init_params params, struct gguf_context * ctx) {
 
     bool ok = true;
 
@@ -580,6 +580,7 @@ static struct gguf_context * gguf_init_from_reader(const struct gguf_reader & gr
                 GGML_LOG_ERROR("%s: encountered length_error while reading key %" PRIi64 "\n", __func__, i);
                 ok = false;
             } catch (std::bad_alloc &) {
+                stz_ggml_alloc_failed(); // SOFTANZA PATCH (NEURAL-NOMEMORY-01)
                 GGML_LOG_ERROR("%s: encountered bad_alloc error while reading key %" PRIi64 "\n", __func__, i);
                 ok = false;
             }
@@ -666,6 +667,7 @@ static struct gguf_context * gguf_init_from_reader(const struct gguf_reader & gr
                 GGML_LOG_ERROR("%s: encountered length_error while reading tensor name %" PRIi64 "\n", __func__, i);
                 ok = false;
             } catch (std::bad_alloc &) {
+                stz_ggml_alloc_failed(); // SOFTANZA PATCH (NEURAL-NOMEMORY-01)
                 GGML_LOG_ERROR("%s: encountered bad_alloc error while reading tensor name %" PRIi64 "\n", __func__, i);
                 ok = false;
             }
@@ -944,6 +946,20 @@ static struct gguf_context * gguf_init_from_reader(const struct gguf_reader & gr
     }
 
     return ctx;
+}
+
+// SOFTANZA PATCH (NEURAL-NOMEMORY-01): std::bad_alloc must not leave this file: its callers are C and Rust, which
+// cannot catch it. The one above (the same name, so ggml's messages keep it) frees ctx before every nullptr it answers, and makes the ggml context after its last throw.
+static struct gguf_context * gguf_init_from_reader(const struct gguf_reader & gr, struct gguf_init_params params) {
+    struct gguf_context * ctx = nullptr;
+    try {
+        ctx = new gguf_context;
+        return gguf_init_from_reader(gr, params, ctx);
+    } catch (const std::bad_alloc &) {
+        stz_ggml_alloc_failed();
+        gguf_free(ctx);
+        return nullptr;
+    }
 }
 
 struct gguf_context * gguf_init_from_callback(gguf_reader_callback_t callback, void * userdata, size_t max_chunk_read, uint64_t max_expected_size, struct gguf_init_params params) {

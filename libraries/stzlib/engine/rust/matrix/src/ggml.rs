@@ -235,7 +235,9 @@ fn compute(ctx: *mut g::GgmlContext, tx: *mut g::GgmlTensor, ty: *mut g::GgmlTen
         plan.work_data = work.as_mut_ptr();
     }
     // SAFETY: the plan's work buffer, when it asks for one, is `work`, alive until the call returns.
-    unsafe { g::ggml_graph_compute(graph, &raw mut plan) };
+    if unsafe { g::ggml_graph_compute(graph, &raw mut plan) } != g::GGML_STATUS_SUCCESS {
+        return 0;
+    }
     // SAFETY: r is the m x n F32 result, contiguous, computed in ctx.
     let rd = unsafe { std::slice::from_raw_parts((*r).data.cast::<f32>().cast_const(), mn) };
     let mut d = res.lock();

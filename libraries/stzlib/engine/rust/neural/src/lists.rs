@@ -8,7 +8,8 @@
 //! into the host's C callbacks.
 
 use std::ffi::{c_int, c_void};
-use stz_seam::{Answer, Args, HostApi, Refusal, RppVal, TAG_LIST, call, host};
+use crate::memory::call;
+use stz_seam::{Answer, Args, HostApi, Refusal, RppVal, TAG_LIST, host};
 
 /// One item of a list answer.
 pub enum Item {

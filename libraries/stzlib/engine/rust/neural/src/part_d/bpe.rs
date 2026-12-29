@@ -104,6 +104,11 @@ fn read_vocab(st: &mut GenState, f: &GgufFile) -> bool {
     if n == 0 || n > usize::try_from(i32::MAX).expect("i32's largest fits a usize") {
         return false;
     }
+    // each token is kept twice (the list, and the map), each merge once
+    let merges = f.arr_n(f.find(c"tokenizer.ggml.merges"), T_STR).unwrap_or(0);
+    if !crate::memory::room_for_words(n.saturating_mul(2).saturating_add(merges)) {
+        return false;
+    }
     st.n_vocab = n;
     st.tok_map.clear();
     st.merge_map.clear();

@@ -109,7 +109,9 @@ pub fn neural_compute_smoke() -> i32 {
         plan.work_data = work.as_mut_ptr();
     }
     // SAFETY: the plan's work buffer, when it asks for one, is `work`, alive until the call returns.
-    unsafe { g::ggml_graph_compute(graph, &raw mut plan) };
+    if !unsafe { crate::ggml_mem::compute(graph, &mut plan) } {
+        return 0;
+    }
     // SAFETY: c is a 3-element f32 tensor computed in the pool.
     let c0 = unsafe { *(*c).data.cast::<f32>() };
     i32::from(c0 > 10.9 && c0 < 11.1)

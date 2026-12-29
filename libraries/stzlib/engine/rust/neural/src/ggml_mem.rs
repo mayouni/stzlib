@@ -43,6 +43,17 @@ pub fn zeroed<T: ZeroBytes>(n: usize) -> Option<Vec<T>> {
     Some(unsafe { Vec::from_raw_parts(p, n, n) })
 }
 
+/// Computes a planned graph; false when it did not compute (its answer is then not to be read). The library's reserve of
+/// memory is lent for the time of it: ggml starts its threads here, with its own allocator.
+///
+/// # Safety
+/// `graph` is a graph of a live context, and `plan` its plan, with a work buffer of the plan's size alive for the call.
+#[must_use]
+pub unsafe fn compute(graph: *mut g::GgmlCgraph, plan: &mut g::GgmlCplan) -> bool {
+    // SAFETY: as this function's contract says.
+    crate::memory::lend(|| unsafe { g::ggml_graph_compute(graph, plan) }) == g::GGML_STATUS_SUCCESS
+}
+
 /// A ggml context and the memory it holds its objects in.
 pub struct Pool {
     /// the context, by address (a raw pointer is not Send, and a pool may sit in a static Mutex)

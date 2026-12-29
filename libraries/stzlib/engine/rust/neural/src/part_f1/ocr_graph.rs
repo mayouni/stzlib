@@ -1432,7 +1432,7 @@ fn run_feeds(m: &Model, feeds: &[Feed], n_threads: c_int) -> R<Output> {
         return Err(OOM);
     }
     // SAFETY: the allocator and the graph, both live.
-    if !unsafe { g::ggml_gallocr_alloc_graph(galloc.0, graph) } {
+    if !crate::memory::lend(|| unsafe { g::ggml_gallocr_alloc_graph(galloc.0, graph) }) {
         set_error(b"the graph's buffers could not be allocated");
         return Err(OOM);
     }
@@ -1464,7 +1464,7 @@ fn run_feeds(m: &Model, feeds: &[Feed], n_threads: c_int) -> R<Output> {
         plan.work_data = work.as_mut_ptr();
     }
     // SAFETY: the graph, allocated; the plan's work buffer, when it asks for one, is `work`, alive until the call returns.
-    let st = unsafe { g::ggml_graph_compute(graph, &raw mut plan) };
+    let st = crate::memory::lend(|| unsafe { g::ggml_graph_compute(graph, &raw mut plan) });
     if st != g::GGML_STATUS_SUCCESS {
         set_error(&txt!("the graph did not compute (status ", st, ")"));
         return fail("ComputeFailed");

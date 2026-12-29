@@ -218,6 +218,8 @@ unsafe extern "C" {
     pub fn ggml_get_mem_size(ctx: *const GgmlContext) -> usize;
     pub fn ggml_get_mem_buffer(ctx: *const GgmlContext) -> *mut c_void;
     pub fn ggml_tensor_overhead() -> usize;
+    /// how many of ggml's requests found no memory since the process began (our patch, NEURAL-NOMEMORY-01)
+    pub safe fn stz_ggml_alloc_failures() -> c_int;
     pub fn ggml_graph_overhead_custom(size: usize, grads: bool) -> usize;
     pub fn ggml_version() -> *const c_char;
     pub fn ggml_type_name(type_: ggml_type) -> *const c_char;

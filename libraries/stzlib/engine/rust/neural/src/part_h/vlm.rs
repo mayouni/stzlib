@@ -541,7 +541,7 @@ pub fn encode(p: &Projector, input: &[f32], n_threads: c_int, out: &mut [f32]) -
 unsafe fn compute_into(graph: *mut g::GgmlCgraph, galloc: g::ggml_gallocr_t, n_threads: c_int, x: *mut g::GgmlTensor, out: &mut [f32]) -> R<()> {
     // SAFETY: as this function's contract says; the work buffer, when the plan asks for one, lives until compute returns.
     unsafe {
-        if !g::ggml_gallocr_alloc_graph(galloc, graph) {
+        if !crate::memory::lend(|| g::ggml_gallocr_alloc_graph(galloc, graph)) {
             return Err("OutOfMemory");
         }
         let mut plan = g::ggml_graph_plan(graph, n_threads, std::ptr::null_mut());
@@ -549,7 +549,7 @@ unsafe fn compute_into(graph: *mut g::GgmlCgraph, galloc: g::ggml_gallocr_t, n_t
         if plan.work_size > 0 {
             plan.work_data = work.as_mut_ptr();
         }
-        if g::ggml_graph_compute(graph, &raw mut plan) != g::GGML_STATUS_SUCCESS {
+        if !crate::ggml_mem::compute(graph, &mut plan) {
             return Err("ComputeFailed");
         }
         out.copy_from_slice(std::slice::from_raw_parts((*x).data.cast::<f32>().cast_const(), out.len()));

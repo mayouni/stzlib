@@ -581,7 +581,7 @@ thirteen changed, on haro v0.97.2:
   and 3), as on the Zig. Two were repeated. decode_cache compares two speeds and failed that check on a machine at 100 %,
   then passed. prefix_cache ended abruptly when three programs shared a 9 GB cap, then passed 24 of 24 three times alone.
 
-**NEURAL-NOMEMORY-01, open.** That abrupt end is ggml's own `GGML_ASSERT(ctx->mem_buffer != NULL)`: when Windows gives no
+**NEURAL-NOMEMORY-01** (repaired the same day, in the last section). That abrupt end is ggml's own `GGML_ASSERT(ctx->mem_buffer != NULL)`: when Windows gives no
 memory for a run's working space, the program ends, and no `try` catches it. The code is vendored and the Zig library
 compiles the same, so it is not new with these files. It is to be a refusal, as in the ten.
 
@@ -602,3 +602,48 @@ and neural_arithmetic 18.
 neural_guard and neural_arithmetic ran at 16:39 to 16:42, after it. Before the copy, stz_neural had on the staging folder
 the Haro desk's own run (neural_guard 1,319 passed, 0 failed, 19 not run; neural_arithmetic 18), and here 1,338 of 1,338 on
 the same bytes in this desk's build. The Principal has since been asked in the Haro desk's chat, and answered "Keep them".
+
+## No memory is a refusal, not the end of the program (2026-12-29, NEURAL-NOMEMORY-01)
+
+The Principal's "Yes, repair it", 2026-12-29. A program that asked stz_neural for more than the machine could give was
+ended, and no `try` catches that. The program now meets an error it can catch, `stzengineneuralgenerate: there is not
+enough memory for this call`, and the same question gets its right answer once memory is free again.
+
+**What was measured on the shared stz_neural (978ae952...).** The same small program under a memory limit, 315 limits from
+16 to 330 MB. Writing a text: 180 runs ended, 85 answered an empty text without a word, 48 answered. Making a text's
+vector: 58 ended and 47 answered 0. So the quiet wrong answers were half as many as the ends, and are refused too.
+
+**What was repaired.**
+
+- In the vendored ggml, five files, described in its NOTICE: a request without memory is answered as a failure and
+  counted, where an assertion ended the process or a C++ error reached Rust.
+- In stz_neural, src/memory.rs: 16 MB are kept in reserve, from which small requests are served when the system has nothing
+  left, so the work goes on to a request that can fail. Every native runs through one door, which refuses the call when any
+  request failed during it. Five calls did not read ggml's own answer "the computation failed"; they do now.
+- In stz_matrix, the product through ggml answers 0, as for its other failures, where it would have read a result that was
+  not computed.
+
+**The guard**, guard/neural_nomemory.haro: 87 assertions over seven kinds of work (text, vector, words and picture for
+search, a page of text, a picture for reading, speech), each with less and less memory. A refused call is asked again in
+the same process with the memory given back, and must give the right answer. The repaired library passes 87 of 87. Of
+the 81 assertions put to the library shared today, 52 fail.
+
+**What it does not cover.** Below about 20 MB haro itself cannot start or load a library of this size: that is not in
+this library's hands. A table built of small pieces asks for its room first; memory another program takes in between can
+still end the program. The Zig library gets the part in ggml only.
+
+**Checks on the final bytes, by this desk.** neural_guard 1,338 of 1,338, heavy scene included; neural_arithmetic 18;
+matrix_guard 471; unit tests 111 in neural and 4 in matrix. The 26 programs that load a model give the results they gave on
+the shared library, apart from numbers such as times; the same two fail (2 and 3), as on the Zig. Speed, old and new in
+turns: no difference beyond the spread of the runs, for a text of 60 tokens and for 300 vectors.
+
+| library | SHA-256 | replaces in the shared engine |
+|---|---|---|
+| stz_neural.dll | a3448727a3ff5e717ca7d8d31c5c2639deb301c24a85242cb151899c83798f5e | 978ae952... |
+| stz_matrix.dll | 1ed08f2846808e5136204901f09fe357ce75f002ba2e27131af6641ca8ec974e | 24a58cce... |
+
+One of the 26, neural_semantic_gpu_seam, measures the processor against the graphics card and prints one of two verdicts by
+how busy the machine is; all its checks pass on both. The six programs on matrices, smoothing and the estimator agree too.
+
+stz_matrix also carries the hypot repair that waited for its next build (ZMATH-HYPOT-01), and offers the same calls as the
+shared one. What is left is to stage the two, run the guards there, and copy them under SHARE-TERMS-01.
