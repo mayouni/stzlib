@@ -1095,10 +1095,10 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "math/stzCodedTableFigure.haro"
     load "math/stzMathFigure.haro"
     load "math/stzMathMotion.ring"
-    load "math/stzMathStories.ring"
+    load "math/stzMathStories.haro"
     load "math/stzMathClaim.ring"
     load "math/stzTukey.ring"
-    load "math/stzTukeyStory.ring"
+    load "math/stzTukeyStory.haro"
 
     # refine/ -- REFINEMENT PROGRAMMING (R6): stzPolyCode comes home --
     # code carries typed refinement points; a change is a typed proposal
