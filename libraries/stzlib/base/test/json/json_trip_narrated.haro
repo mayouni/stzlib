@@ -1,0 +1,64 @@
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# What ListToJson writes is JSON, and reads back equal: every digit of a number, and any name.
+# Values are compared by String(), since @@() rounds the numbers it shows.
+
+func Same(pxA, pxB)
+	if IsList(pxA) != IsList(pxB)
+		return false
+	end
+	if not IsList(pxA)
+		return IsString(pxA) = IsString(pxB) and String(pxA) = String(pxB)
+	end
+	if Len(pxA) != Len(pxB)
+		return false
+	end
+	for i = 1 to Len(pxA)
+		if not Same(pxA[i], pxB[i])
+			return false
+		end
+	end
+	return true
+end
+
+# Through both writers and both readers of the library.
+func Trips(pvList)
+	tShort = ListToJson(pvList)
+	tLong = ListToJsonXT(pvList)
+	return Same(pvList, StzJsonToList(tShort)) and Same(pvList, StzJsonToList(tLong)) and Same(pvList, JsonToList(tShort)) and Same(pvList, JsonToList(tLong))
+end
+
+Scenario("A number keeps all its digits")
+	vNumbers = [ 0, 7, -12, 3.5, 3.14159, 0.001, -0.25, 1234567.891, 0.1 ]
+	for i = 1 to Len(vNumbers)
+		Then(String(vNumbers[i]) + " under a name", Trips([ [ "price", vNumbers[i] ], [ "unit", "TND" ] ]), true)
+		Then(String(vNumbers[i]) + " inside a list", Trips([ [ "prices", [ vNumbers[i], 1 ] ] ]), true)
+	end
+	Then("the text is the number in full", ListToJson([ [ "price", 0.001 ], [ "rate", 3.14159 ] ]), '{"price":0.001,"rate":3.14159}')
+	Then("a whole number is written as before", ListToJson([ [ "age", 30 ] ]), '{"age":30}')
+EndScenario()
+
+Scenario("A number JSON has no form for")
+	fHuge = 1.0e300f * 1.0e300f
+	Then("infinity is written null", ListToJson([ [ "x", fHuge ] ]), '{"x":null}')
+	Then("and so is what is not a number", ListToJson([ [ "x", fHuge - fHuge ] ]), '{"x":null}')
+EndScenario()
+
+Scenario("A name with a quote or a backslash")
+	Then("the text is JSON", IsJsonString(ListToJson([ [ 'a"b', 1 ] ])), 1)
+	Then("a quote is escaped", ListToJson([ [ 'a"b', 1 ] ]), '{"a\"b":1}')
+	Then("it comes back equal", Trips([ [ 'a"b', 1 ], [ "c\d", 2 ], [ "e", [ [ 'f"g', 3 ] ] ] ]), true)
+	Then("an ordinary name is written as before", ListToJson([ [ "é t", 1 ] ]), '{"é t":1}')
+EndScenario()
+
+Scenario("stzTable and stzJson")
+	oTable = new stzTable([ [ 'size "in"', "price" ], [ "bolt", 3.14159 ], [ "nut", 0.001 ] ])
+	oBack = new stzTable([ [ "a", "b" ], [ "x", 1 ] ])
+	oBack.FromJson(oTable.ToJSON())
+	Then("a table comes back equal", Same(oTable.Content(), oBack.Content()), true)
+	oBack.FromJson(oTable.ToJsonXT())
+	Then("from the indented text too", Same(oTable.Content(), oBack.Content()), true)
+EndScenario()
+
+Summary()

@@ -795,6 +795,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "file/stzFolder.ring"
 
     load "file/stzJson.ring"
+    load "file/stzJsonText.haro"
     load "file/stzXmlFuncs.ring"
     load "file/stzXml.ring"
     load "file/stzCSV.haro"
