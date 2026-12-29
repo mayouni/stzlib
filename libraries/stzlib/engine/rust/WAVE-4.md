@@ -531,3 +531,15 @@ model ran on it, two at a time: 25 gave the results the Zig gave, but for times 
 them two programs with failures (2 and 3) that the Zig has too. decoder_gemma4 lost one check of 4, its 826-token prompt
 answering nothing: that program alone needs 11.2 GB, and the run was capped at 12 GB. Alone it passed 4 of 4, twice. What is
 left for stz_neural is the Principal's word.
+
+## stz_csv, to stage with the ten (CSVBREAK-STAGE-01, 2026-12-29 01:57)
+
+b281a261b lets a quoted cell run over line breaks. **The staged stz_csv.dll does not have it**, although the staging names
+cdf2e3225, which does: the file was written the day before that commit, and its bytes (b6e9e892...) are what the source of
+5a6884771 gives. A build of d442766c2, the commit the ten are staged from, gives
+
+    a268d0632b8cc667958ad038305818ce729e9ef70ebf642c357d006fdf69d767    301568  stz_csv
+
+Checked on those bytes: csv_guard 105 of 105; 4 unit tests; the same 8 names in the same order as the shared one;
+csv_breaks_narrated.haro 12 of 12, which says NOT RUN on the shared stz_csv; and 17 library programs that name CSV, with
+the library of main, on the shared stz_csv and on this one: that guard is the only one whose result differs.
