@@ -567,3 +567,22 @@ the 26 model programs ran on, and answered: **"Yes, share it"**. The file is
 
 The staging folder already holds the later build of d442766c2 (978ae952...). The ruling does not cover that one: it is asked
 with the other twelve. This desk keeps the approved bytes for the copy, which is the Haro desk's.
+
+## RUST-D07 is in the shared engine, and the thirteen are checked (2026-12-29 13:37)
+
+stz_neural db0ed24c... is in the shared engine since 2026-12-29 04:25:22, the bytes approved: 89 of 97 groups run in Rust.
+
+The thirteen staged from d442766c2 have the sums expected. They ran on a copy of today's shared engine with only these
+thirteen changed, on haro v0.97.2:
+
+- 136 library programs, a quarter of the earlier list and all that name csv, html, polyglot, the yielder and stringart: no
+  result differs from the earlier run of the repaired libraries.
+- The 26 programs that load a model, on stz_neural 978ae952...: the results of db0ed24c..., the same two programs failing (2
+  and 3), as on the Zig. Two were repeated. decode_cache compares two speeds and failed that check on a machine at 100 %,
+  then passed. prefix_cache ended abruptly when three programs shared a 9 GB cap, then passed 24 of 24 three times alone.
+
+**NEURAL-NOMEMORY-01, open.** That abrupt end is ggml's own `GGML_ASSERT(ctx->mem_buffer != NULL)`: when Windows gives no
+memory for a run's working space, the program ends, and no `try` catches it. The code is vendored and the Zig library
+compiles the same, so it is not new with these files. It is to be a refusal, as in the ten.
+
+What is left for the thirteen is the Principal's word (THIRTEEN-SHARE-01). The count stays 89 of 97: all are in Rust already.
