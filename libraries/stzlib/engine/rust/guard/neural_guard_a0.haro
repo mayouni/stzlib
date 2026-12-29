@@ -25,6 +25,11 @@
 # table at stzlib 542e81acc: 204 names. Nothing else changed. A library built before 5811a4434 registers 202 and
 # fails scene A0.0 by these two names; the runs under revision 1 are kept as neural-r2-*.
 #
+# REVISION 3, frozen at its own commit (stzlib-rust, 2026-12-28), before either library ran under it. The Rust library may
+# register names of its own after the table's (PORTING.md section 5), so "the library registers 204 names" now reads: 204,
+# and after them only the names listed in NamesAfterTable(). The next assertion still wants the 204 in their places.
+# Nothing else changed. The name added has its own guard, neural_arithmetic.haro.
+#
 # ASSERTION COUNT: 35 -- 13 for the names, 2 for the record, 12 for the digests, 8 for the input rule.
 
 func PartA0Count
@@ -265,7 +270,7 @@ end
 func SceneA0Names
 	vReg = NeuralRegTable()
 	nReg = Len(vReg)
-	Chk("the library registers 204 names", Len($vNames), 204)
+	Chk("the library registers 204 names, and after them none but the Rust library's own", NamesUnknownAfter(nReg), 0)
 	nOut = 0
 	nGot = Len($vNames)
 	for i = 1 to nReg
@@ -288,6 +293,26 @@ func SceneA0Names
 		end
 		Chk("part " + Upper(vParts[k]) + ": its " + String(vSizes[k]) + " names are registered", nIn, vSizes[k])
 	end
+end
+
+# the names the Rust library registers after the table's, each with a guard of its own
+func NamesAfterTable
+	return ["stzengineneuralarithmetic"]
+end
+
+# how many names after the first nReg are not in NamesAfterTable(); -1 when the library registers fewer than nReg
+func NamesUnknownAfter(nReg)
+	nN = Len($vNames)
+	if nN < nReg
+		return -1
+	end
+	nUnknown = 0
+	for i = nReg + 1 to nN
+		if Find(NamesAfterTable(), $vNames[i]) = 0
+			nUnknown = nUnknown + 1
+		end
+	end
+	return nUnknown
 end
 
 # 1 when the library registered the name, wherever in its list, else 0

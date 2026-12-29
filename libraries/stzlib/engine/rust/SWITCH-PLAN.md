@@ -94,7 +94,12 @@ them. Last, `build.zig` itself and the Zig path in `build_engine.py` (the Haro d
 
 ## What waits on the Principal
 
-- **COMPASS-RUSTMOVE-01 (a), no new Zig in the engine.** Until it is ruled, other desks may add Zig, and each addition
+- **RULED: COMPASS-RUSTMOVE-01 (a), no new Zig in the engine**, by the Principal in the compass chat on 2026-12-28, as the
+  compass relayed it: "yes to no new Zig, share wave 4". What S6 still waits for: the last 12 groups running in Rust in the
+  shared engine, then the week of S5 with no difference open. Nothing is deleted before. A group still on Zig there can be
+  rebuilt from the Zig already on main, as stz_voice is; a change to an engine group is written in Rust from this day.
+  What was said of it before the ruling:
+- COMPASS-RUSTMOVE-01 (a). Until it is ruled, other desks may add Zig, and each addition
   has to be ported before S6 can delete its group: 2,200 lines came into testoor alone since aa2898dda. Deletion
   needs (a) ruled. Class: judgement.
 

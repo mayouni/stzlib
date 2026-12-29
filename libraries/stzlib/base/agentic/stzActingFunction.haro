@@ -1,0 +1,79 @@
+# A FUNCTION THAT ACTS SAYS SO IN CODE -- SECURITY-SLOTGATE-01, stzlib-security, 2026-12-28
+#
+# An agent file may name a function in four places: a skill's `when:`, `does:` and `verify:`, and a proposer's
+# `input:`. Governance, the target gate and the guards stand in front of ONE of them, a `does:` whose skill declares an
+# `effect:`. A function that pays or sends, put in another place by the file's author, or in a `does:` with the effect
+# left out, ran with no gate at all. The file is data; it is not the file's to say whether a function acts.
+#
+#     StzAllowAgentFunctionActing("PayInvoice", "trusted", "wire-money")
+#
+# From then on a file that names PayInvoice is refused at load unless it stands in a `does:` whose skill declares
+# `effect: wire-money`. A function allowed as targeted (StzAllowAgentFunctionTargeted) acts too, so it is refused in the
+# three places that only look; its target already asks for an effect.
+#
+# A function allowed with plain StzAllowAgentFunction is taken to look and not to act: nothing here can tell.
+
+$vStzAgentFnActing = []    # [ function in small letters, governed action ]
+
+# Allows a function agent files may name, at most at a posture, and says which governed action it performs.
+#
+#   tName      the function's name
+#   tPosture   the most trusted posture a file may give it: trusted, external or sandboxed
+#   tAction    the governed action, which the skill's effect: must name
+#   returns    TRUE
+#   warning    raises an error when the action is empty
+#   see        StzAllowAgentFunction, StzAllowAgentFunctionTargeted, StzActingFunctionProblem
+func StzAllowAgentFunctionActing(tName, tPosture, tAction)
+    tA = StzLower(Trim("" + tAction))
+    if tA = ""
+        StzRaise("StzAllowAgentFunctionActing: name the governed action '" + tName + "' performs.")
+    end
+    StzAllowAgentFunction(tName, tPosture)
+    tN = StzLower(Trim("" + tName))
+    vKeep = []
+    for vF in $vStzAgentFnActing
+        if vF[1] != tN
+            Add(vKeep, vF)
+        end
+    end
+    Add(vKeep, [ tN, tA ])
+    $vStzAgentFnActing = vKeep
+    return true
+end
+
+# Returns the governed action a function performs, as code declared it.
+#
+#   tName      the function's name, in any case
+#   returns    a text in small letters; "" for a function code never said acts
+#   see        StzAllowAgentFunctionActing
+func StzAgentFunctionAction(tName)
+    tN = StzLower(Trim("" + tName))
+    for vF in $vStzAgentFnActing
+        if vF[1] = tN
+            return vF[2]
+        end
+    end
+    return ""
+end
+
+# Returns why a function may not stand in a place of an agent file, or "" when it may.
+#
+#   tName      the function's name
+#   tSlot      the place: when, does, verify or input
+#   tEffect    the skill's declared effect; "" for none
+#   returns    a text
+#   note       asked for every ring: clause when a file is loaded
+#   see        StzAllowAgentFunctionActing, stzAgentDeclaration
+func StzActingFunctionProblem(tName, tSlot, tEffect)
+    tA = StzAgentFunctionAction(tName)
+    if tSlot != "does"
+        if tA != "" or StzAgentFunctionIsTargeted(tName)
+            return "'" + tName + "' acts, and '" + tSlot + ":' only looks: no gate stands there. Name it in a skill's does:, with its effect:."
+        end
+        return ""
+    end
+    if tA != "" and StzLower(Trim("" + tEffect)) != tA
+        return "'" + tName + "' performs the governed action '" + tA + "', and this skill does not declare 'effect: " + tA + "'."
+    end
+    return ""
+end

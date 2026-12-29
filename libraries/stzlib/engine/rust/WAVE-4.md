@@ -363,6 +363,7 @@ same code.
 libraries in the shared engine?", the Principal answered: **"Yes, share all six"**. The six are stz_gpu, stz_image,
 stz_testoor, stz_ws, stz_agentslots and stz_reactor, with the staged bytes: the four sums above, and for the other two the
 sums of the request. The copy is the Haro desk's; this desk then compares the shared files.
+**Done, read 2026-12-28 17:12**: all six in the shared engine are the checked bytes. 85 of the 97 groups run in Rust.
 
 ## stz_neural is as fast as the Zig: SUBSTRATE-CPU-SPEED-01 (2026-12-28)
 
@@ -408,3 +409,137 @@ from 222570dd1):
 stz_http was tested as c698f2de..., and the stz_reactor of the HTTP/2 section is named as be4bf93e...: both were built
 outside such a folder, and differ from the shared build's bytes in the source paths of C asserts, as the four above did.
 stz_stats is stzlib-math's (f1d871ae3), and stz_voice is a rebuild of the Zig (41abe7499).
+
+## The arithmetic has a name: SUBSTRATE-CPULEVEL-RECORD-01 (2026-12-28)
+
+Asked by the substrate compass through Central, and shaped by stzlib-security, whose record it is for: the two levels
+round differently, so one model and one prompt can answer differently on two processors, and no record said which level
+answered. **`stzengineneuralarithmetic()`**, no argument, answers for the last run:
+
+| Answer | Meaning |
+|---|---|
+| `x86-64-v3`, `x86-64-v2` | the copy of ggml's arithmetic this process uses |
+| the same with `+gpu` | the graphics card computed a part of the run: the text encoder, the picture tower, or single products |
+| `system` | the run was the operating system's own reader (windows.media.ocr) |
+
+- Before any run it answers the processor's. Asking settles the level for the process, as the first run does.
+- An `x86-64-v2` answer is had again on any machine with STZ_NEURAL_CPU=v2; an `x86-64-v3` one where the processor has v3.
+- The engine's own `model.run` record ends in `; arithmetic <name>`. It is written before the run, so it says the
+  processor's name or `system`, and never `+gpu`.
+- The name is this library's own, after the table's 204 (PORTING.md section 5). The Zig library and the stz_neural staged
+  from 5a6884771 do not have it. (361e91da1 had a shorter one, stzengineneuralcpulevel; no staged library ever did.)
+
+**Checked**, sha256 db0ed24c538c8ce3bc838e03c5e2861a3257598347a02ceac8dede23efaf9eda: neural_arithmetic 18 of 18, a new
+guard; neural_guard with the heavy scene 1,338 of 1,338 at v3 and at v2, its count of names revised (part A0, revision 3)
+to allow the Rust library's own; 107 unit tests; the seam gate, 204 names in place and one after. One sentence embedded
+twice at each level gave -0.092033 at v3 and -0.091820 at v2 as its first number, the same both times.
+These bytes replace 931e4bed... in the list above, for the next build of stz_neural.
+
+## The staged build of 5a6884771, checked (2026-12-28 17:12)
+
+All five staged files have the bytes expected: stz_crypto, stz_http and stz_neural this desk's, stz_stats stzlib-math's
+(ae150d4d...), and stz_voice, the Zig one, holds the profile of its own that 41abe7499 gives the listener. The six of wave
+4 were built again with the same bytes.
+
+- Guards on copies: crypto 309 + 51 + 103 of all; stats 1,262 of 1,262; http 283 of 283 and HTTP/2 107 of 107; neural
+  1,338 of 1,338 (the same bytes, checked before). voice: 133 of 143, and the ten are the looser input rule of the Zig, the
+  same ten on the shared stz_voice; its listener program 21 of 21.
+- 124 library programs (security, system, network, math, stats and others), each on the shared five and on the staged five,
+  haro 0.97.1: 91 print the same text, 26 differ in numbers only, 7 in times, random identifiers, folder names or a note of
+  the runtime; no program has another count of failures or another exit code. Every number that
+  differs is a time or a port.
+- stz_neural is better taken from the next build, which has the name of the arithmetic (the section above).
+
+What is left is the Principal's word on stz_crypto, stz_stats, stz_http and stz_voice, and one more staging of stz_neural.
+
+**stz_reactor, staged as a sixth file from the same commit**: sha256 082c69ebc9857efab6f937e58bde42a192ef802ceda30645ad7d53c1d9eb7b3b,
+the bytes this desk's build gives; reactor_guard 208 of 208; 34 library programs as on the shared one. It brings back
+HTTP/2, which the shared one lost when wave 4 was shared (the Zig's had it). What the loss costs meanwhile, read in the
+code: the client's one user in the library is base/reactive/stzReactor.ring (SubmitHttp, HttpGet, HttpPost). A server
+speaks HTTP/1.1 to a client that does not offer HTTP/2; connections are kept and used again in both versions, and pages
+asked together open one each in both. The same client measured the same time in either (the HTTP/2 section above). Only a
+server that refuses HTTP/1.1 would fail.
+
+**RUST-D06, the Principal's ruling on NEXT5-SHARE-01, 2026-12-28 17:45.** Asked by this desk "Share the staged crypto,
+maths, web, reactor and voice libraries in the shared engine?", the Principal answered: **"Yes, share all five"**. The five
+are stz_crypto, stz_stats, stz_http, stz_reactor and stz_voice (Zig), with the bytes staged from 5a6884771, read again at
+the ruling. stz_neural is not in it. The copy is the Haro desk's; this desk then compares the shared files.
+
+## Text from outside, and requests too large: ten libraries repaired, one rebuilt (2026-12-28)
+
+stzlib-security's audit of the engine boundary found calls that a page, a JSON text or a number from outside could make
+freeze or end a program. It repaired five sources (55627f17d, 0242890d4); this desk read those repairs, and settled the
+four questions left to it (2cd60d0ed):
+
+1. **A request larger than the memory** (SECURITY-HUGEASK-01). A width or a count whose answer has no memory ended the
+   program (0xC0000409), which no `try` catches. `stz_seam::room(bytes)` asks for the memory and answers a refusal; the
+   padding, centring, repeating and indenting of string, stk_string and stringart, the bars and rulers of display, the fill
+   and resize of bytes, and the regular-expression replacement use it. A refused fill or resize leaves the buffer as it was.
+   A new function whose answer has a length its caller names uses `room`, not `Vec::with_capacity`.
+2. **`Args::release` does not ask whether the object is lent.** Nothing to repair: every function that releases an argument
+   takes that argument alone, so no other argument can be reading the object (28 seam.decl files and the written ones read),
+   and a destroy function may read its own argument first. A function that would release one argument and read another needs
+   the check first.
+3. **A text answer past 4,294,967,295 bytes was cut without a word** (SECURITY-CUTTEXT-01). It is refused, in the seam and
+   in the yielder's lists.
+4. **Broken source code** (SECURITY-PARSECOST-01). The slowness was in the walk over the tree, not in tree-sitter: each
+   child of a node was counted again from the first. Read in one pass, 60,000 bytes of brackets never closed take 34 ms,
+   where they took 8 s. Some other broken sources are slow inside tree-sitter (60,000 quotes read as JavaScript, 15 s): past
+   5 seconds and 5 microseconds a byte, about fifty times what working code takes, the call is refused.
+
+The Zig twins are not repaired: no new Zig (the ruling of 2026-12-28).
+
+**The bytes a build of 2cd60d0ed gives.** The seam changed, so every library's bytes change at its next build; the ones
+whose behaviour changes are these ten, and stz_neural, which waits for a staging that names its arithmetic:
+
+    780bc7c261f31bb5a1b33b61bb2dba2c7a8303c8a06b510146c66c641e32802b    332800  stz_html
+    e755b961d56cd8cd6733efb37218009b5c1156ab10a1b1bf1aa68a67140e85ee   1127936  stz_list
+    9d230d418a6132f093465e4498018022a35a7a6f749cd123baacc03f2f881740    336896  stz_yielder
+    d8020d49d8ee14a138a64814a5a7623aa0b640a83e288cad940f638f9d707ebb  22464512  stz_string
+    e0ff4d3138a9676053103fb923bbbfb0c8cf483846c2bdd935e118fc9ba59b27  22465024  stk_string
+    b68c459f91163035911417992bf23b2040b0eb9a6809389b92da95c83cc4814b   1557504  stz_stats
+    9f73d39da0e3083452d629e14f86b7878111d5c1ee006f77228ef113bf12b075    300032  stz_stringart
+    949567c227e323c415951c0ef81b649370cd3736e2c2da76aea96860549617b0    307712  stz_display
+    1def37857612203569947033eef79ce0b863abb991521c0f163b159af81134dd    332288  stz_bytes
+    d73e4587dd47081483daa0bba78002b2091c84d23cf0075c6f6a5f7ef9ce2d47   1331200  stz_polyglot
+    978ae95265af2d3b077ab1a64d777252a724d151b1e5853f308a30465c7fa5f3   4684800  stz_neural
+
+**Order.** The five of RUST-D06 are copied first, from the staging of 5a6884771 the Principal approved; only then is a new
+staging made. This stz_stats replaces the one of RUST-D06 when the Principal approves it. db0ed24c... above is what
+stz_neural gives from cdf2e3225, before the seam changed.
+
+**Checked** on haro v0.97.2: the frozen guards on these bytes, html 145, list 462, yielder 132, string 2,588 on stz_string
+and on stk_string, stats 1,262, stringart 82, display 116, bytes 173, polyglot 50, all of all; memory_refusals.haro 58 of 58
+on both string libraries (28 of 58 before) and polyglot_time.haro 7 of 7, new guards
+([results](guard/results/memory-and-time.txt)); neural 1,338 of 1,338 at v3 and at v2 and neural_arithmetic 18 of 18; the
+same names in the same order as before in the ten; names_check 0 missing.
+
+527 library programs ran on the staged libraries and on these ten: 506 gave the same output but for numbers such as times.
+The other 21 were read one by one. outside_text_narrated.haro is 18 of 18 where the staged fail 10; os_boundary_shared
+passed here, and failed 7 on the staged in its one run, on a busy machine; the rest are times, folder names, random values,
+or programs that needed longer than the first limit and then agreed, among them four checks of claim_narrated and five of
+builder_narrated that fail on both. Not run on these bytes: the 26 programs that load a model, owed when stz_neural is
+staged, and the graphics-card, sound, window and network programs.
+
+## RUST-D06 is in the shared engine, and the staged stz_neural is checked (2026-12-28 19:50)
+
+The five of RUST-D06 are in the shared engine with the bytes approved: stz_crypto, stz_stats, stz_http, stz_reactor and
+stz_voice (Zig). 88 of 97 groups run in Rust there.
+
+The staging now names cdf2e3225, and its stz_neural is db0ed24c..., the bytes checked above. The 26 programs that load a
+model ran on it, two at a time: 25 gave the results the Zig gave, but for times and small differences of rounding, among
+them two programs with failures (2 and 3) that the Zig has too. decoder_gemma4 lost one check of 4, its 826-token prompt
+answering nothing: that program alone needs 11.2 GB, and the run was capped at 12 GB. Alone it passed 4 of 4, twice. What is
+left for stz_neural is the Principal's word.
+
+## stz_csv, to stage with the ten (CSVBREAK-STAGE-01, 2026-12-29 01:57)
+
+b281a261b lets a quoted cell run over line breaks. **The staged stz_csv.dll does not have it**, although the staging names
+cdf2e3225, which does: the file was written the day before that commit, and its bytes (b6e9e892...) are what the source of
+5a6884771 gives. A build of d442766c2, the commit the ten are staged from, gives
+
+    a268d0632b8cc667958ad038305818ce729e9ef70ebf642c357d006fdf69d767    301568  stz_csv
+
+Checked on those bytes: csv_guard 105 of 105; 4 unit tests; the same 8 names in the same order as the shared one;
+csv_breaks_narrated.haro 12 of 12, which says NOT RUN on the shared stz_csv; and 17 library programs that name CSV, with
+the library of main, on the shared stz_csv and on this one: that guard is the only one whose result differs.

@@ -20,7 +20,8 @@
 # after a failure reads the answers it already paid for, and a second run of the same program replays the first.
 #
 # A line holds the call's key (a SHA-256 over what was asked: the prompt itself is not kept), the kind of call, the
-# caller, the model, the tokens the model read and wrote, the milliseconds it took, the answer, and a link: the SHA-256
+# caller, the model and the arithmetic that answered (StzModelArithmetic; a line written before 2026-12-28 has none),
+# the tokens the model read and wrote, the milliseconds it took, the answer, and a link: the SHA-256
 # of the line before it and of this line -- an HMAC-SHA-256 under a key when the journal is keyed. A journal whose lines
 # do not follow one another is refused when it is opened, and the refusal names the first line that breaks. A line cut
 # by a crash at the end of the file is set aside, and its call is asked again.
@@ -32,7 +33,7 @@
 $tStzModelJournal = ""          # the open journal's file; "" when none is open
 $tStzModelJournalKey = ""       # the key of a keyed journal; "" for a plain one
 $tStzModelJournalLink = ""      # the link of the journal's last line
-$vStzModelJournalCalls = []     # call key -> [ answer, kind, caller, tokens read, tokens written, ms ]
+$vStzModelJournalCalls = []     # call key -> [ answer, kind, caller, tokens read, tokens written, ms, arithmetic ]
 $vStzModelJournalSeen = []      # caller, kind and decision -> 1: the decisions the journal holds
 $vStzModelJournalCallers = []   # [ caller, calls, tokens read, tokens written, decided again ]
 $nStzModelJournalEntries = 0
@@ -223,7 +224,7 @@ func _StzModelJournalRead(ptPath, ptHead, ptKey)
 					"before it: the journal was changed after it was written, and is refused.")
 			end
 			_StzModelJournalTake(vF[1], vF[2], _StzModelJournalText(vF[3]), _StzModelJournalText(vF[8]),
-				Number(vF[5]), Number(vF[6]), Float(Number(vF[7])))
+				Number(vF[5]), Number(vF[6]), Float(Number(vF[7])), _StzModelJournalArithmeticOf(_StzModelJournalText(vF[4])))
 			tPrev = tLink
 		end
 	end
@@ -255,8 +256,8 @@ end
 
 # Holds one call in memory and counts it: under its caller, and as decided again when the same caller had the same
 # decision from the same kind of call before.
-func _StzModelJournalTake(ptKey, ptKind, ptCaller, ptAnswer, pnIn, pnOut, pfMs)
-	$vStzModelJournalCalls[ptKey] = [ ptAnswer, ptKind, ptCaller, pnIn, pnOut, pfMs ]
+func _StzModelJournalTake(ptKey, ptKind, ptCaller, ptAnswer, pnIn, pnOut, pfMs, ptArithmetic)
+	$vStzModelJournalCalls[ptKey] = [ ptAnswer, ptKind, ptCaller, pnIn, pnOut, pfMs, ptArithmetic ]
 	$nStzModelJournalEntries = $nStzModelJournalEntries + 1
 	tSeen = StzEngineCryptoSha256(StzEngineCryptoHexEncode(ptCaller) + "|" + ptKind + "|" +
 		_StzModelJournalDecisionOf(ptKind, ptAnswer))
@@ -292,6 +293,16 @@ end
 # The model a call is asked of, as the journal names it: its file's name and size, and its architecture.
 func _StzModelJournalModel
 	return $tStzNeuralModelFile + " " + String($nStzNeuralModelBytes) + " " + String(StzEngineNeuralModelArch())
+end
+
+# A line's model field is the model and, after a tab, the arithmetic that answered. It stays out of the call's key: a
+# recorded answer is given back on any machine.
+func _StzModelJournalArithmeticOf(ptField)
+	vParts = StzSplit(ptField, Char(9))
+	if Len(vParts) < 2
+		return "unknown"
+	end
+	return vParts[2]
 end
 
 # The key of a call when a journal is open, "" when none is: a SHA-256 over the kind of call, the caller, the model,
@@ -330,7 +341,8 @@ func _StzModelJournalReplay(ptKey, ptKind)
 		StzOpenSecurityLedger(4096)
 	end
 	StzNoteFact("model.call", "stzModelJournal", String(StzEngineNeuralModelArch()),
-		ptKind + ": " + String(Len(vE[1])) + " bytes replayed from the journal, the model not run")
+		ptKind + ": " + String(Len(vE[1])) + " bytes replayed from the journal, the model not run, first answered with " +
+		"arithmetic " + vE[7])
 	$nStzModelJournalReplayed = $nStzModelJournalReplayed + 1
 	$nStzModelJournalSavedIn = $nStzModelJournalSavedIn + vE[4]
 	$nStzModelJournalSavedOut = $nStzModelJournalSavedOut + vE[5]
@@ -355,7 +367,8 @@ func _StzModelJournalKeep(ptKey, ptKind, ptAnswer, pfStart)
 	end
 	tCaller = String($tStzCaller)
 	tBody = ptKey + Char(9) + ptKind + Char(9) + _StzModelJournalField(tCaller) + Char(9) +
-		_StzModelJournalField(_StzModelJournalModel()) + Char(9) + String(nIn) + Char(9) + String(nOut) + Char(9) +
+		_StzModelJournalField(_StzModelJournalModel() + Char(9) + StzModelArithmetic()) + Char(9) +
+		String(nIn) + Char(9) + String(nOut) + Char(9) +
 		String(fMs) + Char(9) + _StzModelJournalField(ptAnswer)
 	tLink = _StzModelJournalLinkOf($tStzModelJournalLink, tBody, $tStzModelJournalKey)
 	nBefore = StzEngineFileSize($tStzModelJournal)
@@ -365,7 +378,7 @@ func _StzModelJournalKeep(ptKey, ptKind, ptAnswer, pfStart)
 	end
 	$tStzModelJournalLink = tLink
 	$nStzModelJournalAsked = $nStzModelJournalAsked + 1
-	_StzModelJournalTake(ptKey, ptKind, tCaller, ptAnswer, nIn, nOut, fMs)
+	_StzModelJournalTake(ptKey, ptKind, tCaller, ptAnswer, nIn, nOut, fMs, StzModelArithmetic())
 end
 
 # An option call's answer as the journal keeps it: one line for each option, the option in hexadecimal, a blank, and

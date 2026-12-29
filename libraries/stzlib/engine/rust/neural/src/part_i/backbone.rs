@@ -809,6 +809,7 @@ pub fn forward(ids: &[i32], out: &mut [f32]) -> i32 {
     if ok {
         b.half_last = b.half;
         b.dispatches_last = gpu::stz_gpu_counter(0) - disp0;
+        crate::ledger::gpu_pass();
     }
     i32::from(ok)
 }

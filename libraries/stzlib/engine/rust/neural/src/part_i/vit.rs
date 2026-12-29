@@ -533,6 +533,7 @@ pub fn forward(s: &Spec, input: &[f32], out: &mut [f32]) -> bool {
     v.stage = 10.0;
     v.views += 1.0;
     v.last_ms = ms_since(t0);
+    crate::ledger::gpu_pass();
     true
 }
 

@@ -1,0 +1,134 @@
+# A PAGE, A JSON TEXT AND A LONG TEXT FROM OUTSIDE CANNOT STOP A PROGRAM -- narrated
+# (engine/rust: html/src/dom.rs, yielder/src/native.rs, list/src/marshal.rs, string/src/regex.rs and inspect.rs,
+# stats/src/part_c.rs)
+#
+# Found by the audit of the engine boundary, 2026-12-28 (SECURITY-HTMLCOST-01, SECURITY-DEEPLIST-01,
+# SECURITY-TEXTCOST-01):
+#
+#   Scene 1  a page whose tags are never closed is read in a time that follows its size
+#   Scene 2  what the page says is what it said
+#   Scene 3  a JSON text nested 100,000 deep is refused by every engine call that reads a list to its end, and the
+#            program goes on; so is a formula of 100,000 brackets. In an engine built before, the program ends there: scene 3 is run by a child program
+#   Scene 4  a list nested 1,000 deep, the deepest read, is still read
+#   Scene 5  a search with many matches, and a palindrome test, of a long accented text
+#
+# RUNS ON haro.exe with the library; HARO_EXE names the haro.exe that runs scene 3's child. The time is a bound many
+# times larger than what the repaired reader takes.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+
+tChild = SysGet("STZ_OUTSIDE_GUARD_CASE")
+if tChild != ""
+	vDeep = StzEngineJsonParseToList(Copy("[", 100000) + Copy("]", 100000))
+	try
+		if tChild = "formula"
+			xR = StzEngineGradCompile(Copy("(", 100000), "x")
+			StzRaise(StzEngineGradWhy())
+		elseif tChild = "map"
+			StzEngineYielderMapDirect(vDeep, 1)
+		elseif tChild = "count"
+			StzEngineYielderCountWhereDirect(vDeep, 1)
+		else
+			StzEngineListMarshalFromRingList(vDeep)
+		end
+		? "ANSWERED"
+	catch oErr
+		? "REFUSED " + String(oErr)
+	end
+	Shutdown(0)
+end
+
+Scenario("1. a page of 40,000 tags never closed")
+for tUnit in [ "<p>x", "<div>", "<b><i></b>" ]
+	tPage = Copy(tUnit, 40000)
+	nT = StzEngineTimeNowMs()
+	nPage = StzEngineHtmlParse(tPage)
+	nT = StzEngineTimeNowMs() - nT
+	Then(tUnit + " in under half a second (" + String(nT) + " ms)", nT < 500, true)
+	StzEngineHtmlFree(nPage)
+end
+
+Scenario("2. what the page says")
+nPage = StzEngineHtmlParse("<div class='a'><P>one</p><p>two<script>x = '</p>'</script></div><br/>three")
+Then("its elements", StzEngineHtmlCount(nPage), 5)
+Then("a closing tag of another case ends the first paragraph", StzEngineHtmlTextOfTag(nPage, "p", 1), "one")
+Then("the second ends at the first closing tag of its name", StzEngineHtmlTextOfTag(nPage, "p", 2), "two")
+Then("the division holds both", StzEngineHtmlTextOfTag(nPage, "div", 1), "onetwo")
+StzEngineHtmlFree(nPage)
+
+Scenario("3. a JSON text, and a formula, nested 100,000 deep")
+tExe = SysGet("HARO_EXE")
+if tExe = ""
+	? "  NOT RUN: HARO_EXE is not set"
+else
+	for tCase in [ "map", "count", "marshal", "formula" ]
+		SysSet("STZ_OUTSIDE_GUARD_CASE", tCase)
+		tSaid = StzSystem(tExe + " outside_text_narrated.haro")
+		Then(tCase + ": refused, and the program goes on", Has("nested deeper than 1000 levels", tSaid), true)
+	end
+	SysSet("STZ_OUTSIDE_GUARD_CASE", "")
+end
+
+Scenario("4. the deepest list read")
+vAt = StzEngineJsonParseToList(Copy("[", 1000) + Copy("]", 1000))
+Then("1,000 levels are read", Said(vAt), "read")
+vPast = StzEngineJsonParseToList(Copy("[", 1001) + Copy("]", 1001))
+Then("one more is refused", Has("nested deeper than 1000 levels", Said(vPast)), true)
+
+Scenario("5. a long accented text")
+tE = Char(195) + Char(169)
+nText = StzEngineString(Copy(tE + ", ", 100000))
+nT = StzEngineTimeNowMs()
+nFound = StzEngineStringRegexFindAll(nText, tE, 0)
+nT = StzEngineTimeNowMs() - nT
+Then("100,000 matches in under a second (" + String(nT) + " ms)", nT < 1000, true)
+Then("all are found", StzEngineFindResultCount(nFound), 100000)
+Then("the last at its place in characters", StzEngineFindResultGet(nFound, 100000), 299998)
+StzEngineFindResultFree(nFound)
+StzEngineStringFree(nText)
+nText = StzEngineString(Copy(tE, 100001))
+nT = StzEngineTimeNowMs()
+nSame = StzEngineStringIsPalindrome(nText)
+nT = StzEngineTimeNowMs() - nT
+Then("a palindrome of 100,001 letters is one", nSame, 1)
+Then("in under a second (" + String(nT) + " ms)", nT < 1000, true)
+StzEngineStringFree(nText)
+
+? ""
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+if $nFail > 0
+	Shutdown(1)
+end
+
+func Said(vList)
+	try
+		StzEngineYielderCountWhereDirect(vList, 1)
+		return "read"
+	catch oErr
+		return String(oErr)
+	end
+end
+func Has(tPart, tText)
+	return Len(StzFindCS(tPart, tText, 1)) > 0
+end
+func Scenario(tName)
+	? ""
+	? "SCENARIO: " + tName
+end
+func Then(tWhat, xGot, xExpected)
+	bSame = false
+	if Type(xGot) = Type(xExpected)
+		bSame = (xGot = xExpected)
+	end
+	if bSame
+		$nPass = $nPass + 1
+		? "  THEN  " + tWhat + "  [PASS]"
+	else
+		$nFail = $nFail + 1
+		? "  THEN  " + tWhat + "  [FAIL]"
+		? "    expected: " + String(xExpected)
+		? "    got:      " + String(xGot)
+	end
+end

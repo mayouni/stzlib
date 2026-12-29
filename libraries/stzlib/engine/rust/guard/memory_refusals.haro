@@ -1,0 +1,195 @@
+# memory_refusals.haro -- the host guard of requests larger than the memory, on haro.exe (SECURITY-HUGEASK-01)
+#
+# WHAT THIS IS. A caller's number says how long an answer is: a width, a count, a number of spaces. The memory for it can
+# be more than the machine has. A library must then REFUSE the call, with an error a program catches, and the program
+# goes on. Before this guard the call ended the program (exit code 0xC0000409), which no `try` catches. Found by the audit
+# of the engine boundary, 2026-12-28.
+#
+# Each case is a child process, which writes one line:
+#   REFUSED yes AFTER ok     the call was refused, the error speaks of memory, and the library answered another call after
+# The requests are 2,000,000,000 units long (600,000,000 for the two whose unit is several bytes: more would pass the
+# longest text Haro holds, another refusal). The guard runs under a memory cap, so that they fail on any machine and none
+# is written: WITHOUT THE CAP IT TAKES GIGABYTES. Scene 2 asks the same calls for small answers, whose values are written
+# here by hand.
+#
+# RUN, from this folder:
+#   STZ_STRING_DLL=<stz_string or stk_string> STZ_STRINGART_DLL=<...> STZ_DISPLAY_DLL=<...> STZ_BYTES_DLL=<...>
+#   python -I jobcap.py --mb 1500 -- haro memory_refusals.haro
+# The exit code is the number of assertions that failed or did not run.
+
+load "doors.haro"
+
+$vVars = ["STZ_STRING_DLL", "STZ_STRINGART_DLL", "STZ_DISPLAY_DLL", "STZ_BYTES_DLL"]
+$nExpected = 58
+for i = 1 to 4
+	if SysGet($vVars[i]) = "" or not FExists(SysGet($vVars[i]))
+		? "GUARD CANNOT RUN: " + $vVars[i] + " names no file (see RUN in the header)"
+		Shutdown($nExpected)
+	end
+end
+
+# ---- one call: tCase names it, nN is the number it is given ----
+func Str(xS)
+	return stzenginestringdata(xS)
+end
+
+func Ask(tCase, nN)
+	xS = stzenginestring("ab")
+	xNL = stzenginestring("a" + Char(10) + "b")
+	xE = stzenginestring("aXbX")
+	xB = stzenginebytesfrom("abc")
+	switch tCase
+	case "repeat"		return Str(stzenginestringrepeat(xS, nN))
+	case "repeatchar"	return Str(stzenginestringrepeatchar(233, nN))
+	case "repeateachchar"	return Str(stzenginestringrepeateachchar(xS, nN))
+	case "repeattolength"	return Str(stzenginestringrepeattolength(xS, nN))
+	case "padleft"		return Str(stzenginestringpadleft(xS, nN, "-"))
+	case "padright"		return Str(stzenginestringpadright(xS, nN, "-"))
+	case "center"		return Str(stzenginestringcenter(xS, nN, 42))
+	case "centerpad"	return Str(stzenginestringcenterpad(xS, nN, "-"))
+	case "zfill"		return Str(stzenginestringzfill(xS, nN))
+	case "ljust"		return Str(stzenginestringljust(xS, nN, "-"))
+	case "rjust"		return Str(stzenginestringrjust(xS, nN, "-"))
+	case "leftpad"		return Str(stzenginestringleftpad(xS, nN, "-"))
+	case "rightpad"		return Str(stzenginestringrightpad(xS, nN, "-"))
+	case "indent"		return Str(stzenginestringindent(xNL, nN))
+	case "artpadleft"	return stzengine_stringart_pad_left("ab", nN, 46)
+	case "artpadright"	return stzengine_stringart_pad_right("ab", nN, 46)
+	case "artcenter"	return stzengine_stringart_center("ab", nN, 46)
+	case "artrepeat"	return stzengine_stringart_repeat("ab", nN)
+	case "artboxline"	return stzengine_stringart_box_line("ab", nN, 124)
+	case "artboxtop"	return stzengine_stringart_box_top(nN, 43, 45)
+	case "artindent"	return stzengine_stringart_indent("ab", nN)
+	case "barchart"		return stzengine_display_bar_chart(1, 2, nN, 35, 46)
+	case "progressbar"	return stzengine_display_progress_bar(1, 2, nN)
+	case "treeprefix"	return String(Len(stzengine_display_tree_prefix(nN, 1)))
+	case "ruler"		return String(Len(stzengine_display_ruler(nN, 10)))
+	case "bytesfill"
+		stzenginebytesfill(xB, 120, nN)
+		return stzenginebytesdata(xB)
+	case "bytesresize"
+		stzenginebytesresize(xB, nN)
+		return String(Len(stzenginebytesdata(xB)))
+	case "regexreplace"
+		# nN x's in the replacement of each of the two matches
+		return Str(stzenginestringregexreplaceall(xE, "X", Copy("x", nN), 0))
+	end
+	return "no case named " + tCase
+end
+
+# ---- a child ----
+if Len(sysargv) >= 3
+	for i = 1 to 4
+		LoadLib(SysGet($vVars[i]))
+	end
+	tCase = sysargv[3]
+	if tCase = "bytesfillkeeps" or tCase = "bytesresizekeeps"
+		xB = stzenginebytesfrom("abc")
+		try
+			if tCase = "bytesfillkeeps"
+				stzenginebytesfill(xB, 120, 2000000000)
+			else
+				stzenginebytesresize(xB, 2000000000)
+			end
+			? "ANSWERED"
+		catch e
+			? "KEPT " + stzenginebytesdata(xB)
+		end
+	elseif tCase = "regexlarge"
+		# 20,000 matches, each replaced by 200,000 bytes: 4 GB
+		xS = stzenginestring(Copy("X", 20000))
+		try
+			xR = stzenginestringregexreplaceall(xS, "X", Copy("x", 200000), 0)
+			? "ANSWERED"
+		catch e
+			tMem = "no"
+			if SubStr(e, "memory") > 0
+				tMem = "yes"
+			end
+			? "REFUSED " + tMem + " AFTER " + Ask("regexreplace", 1)
+		end
+	else
+		nAsk = 2000000000
+		if tCase = "treeprefix" or tCase = "ruler"
+			nAsk = 600000000
+		end
+		try
+			nLen = Len(Ask(tCase, nAsk))
+			? "ANSWERED " + String(nLen)
+		catch e
+			tMem = "no"
+			if SubStr(e, "memory") > 0
+				tMem = "yes"
+			end
+			tAfter = "ok"
+			if Ask("artrepeat", 2) != "abab" or Ask("repeat", 2) != "abab"
+				tAfter = "wrong"
+			end
+			? "REFUSED " + tMem + " AFTER " + tAfter
+		end
+	end
+	FFlush(stdout)
+	Shutdown(0)
+end
+
+# ---- the guard ----
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one request, in a process of its own" + $tQ)
+$nPass = 0
+$nFail = 0
+for i = 1 to 4
+	? "library: " + SysGet($vVars[i])
+	LoadLib(SysGet($vVars[i]))
+end
+
+func Chk(tWhat, tGot, tWant)
+	if tGot = tWant
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "], wanted [" + tWant + "]"
+	end
+end
+
+func Child(tCase)
+	rRun = $sDoors.Invocation("refusal", [$sDoors.Place("guard", "memory_refusals.haro"), tCase]).Run()
+	tOut = Trim(rRun.tOutput)
+	if tOut = ""
+		tOut = "STOPPED: code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+$tNL = Char(10)
+$vCases = [
+	["repeat", 3, "ababab"], ["repeatchar", 2, Char(195) + Char(169) + Char(195) + Char(169)],
+	["repeateachchar", 3, "aaabbb"], ["repeattolength", 5, "ababa"],
+	["padleft", 5, "---ab"], ["padright", 5, "ab---"], ["center", 5, "*ab**"], ["centerpad", 5, "-ab--"],
+	["zfill", 5, "000ab"], ["ljust", 5, "ab---"], ["rjust", 5, "---ab"], ["leftpad", 5, "---ab"], ["rightpad", 5, "ab---"],
+	["indent", 2, "  a" + $tNL + "  b"],
+	["artpadleft", 5, "...ab"], ["artpadright", 5, "ab..."], ["artcenter", 5, ".ab.."], ["artrepeat", 3, "ababab"],
+	["artboxline", 6, "|ab  |"], ["artboxtop", 5, "+---+"], ["artindent", 3, "   ab"],
+	["barchart", 6, "###..."], ["progressbar", 6, "[##--]"], ["treeprefix", 2, "16"], ["ruler", 4, "12"],
+	["bytesfill", 4, "xxxx"], ["bytesresize", 5, "5"]
+]
+$nCases = Len($vCases)
+
+? "1. a request larger than the memory is refused, and the program goes on"
+for i = 1 to $nCases
+	Chk($vCases[i][1], Child($vCases[i][1]), "REFUSED yes AFTER ok")
+end
+Chk("regexreplace, 20,000 matches of 200,000 bytes each", Child("regexlarge"), "REFUSED yes AFTER axbx")
+Chk("a refused fill leaves the buffer as it was", Child("bytesfillkeeps"), "KEPT abc")
+
+? "2. a request that fits is answered as before"
+for i = 1 to $nCases
+	Chk($vCases[i][1] + " " + String($vCases[i][2]), Ask($vCases[i][1], $vCases[i][2]), $vCases[i][3])
+end
+Chk("regexreplace", Ask("regexreplace", 3), "axxxbxxx")
+Chk("a refused resize leaves the buffer as it was", Child("bytesresizekeeps"), "KEPT abc")
+
+nNotRun = $nExpected - $nPass - $nFail
+? "memory_refusals: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " did not run, of " + String($nExpected)
+Shutdown($nFail + nNotRun)

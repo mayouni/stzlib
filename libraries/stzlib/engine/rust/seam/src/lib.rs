@@ -1237,6 +1237,27 @@ thread_local! {
 /// What an empty text answer points at.
 static EMPTY: [u8; 1] = [0];
 
+/// An empty text with room for `bytes` bytes, or the refusal when the memory for them cannot be had. For an answer whose
+/// length a caller's number says: a plain allocation that fails ends the program, and no `try` catches that
+/// (SECURITY-HUGEASK-01). None is a length past what a number of this machine counts.
+pub fn room(bytes: Option<usize>) -> Result<Vec<u8>, String> {
+    let Some(n) = bytes else {
+        return Err(String::from("the answer is longer than the memory of any machine"));
+    };
+    let mut v = Vec::new();
+    match v.try_reserve_exact(n) {
+        Ok(()) => Ok(v),
+        Err(_) => Err(format!("the answer would be {n} bytes, and there is no memory for it")),
+    }
+}
+
+/// The length of a text answer as Haro's seam carries it; a longer text is refused, never cut.
+pub fn text_len(bytes: usize) -> Result<u32, String> {
+    u32::try_from(bytes).map_err(|_| {
+        format!("the answer is {bytes} bytes, past the longest text Haro holds (4,294,967,295 bytes)")
+    })
+}
+
 /// Writes the answer into `out`; a list answer that cannot be built is refused instead (its text answered).
 fn answer(native: &str, out: *mut RppVal, a: Answer) -> Result<(), String> {
     let v = match a {
@@ -1246,12 +1267,14 @@ fn answer(native: &str, out: *mut RppVal, a: Answer) -> Result<(), String> {
         Answer::Nil => RppVal { bits: 0, tag: TAG_NIL, len: 0 },
         // an empty text needs no storage: Haro copies no byte of it
         Answer::Text(bytes) if bytes.is_empty() => RppVal { bits: EMPTY.as_ptr() as u64, tag: TAG_STR, len: 0 },
-        Answer::Text(bytes) => TEXT.with(|t| {
-            let mut t = t.borrow_mut();
-            *t = bytes;
-            let len = u32::try_from(t.len()).unwrap_or(u32::MAX);
-            RppVal { bits: t.as_ptr() as u64, tag: TAG_STR, len }
-        }),
+        Answer::Text(bytes) => {
+            let len = text_len(bytes.len()).map_err(|why| format!("{native}: {why}"))?;
+            TEXT.with(|t| {
+                let mut t = t.borrow_mut();
+                *t = bytes;
+                RppVal { bits: t.as_ptr() as u64, tag: TAG_STR, len }
+            })
+        }
     };
     // SAFETY: out is the answer slot Haro passes with every call.
     unsafe { *out = v };
@@ -1772,6 +1795,17 @@ mod tests {
         // a Vec<u8> answer is still a text, as it was before lists
         let out = run(&[], |a| IntoAnswer::into_answer(b"hi".to_vec(), a)).unwrap();
         assert_eq!((out.tag, text_of(out).as_str()), (TAG_STR, "hi"));
+    }
+
+    #[test]
+    fn an_answer_too_large_is_refused_and_never_cut() {
+        assert!(room(Some(0)).unwrap().is_empty());
+        assert!(room(Some(1000)).unwrap().capacity() >= 1000);
+        for n in [None, Some(usize::MAX), Some(usize::MAX / 2)] {
+            assert!(room(n).unwrap_err().contains("memory"), "{n:?}");
+        }
+        assert_eq!(text_len(4_294_967_295), Ok(u32::MAX));
+        assert!(text_len(4_294_967_296).unwrap_err().contains("4,294,967,295"));
     }
 
     // ---- releasing a kept id (SEAM-RETIRE-01) -----------------------------------------------------------------------

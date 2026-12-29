@@ -237,11 +237,16 @@ func _StzOcrDoor(pcModel, pcWhat)
 	if NOT StzSecurityLedgerIsOpen()
 		StzOpenSecurityLedger(4096)
 	ok
+	# the platform's model computes with the operating system's own arithmetic, in process or through the script
+	_cWith_ = ", arithmetic system"
+	if pcModel != $cStzOcrPlatformModel
+		_cWith_ = _StzModelArithmeticNote()
+	ok
 	if $tStzCaller != ""
-		StzNoteFactFrom("model.call", "stzOcr", pcModel, "ocr: " + pcWhat, "agent:" + $tStzCaller)
+		StzNoteFactFrom("model.call", "stzOcr", pcModel, "ocr: " + pcWhat + _cWith_, "agent:" + $tStzCaller)
 		return
 	ok
-	StzNoteFact("model.call", "stzOcr", pcModel, "ocr: " + pcWhat)
+	StzNoteFact("model.call", "stzOcr", pcModel, "ocr: " + pcWhat + _cWith_)
 
 # The lines the model reads on one image with the default recogniser (Latin, Greek, kana, CJK).
 func StzOcrModelLines(pcPath)

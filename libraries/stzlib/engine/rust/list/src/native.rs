@@ -114,7 +114,10 @@ pub unsafe extern "C" fn marshal_from_ring_list(args: *const RppVal, argc: u32, 
         call("stzenginelistmarshalfromringlist", args, argc, out, |a| {
             a.expect(1)?;
             match haro_list(a, vals, 1)? {
-                Some(hl) => stz_seam::store(list_from_haro(&hl), a),
+                Some(hl) => {
+                    let l = list_from_haro(&hl).map_err(|why| a.refuse(format!("argument 1 {why}")))?;
+                    stz_seam::store(l, a)
+                }
                 None => Ok(Answer::Int(0)),
             }
         })
@@ -148,7 +151,7 @@ pub unsafe extern "C" fn eval_columns(args: *const RppVal, argc: u32, out: *mut 
             let nrows = a.usize(2)?;
             let formula = a.bytes(3)?;
             let Some(hl) = haro_list(a, vals, 1)? else { return Ok(Vec::new()) };
-            let cols = crate::marshal::from_haro(&hl).0;
+            let cols = crate::marshal::from_haro(&hl).map_err(|why| a.refuse(format!("argument 1 {why}")))?.0;
             Ok(exprops::eval_columns(&cols, nrows, formula).unwrap_or_default())
         })
     }

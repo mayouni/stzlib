@@ -127,11 +127,19 @@ pub fn string_is_palindrome(h: Option<&StzString>) -> i32 {
     if cp_count <= 1 {
         return 1;
     }
+    // where each codepoint begins, listed once: counted from the start for each pair, the time grew with the square of the
+    // text (SECURITY-TEXTCOST-01). An index past the walk's last is where the walk ended.
+    let mut starts = Vec::with_capacity(cp_count);
+    let mut end = 0;
+    while end < src.len() {
+        starts.push(end);
+        end += len_or_1(src[end]);
+    }
     let mut left: usize = 0;
     let mut right: usize = cp_count - 1;
     while left < right {
-        let left_offset = core::codepoint_index_to_byte_offset(&src, left);
-        let right_offset = core::codepoint_index_to_byte_offset(&src, right);
+        let left_offset = starts.get(left).copied().unwrap_or(end);
+        let right_offset = starts.get(right).copied().unwrap_or(end);
         // Zig indexes here unchecked; on a text that is not UTF-8 an offset can be the end, and the index panics
         let left_len = len_or_1(src[left_offset]);
         let right_len = len_or_1(src[right_offset]);
@@ -912,6 +920,49 @@ mod tests {
 
     fn s(t: &str) -> StzString {
         StzString::from_vec(t.as_bytes().to_vec())
+    }
+
+    /// The palindrome test as it was, each index counted from the start.
+    fn palindrome_counted(src: &[u8]) -> i32 {
+        let n = core::utf8_codepoint_count(src);
+        if n <= 1 {
+            return 1;
+        }
+        let (mut left, mut right) = (0, n - 1);
+        while left < right {
+            let a = core::codepoint_index_to_byte_offset(src, left);
+            let b = core::codepoint_index_to_byte_offset(src, right);
+            let (la, lb) = (len_or_1(src[a]), len_or_1(src[b]));
+            if la != lb || src[a..a + la] != src[b..b + lb] {
+                return 0;
+            }
+            left += 1;
+            right -= 1;
+        }
+        1
+    }
+
+    #[test]
+    fn a_palindrome_is_what_it_was() {
+        const PARTS: [&[u8]; 6] = [b"a", b"b", "\u{e9}".as_bytes(), "\u{1f600}".as_bytes(), b"\x80", b"\xc3"];
+        let mut yes = 0;
+        // every text of up to six parts; the broken ones may be refused (a panic the seam catches), by both alike
+        for len in 0..=6_u32 {
+            for code in 0..6_usize.pow(len) {
+                let mut text = Vec::new();
+                let mut rest = code;
+                for _ in 0..len {
+                    text.extend_from_slice(PARTS[rest % 6]);
+                    rest /= 6;
+                }
+                let h = StzString::from_vec(text.clone());
+                let new = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| string_is_palindrome(Some(&h)))).ok();
+                let old = std::panic::catch_unwind(|| palindrome_counted(&text)).ok();
+                assert_eq!(new, old, "{text:?}");
+                yes += usize::from(new == Some(1));
+            }
+        }
+        assert!(yes > 200, "too few palindromes to compare: {yes}");
     }
 
     #[test]

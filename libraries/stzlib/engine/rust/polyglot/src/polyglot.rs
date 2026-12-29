@@ -13,11 +13,14 @@
 //! * the answer is whole; the Zig writes it into a 1 MiB buffer kept between calls and cuts what passes it;
 //! * the walk keeps its own stack instead of recursing once per tree level, so a deeply nested source is answered
 //!   where the recursive walk runs out of the host's stack; the records come out in the same order (every record is
-//!   written when its node is entered, before its children).
+//!   written when its node is entered, before its children);
+//! * the children of a node are read in one pass, not each counted from the first;
+//! * a source tree-sitter cannot read in a time fifty times what working code takes is refused (`time_limit`).
 
 use crate::ffi::{self, TSNode};
-use std::ffi::CStr;
-use std::ptr::null;
+use std::ffi::{CStr, c_char, c_void};
+use std::ptr::{from_mut, from_ref, null};
+use std::time::{Duration, Instant};
 
 /// The two grammars linked into the library.
 #[derive(Clone, Copy)]
@@ -74,24 +77,36 @@ fn is_named(n: TSNode) -> bool {
     unsafe { ffi::ts_node_is_named(n) }
 }
 
-fn child_count(n: TSNode) -> u32 {
-    // SAFETY: n is a node of a live tree.
-    unsafe { ffi::ts_node_child_count(n) }
+/// A tree cursor, deleted when dropped.
+struct Cursor(ffi::TSTreeCursor);
+
+impl Drop for Cursor {
+    fn drop(&mut self) {
+        // SAFETY: the cursor was made by ts_tree_cursor_new and is deleted once, here.
+        unsafe { ffi::ts_tree_cursor_delete(&raw mut self.0) };
+    }
 }
 
-fn child(n: TSNode, i: u32) -> TSNode {
-    // SAFETY: n is a node of a live tree; an index past its children answers the null node.
-    unsafe { ffi::ts_node_child(n, i) }
+/// The children of `n`, in order. Asked for one by one by their numbers (`ts_node_child`), each is counted again from the
+/// first, and a source broken by brackets never closed has tens of thousands under one node: 60,000 bytes took 8 s
+/// (SECURITY-PARSECOST-01).
+fn children(n: TSNode) -> Vec<TSNode> {
+    // SAFETY: n is a node of a live tree, which outlives the cursor.
+    let mut at = Cursor(unsafe { ffi::ts_tree_cursor_new(n) });
+    let mut all = Vec::new();
+    // SAFETY: the cursor is live, here and below.
+    let mut more = unsafe { ffi::ts_tree_cursor_goto_first_child(&raw mut at.0) };
+    while more {
+        // SAFETY: as above.
+        all.push(unsafe { ffi::ts_tree_cursor_current_node(&raw const at.0) });
+        // SAFETY: as above.
+        more = unsafe { ffi::ts_tree_cursor_goto_next_sibling(&raw mut at.0) };
+    }
+    all
 }
 
-fn named_child_count(n: TSNode) -> u32 {
-    // SAFETY: n is a node of a live tree.
-    unsafe { ffi::ts_node_named_child_count(n) }
-}
-
-fn named_child(n: TSNode, i: u32) -> TSNode {
-    // SAFETY: n is a node of a live tree; an index past its named children answers the null node.
-    unsafe { ffi::ts_node_named_child(n, i) }
+fn named_children(n: TSNode) -> impl Iterator<Item = TSNode> {
+    children(n).into_iter().filter(|&c| is_named(c))
 }
 
 fn field(n: TSNode, name: &[u8]) -> TSNode {
@@ -124,9 +139,7 @@ fn line(n: TSNode) -> u32 {
 
 /// Pushes the children of `n` so the first is visited next: the order the Zig recursion visits them in.
 fn push_children<'s>(stack: &mut Vec<Frame<'s>>, n: TSNode, class: Option<&'s [u8]>, func: Option<&'s [u8]>, in_fn: bool) {
-    for i in (0..child_count(n)).rev() {
-        stack.push(Frame { node: child(n, i), class, func, in_fn });
-    }
+    stack.extend(children(n).into_iter().rev().map(|node| Frame { node, class, func, in_fn }));
 }
 
 // ---- the Python walk -----------------------------------------------------------------------------------------------
@@ -202,8 +215,7 @@ fn emit_bases(class_node: TSNode, src: &[u8], out: &mut Out) {
         return;
     }
     let mut first = true;
-    for i in 0..named_child_count(sup) {
-        let b = named_child(sup, i);
+    for b in named_children(sup) {
         if node_type(b) == b"keyword_argument" {
             continue; // metaclass=..., skipped
         }
@@ -216,8 +228,7 @@ fn emit_bases(class_node: TSNode, src: &[u8], out: &mut Out) {
 }
 
 fn emit_import_names(imp: TSNode, src: &[u8], out: &mut Out) {
-    for i in 0..named_child_count(imp) {
-        let c = named_child(imp, i);
+    for c in named_children(imp) {
         let ct = node_type(c);
         if ct == b"dotted_name" || ct == b"identifier" {
             out.put(b"IMPORT|");
@@ -362,13 +373,11 @@ fn walk_js(root: TSNode, src: &[u8], out: &mut Out) {
 
 fn emit_js_bases(class_node: TSNode, src: &[u8], out: &mut Out) {
     let mut first = true;
-    for i in 0..child_count(class_node) {
-        let c = child(class_node, i);
+    for c in children(class_node) {
         if node_type(c) != b"class_heritage" {
             continue;
         }
-        for j in 0..named_child_count(c) {
-            let b = named_child(c, j);
+        for b in named_children(c) {
             if !first {
                 out.put(b",");
             }
@@ -433,8 +442,69 @@ impl Drop for Tree {
     }
 }
 
+/// tree-sitter's read of a text held whole in memory (its own `ts_string_input_read`): what is left from `byte` on.
+///
+/// # Safety
+/// `payload` is the `&[u8]` `parse_tree` passes, and `len` is tree-sitter's out parameter.
+unsafe extern "C" fn read_text(payload: *mut c_void, byte: u32, _at: ffi::TSPoint, len: *mut u32) -> *const c_char {
+    // SAFETY: as the contract says; parse_tree has checked that the text's length fits a u32.
+    let src: &[u8] = unsafe { *payload.cast::<&[u8]>() };
+    let left = usize::try_from(byte).ok().and_then(|b| src.get(b..)).unwrap_or(&[]);
+    // SAFETY: as the contract says.
+    unsafe { *len = u32::try_from(left.len()).unwrap_or(0) };
+    left.as_ptr().cast()
+}
+
+/// Called by tree-sitter once every hundred steps: answers true, which stops the parse, past the deadline.
+///
+/// # Safety
+/// `state` is tree-sitter's, and its payload the `Clock` parse_tree passes.
+unsafe extern "C" fn past_deadline(state: *mut ffi::TSParseState) -> bool {
+    // SAFETY: as the contract says.
+    let clock = unsafe { &mut *(*state).payload.cast::<Clock>() };
+    clock.stopped = clock.begun.elapsed() > clock.limit;
+    clock.stopped
+}
+
+struct Clock {
+    begun: Instant,
+    limit: Duration,
+    stopped: bool,
+}
+
+/// How long a source may take. Working code takes about 0.1 microsecond a byte. In some broken sources each step of
+/// tree-sitter's recovery costs more than the one before: 60,000 quotes read as JavaScript took 15 s, and twice as many
+/// take four times as long (SECURITY-PARSECOST-01). The number of steps does not tell the two apart, so the limit is a
+/// time, fifty times what working code takes.
+fn time_limit(bytes: usize) -> Duration {
+    let micros = u64::try_from(bytes).unwrap_or(u64::MAX).saturating_mul(5);
+    Duration::from_secs(5).saturating_add(Duration::from_micros(micros))
+}
+
+/// The tree of a source, null when tree-sitter made none; refused when the source took longer than `limit`.
+fn parse_tree(parser: &Parser, src: &[u8], limit: Duration) -> Result<Tree, String> {
+    let mut clock = Clock { begun: Instant::now(), limit, stopped: false };
+    let input = ffi::TSInput { payload: from_ref(&src).cast_mut().cast(), read: read_text, encoding: 0, decode: null() };
+    let options = ffi::TSParseOptions { payload: from_mut(&mut clock).cast(), progress_callback: past_deadline };
+    // SAFETY: the parser is live and has a language; both payloads outlive the call, and the parser, which keeps them, is
+    // only deleted after it.
+    let tree = Tree(unsafe { ffi::ts_parser_parse_with_options(parser.0, null(), input, options) });
+    if tree.0.is_null() && clock.stopped {
+        return Err(format!(
+            "the source ({} bytes) was not read in {:.1} s: it is broken in a way that has no quick recovery",
+            src.len(),
+            limit.as_secs_f64()
+        ));
+    }
+    Ok(tree)
+}
+
 /// One parse: an empty answer when tree-sitter makes no parser, takes no language or makes no tree, as in the Zig.
 fn run_parse(g: Grammar, src: &[u8]) -> Result<Vec<u8>, String> {
+    run_parse_within(g, src, time_limit(src.len()))
+}
+
+fn run_parse_within(g: Grammar, src: &[u8], limit: Duration) -> Result<Vec<u8>, String> {
     let mut out = Out(Vec::new());
     // SAFETY: ts_parser_new allocates a parser, or answers null.
     let parser = Parser(unsafe { ffi::ts_parser_new() });
@@ -452,11 +522,9 @@ fn run_parse(g: Grammar, src: &[u8]) -> Result<Vec<u8>, String> {
     if lang.is_null() || !unsafe { ffi::ts_parser_set_language(parser.0, lang) } {
         return Ok(out.0);
     }
-    let len = u32::try_from(src.len())
+    u32::try_from(src.len())
         .map_err(|_| format!("the source is {} bytes, and tree-sitter reads at most 4,294,967,295", src.len()))?;
-    // SAFETY: the parser is live and has a language; tree-sitter reads len bytes of src during the call and keeps no
-    // pointer into it.
-    let tree = Tree(unsafe { ffi::ts_parser_parse_string(parser.0, null(), src.as_ptr().cast(), len) });
+    let tree = parse_tree(&parser, src, limit)?;
     if tree.0.is_null() {
         return Ok(out.0);
     }
@@ -486,4 +554,90 @@ pub fn parse(lang: &[u8], src: &[u8]) -> Result<Vec<u8>, String> {
 /// The Python parse, kept for compatibility.
 pub fn parse_python(src: &[u8]) -> Result<Vec<u8>, String> {
     run_parse(Grammar::Python, src)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every node of a tree: its children by the cursor are its children by their numbers.
+    fn same_children(g: Grammar, src: &[u8]) -> usize {
+        // SAFETY: as in run_parse; the tree is dropped before the parser.
+        unsafe {
+            let parser = Parser(ffi::ts_parser_new());
+            let lang = match g {
+                Grammar::Python => ffi::tree_sitter_python(),
+                Grammar::JavaScript => ffi::tree_sitter_javascript(),
+            };
+            assert!(ffi::ts_parser_set_language(parser.0, lang));
+            let tree = parse_tree(&parser, src, Duration::from_mins(1)).unwrap();
+            let mut stack = vec![ffi::ts_tree_root_node(tree.0)];
+            let mut nodes = 0;
+            while let Some(n) = stack.pop() {
+                let cs = children(n);
+                assert_eq!(cs.len(), usize::try_from(ffi::ts_node_child_count(n)).unwrap());
+                for (i, &c) in cs.iter().enumerate() {
+                    let d = ffi::ts_node_child(n, u32::try_from(i).unwrap());
+                    let kind = String::from_utf8_lossy(node_type(n));
+                    // context: the start byte, row and column, and the alias the parent gives the child
+                    assert_eq!((c._id, c._context), (d._id, d._context), "{kind} child {i}");
+                }
+                nodes += 1;
+                stack.extend(cs);
+            }
+            nodes
+        }
+    }
+
+    #[test]
+    fn the_children_read_in_one_pass_are_the_children_asked_by_number() {
+        let py = "import a, b.c as d\nfrom e import f\n# note\n@g\nclass H(I, J.K, metaclass=L):\n  'doc'\n  x: int = 1\n  \
+                  async def m(self, *a, **k):\n    return [y for y in z(1)(2) if y]\n  # end\n\nwith p as q: r(f'{s!r}')\n";
+        let js = "import a, {b as c} from 'd';\n// note\nclass E extends F.G { #h = 1; static i() { return `x${j(1)}`; } }\n\
+                  const k = async (l) => { for (const m of n) o?.p(m); }\nexport default function* q() { yield r; }\n<div a='1'>t</div>;\n";
+        let parts = [
+            "[", "]", "(", ")", "{", "}", "def ", "class ", "function ", "=>", "\n", "\n  ", " x", ":", ",", "'", "=", "1",
+            "import ", "#", ";", "@", "\u{e9}",
+        ];
+        let mut seed = 20_261_228_u64;
+        let mut nodes = same_children(Grammar::Python, py.as_bytes()) + same_children(Grammar::JavaScript, js.as_bytes());
+        assert!(nodes > 150, "{nodes}");
+        for _ in 0..2_000 {
+            let mut t = String::new();
+            for _ in 0..25 {
+                seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+                t.push_str(parts[usize::try_from((seed >> 33) % 23).unwrap()]);
+            }
+            nodes += same_children(Grammar::Python, t.as_bytes()) + same_children(Grammar::JavaScript, t.as_bytes());
+        }
+        assert!(nodes > 50_000, "{nodes}");
+    }
+
+    #[test]
+    fn a_source_with_no_quick_recovery_is_refused_at_its_limit() {
+        let begun = Instant::now();
+        let quotes = "\"".repeat(60_000);
+        let why = run_parse_within(Grammar::JavaScript, quotes.as_bytes(), Duration::from_millis(100)).unwrap_err();
+        assert!(why.starts_with("the source (60000 bytes) was not read in 0.1 s"), "{why}");
+        assert!(begun.elapsed() < Duration::from_secs(5), "{:?}", begun.elapsed());
+        // the next source is read, a long one that is whole too
+        let long = "def f(a):\n    return g([a, 1])\n".repeat(20_000);
+        assert_eq!(run_parse(Grammar::Python, long.as_bytes()).unwrap().iter().filter(|&&b| b == b'\n').count(), 40_000);
+        assert_eq!(time_limit(1_000_000), Duration::from_secs(10));
+    }
+
+    #[test]
+    #[ignore = "a measurement: broken sources of 10,000 to 140,000 bytes"]
+    fn measure() {
+        for unit in ["[1,", "(", "{1:", "f(", "def f(\n", "if x\n", "'", "\"\"\"", "a b ", "x = [\n", ")", "@"] {
+            for (g, name) in [(Grammar::Python, "python"), (Grammar::JavaScript, "javascript")] {
+                let ms = [10_000, 20_000].map(|n| {
+                    let t = std::time::Instant::now();
+                    run_parse(g, unit.repeat(n).as_bytes()).unwrap();
+                    t.elapsed().as_millis()
+                });
+                println!("{unit:?} {name}: {ms:?} ms for 10,000 and 20,000");
+            }
+        }
+    }
 }

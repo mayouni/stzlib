@@ -7,12 +7,13 @@
 //! The seam refuses a stale or foreign handle, where `getHandle` read it as no buffer. Every text answer is the whole
 //! buffer's, as the bridge sizes its output from the buffer (its fix of 2026-11-02).
 //!
-//! Two differences from the Zig, each a divergence in the batch's report:
+//! Three differences from the Zig, each a divergence in the batch's report:
 //!
 //! * a negative count or size in remove, replace, resize and fill is refused, at the point where bytes.zig converts it
 //!   to `usize` with `@intCast`, which stops the host process (ReleaseSafe). fill refuses before it clears the
 //!   buffer, so a refused call leaves the buffer as it was. Where bytes.zig returns before that conversion (no buffer,
 //!   a position before 1), nothing changes, as in Zig;
+//! * a fill or a resize there is no memory for is refused, and the buffer is as it was;
 //! * a fill byte outside 0 to 255 is refused, where the bridge's `@intFromFloat` to u8 stops the host.
 //!
 //! The Zig's buffer is an `ArrayList(u8)` behind a pointer; here a `Vec<u8>` behind a `Mutex`, since Haro lends the
@@ -159,9 +160,10 @@ pub fn fill(h: Option<&Bytes>, val: u16, count: i32) -> Result<(), String> {
     let byte = u8::try_from(val).map_err(|_| format!("argument 2 is {val}, and a byte is 0 to 255"))?;
     let Some(b) = h else { return Ok(()) };
     let n = count_of(count, "count")?;
-    let mut v = b.lock();
-    v.clear();
-    v.resize(n, byte);
+    // the new content is made before the old one goes: a refused fill leaves the buffer as it was
+    let mut filled = stz_seam::room(Some(n))?;
+    filled.resize(n, byte);
+    *b.lock() = filled;
     Ok(())
 }
 
@@ -185,7 +187,13 @@ pub fn resize(h: Option<&Bytes>, n: i32) -> Result<(), String> {
     let Some(b) = h else { return Ok(()) };
     let new_len = count_of(n, "size")?;
     // growing appends zeros, shrinking keeps the first new_len bytes
-    b.lock().resize(new_len, 0);
+    let mut v = b.lock();
+    let more = new_len.saturating_sub(v.len());
+    // room to grow again when there is some, the size asked when there is not
+    v.try_reserve(more)
+        .or_else(|_| v.try_reserve_exact(more))
+        .map_err(|_| format!("the buffer would be {new_len} bytes, and there is no memory for it"))?;
+    v.resize(new_len, 0);
     Ok(())
 }
 

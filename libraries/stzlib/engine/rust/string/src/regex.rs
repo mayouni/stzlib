@@ -288,10 +288,12 @@ impl Rx {
             let rc = self.run(inp, pos, opts);
             opts = pcre2::NO_UTF_CHECK;
             if rc < 0 {
+                core::grow(&mut res, inp.len() - pos);
                 res.extend_from_slice(&inp[pos..]);
                 break;
             }
             let (ms, me) = self.pair(0);
+            core::grow(&mut res, ms.saturating_sub(pos));
             res.extend_from_slice(&inp[pos..ms]);
             self.expand(&mut res, repl, inp, usize::try_from(rc).unwrap_or(0));
             if me == ms {
@@ -299,6 +301,7 @@ impl Rx {
                     break;
                 }
                 let next = next_char_pos(inp, pos);
+                core::grow(&mut res, next.min(inp.len()) - pos);
                 res.extend_from_slice(&inp[pos..next.min(inp.len())]);
                 pos = next;
             } else {
@@ -313,6 +316,7 @@ impl Rx {
         if num < pairs {
             let (s, e) = self.pair(num);
             if s != pcre2::UNSET && e != pcre2::UNSET && s <= e && e <= text.len() {
+                core::grow(res, e - s);
                 res.extend_from_slice(&text[s..e]);
             }
         }
@@ -320,8 +324,12 @@ impl Rx {
 
     /// expandReplacement: the replacement with its group references filled in.
     fn expand(&self, res: &mut Vec<u8>, repl: &[u8], text: &[u8], pairs: usize) {
+        // the replacement's own bytes; a group makes its own room, and may use some of this, so each byte asks again
         let mut i: usize = 0;
         while i < repl.len() {
+            if res.len() == res.capacity() {
+                core::grow(res, repl.len() - i);
+            }
             if repl[i] == b'$' && i + 1 < repl.len() {
                 if repl[i + 1] == b'$' {
                     res.push(b'$');
@@ -371,6 +379,34 @@ fn count_i32(n: usize) -> i32 {
 fn cp_position(text: &[u8], byte_start: i64) -> Option<i64> {
     let off = usize::try_from(byte_start.checked_sub(1)?).ok()?;
     Some(to_external(byte_offset_to_codepoint_index(text, off)))
+}
+
+/// `cp_position` for many captures of one text, each asked after the one before it: the count goes on from where it
+/// stopped. Counted from the start each time, the search of a text with many matches took a time that grew with the square
+/// of the text (SECURITY-TEXTCOST-01).
+struct CpCursor<'t> {
+    text: &'t [u8],
+    byte: usize,
+    count: usize,
+}
+
+impl<'t> CpCursor<'t> {
+    fn new(text: &'t [u8]) -> CpCursor<'t> {
+        CpCursor { text, byte: 0, count: 0 }
+    }
+
+    fn position(&mut self, byte_start: i64) -> Option<i64> {
+        let off = usize::try_from(byte_start.checked_sub(1)?).ok()?;
+        // a match may begin before the one found first (\K in a lookbehind): counted from the start again
+        if off < self.byte {
+            (self.byte, self.count) = (0, 0);
+        }
+        while self.byte < self.text.len() && self.byte < off {
+            self.byte += core::utf8_seq_len(self.text[self.byte]).unwrap_or(1);
+            self.count += 1;
+        }
+        Some(to_external(self.count))
+    }
 }
 
 /// The whole-match texts of every match (empty matches left out), each read at the Zig's capture stride.
@@ -452,10 +488,11 @@ pub fn string_regex_find_all(h: Option<&StzString>, pat: &[u8], flags: u32) -> O
         return Some(r);
     }
     let gpm = rx.groups_per_match(n);
+    let mut at = CpCursor::new(&text);
     for i in 0..n {
         let byte_start = rx.capture_start(i * gpm + 1);
         if byte_start >= 1 {
-            if let Some(p) = cp_position(&text, byte_start) {
+            if let Some(p) = at.position(byte_start) {
                 r.positions.push(p);
             }
         }
@@ -539,6 +576,23 @@ pub fn string_regex_split_get(h: Option<&StzString>, pat: &[u8], flags: u32, idx
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_position_counted_on_is_the_position_counted_from_the_start() {
+        // whole characters of one to four bytes, a byte that leads nothing, and one that announces more than is left
+        let texts: [&[u8]; 4] = [b"abc, abc", "\u{e9}, \u{645}\u{631} a\u{1f600}b".as_bytes(), b"a\x80\xffb\xc3", b""];
+        for text in texts {
+            let last = i64::try_from(text.len()).unwrap() + 2;
+            for a in 0..=last {
+                for b in 0..=last {
+                    let mut at = CpCursor::new(text);
+                    // rising, equal and falling pairs, on one cursor
+                    assert_eq!(at.position(a), cp_position(text, a), "{text:?} at {a}");
+                    assert_eq!(at.position(b), cp_position(text, b), "{text:?} at {b} after {a}");
+                }
+            }
+        }
+    }
 
     // an empty subject is matched over a real buffer (the dangling pointer of an empty Vec stopped the host in pcre2)
     #[test]

@@ -21,7 +21,7 @@
 
 use std::collections::HashSet;
 
-use crate::core::{StzString, casefold_alloc, ci_match, decode_codepoint, str_from, str_new, to_internal, utf8_codepoint_count, utf8_decode, utf8_seq_len, INDEX_BASE};
+use crate::core::{StzString, room, write_repeated, casefold_alloc, ci_match, decode_codepoint, str_from, str_new, to_internal, utf8_codepoint_count, utf8_decode, utf8_seq_len, INDEX_BASE};
 use crate::unicode;
 
 // ---- walks -------------------------------------------------------------------------------------------------------------
@@ -105,7 +105,9 @@ pub fn string_repeat(h: Option<&StzString>, count: i32) -> Option<StzString> {
     if src.is_empty() {
         return str_new();
     }
-    own(src.repeat(n))
+    let mut out = room(src.len().checked_mul(n));
+    write_repeated(&mut out, &src, n);
+    own(out)
 }
 
 /// The two strings one after the other, no string read as the empty one.
@@ -157,7 +159,10 @@ pub fn string_repeat_char(cp: u32, count: i32) -> Option<StzString> {
     assert!(cp < (1 << 21), "a codepoint past 2^21");
     let c = char::from_u32(cp)?;
     let mut enc = [0u8; 4];
-    own(c.encode_utf8(&mut enc).as_bytes().repeat(n))
+    let unit = c.encode_utf8(&mut enc).as_bytes();
+    let mut out = room(unit.len().checked_mul(n));
+    write_repeated(&mut out, unit, n);
+    own(out)
 }
 
 /// The codepoints rotated `n` places to the left (to the right below 0).
@@ -196,7 +201,7 @@ pub fn string_repeat_to_length(h: Option<&StzString>, target: i32) -> Option<Stz
     if c.is_empty() {
         return str_new();
     }
-    let mut out = Vec::new();
+    let mut out = room(target.div_ceil(c.len()).checked_mul(src.len()));
     let mut written = 0;
     while written < target {
         let remaining = target - written;
@@ -266,11 +271,11 @@ pub fn string_repeat_each_char(h: Option<&StzString>, n: i32) -> Option<StzStrin
     let s = h?;
     let src = s.slice();
     let Some(count) = width(n) else { return str_new() };
-    let mut out = Vec::new();
-    for (o, l) in cuts(&src) {
-        for _ in 0..count {
-            out.extend_from_slice(&src[o..o + l]);
-        }
+    let c = cuts(&src);
+    let bytes: usize = c.iter().map(|&(_, l)| l).sum();
+    let mut out = room(bytes.checked_mul(count));
+    for (o, l) in c {
+        write_repeated(&mut out, &src[o..o + l], count);
     }
     own(out)
 }

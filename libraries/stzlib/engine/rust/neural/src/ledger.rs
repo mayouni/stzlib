@@ -16,9 +16,13 @@
 //! column, each a text Zig cuts and this keeps whole: the model's name (256 bytes in Zig), the slot's file (its last
 //! 256 bytes), the refusal sentence (320; a longer one is EMPTY in Zig), the record's `what` (160) and the advisory's
 //! name (64).
+//!
+//! Added here, with no Zig twin (SUBSTRATE-CPULEVEL-RECORD-01): the record's `what` ends in the arithmetic the run will
+//! use, and `arithmetic` answers which one computed the last run.
 
 use crate::ocr_error;
 use crate::seclog_door as door;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 struct Ledger {
@@ -28,12 +32,35 @@ struct Ledger {
     refused_records: u64,
     /// the last refusal's sentence; empty when the last check let the model run
     refusal: Vec<u8>,
+    /// the last run was the operating system's own reader, and none of this library's arithmetic
+    by_system: bool,
+    /// the graphics card's work (`gpu_work`) when the last run began
+    gpu_before: u64,
     /// the text slot's model: the file StzEngineNeuralModelLoad last loaded
     slot_file: Vec<u8>,
 }
 
-static LEDGER: Mutex<Ledger> =
-    Mutex::new(Ledger { run_records: 0, refused_records: 0, refusal: Vec::new(), slot_file: Vec::new() });
+static LEDGER: Mutex<Ledger> = Mutex::new(Ledger {
+    run_records: 0,
+    refused_records: 0,
+    refusal: Vec::new(),
+    by_system: false,
+    gpu_before: 0,
+    slot_file: Vec::new(),
+});
+
+/// Whole passes computed on the graphics card: the text encoder (part_i::backbone) and the picture tower (part_i::vit).
+static GPU_PASSES: AtomicU64 = AtomicU64::new(0);
+
+/// A whole pass was computed on the graphics card, and its answer is used.
+pub fn gpu_pass() {
+    GPU_PASSES.fetch_add(1, Ordering::AcqRel);
+}
+
+/// The graphics card's work since the process began: whole passes, and single products of the per-node router.
+fn gpu_work() -> u64 {
+    GPU_PASSES.load(Ordering::Acquire) + crate::part_i::router::touched_total()
+}
 
 fn ledger() -> MutexGuard<'static, Ledger> {
     LEDGER.lock().unwrap_or_else(PoisonError::into_inner)
@@ -73,12 +100,29 @@ pub fn allowed(file: &[u8]) -> bool {
 
 /// True when the model may run, and then its `model.run` record is written; false when it is shut.
 pub fn ran(faculty: &str, file: &[u8], n_bytes: usize) -> bool {
+    ran_with(faculty, file, n_bytes, false)
+}
+
+/// `ran` for a reader that is the operating system's own.
+pub fn ran_by_system(faculty: &str, file: &[u8], n_bytes: usize) -> bool {
+    ran_with(faculty, file, n_bytes, true)
+}
+
+/// The record is written before the run, so it names the processor's arithmetic: whether the graphics card will take a
+/// part is known only after (`arithmetic`).
+fn ran_with(faculty: &str, file: &[u8], n_bytes: usize, by_system: bool) -> bool {
     if !allowed(file) {
         return false;
     }
     let subject = base_lower(file);
-    let what = format!("{faculty}: {n_bytes} bytes in");
-    ledger().run_records += 1;
+    let own = if by_system { SYSTEM } else { stz_ggml::level::name() };
+    let what = format!("{faculty}: {n_bytes} bytes in; arithmetic {own}");
+    {
+        let mut l = ledger();
+        l.run_records += 1;
+        l.by_system = by_system;
+        l.gpu_before = gpu_work();
+    }
     door::record_fact(b"model.run", b"stz_neural", &subject, b"", what.as_bytes());
     true
 }
@@ -87,6 +131,25 @@ pub fn ran(faculty: &str, file: &[u8], n_bytes: usize) -> bool {
 pub fn ran_slot(faculty: &str, n_bytes: usize) -> bool {
     let file = ledger().slot_file.clone();
     ran(faculty, &file, n_bytes)
+}
+
+/// What `arithmetic` answers for a run of the operating system's own reader.
+const SYSTEM: &str = "system";
+
+/// stzengineneuralarithmetic() -> which arithmetic computed the last run: "x86-64-v3" or "x86-64-v2", the copy of ggml's
+/// that this process uses; with "+gpu" when the graphics card computed a part (or its scalar stand-in did, when the card
+/// failed in the middle); "system" when the run was the operating system's own reader. Before any run, the processor's.
+/// Each rounds in its own way, so a record that names the model, the input and this says how to have the answer again.
+pub fn arithmetic() -> String {
+    let (by_system, before) = {
+        let l = ledger();
+        (l.by_system, l.gpu_before)
+    };
+    if by_system {
+        return SYSTEM.to_owned();
+    }
+    let part = if gpu_work() > before { "+gpu" } else { "" };
+    format!("{}{part}", stz_ggml::level::name())
 }
 
 /// Keeps the file StzEngineNeuralModelLoad loaded, for the records of the runs that use it.
