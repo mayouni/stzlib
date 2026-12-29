@@ -1084,8 +1084,8 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "math/stzEstimator.haro"     # a linear estimator that can say it is lost (RADAR-ESTIMATOR-01)
     load "math/stzMathNotation.haro"
     load "math/stzFunctionFigure.ring"
-    load "math/stzNumberLineFigure.ring"
-    load "math/stzFractionFigure.ring"
+    load "math/stzNumberLineFigure.haro"
+    load "math/stzFractionFigure.haro"
     load "math/stzMatrixFigure.haro"
     load "math/stzComplexPlaneFigure.haro"
     load "math/stzBoxPlotFigure.ring"
