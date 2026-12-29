@@ -10,7 +10,7 @@
 	and IsHonest() proves it on the story itself: every numeral token in
 	Text() is a token the sources carry, or the story says which is not.
 
-	    oFit = StzTukeyFitQ(aRows)
+	    oFit = StzTukeyFitQ(vRows)
 	    oFit.Polish()
 	    oRep = StzTukeyReportQ("deaths", [ oFit ])
 	    oSt = StzTukeyStoryQ(oFit, oRep)
@@ -28,29 +28,34 @@
 # the numeral tokens of a text: maximal runs of digits with one inner dot,
 # the sign left to the words (a "-3" in prose is the token "3" carried by
 # the source as "-3", matched by _TsAbs)
-func _TsNumerals(pcText)
-	_ac_ = []
-	_c_ = ""
-	_n_ = len(pcText)
-	for _i_ = 1 to _n_
-		_ch_ = pcText[_i_]
-		if isdigit(_ch_) or (_ch_ = "." and _c_ != "" and _i_ < _n_ and isdigit(pcText[_i_ + 1]))
-			_c_ += _ch_
+func _TsNumerals(ptText)
+	vAc = []
+	tC = ""
+	nN = Len(ptText)
+	for i = 1 to nN
+		xCh = ptText[i]
+		if IsDigit(xCh) or (xCh = "." and tC != "" and i < nN and IsDigit(ptText[i + 1]))
+			tC += xCh
 		else
-			if _c_ != ""  _ac_ + _c_  ok
-			_c_ = ""
-		ok
-	next
-	if _c_ != ""  _ac_ + _c_  ok
-	return _ac_
-
+			if tC != ""  vAc + tC  end
+			tC = ""
+		end
+	end
+	if tC != ""  vAc + tC  end
+	return vAc
+end
 # does a source carry the token as a negative?
-func _TsAbs(pcTok, pacSources)
-	return StzFindFirst("-" + pcTok, pacSources)
-
+func _TsAbs(ptTok, pvtSources)
+	return StzFindFirst("-" + ptTok, pvtSources)
+end
+# a value as the text the story prints: a text as it is, a number as StzTextOf writes it
+func _TsText(pxValue)
+	if IsString(pxValue)  return pxValue  end
+	return StzTextOf(pxValue)
+end
 func StzTukeyStoryQ(poFit, poReport)
 	return new stzTukeyStory(poFit, poReport)
-
+end
 # Tells in plain sentences what a median-polish fit and its rule report found, without computing a single number of its own.
 #
 # Every number in the prose is read from the fit (the common value, the effects, the residual scale,
@@ -69,9 +74,9 @@ func StzTukeyStoryQ(poFit, poReport)
 #   see        stzTukeyFit, stzTranscript, stzRuleReport
 class stzTukeyStory from stzObject
 
-	@oFit = NULL
-	@oReport = NULL
-	@acSources = []      # every numeral token the fit and the findings carry
+	@oFit = ""
+	@oReport = ""
+	@vtSources = []      # every numeral token the fit and the findings carry
 
 	# Builds the story of a polished median-polish fit and the rule report about it; nothing is computed.
 	#
@@ -82,204 +87,207 @@ class stzTukeyStory from stzObject
 	#              polished, and when the second is not a stzRuleReport
 	#   see        Text, IsHonest
 	def init(poFit, poReport)
-		if NOT isObject(poFit) or StzLower(ring_classname(poFit)) != "stztukeyfit"
-			stzraise("stzTukeyStory: the first argument is an stzTukeyFit.")
-		ok
-		if NOT poFit.IsPolished()
-			stzraise("stzTukeyStory: Polish() the fit first -- a story is told about a fit that exists.")
-		ok
-		if NOT isObject(poReport) or StzLower(ring_classname(poReport)) != "stzrulereport"
-			stzraise("stzTukeyStory: the second argument is an stzRuleReport (StzTukeyReportQ builds one).")
-		ok
+		if not IsObject(poFit) or StzLower(ring_classname(poFit)) != "stztukeyfit"
+			StzRaise("stzTukeyStory: the first argument is an stzTukeyFit.")
+		end
+		if not poFit.IsPolished()
+			StzRaise("stzTukeyStory: Polish() the fit first -- a story is told about a fit that exists.")
+		end
+		if not IsObject(poReport) or StzLower(ring_classname(poReport)) != "stzrulereport"
+			StzRaise("stzTukeyStory: the second argument is an stzRuleReport (StzTukeyReportQ builds one).")
+		end
 		@oFit = poFit
 		@oReport = poReport
-
+	end
 	# Returns the fit the story is told about.
 	#
 	#   returns    the stzTukeyFit
 	#   see        Report, Paragraphs
-	def Fit()
+	def Fit
 		return @oFit
-
+	end
 	# Returns the rule report whose findings the story repeats.
 	#
 	#   returns    the stzRuleReport
 	#   see        Fit, Paragraphs
-	def Report()
+	def Report
 		return @oReport
-
+	end
 	# Returns the story as a list of paragraphs: the fit, the effects, the findings when there are any, and the verdict.
 	#
 	#   returns    a list of text, three or four items
 	#   see        Text, Transcript
 	#@ aka  -- the paragraphs, each read from a source ----------------------------
-	def Paragraphs()
-		_ac_ = []
-		_ac_ + This._TheFit()
-		_ac_ + This._TheEffects()
-		_c_ = This._TheFindings()
-		if _c_ != ""  _ac_ + _c_  ok
-		_ac_ + This._TheVerdict()
-		return _ac_
-
+	def Paragraphs
+		vAc = []
+		vAc + this._TheFit()
+		vAc + this._TheEffects()
+		xC = this._TheFindings()
+		if xC != ""  vAc + xC  end
+		vAc + this._TheVerdict()
+		return vAc
+	end
 	# Returns the whole story as one text, one paragraph per line.
 	#
 	#   returns    a text
 	#   see        Paragraphs, Transcript, IsHonest
-	def Text()
-		_ac_ = This.Paragraphs()
-		_c_ = ""
-		for _i_ = 1 to ring_len(_ac_)
-			_c_ += _ac_[_i_] + char(10)
-		next
-		return _c_
-
+	def Text
+		xAc = this.Paragraphs()
+		tC = ""
+		for i = 1 to ring_len(xAc)
+			tC += xAc[i] + Char(10)
+		end
+		return tC
+	end
 	# Returns the story told on a stzTranscript: each paragraph a system line and the verdict a verdict line of certainty 1.
 	#
 	#   returns    a stzTranscript
 	#   see        Text, stzTranscript
 	#@ aka  on the transcript: paragraphs as system lines, the verdict as a verdict line at certainty 1 -- deterministic, nothing admitted by guess
-	def Transcript()
-		_o_ = new stzTranscript()
-		_ac_ = This.Paragraphs()
-		_n_ = ring_len(_ac_)
-		for _i_ = 1 to _n_ - 1
-			_o_.System(_ac_[_i_])
-		next
-		_o_.Verdict(_ac_[_n_], 1)
-		return _o_
-
-	def _TheFit()
-		_cHow_ = "converged in " + @oFit.Sweeps() + " sweep(s)"
-		if NOT @oFit.IsConverged()
-			_cHow_ = "stopped at the cap of " + @oFit.Sweeps() + " sweep(s) without converging"
-		ok
-		return "A table of " + @oFit.NumberOfRows() + " rows and " + @oFit.NumberOfColumns() +
-			" columns was fitted by median polish, which " + _cHow_ + ". The common value is " +
-			This._N(@oFit.Common()) + " and the residuals' fourth-spread, the scale every judgement below is in, is " +
-			This._N(@oFit.ResidualScale()) + "."
-
-	def _TheEffects()
-		_aRow_ = @oFit.Effects(:Row)
-		_aCol_ = @oFit.Effects(:Col)
-		_r_ = This._Extremes(_aRow_)
-		_c_ = This._Extremes(_aCol_)
-		return "The row effects run from " + This._N(_r_[1]) + " at row " + _r_[2] + " to " + This._N(_r_[3]) +
-			" at row " + _r_[4] + "; the column effects from " + This._N(_c_[1]) + " at column " + _c_[2] +
-			" to " + This._N(_c_[3]) + " at column " + _c_[4] + "."
-
+	def Transcript
+		oO = new stzTranscript()
+		xAc = this.Paragraphs()
+		xN = ring_len(xAc)
+		for i = 1 to xN - 1
+			oO.System(xAc[i])
+		end
+		oO.Verdict(xAc[xN], 1)
+		return oO
+	end
+	def _TheFit
+		tHow = "converged in " + _TsText(@oFit.Sweeps()) + " sweep(s)"
+		if not @oFit.IsConverged()
+			tHow = "stopped at the cap of " + _TsText(@oFit.Sweeps()) + " sweep(s) without converging"
+		end
+		return "A table of " + _TsText(@oFit.NumberOfRows()) + " rows and " + _TsText(@oFit.NumberOfColumns()) +
+			" columns was fitted by median polish, which " + tHow + ". The common value is " +
+			this._N(@oFit.Common()) + " and the residuals' fourth-spread, the scale every judgement below is in, is " +
+			this._N(@oFit.ResidualScale()) + "."
+	end
+	def _TheEffects
+		vRow = @oFit.Effects(:Row)
+		vCol = @oFit.Effects(:Col)
+		xR = this._Extremes(vRow)
+		xC = this._Extremes(vCol)
+		return "The row effects run from " + this._N(xR[1]) + " at row " + String(xR[2]) + " to " + this._N(xR[3]) +
+			" at row " + String(xR[4]) + "; the column effects from " + this._N(xC[1]) + " at column " + String(xC[2]) +
+			" to " + this._N(xC[3]) + " at column " + String(xC[4]) + "."
+	end
 	# [ min, its index, max, its index ] -- a READ of the list, not a computation on its values
-	def _Extremes(paV)
-		_iMin_ = 1  _iMax_ = 1
-		for _i_ = 2 to ring_len(paV)
-			if paV[_i_] < paV[_iMin_]  _iMin_ = _i_  ok
-			if paV[_i_] > paV[_iMax_]  _iMax_ = _i_  ok
-		next
-		return [ paV[_iMin_], _iMin_, paV[_iMax_], _iMax_ ]
-
-	def _TheFindings()
-		_aF_ = @oReport.Findings()
-		_n_ = ring_len(_aF_)
-		if _n_ = 0  return ""  ok
-		_c_ = "The report carries " + _n_ + " finding(s)."
-		for _i_ = 1 to _n_
-			_f_ = _aF_[_i_]
-			_cSev_ = "" + _f_[:severity]
-			_cLead_ = " A warning"
-			if _cSev_ = "error"  _cLead_ = " An error"  ok
-			_c_ += _cLead_ + ", " + StzReplace("" + _f_[:rule], "_", " ") + ", at " + ("" + _f_[:where]) + ": " + _f_[:message] + "."
-		next
-		return _c_
-
-	def _TheVerdict()
-		_nE_ = ring_len(@oReport.Errors())
-		_nW_ = ring_len(@oReport.Warnings())
+	def _Extremes(pxV)
+		iMin = 1  iMax = 1
+		for i = 2 to ring_len(pxV)
+			# an effect may cross as an integer when it is whole: compared as floats
+			if Float(pxV[i]) < Float(pxV[iMin])  iMin = i  end
+			if Float(pxV[i]) > Float(pxV[iMax])  iMax = i  end
+		end
+		return [ pxV[iMin], iMin, pxV[iMax], iMax ]
+	end
+	def _TheFindings
+		vF = @oReport.Findings()
+		xN = ring_len(vF)
+		if xN = 0  return ""  end
+		tC = "The report carries " + String(xN) + " finding(s)."
+		for i = 1 to xN
+			xF = vF[i]
+			tSev = _TsText(xF[:severity])
+			tLead = " A warning"
+			if tSev = "error"  tLead = " An error"  end
+			tC += tLead + ", " + StzReplace(_TsText(xF[:rule]), "_", " ") + ", at " + _TsText(xF[:where]) + ": " + _TsText(xF[:message]) + "."
+		end
+		return tC
+	end
+	def _TheVerdict
+		nE = ring_len(@oReport.Errors())
+		nW = ring_len(@oReport.Warnings())
 		if @oReport.IsSound()
-			return "Verdict: the table is sound -- " + _nE_ + " error(s), " + _nW_ + " warning(s); Data = Fit + Residual holds to " +
-				This._N(@oFit.Check()) + "."
-		ok
-		return "Verdict: the table is not sound -- " + _nE_ + " error(s), " + _nW_ + " warning(s); the fit still holds, Data = Fit + Residual to " +
-			This._N(@oFit.Check()) + ", and the errors say which cells the fit does not describe."
-
+			return "Verdict: the table is sound -- " + String(nE) + " error(s), " + String(nW) + " warning(s); Data = Fit + Residual holds to " +
+				this._N(@oFit.Check()) + "."
+		end
+		return "Verdict: the table is not sound -- " + String(nE) + " error(s), " + String(nW) + " warning(s); the fit still holds, Data = Fit + Residual to " +
+			this._N(@oFit.Check()) + ", and the errors say which cells the fit does not describe."
+	end
 	# one formatting of a number, shared with the sources so a numeral in
 	# the prose is the same token the source would print
-	def _N(pn)
-		return _FfNum(pn, 4)
-
+	def _N(xPn)
+		return _FfNum(xPn, 4)
+	end
 	# Returns every number that the fit and the report carry, written the way the prose writes them.
 	#
 	#   returns    a list of text
 	#   see        Numerals, Unsourced
 	#@ aka  -- the honesty law, checked on the story itself --------------------------
-	def SourceNumerals()
-		_ac_ = []
-		_ac_ + ("" + @oFit.NumberOfRows())
-		_ac_ + ("" + @oFit.NumberOfColumns())
-		_ac_ + ("" + @oFit.Sweeps())
-		_ac_ + This._N(@oFit.Common())
-		_ac_ + This._N(@oFit.ResidualScale())
-		_ac_ + This._N(@oFit.Check())
-		_aRow_ = @oFit.Effects(:Row)
-		for _i_ = 1 to ring_len(_aRow_)
-			_ac_ + This._N(_aRow_[_i_])
-			_ac_ + ("" + _i_)
-		next
-		_aCol_ = @oFit.Effects(:Col)
-		for _i_ = 1 to ring_len(_aCol_)
-			_ac_ + This._N(_aCol_[_i_])
-			_ac_ + ("" + _i_)
-		next
-		_aF_ = @oReport.Findings()
-		_ac_ + ("" + ring_len(_aF_))
-		_ac_ + ("" + ring_len(@oReport.Errors()))
-		_ac_ + ("" + ring_len(@oReport.Warnings()))
-		for _i_ = 1 to ring_len(_aF_)
-			_acT_ = _TsNumerals("" + _aF_[_i_][:where] + " " + _aF_[_i_][:message])
-			for _k_ = 1 to ring_len(_acT_)  _ac_ + _acT_[_k_]  next
-		next
-		return _ac_
-
+	def SourceNumerals
+		vAc = []
+		vAc + _TsText(@oFit.NumberOfRows())
+		vAc + _TsText(@oFit.NumberOfColumns())
+		vAc + _TsText(@oFit.Sweeps())
+		vAc + this._N(@oFit.Common())
+		vAc + this._N(@oFit.ResidualScale())
+		vAc + this._N(@oFit.Check())
+		vRow = @oFit.Effects(:Row)
+		for i = 1 to ring_len(vRow)
+			vAc + this._N(vRow[i])
+			vAc + String(i)
+		end
+		vCol = @oFit.Effects(:Col)
+		for i = 1 to ring_len(vCol)
+			vAc + this._N(vCol[i])
+			vAc + String(i)
+		end
+		vF = @oReport.Findings()
+		vAc + String(ring_len(vF))
+		vAc + String(ring_len(@oReport.Errors()))
+		vAc + String(ring_len(@oReport.Warnings()))
+		for i = 1 to ring_len(vF)
+			vtT = _TsNumerals(_TsText(vF[i][:where]) + " " + _TsText(vF[i][:message]))
+			for k = 1 to ring_len(vtT)  vAc + vtT[k]  end
+		end
+		return vAc
+	end
 	# Returns the numbers that appear in the prose, in order, as text without signs.
 	#
 	#   returns    a list of text
 	#   see        SourceNumerals, Unsourced
 	#@ aka  the numeral tokens of the prose, in order
-	def Numerals()
-		return _TsNumerals(This.Text())
-
+	def Numerals
+		return _TsNumerals(this.Text())
+	end
 	# Returns the numbers of the prose that no source carries, an empty list when the story is honest.
 	#
 	#   returns    a list of text; [ ] when every number is sourced
 	#   see        IsHonest, Numerals
 	#@ aka  the numerals of the prose that no source carries -- empty when honest
-	def Unsourced()
-		_acS_ = This.SourceNumerals()
-		_acN_ = This.Numerals()
-		_ac_ = []
-		for _i_ = 1 to ring_len(_acN_)
-			if StzFindFirst(_acN_[_i_], _acS_) = 0 and _TsAbs(_acN_[_i_], _acS_) = 0
-				_ac_ + _acN_[_i_]
-			ok
-		next
-		return _ac_
-
+	def Unsourced
+		vtS = this.SourceNumerals()
+		vtN = this.Numerals()
+		vAc = []
+		for i = 1 to ring_len(vtN)
+			if StzFindFirst(vtN[i], vtS) = 0 and _TsAbs(vtN[i], vtS) = 0
+				vAc + vtN[i]
+			end
+		end
+		return vAc
+	end
 	# TRUE if every number in the story is one that the fit or a finding carries, which proves the story did no arithmetic of its own.
 	#
 	#   returns    1 or 0, numbers
 	#   see        Unsourced, Why
-	def IsHonest()
-		return ring_len(This.Unsourced()) = 0
-
+	def IsHonest
+		return ring_len(this.Unsourced()) = 0
+	end
 	# Returns one sentence that counts the paragraphs and numbers and says whether each number was read from a source.
 	#
 	#   returns    a text such as a Tukey story of 4 paragraph(s) and 27 numeral(s), every one read
 	#              from the fit or a finding
 	#   see        IsHonest, Unsourced
-	def Why()
-		_n_ = ring_len(This.Numerals())
-		if This.IsHonest()
-			return "a Tukey story of " + ring_len(This.Paragraphs()) + " paragraph(s) and " + _n_ +
+	def Why
+		xN = ring_len(this.Numerals())
+		if this.IsHonest()
+			return "a Tukey story of " + String(ring_len(this.Paragraphs())) + " paragraph(s) and " + String(xN) +
 				" numeral(s), every one read from the fit or a finding"
-		ok
-		return "a Tukey story of " + ring_len(This.Paragraphs()) + " paragraph(s) and " + _n_ +
-			" numeral(s), of which " + ring_len(This.Unsourced()) + " no source carries: " + @@(This.Unsourced())
+		end
+		return "a Tukey story of " + String(ring_len(this.Paragraphs())) + " paragraph(s) and " + String(xN) +
+			" numeral(s), of which " + String(ring_len(this.Unsourced())) + " no source carries: " + @@(this.Unsourced())
+	end
+end
