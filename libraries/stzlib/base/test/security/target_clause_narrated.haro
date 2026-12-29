@@ -93,6 +93,20 @@ Then("its governed skill, with no target, runs as before", DecisionOf(oG, "notif
 Then("...and so does its learn skill", DecisionOf(oG, "note"), "ran")
 Then("this build writes pia 3", StzPiaVersion(), 3)
 
+Scenario("8. a good target, and a condition an outsider wrote")
+$vSent = []
+tWaits = StzReplace(Notify("recall customer email as recipient"), "when: always", "when: fact order status shipped")
+oH = StzAgentDeclarationQ(Pia("3", tWaits, Declared())).ToAgent()
+StzAgentLearnText(oH.MemoryQ(), "order", "status", "shipped", "ReadInbox")
+oH.Cycle()
+Then("the skill is refused, its target being good", DecisionOf(oH, "notify"), "refused")
+Then("...for the text that set it off", Left(WhyOf(oH, "notify"), 18), "trigger-admission:")
+Then("nothing was sent", Len($vSent), 0)
+oI = StzAgentDeclarationQ(Pia("3", tWaits, Declared())).ToAgent()
+oI.MemoryQ().Learn("order", "status", "shipped")
+oI.Cycle()
+Then("set off by what the agent itself learnt, it runs", DecisionOf(oI, "notify"), "ran")
+
 StzCloseSecurityLedger()
 ? ""
 ? "================================================"
