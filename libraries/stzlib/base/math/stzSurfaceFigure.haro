@@ -1,0 +1,429 @@
+#=====================================================================#
+#  STZSURFACEFIGURE -- M1d: z = f(x, y) is a FIGURE, projected by the  #
+#  engine and drawn on the vector tier                                 #
+#=====================================================================#
+/*
+	THE SEVENTH VISUAL DOOR (base/math/CHARTER.md). The plot engine's
+	"surface" is a treemap; this is a surface: z = f(x, y) sampled on a
+	grid by the engine's tape, PROJECTED by the engine's own camera
+	matrices (the four Mat4 bridges stzScene.Project uses, which need no
+	device), and drawn as a wireframe on the canvas -- rows and columns
+	as polylines coloured by their height on one ramp, inside the box
+	that frames the space. It has a vector rendition, so it is byte-tested
+	and shown without a GPU; the true mesh on a device is M2's window.
+
+	WHAT A SURFACE IS HERE:
+
+	    DOMAIN     Frame, the paper and the box's twelve edges; Line, one
+	               row or one column of the grid, as a polyline of n
+	               points; Corner, a text at a corner of the box naming
+	               an axis or an end value. Row(Line) or Column(Line);
+	               PtsN(Line) for the polygon rule written for n.
+
+	    SUBSTANCE  built from a declaration:
+	                 [ :f = "sin(x) * cos(y)", :x = [ -3, 3 ], :y = [ -3, 3 ],
+	                   :samples = 24, :view = [ -50, 30 ], :label = "..." ]
+	               :samples per axis (8..48); :view is azimuth and elevation
+	               in degrees. Every sample's z is a datum of the frame,
+	               so a rule can hold the drawing to the function.
+
+	    STYLE      the box's edges muted; each line a spline through its
+	               samples with no interpolation, coloured on a ramp from
+	               muted to primary by its mean height; the corner texts.
+
+	WHAT THE DOMAIN OWES THE GATE:
+
+	    sample_is_the_function   five samples -- the corners and the
+	                             centre -- re-evaluated from the expression
+	                             agree with the frame's data
+	    grid_is_complete         2n lines of n points each
+
+	WHAT IS SAID PLAINLY: a surface that is not finite somewhere on its
+	grid is refused with the place -- a wireframe with a hole is a later
+	slice; no hidden-line removal; the space is a unit cube in scale, so
+	the picture's proportions are the box's, never the function's.
+*/
+
+StzRegisterMathRuleSet("surface", StzSurfaceRuleSet())
+
+#---------------------------------------------------------------------#
+#  THE DOMAIN                                                          #
+#---------------------------------------------------------------------#
+
+func StzSurfaceDomain
+	return StzSurfaceDomainXT(24)
+end
+func StzSurfaceDomainXT(pnN)
+	oO = new stzMathDomain("surface")
+	oO.AddType("Frame")
+	oO.AddType("Line")
+	oO.AddType("Corner")
+	oO.AddType("Function")
+	oO.AddPredicate("Row", [ "Line" ])
+	oO.AddPredicate("Column", [ "Line" ])
+	oO.AddPredicate("Pts" + String(pnN), [ "Line" ])
+	return oO
+end
+func StzSurfaceFigureWidth
+	return 900
+end
+func StzSurfaceFigureHeight
+	return 640
+end
+func StzSurfaceFigureTypeSize
+	return 15
+end
+func StzSurfaceFigureTitleSize
+	return 20
+end
+#---------------------------------------------------------------------#
+#  THE SUBSTANCE, FROM A DECLARATION                                   #
+#---------------------------------------------------------------------#
+
+func StzSurfaceFigureKeys
+	return [ "f", "x", "y", "samples", "view", "label" ]
+end
+func StzSurfaceFigureFrom(pxSpec)
+	return StzSurfaceFigureFromXT("", pxSpec)
+end
+func StzSurfaceFigureBuildXT(poFont, pxSpec)
+	oS = StzSurfaceFigureFromXT(poFont, pxSpec)
+	oO = new stzMathDiagram(oS.DomainQ(), oS, StzSurfaceStyleXT(oS.DataOf("fr", "n")))
+	if IsObject(poFont)  oO.SetFont(poFont, StzSurfaceFigureTypeSize())  end
+	oO.SetVariation("surface")
+	return oO
+end
+func StzSurfaceFigureFromXT(poFont, pxSpec)
+	xD = _SfDeclaration(pxSpec)
+	nN = xD[:samples]
+	nA = xD[:x][1]  nB = xD[:x][2]
+	nC = xD[:y][1]  nD = xD[:y][2]
+
+	# THE COMPUTED HALF: z on the grid, from the engine's tape
+	oF = new stzMathFunction(xD[:f], [ "x", "y" ])
+	vZ = []
+	# THE NUMBERS ARE FLOATS: the declaration gives the ranges and the view as floats, and every z is one
+	nZmin = 0.0f  nZmax = 0.0f  bAny = false
+	for i = 1 to nN
+		vRow = []
+		xX = nA + (nB - nA) * Float(i - 1) / Float(nN - 1)
+		for j = 1 to nN
+			xY = nC + (nD - nC) * Float(j - 1) / Float(nN - 1)
+			xZ = Float(oF.ValueAt([ xX, xY ]))
+			if not _FfFinite(xZ)
+				oF.Free()
+				StzRaise("StzSurfaceFigure: '" + xD[:f] + "' is not finite at (" + _FfNum(xX, 4) + ", " +
+					_FfNum(xY, 4) + ") -- a surface with a hole is a later slice.")
+			end
+			vRow + xZ
+			if not bAny  nZmin = xZ  nZmax = xZ  bAny = true  end
+			if xZ < nZmin  nZmin = xZ  end
+			if xZ > nZmax  nZmax = xZ  end
+		end
+		vZ + vRow
+	end
+	oF.Free()
+	nZr = nZmax - nZmin
+	if nZr < 0.000000001f  nZr = 1.0f  end
+
+	# THE PROJECTION: the space as a unit cube, seen by the engine's camera
+	nAz = xD[:view][1] * 3.14159265358979f / 180.0f
+	nEl = xD[:view][2] * 3.14159265358979f / 180.0f
+	nDist = 3.0f
+	vEye = [ nDist * Cos(nEl) * Sin(nAz), nDist * Sin(nEl), nDist * Cos(nEl) * Cos(nAz) ]
+	# the projection box stops 90 px above the paper's bottom and the eye
+	# looks a little below the cube's centre, so the names under the cube
+	# land on the paper (at the bottom edge they ran 6 px off it)
+	nL = 40.0f  nT = 60.0f
+	nPw = Float(StzSurfaceFigureWidth() - 80)
+	nPh = Float(StzSurfaceFigureHeight() - 60 - 90)
+	vV = StzEngineGpuMat4LookAt(vEye[1], vEye[2], vEye[3], 0.0f, -0.06f, 0.0f, 0.0f, 1.0f, 0.0f)
+	vP = StzEngineGpuMat4Perspective(30.0f, nPw / nPh, 0.1f, 100.0f)
+	vVP = StzEngineGpuMat4Mul(vP, vV)
+
+	oS = new stzMathSubstance(StzSurfaceDomainXT(nN))
+	oS.Declare("Frame", "fr")
+	oS.Label("fr", xD[:label])
+	oS.SetData("fr", "n", nN)
+	oS.SetData("fr", "xa", nA)  oS.SetData("fr", "xb", nB)
+	oS.SetData("fr", "ya", nC)  oS.SetData("fr", "yb", nD)
+	oS.SetData("fr", "zmin", nZmin)  oS.SetData("fr", "zmax", nZmax)
+	oS.SetData("fr", "az", xD[:view][1])  oS.SetData("fr", "el", xD[:view][2])
+	oS.SetData("fr", "tx", 30.0f + Float(_FfTextWidth(poFont, xD[:label], StzSurfaceFigureTitleSize())) / 2.0f)
+	oS.SetData("fr", "ty", 30)
+	oS.Declare("Function", "fn")
+	oS.Label("fn", xD[:f])
+	# every z a datum of the frame, for the rule that re-evaluates it
+	for i = 1 to nN
+		for j = 1 to nN
+			oS.SetData("fr", "z" + String(i) + "_" + String(j), vZ[i][j])
+		end
+	end
+
+	# the box's twelve edges, projected
+	vCorners = [ [ -0.5f, -0.3f, -0.5f ], [ 0.5f, -0.3f, -0.5f ], [ 0.5f, -0.3f, 0.5f ], [ -0.5f, -0.3f, 0.5f ],
+	               [ -0.5f, 0.3f, -0.5f ], [ 0.5f, 0.3f, -0.5f ], [ 0.5f, 0.3f, 0.5f ], [ -0.5f, 0.3f, 0.5f ] ]
+	vEdges = [ [ 1, 2 ], [ 2, 3 ], [ 3, 4 ], [ 4, 1 ], [ 5, 6 ], [ 6, 7 ], [ 7, 8 ], [ 8, 5 ],
+	             [ 1, 5 ], [ 2, 6 ], [ 3, 7 ], [ 4, 8 ] ]
+	vPc = []
+	for k = 1 to 8
+		vPc + _SfProject(vVP, vCorners[k], nL, nT, nPw, nPh)
+	end
+	for k = 1 to 12
+		tE = "e" + String(k)
+		oS.SetData("fr", tE + "x1", vPc[vEdges[k][1]][1])
+		oS.SetData("fr", tE + "y1", vPc[vEdges[k][1]][2])
+		oS.SetData("fr", tE + "x2", vPc[vEdges[k][2]][1])
+		oS.SetData("fr", tE + "y2", vPc[vEdges[k][2]][2])
+	end
+
+	# the corner texts: the axis names and their end values
+	# the corner texts, below the cube's bottom face where neither an edge
+	# nor the wire can reach them (beside the edges they sat on the edges)
+	# WHICH EDGES ARE NEAR depends on where the eye is: the x names go
+	# under the bottom edge on the eye's side in z, the y names under the
+	# bottom edge on the eye's side in x, the z names up the vertical edge
+	# on the eye's side in x and away from it in z -- under the FAR edge
+	# they projected inside the cube, behind the wire
+	nSx = 1.0f
+	if vEye[1] < 0.0f  nSx = -1.0f  end
+	nSz = 1.0f
+	if vEye[3] < 0.0f  nSz = -1.0f  end
+	vTx = [ [ "x", [ 0.0f, -0.52f, nSz * 0.5f ] ], [ _FfNum(nA, 4), [ -0.42f, -0.52f, nSz * 0.5f ] ], [ _FfNum(nB, 4), [ 0.42f, -0.52f, nSz * 0.5f ] ],
+	          [ "y", [ nSx * 0.5f, -0.52f, 0.0f ] ], [ _FfNum(nC, 4), [ nSx * 0.5f, -0.52f, -0.42f ] ], [ _FfNum(nD, 4), [ nSx * 0.5f, -0.52f, 0.42f ] ],
+	          [ "z", [ nSx * 0.74f, 0.0f, -nSz * 0.5f ] ], [ _FfNum(nZmin, 4), [ nSx * 0.74f, -0.26f, -nSz * 0.5f ] ], [ _FfNum(nZmax, 4), [ nSx * 0.74f, 0.3f, -nSz * 0.5f ] ] ]
+	for k = 1 to Len(vTx)
+		xP = _SfProject(vVP, vTx[k][2], nL, nT, nPw, nPh)
+		tK = "k" + String(k)
+		oS.Declare("Corner", tK)
+		oS.Label(tK, vTx[k][1])
+		oS.SetData(tK, "x", xP[1])  oS.SetData(tK, "y", xP[2])
+	end
+
+	# the lines: n rows and n columns, each a polyline of n projected points
+	nLines = 0
+	for i = 1 to nN
+		nLines++
+		tL = "r" + String(i)
+		oS.Declare("Line", tL)
+		oS.Label(tL, "")
+		oS.Assert("Row", [ tL ])
+		oS.Assert("Pts" + String(nN), [ tL ])
+		nSum = 0.0f
+		for j = 1 to nN
+			xP = _SfProject(vVP, _SfCube(i, j, vZ[i][j], nN, nZmin, nZr), nL, nT, nPw, nPh)
+			oS.SetData(tL, "x" + String(j), xP[1])
+			oS.SetData(tL, "y" + String(j), xP[2])
+			nSum = nSum + (vZ[i][j] - nZmin) / nZr
+		end
+		oS.SetData(tL, "t", nSum / Float(nN))
+		oS.SetData(tL, "at", i)
+	end
+	for j = 1 to nN
+		nLines++
+		tL = "c" + String(j)
+		oS.Declare("Line", tL)
+		oS.Label(tL, "")
+		oS.Assert("Column", [ tL ])
+		oS.Assert("Pts" + String(nN), [ tL ])
+		nSum = 0.0f
+		for i = 1 to nN
+			xP = _SfProject(vVP, _SfCube(i, j, vZ[i][j], nN, nZmin, nZr), nL, nT, nPw, nPh)
+			oS.SetData(tL, "x" + String(i), xP[1])
+			oS.SetData(tL, "y" + String(i), xP[2])
+			nSum = nSum + (vZ[i][j] - nZmin) / nZr
+		end
+		oS.SetData(tL, "t", nSum / Float(nN))
+		oS.SetData(tL, "at", j)
+	end
+	oS.SetData("fr", "lines", nLines)
+	return oS
+end
+# a grid sample as a point of the unit cube: x and y across [-0.5, 0.5],
+# z up across [-0.3, 0.3] -- the scene's up is the second coordinate
+func _SfCube(pnI, pnJ, pnZ, pnN, pnZmin, pnZr)
+	return [ -0.5f + Float(pnI - 1) / Float(pnN - 1), -0.3f + 0.6f * (pnZ - pnZmin) / pnZr, -0.5f + Float(pnJ - 1) / Float(pnN - 1) ]
+end
+# a point of the cube on the paper, through the engine's projection
+func _SfProject(pxVP, pxP, pnL, pnT, pnW, pnH)
+	xA = StzEngineGpuMat4Project(pxVP, pxP[1], pxP[2], pxP[3], pnW, pnH)
+	return [ pnL + Float(xA[1]), pnT + Float(xA[2]) ]
+end
+func StzSurfaceFigureWhy(poSubstance)
+	xN = poSubstance.DataOf("fr", "n")
+	return "a surface z = " + poSubstance.LabelOf("fn") + ": " + StzTextOf(xN) + " x " + StzTextOf(xN) + " samples, z in [" +
+		_FfNum(poSubstance.DataOf("fr", "zmin"), 4) + ", " + _FfNum(poSubstance.DataOf("fr", "zmax"), 4) +
+		"], seen from azimuth " + _FfNum(poSubstance.DataOf("fr", "az"), 1) + " and elevation " +
+		_FfNum(poSubstance.DataOf("fr", "el"), 1) + " degrees"
+end
+#-- the declaration, read and refused by name -------------------------
+
+func _SfDeclaration(pxSpec)
+	if not IsList(pxSpec) or Len(pxSpec) = 0
+		StzRaise("StzSurfaceFigure: a surface is declared as keys, like [ :f = 'x^2 - y^2', :x = [ -1, 1 ], :y = [ -1, 1 ] ].")
+	end
+	vtKeys = StzSurfaceFigureKeys()
+	for i = 1 to Len(pxSpec)
+		xE = pxSpec[i]
+		if not IsList(xE) or Len(xE) != 2 or not IsString(xE[1])
+			StzRaise("StzSurfaceFigure: entry " + String(i) + " of the declaration is not a key and a value.")
+		end
+		if not _FfIn(vtKeys, StzLower(xE[1]))
+			StzRaise("StzSurfaceFigure: ':" + xE[1] + "' is not a key of a surface -- the keys are " + @@(vtKeys) + ".")
+		end
+	end
+	vD = [ [:f, ""], [:x, []], [:y, []], [:samples, 24], [:view, [ -50, 30 ]], [:label, ""] ]
+	tF = _FfGet(pxSpec, "f", "")
+	if not IsString(tF) or ring_trim(tF) = ""
+		StzRaise("StzSurfaceFigure: say the function, :f = 'sin(x) * cos(y)'.")
+	end
+	vD[:f] = tF
+	for k in [ "x", "y" ]
+		vR = _FfGet(pxSpec, k, [])
+		if not IsList(vR) or Len(vR) != 2 or not IsNumber(vR[1]) or not IsNumber(vR[2])
+			StzRaise("StzSurfaceFigure: :" + k + " is the range [ a, b ] of " + k + ".")
+		end
+		vR = [ Float(vR[1]), Float(vR[2]) ]
+		if vR[2] <= vR[1]
+			StzRaise("StzSurfaceFigure: the range of " + k + " runs backwards.")
+		end
+		vD[k] = vR
+	end
+	xS = _FfGet(pxSpec, "samples", 24)
+	if not IsNumber(xS)
+		StzRaise("StzSurfaceFigure: :samples is a whole number from 8 to 48, per axis.")
+	end
+	xSf = Float(xS)
+	if xSf < Float(Floor(xSf)) or xSf > Float(Floor(xSf)) or xSf < 8.0f or xSf > 48.0f
+		StzRaise("StzSurfaceFigure: :samples is a whole number from 8 to 48, per axis.")
+	end
+	vD[:samples] = Integer(xSf)
+	vV = _FfGet(pxSpec, "view", [ -50, 30 ])
+	if not IsList(vV) or Len(vV) != 2 or not IsNumber(vV[1]) or not IsNumber(vV[2])
+		StzRaise("StzSurfaceFigure: :view is [ azimuth, elevation ] in degrees.")
+	end
+	vV = [ Float(vV[1]), Float(vV[2]) ]
+	if vV[2] <= 0.0f or vV[2] >= 90.0f
+		StzRaise("StzSurfaceFigure: the elevation is between 0 and 90 degrees, exclusive -- from above the plane, not on it.")
+	end
+	vD[:view] = vV
+	tL = _FfGet(pxSpec, "label", "")
+	if not IsString(tL)
+		StzRaise("StzSurfaceFigure: :label is text.")
+	end
+	vD[:label] = tL
+	return vD
+end
+#---------------------------------------------------------------------#
+#  THE STYLE -- every position a datum                                 #
+#---------------------------------------------------------------------#
+
+func StzSurfaceStyle
+	return StzSurfaceStyleXT(24)
+end
+func StzSurfaceStyleXT(pnN)
+	oO = new stzMathStyle()
+	oO.SetCanvas(StzSurfaceFigureWidth(), StzSurfaceFigureHeight())
+	oO.SetMargin(4)
+	nT = StzSurfaceFigureTypeSize()
+	vRows = [ [ :shape, "f.text", :text, [ [:cx, "f.tx"], [:cy, "f.ty"], [:size, StzSurfaceFigureTitleSize()],
+	                                          [:fill, [ :on, "paper" ]] ] ] ]
+	for k = 1 to 12
+		tE = "f.e" + String(k)
+		vRows + [ :shape, tE, :line, [ [:x1, tE + "x1"], [:y1, tE + "y1"],
+		                                          [:x2, tE + "x2"], [:y2, tE + "y2"],
+		                                          [:stroke, [ :alpha, "muted", 0.7 ]], [:strokeWidth, 1] ] ]
+	end
+	oO.ForAll("Frame f", vRows)
+	oO.ForAll("Corner k", [
+		[ :shape, "k.text", :text, [ [:cx, "k.x"], [:cy, "k.y"], [:size, nT], [:fill, "neutral"] ] ] ])
+	vP = [ [:n, pnN], [:samples, 1], [:stroke, [ :ramp, "l.t", 0, 1, "muted", "primary" ]], [:strokeWidth, 1.4] ]
+	for v = 1 to pnN
+		vP + [ "x" + String(v), "l.x" + String(v) ]
+		vP + [ "y" + String(v), "l.y" + String(v) ]
+	end
+	oO.ForAllWhere("Line l", "Pts" + String(pnN) + "(l)", [
+		[ :shape, "l.icon", :spline, vP ] ])
+	return oO
+end
+#---------------------------------------------------------------------#
+#  THE RULES, INTO THE ONE GATE                                        #
+#---------------------------------------------------------------------#
+
+func _SfIsSurface(poDg)
+	if not IsObject(poDg)  return false  end
+	if StzLower(ClassName(poDg)) != "stzmathdiagram"  return false  end
+	return StzLower("" + poDg.Substance().DomainQ().Name_()) = "surface"
+end
+func _SfCounter(poDg, ptPrefix)
+	vR = []
+	if not IsObject(poDg) or _SfIsSurface(poDg)  return vR  end
+	if StzLower(ClassName(poDg)) != "stzmathdiagram"  return vR  end
+	xAc = poDg.Substance().ObjectNames()
+	for i = 1 to Len(xAc)  vR + (ptPrefix + xAc[i])  end
+	return vR
+end
+func StzSurfaceRuleSet
+	vAo = []
+
+	xO1 = StzPlasticRule("sample_is_the_function")
+	xO1.SetClaim("the corners and the centre of the grid, re-evaluated from the expression, agree with the frame's data")
+	xO1.SetOrder(88)
+	xO1.SetReads([ "substance" ])
+	xO1.SetScope(func(oDg) {
+		vR = []
+		if _SfIsSurface(oDg)  vR + "surface:fr"  end
+		return vR })
+	xO1.SetCounter(func(oDg) { return _SfCounter(oDg, "surface:") })
+	xO1.SetClaimCheck(func(oDg, tSub) {
+		oS = oDg.Substance()
+		xN = oS.DataOf("fr", "n")
+		oF = new stzMathFunction(oS.LabelOf("fn"), [ "x", "y" ])
+		vAt = [ [ 1, 1 ], [ 1, xN ], [ xN, 1 ], [ xN, xN ], [ Integer(Ceil(Float(xN) / 2.0f)), Integer(Ceil(Float(xN) / 2.0f)) ] ]
+		# a datum a caller may have set from a .ring program is read as a float, whatever number it is
+		nA = Float(oS.DataOf("fr", "xa"))  nB = Float(oS.DataOf("fr", "xb"))
+		nC = Float(oS.DataOf("fr", "ya"))  nD = Float(oS.DataOf("fr", "yb"))
+		for k = 1 to 5
+			xI = vAt[k][1]  xJ = vAt[k][2]
+			xX = nA + (nB - nA) * Float(xI - 1) / Float(xN - 1)
+			xY = nC + (nD - nC) * Float(xJ - 1) / Float(xN - 1)
+			xZ = Float(oF.ValueAt([ xX, xY ]))
+			xW = Float(oS.DataOf("fr", "z" + String(xI) + "_" + String(xJ)))
+			if Abs(xZ - xW) > 0.000000001f * (1.0f + Abs(xZ))
+				oF.Free()
+				return [ false, "at (" + _FfNum(xX, 4) + ", " + _FfNum(xY, 4) + ") the frame says z = " +
+					_FfNum(xW, 6) + " and the function gives " + _FfNum(xZ, 6) ]
+			end
+		end
+		oF.Free()
+		return [ true, "" ]
+	})
+	vAo + xO1
+
+	xO2 = StzPlasticRule("grid_is_complete")
+	xO2.SetClaim("the wireframe has 2n lines of n points each")
+	xO2.SetOrder(89)
+	xO2.SetReads([ "substance" ])
+	xO2.SetScope(func(oDg) {
+		vR = []
+		if _SfIsSurface(oDg)  vR + "grid:fr"  end
+		return vR })
+	xO2.SetCounter(func(oDg) { return _SfCounter(oDg, "grid:") })
+	xO2.SetClaimCheck(func(oDg, tSub) {
+		oS = oDg.Substance()
+		xN = oS.DataOf("fr", "n")
+		xAc = oS.ObjectsOfType("Line")
+		if Len(xAc) != 2 * xN
+			return [ false, "a " + StzTextOf(xN) + " x " + StzTextOf(xN) + " grid has " + StzTextOf(2 * xN) + " lines and the picture holds " + String(Len(xAc)) ]
+		end
+		for xI = 1 to Len(xAc)
+			if not oS.HasData(xAc[xI], "x" + StzTextOf(xN))
+				return [ false, "the line '" + xAc[xI] + "' has fewer than " + StzTextOf(xN) + " points" ]
+			end
+		end
+		return [ true, "" ]
+	})
+	vAo + xO2
+
+	return vAo
+end
