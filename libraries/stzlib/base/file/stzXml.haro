@@ -68,7 +68,7 @@ class stzXml from stzObject
 
 	# Builds a document object from XML text; the text is kept as given, and the engine reads it once.
 	#
-	#   pcText     the XML document as text
+	#   pxText     the XML document as text
 	#   returns    nothing; the object is built
 	#   note       text that is not XML is accepted too: the object is built and IsValid answers 0
 	#   see        IsValid, Content, StzXmlQ
@@ -140,7 +140,7 @@ class stzXml from stzObject
 	end
 	# Returns the text of the element at a path; the empty text when there is no such element or it holds only child elements.
 	#
-	#   pcPath     a path of element names joined by /, with an optional [n] index counted from 1,
+	#   ptPath     a path of element names joined by /, with an optional [n] index counted from 1,
 	#              such as library/book[2]/title
 	#   returns    a text
 	#   note       without an index the first match is read; a namespace prefix is not written in a
@@ -153,7 +153,7 @@ class stzXml from stzObject
 	end
 	# Returns the text of the element at a path read as a number; 0 when there is no element or it is empty.
 	#
-	#   pcPath     a path, as for TextAt
+	#   ptPath     a path, as for TextAt
 	#   returns    a number
 	#   note       text that is not a number raises the error Invalid numeric string
 	#   see        TextAt, NumberOf
@@ -162,8 +162,8 @@ class stzXml from stzObject
 	end
 	# Returns the value of one attribute of the element at a path; the empty text when it is absent.
 	#
-	#   pcPath     a path, as for TextAt
-	#   pcName     the attribute name
+	#   ptPath     a path, as for TextAt
+	#   ptName     the attribute name
 	#   returns    a text
 	#   note       library/book reads the first book, library/book[2] the second
 	#   see        TextAt, NamespaceAt
@@ -173,7 +173,7 @@ class stzXml from stzObject
 	end
 	# Returns the namespace URI that applies to the element at a path; the empty text when there is none.
 	#
-	#   pcPath     a path, as for TextAt
+	#   ptPath     a path, as for TextAt
 	#   returns    a text
 	#   note       a path is written without the prefix: library/note finds an element written
 	#              ns:note and answers its URI
@@ -184,7 +184,7 @@ class stzXml from stzObject
 	end
 	# Returns how many elements match a path.
 	#
-	#   pcPath     a path, as for TextAt
+	#   ptPath     a path, as for TextAt
 	#   returns    a number; 0 when none
 	#   note       library/book counts the books under library; library/book/title counts only the
 	#              titles of the first book
@@ -194,7 +194,7 @@ class stzXml from stzObject
 	end
 	# Returns TRUE if at least one element matches the path.
 	#
-	#   pcPath     a path, as for TextAt
+	#   ptPath     a path, as for TextAt
 	#   returns    TRUE or FALSE
 	#   see        NumberOf, NodeQ
 	def Has(ptPath)
@@ -202,7 +202,7 @@ class stzXml from stzObject
 	end
 	# Returns the names of the child elements of the element at a path, in document order, repeats included.
 	#
-	#   pcPath     a path, as for TextAt
+	#   ptPath     a path, as for TextAt
 	#   returns    a list of texts; empty when there is none
 	#   note       library with two books and a note gives ["book","book","note"]; a prefix is
 	#              dropped from the names
@@ -213,7 +213,7 @@ class stzXml from stzObject
 	end
 	# Returns the text of each element matching a path, as a list.
 	#
-	#   pcPath     the path of a repeated element, without an index
+	#   ptPath     the path of a repeated element, without an index
 	#   returns    a list of texts
 	#   note       it indexes the LAST step, so library/book/title gives only the first book's
 	#              title; to read all titles walk NodesQ("library/book"); a path with [n] gives one
@@ -232,7 +232,7 @@ class stzXml from stzObject
 	end
 	# Returns a node object for the element at a path, to read it and its descendants with shorter paths.
 	#
-	#   pcPath     a path, as for TextAt
+	#   ptPath     a path, as for TextAt
 	#   returns    a stzXmlNode
 	#   note       the node remembers the document and which element it is, so it is also built for a path
 	#              that matches nothing (Exists answers 0)
@@ -243,7 +243,7 @@ class stzXml from stzObject
 	end
 	# Returns one node object for each element matching a path, in document order.
 	#
-	#   pcPath     the path of a repeated element, without an index
+	#   ptPath     the path of a repeated element, without an index
 	#   returns    a list of stzXmlNode; empty when none
 	#   note       library/book gives nodes with paths library/book[1] and library/book[2]
 	#   see        NodeQ, NumberOf
@@ -270,7 +270,7 @@ class stzXml from stzObject
 	end
 	# Writes the XML text, as given, to a file and returns the object.
 	#
-	#   pcPath     the file to write, which is replaced if it exists
+	#   ptPath     the file to write, which is replaced if it exists
 	#   returns    the object itself
 	#   note       it writes the original text, not the pretty form; the folder must exist
 	#   see        Content, Pretty
@@ -344,8 +344,10 @@ class stzXmlNode from stzObject
 
 	# Builds a node object bound to a document text and a path; nothing is checked at once.
 	#
-	#   pcText     the XML document as text
-	#   pcPath     the path of the element, such as library/book[2]
+	#   ptText     the XML document as text
+	#   ptPath     the path of the element, such as library/book[2]
+	#   pnHeld     the document already held by the engine; 0 reads the text once more
+	#   pnAt       the number of the element in that document; -1 finds it by the path
 	#   returns    nothing; the object is built
 	#   note       normally made by NodeQ or NodesQ of stzXml rather than by hand
 	#   see        Path, Exists, NodeQ
@@ -415,7 +417,7 @@ class stzXmlNode from stzObject
 	end
 	# Returns the value of one attribute of the element; the empty text when it is absent.
 	#
-	#   pcName     the attribute name
+	#   ptName     the attribute name
 	#   returns    a text
 	#   see        AttributeAt, Text
 	def Attribute(ptName)
@@ -430,7 +432,7 @@ class stzXmlNode from stzObject
 	end
 	# Returns the text of a descendant, found by a path read from this node.
 	#
-	#   pcRelative   the path below this node, such as title or author/name
+	#   ptRelative   the path below this node, such as title or author/name
 	#   returns      a text; empty when there is none
 	#   note         the relative path is added to the node path with a /, so it works for any depth
 	#   see          Text, AttributeAt
@@ -440,8 +442,8 @@ class stzXmlNode from stzObject
 	end
 	# Returns the value of an attribute of a descendant, found by a path read from this node.
 	#
-	#   pcRelative   the path below this node
-	#   pcName       the attribute name
+	#   ptRelative   the path below this node
+	#   ptName       the attribute name
 	#   returns      a text; empty when absent
 	#   see          Attribute, TextAt
 	def AttributeAt(ptRelative, ptName)
@@ -449,7 +451,7 @@ class stzXmlNode from stzObject
 	end
 	# Returns how many descendants match a path read from this node.
 	#
-	#   pcRelative   the path below this node
+	#   ptRelative   the path below this node
 	#   returns      a number
 	#   see          NodesQ, ChildNames
 	def NumberOf(ptRelative)
@@ -457,7 +459,7 @@ class stzXmlNode from stzObject
 	end
 	# Returns a node object for a descendant, so reads can go deeper step by step.
 	#
-	#   pcRelative   the path below this node
+	#   ptRelative   the path below this node
 	#   returns      a stzXmlNode
 	#   note         it is also built for a path that matches nothing
 	#   see          NodesQ, DocumentQ
@@ -466,7 +468,7 @@ class stzXmlNode from stzObject
 	end
 	# Returns one node object for each descendant matching a path, in document order.
 	#
-	#   pcRelative   the path below this node, without an index
+	#   ptRelative   the path below this node, without an index
 	#   returns      a list of stzXmlNode
 	#   note         the paths of the nodes get an index: library/book[1]/title[1]
 	#   see          NodeQ, NumberOf
@@ -550,7 +552,7 @@ class stzXmlBuilder from stzObject
 
 	# Starts a document with the given root element and nothing inside it; an empty name raises an error.
 	#
-	#   pcRootName   the name of the root element
+	#   ptRootName   the name of the root element
 	#   returns      nothing; the object is built
 	#   note         the name is trimmed; the error text is stzXmlBuilder: a root element name is
 	#                required.
@@ -566,8 +568,8 @@ class stzXmlBuilder from stzObject
 	end
 	# Adds an attribute to the root element; the value is escaped.
 	#
-	#   pcName     the attribute name
-	#   pcValue    the attribute value, as text
+	#   ptName     the attribute name
+	#   pxValue    the attribute value, as text
 	#   returns    nothing; the root gains the attribute
 	#   note       it always lands on the root, whatever is open; a name used twice gives the
 	#              attribute twice
@@ -581,8 +583,8 @@ class stzXmlBuilder from stzObject
 	end
 	# Adds a leaf element with a text inside the element now open; the text is escaped, so & becomes &amp; and < becomes &lt;.
 	#
-	#   pcName     the element name
-	#   pcValue    the text inside
+	#   ptName     the element name
+	#   pxValue    the text inside
 	#   returns    nothing; the document grows
 	#   note       the element name itself is written as given, not escaped
 	#   see        AddEmptyElement, Open
@@ -601,7 +603,7 @@ class stzXmlBuilder from stzObject
 	end
 	# Adds an element with no content, written as <name/>, inside the element now open.
 	#
-	#   pcName     the element name
+	#   ptName     the element name
 	#   returns    nothing; the document grows
 	#   see        AddElement, Open
 	def AddEmptyElement(ptName)
@@ -613,7 +615,7 @@ class stzXmlBuilder from stzObject
 	end
 	# Adds an opening tag; every element added until Close goes inside it.
 	#
-	#   pcName     the element name
+	#   ptName     the element name
 	#   returns    nothing; the document grows
 	#   note       Content raises an error while an element is still open
 	#   see        Close, NumberOfOpenElements
