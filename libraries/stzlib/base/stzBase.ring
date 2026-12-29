@@ -1090,7 +1090,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "math/stzComplexPlaneFigure.haro"
     load "math/stzBoxPlotFigure.haro"
     load "math/stzSurfaceFigure.haro"
-    load "math/stzStemPlotFigure.ring"
+    load "math/stzStemPlotFigure.haro"
     load "math/stzResidualPlotFigure.ring"
     load "math/stzCodedTableFigure.ring"
     load "math/stzMathFigure.ring"

@@ -1,0 +1,425 @@
+#=====================================================================#
+#  STZSTEMPLOTFIGURE -- the stem-and-leaf display as a figure of M1    #
+#  (SOFTANZA_TUKEY_PLAN.md 2.8, TK3; plane stzlib-math, M4c)           #
+#=====================================================================#
+/*
+	Tukey's stem-and-leaf keeps every digit of the data on the page: a
+	value is split at a chosen unit into a STEM (the leading digits, one
+	row) and a LEAF (the next digit, one character on the row), and the
+	rows, read together, are a histogram that lost nothing.
+
+	    oF = StzMathFigureQ(:StemPlot, [ :of = [ 2, 4, 4, 5, 7, 9, 12, 25 ] ])
+	    ? oF.Text()
+	    #-->  0 | 2 4 4 5 7 9
+	    #-->  1 | 2
+	    #-->  2 | 5
+	    #-->  leaf unit 1 -- 1 | 2 means 12
+
+	Keys: :of (the values, at or above zero), :unit (the leaf unit, a power
+	of ten; chosen from the range when absent), :lines (1, or 2 to split
+	each stem into leaves 0-4 and 5-9, Tukey's * and . rows), :label.
+	Nothing is solved: every row sits where its stem puts it. The rules are
+	the display's own honesty -- the leaves count the values, the leaves of
+	a row are sorted, the stems are consecutive with the empty ones shown.
+
+	Negative values are refused by name in this slice: Tukey's -0 stem is a
+	convention this figure does not yet print, and a quiet floor on a
+	negative value would put 3 on the row of -1.
+*/
+
+StzRegisterMathRuleSet("stemplot", StzStemPlotRuleSet())
+
+func StzStemPlotDomain
+	oO = new stzMathDomain("stemplot")
+	oO.AddType("Figure")
+	oO.AddType("Stem")
+	oO.AddType("Leaves")
+	oO.AddType("Legend")
+	oO.AddPredicate("Empty", [ "Stem" ])
+	return oO
+end
+func StzStemPlotFigureWidth
+	return 620
+end
+func StzStemPlotFigureLeft
+	return 120
+end
+func StzStemPlotFigureRowPitch
+	return 30
+end
+func StzStemPlotFigureTypeSize
+	return 18
+end
+func StzStemPlotFigureTitleSize
+	return 20
+end
+func StzStemPlotFigureMaxRows
+	return 40
+end
+func StzStemPlotFigureKeys
+	return [ "of", "unit", "lines", "label" ]
+end
+func StzStemPlotFigureFrom(pxSpec)
+	return StzStemPlotFigureFromXT(StzMathFigureFont(), pxSpec)
+end
+func StzStemPlotFigureBuildXT(poFont, pxSpec)
+	oS = StzStemPlotFigureFromXT(poFont, pxSpec)
+	nH = oS.DataOf("fr", "h")
+	oO = new stzMathDiagram(StzStemPlotDomain(), oS, StzStemPlotStyleXT(StzStemPlotFigureWidth(), nH))
+	oO.SetFont(poFont, StzStemPlotFigureTypeSize())
+	return oO
+end
+func StzStemPlotFigureFromXT(poFont, pxSpec)
+	xD = _SpDeclaration(pxSpec)
+	vV = xD[:values]
+	nN = Len(vV)
+	# THE VALUES AND THE UNIT ARE FLOATS (the declaration reads them so); a stem and a leaf are whole numbers
+	nU = xD[:unit]
+	if nU <= 0.0f  nU = _SpUnit(vV)  end
+	# stems and leaves: stem = floor(v / (10 unit)), leaf = floor(v / unit) mod 10
+	vStem = []
+	vLeaf = []
+	for i = 1 to nN
+		nQ = Integer(Float(Floor(vV[i] / nU + 0.000000001f)))
+		nQ10 = Integer(Float(Floor(Float(nQ) / 10.0f)))
+		vStem + nQ10
+		vLeaf + (nQ - 10 * nQ10)
+	end
+	nS0 = vStem[1]  nS1 = vStem[1]
+	for i = 2 to nN
+		if vStem[i] < nS0  nS0 = vStem[i]  end
+		if vStem[i] > nS1  nS1 = vStem[i]  end
+	end
+	nRows = (nS1 - nS0 + 1) * xD[:lines]
+	if nRows > StzStemPlotFigureMaxRows()
+		StzRaise("StzStemPlotFigure: " + String(nRows) + " rows at leaf unit " + _FfNum(nU, 6) +
+			" -- more than " + String(StzStemPlotFigureMaxRows()) + " cannot be read; give a larger :unit.")
+	end
+	nTop = 40
+	if xD[:label] != ""  nTop = 66  end
+	nH = nTop + nRows * StzStemPlotFigureRowPitch() + 60
+	oS = new stzMathSubstance(StzStemPlotDomain())
+	oS.Declare("Figure", "fr")
+	oS.Label("fr", xD[:label])
+	oS.SetData("fr", "n", nN)
+	oS.SetData("fr", "unit", nU)
+	oS.SetData("fr", "lines", xD[:lines])
+	oS.SetData("fr", "rows", nRows)
+	oS.SetData("fr", "h", nH)
+	oS.SetData("fr", "tx", 30.0f + Float(_FfTextWidth(poFont, xD[:label], StzStemPlotFigureTitleSize())) / 2.0f)
+	oS.SetData("fr", "ty", 34)
+	nEmpty = 0
+	nR = 0
+	nX0 = StzStemPlotFigureLeft()
+	for s = nS0 to nS1
+		for l = 1 to xD[:lines]
+			nR++
+			tS = "s" + String(nR)
+			tLv = "l" + String(nR)
+			# the leaves of this row, sorted
+			vL = []
+			for i = 1 to nN
+				if vStem[i] != s  loop  end
+				if xD[:lines] = 2
+					if l = 1 and vLeaf[i] >= 5  loop  end
+					if l = 2 and vLeaf[i] < 5  loop  end
+				end
+				vL + vLeaf[i]
+			end
+			vL = _SpSorted(vL)
+			tLeaves = ""
+			for i = 1 to Len(vL)
+				if i > 1  tLeaves += " "  end
+				tLeaves += String(vL[i])
+			end
+			tStem = String(s)
+			if xD[:lines] = 2
+				if l = 1  tStem += "*"  else  tStem += "."  end
+			end
+			oS.Declare("Stem", tS)
+			oS.Label(tS, tStem + " |")
+			oS.SetData(tS, "v", s)
+			oS.SetData(tS, "line", l)
+			oS.SetData(tS, "k", Len(vL))
+			oS.SetData(tS, "y", Float(nTop) + (Float(nR) - 0.5f) * Float(StzStemPlotFigureRowPitch()))
+			oS.SetData(tS, "x", Float(nX0) - 14.0f - Float(_FfTextWidth(poFont, tStem + " |", StzStemPlotFigureTypeSize())) / 2.0f)
+			# the leaves are a labelled object of their own: a label is text, a datum is a number
+			oS.Declare("Leaves", tLv)
+			oS.Label(tLv, tLeaves)
+			oS.SetData(tLv, "x", Float(nX0) + 6.0f + Float(_FfTextWidth(poFont, tLeaves, StzStemPlotFigureTypeSize())) / 2.0f)
+			oS.SetData(tLv, "y", Float(nTop) + (Float(nR) - 0.5f) * Float(StzStemPlotFigureRowPitch()))
+			if Len(vL) = 0
+				oS.Assert("Empty", [ tS ])
+				nEmpty++
+			end
+		end
+	end
+	oS.SetData("fr", "empty", nEmpty)
+	# the legend: what a row means, in the data's own units
+	tLg = "leaf unit " + _FfNum(nU, 6) + " -- " + _SpExample(nS0, nU)
+	oS.Declare("Legend", "lg")
+	oS.Label("lg", tLg)
+	oS.SetData("lg", "x", 30.0f + Float(_FfTextWidth(poFont, tLg, StzStemPlotFigureTypeSize() - 2)) / 2.0f)
+	oS.SetData("lg", "y", nH - 26)
+	return oS
+end
+func StzStemPlotFigureWhy(poSubstance)
+	tC = "a stem-and-leaf of " + StzTextOf(poSubstance.DataOf("fr", "n")) + " value(s), leaf unit " +
+		_FfNum(poSubstance.DataOf("fr", "unit"), 6) + ", " + StzTextOf(poSubstance.DataOf("fr", "rows")) + " row(s)"
+	if poSubstance.DataOf("fr", "lines") = 2  tC += " (two per stem)"  end
+	if poSubstance.DataOf("fr", "empty") > 0  tC += ", " + StzTextOf(poSubstance.DataOf("fr", "empty")) + " empty"  end
+	return tC
+end
+# the text rendition: the rows, then the legend
+func StzStemPlotFigureText(poSubstance)
+	nRows = poSubstance.DataOf("fr", "rows")
+	nW = 0
+	for r = 1 to nRows
+		tL = poSubstance.LabelOf("s" + String(r))
+		if Len(tL) > nW  nW = Len(tL)  end
+	end
+	tC = ""
+	for r = 1 to nRows
+		tL = poSubstance.LabelOf("s" + String(r))
+		tC += "  " + _SpSpaces(nW - Len(tL)) + tL + " " + poSubstance.LabelOf("l" + String(r)) + Char(10)
+	end
+	tC += "  " + poSubstance.LabelOf("lg") + Char(10)
+	return tC
+end
+#-- the declaration, read and refused by name -------------------------
+
+func _SpDeclaration(pxSpec)
+	if not IsList(pxSpec) or Len(pxSpec) = 0
+		StzRaise("StzStemPlotFigure: a stem-and-leaf is declared as keys, like [ :of = [ 12, 15, 21 ] ].")
+	end
+	vtKeys = StzStemPlotFigureKeys()
+	for i = 1 to Len(pxSpec)
+		xE = pxSpec[i]
+		if not IsList(xE) or Len(xE) != 2 or not IsString(xE[1])
+			StzRaise("StzStemPlotFigure: entry " + String(i) + " of the declaration is not a key and a value.")
+		end
+		if not _FfIn(vtKeys, StzLower(xE[1]))
+			StzRaise("StzStemPlotFigure: ':" + xE[1] + "' is not a key of a stem-and-leaf -- the keys are " + @@(vtKeys) + ".")
+		end
+	end
+	vD = [ [:values, []], [:unit, 0.0f], [:lines, 1], [:label, ""] ]
+	vV = _FfGet(pxSpec, "of", [])
+	if not IsList(vV) or Len(vV) = 0
+		StzRaise("StzStemPlotFigure: :of is the list of values.")
+	end
+	for i = 1 to Len(vV)
+		if not IsNumber(vV[i])
+			StzRaise("StzStemPlotFigure: value " + String(i) + " is not a number.")
+		end
+		if Float(vV[i]) < 0.0f
+			StzRaise("StzStemPlotFigure: value " + String(i) + " is negative -- this slice draws values at or above zero " +
+				"(Tukey's -0 stem is not printed yet).")
+		end
+	end
+	vF = []
+	for i = 1 to Len(vV)  vF + Float(vV[i])  end
+	vD[:values] = vF
+	xU = _FfGet(pxSpec, "unit", 0)
+	if not IsNumber(xU)
+		StzRaise("StzStemPlotFigure: :unit is a positive power of ten, the value of one leaf digit.")
+	end
+	nU = Float(xU)
+	if nU < 0.0f
+		StzRaise("StzStemPlotFigure: :unit is a positive power of ten, the value of one leaf digit.")
+	end
+	if nU > 0.0f
+		nL = Log(nU) / Log(10.0f)
+		if Abs(nL - Float(Floor(nL + 0.5f))) > 0.000001f
+			StzRaise("StzStemPlotFigure: :unit must be a power of ten -- 0.1, 1, 10, 100 -- not " + _FfNum(nU, 6) + ".")
+		end
+		nU = Pow(10.0f, Float(Floor(nL + 0.5f)))
+	end
+	vD[:unit] = nU
+	xLn = _FfGet(pxSpec, "lines", 1)
+	if not IsNumber(xLn)
+		StzRaise("StzStemPlotFigure: :lines is 1, or 2 to split each stem into leaves 0-4 and 5-9.")
+	end
+	xLnf = Float(xLn)
+	if (xLnf < 1.0f or xLnf > 1.0f) and (xLnf < 2.0f or xLnf > 2.0f)
+		StzRaise("StzStemPlotFigure: :lines is 1, or 2 to split each stem into leaves 0-4 and 5-9.")
+	end
+	vD[:lines] = Integer(xLnf)
+	tL = _FfGet(pxSpec, "label", "")
+	if not IsString(tL)
+		StzRaise("StzStemPlotFigure: :label is text.")
+	end
+	vD[:label] = tL
+	return vD
+end
+# the leaf unit from the range: the power of ten that gives 5 to 20 stems
+func _SpUnit(pxV)
+	nMin = pxV[1]  nMax = pxV[1]
+	for i = 2 to Len(pxV)
+		if pxV[i] < nMin  nMin = pxV[i]  end
+		if pxV[i] > nMax  nMax = pxV[i]  end
+	end
+	nR = nMax - nMin
+	if nR <= 0.0f  nR = 1.0f  end
+	nU = Pow(10.0f, Float(Floor(Log(nR / 10.0f) / Log(10.0f))))
+	if nR / (10.0f * nU) < 2.0f  nU = nU / 10.0f  end
+	return nU
+end
+func _SpSorted(pxL)
+	vA = []
+	for i = 1 to Len(pxL)  vA + pxL[i]  end
+	nN = Len(vA)
+	for i = 1 to nN - 1
+		for j = i + 1 to nN
+			if vA[j] < vA[i]
+				xT = vA[i]  vA[i] = vA[j]  vA[j] = xT
+			end
+		end
+	end
+	return vA
+end
+func _SpExample(pnStem, pnU)
+	nS = pnStem
+	if nS = 0  nS = 1  end
+	return String(nS) + " | 2 means " + _FfNum(Float(nS * 10 + 2) * pnU, 6)
+end
+func _SpSpaces(xPn)
+	tC = ""
+	for i = 1 to xPn  tC += " "  end
+	return tC
+end
+#-- the style: nothing to solve, text where its row is -------------------
+
+func StzStemPlotStyle
+	return StzStemPlotStyleXT(StzStemPlotFigureWidth(), 400)
+end
+func StzStemPlotStyleXT(pnW, pnH)
+	oO = new stzMathStyle()
+	oO.SetCanvas(pnW, pnH)
+	oO.SetMargin(6)
+	nT = StzStemPlotFigureTypeSize()
+	oO.ForAll("Figure f", [
+		[ :shape, "f.text", :text, [ [:cx, "f.tx"], [:cy, "f.ty"], [:size, StzStemPlotFigureTitleSize()],
+		                             [:fill, [ :on, "paper" ]] ] ] ])
+	oO.ForAll("Stem s", [
+		[ :shape, "s.text", :text, [ [:cx, "s.x"], [:cy, "s.y"], [:size, nT], [:fill, "neutral"] ] ] ])
+	oO.ForAll("Leaves l", [
+		[ :shape, "l.text", :text, [ [:cx, "l.x"], [:cy, "l.y"], [:size, nT], [:fill, [ :on, "paper" ]] ] ] ])
+	oO.ForAll("Legend g", [
+		[ :shape, "g.text", :text, [ [:cx, "g.x"], [:cy, "g.y"], [:size, nT - 2], [:fill, "neutral"] ] ] ])
+	return oO
+end
+#-- the rules: the display's own honesty ---------------------------------
+
+func StzStemPlotRuleSet
+	vAo = []
+
+	xO1 = StzPlasticRule("leaves_count_the_values")
+	xO1.SetClaim("the leaves over all rows are as many as the values")
+	xO1.SetOrder(90)
+	xO1.SetReads([ "substance" ])
+	xO1.SetScope(func(oDg) { return _SpScopeFigure(oDg) })
+	xO1.SetCounter(func(oDg) { return _SpCounterFigure(oDg) })
+	xO1.SetClaimCheck(func(oDg, tSub) {
+		oS = oDg.Substance()
+		xN = oS.DataOf("fr", "n")
+		nRows = oS.DataOf("fr", "rows")
+		nK = 0
+		for r = 1 to nRows
+			nK += Integer(Float(oS.DataOf("s" + String(r), "k")))
+		end
+		if nK != Integer(Float(xN))
+			return [ false, "the rows carry " + String(nK) + " leaf(ves) for " + StzTextOf(xN) + " value(s)" ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO1
+
+	xO2 = StzPlasticRule("leaves_are_sorted")
+	xO2.SetClaim("the leaves of a row rise from left to right, and their count is the row's count")
+	xO2.SetOrder(91)
+	xO2.SetReads([ "substance" ])
+	xO2.SetScope(func(oDg) { return _SpScope(oDg, "Stem", "stem:") })
+	xO2.SetCounter(func(oDg) { return _SpCounter(oDg, "stem:") })
+	xO2.SetClaimCheck(func(oDg, tSub) {
+		tS = StzStringSection(tSub, 6, Len(tSub))
+		oS = oDg.Substance()
+		tL = oS.LabelOf("l" + StzStringSection(tS, 2, Len(tS)))
+		vD = StzSplit(tL, " ")
+		nK = 0
+		nPrev = -1
+		for i = 1 to Len(vD)
+			if ring_trim(vD[i]) = ""  loop  end
+			nK++
+			nD = Number(Trim(vD[i]))
+			if Float(nD) < Float(nPrev)
+				return [ false, "row '" + oS.LabelOf(tS) + "' has leaf " + StzTextOf(nD) + " after " + StzTextOf(nPrev) ]
+			end
+			nPrev = nD
+		end
+		if nK != Integer(Float(oS.DataOf(tS, "k")))
+			return [ false, "row '" + oS.LabelOf(tS) + "' prints " + String(nK) + " leaf(ves) and counts " + StzTextOf(oS.DataOf(tS, "k")) ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO2
+
+	xO3 = StzPlasticRule("stems_are_consecutive")
+	xO3.SetClaim("each row's stem follows the one above it, with the empty stems shown")
+	xO3.SetOrder(92)
+	xO3.SetReads([ "substance" ])
+	xO3.SetScope(func(oDg) { return _SpScope(oDg, "Stem", "stem:") })
+	xO3.SetCounter(func(oDg) { return _SpCounter(oDg, "stem:") })
+	xO3.SetClaimCheck(func(oDg, tSub) {
+		tS = StzStringSection(tSub, 6, Len(tSub))
+		oS = oDg.Substance()
+		nR = Integer(Float(Number(StzStringSection(tS, 2, Len(tS)))))
+		if nR = 1  return [ true, "" ]  end
+		# a datum a caller may have set from a .ring program is read as a whole number, whatever number it is
+		nLines = Integer(Float(oS.DataOf("fr", "lines")))
+		nV = Integer(Float(oS.DataOf(tS, "v")))
+		nVp = Integer(Float(oS.DataOf("s" + String(nR - 1), "v")))
+		nL = Integer(Float(oS.DataOf(tS, "line")))
+		nWant = nVp
+		if nLines = 1 or nL = 1  nWant = nVp + 1  end
+		if nV != nWant
+			return [ false, "row " + String(nR) + " has stem " + String(nV) + " after stem " + String(nVp) ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO3
+	return vAo
+end
+func _SpIsStem(poDg)
+	return IsObject(poDg) and StzLower("" + poDg.Substance().DomainQ().Name_()) = "stemplot"
+end
+func _SpScopeFigure(poDg)
+	if not _SpIsStem(poDg)  return []  end
+	return [ "figure:fr" ]
+end
+# A COUNTER ANSWERS A LIST OF SUBJECT KEYS -- what the rule must NOT govern
+# that this picture holds -- exactly as a scope does; it is never a count.
+# For a picture of another kind that is its figure; for a stem plot, [ ].
+func _SpCounterFigure(poDg)
+	vR = []
+	if not IsObject(poDg)  return vR  end
+	if StzLower(ClassName(poDg)) != "stzmathdiagram"  return vR  end
+	if _SpIsStem(poDg)  return vR  end
+	vR + ("figure:" + StzLower("" + poDg.Substance().DomainQ().Name_()))
+	return vR
+end
+func _SpScope(poDg, ptType, ptPrefix)
+	if not _SpIsStem(poDg)  return []  end
+	xAc = poDg.Substance().ObjectsOfType(ptType)
+	vA = []
+	for i = 1 to Len(xAc)  vA + (ptPrefix + xAc[i])  end
+	return vA
+end
+func _SpCounter(poDg, ptPrefix)
+	vR = []
+	if not IsObject(poDg)  return vR  end
+	if StzLower(ClassName(poDg)) != "stzmathdiagram"  return vR  end
+	if _SpIsStem(poDg)  return vR  end
+	xAc = poDg.Substance().ObjectNames()
+	for i = 1 to Len(xAc)  vR + (ptPrefix + xAc[i])  end
+	return vR
+end
