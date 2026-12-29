@@ -586,3 +586,19 @@ memory for a run's working space, the program ends, and no `try` catches it. The
 compiles the same, so it is not new with these files. It is to be a refusal, as in the ten.
 
 What is left for the thirteen is the Principal's word (THIRTEEN-SHARE-01). The count stays 89 of 97: all are in Rust already.
+
+## The thirteen are in the shared engine (2026-12-29 16:49)
+
+Copied by the Haro desk on 2026-12-29 at 13:57:45, under the standing terms (SHARE-TERMS-01, LEDGER 585; the Principal's
+"Yes, on those terms", LEDGER 591). THIRTEEN-SHARE-01 is closed by it. This desk compared the thirteen shared files with the
+sums above: all thirteen agree. The replaced files are kept, named in REPLACED.txt.
+
+Guards on the staging folder, run by this desk, haro v0.97.2, all green: string 2,588 on stz_string and on stk_string, stats
+1,262, list 462, http 283 with the staged stz_testsrv, bytes 173, html 145, yielder 132, display 116, csv 105, stringart 82,
+testsrv 74, polyglot 50, memory_refusals 58 on both string libraries, polyglot_time 7; neural 1,338, heavy scene included,
+and neural_arithmetic 18.
+
+**When they ran.** The light guards ran on 2026-12-29 at 13:37 and 13:38, before the copy of 13:57:45. This desk's
+neural_guard and neural_arithmetic ran at 16:39 to 16:42, after it. Before the copy, stz_neural had on the staging folder
+the Haro desk's own run (neural_guard 1,319 passed, 0 failed, 19 not run; neural_arithmetic 18), and here 1,338 of 1,338 on
+the same bytes in this desk's build. The Principal has since been asked in the Haro desk's chat, and answered "Keep them".
