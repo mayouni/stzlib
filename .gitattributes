@@ -3,3 +3,6 @@
 
 # a SHA256SUMS is read by `sha256sum -c`, which takes a CR as part of the file name: LF on every checkout
 SHA256SUMS text eol=lf
+
+# cmd misses a label it jumps back to in a file with LF line ends: CRLF on every checkout and in git archive
+libraries/stzlib/engine/rust/tools/*.cmd text eol=crlf
