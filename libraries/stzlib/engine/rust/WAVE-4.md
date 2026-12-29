@@ -543,3 +543,17 @@ cdf2e3225, which does: the file was written the day before that commit, and its 
 Checked on those bytes: csv_guard 105 of 105; 4 unit tests; the same 8 names in the same order as the shared one;
 csv_breaks_narrated.haro 12 of 12, which says NOT RUN on the shared stz_csv; and 17 library programs that name CSV, with
 the library of main, on the shared stz_csv and on this one: that guard is the only one whose result differs.
+
+## stz_testsrv, to stage with the ten (TESTSRV-SHARE-01, 2026-12-29 02:12)
+
+Found by the Haro desk: http_guard fails 21 of 283 when it asks the shared stz_testsrv, which is older than 56fb19494 and
+sends no compressed page. The shared stz_http is right; the test server is old. Only tests use this library. A build of
+d442766c2 gives
+
+    ea560afd9749a631a5a8ac09d5a34e17eefd20fe7be15f62e6b2538c5c0c0a07    392192  stz_testsrv
+
+Checked on those bytes: testsrv_guard 74 of 74; http_guard 283 of 283 with the shared stz_http, 262 with the shared test
+server; 2 unit tests; the same 4 names in the same order; and the 7 library programs that use it, the same results on both
+(faculty/release_narrated fails 10 on both, for want of the model folders in the copy it ran in).
+
+So thirteen files are staged from d442766c2: the ten, stz_neural, stz_csv and stz_testsrv.
