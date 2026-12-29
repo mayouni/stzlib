@@ -1,0 +1,301 @@
+# A STRANGER'S ADDRESS STAYS OUT OF THE LOCAL NETWORK -- RADAR-AGENTDOOR-01 (d), narrated
+#
+# An agent fetches a web address it found in a page. The address names this machine, or a router of the local network, or
+# a cloud's own service. The engine judges the address it connects to, at each redirect too (address.rs); the library asks
+# it to whenever an agent acts, and when application code says PublicOnly (security/stzPublicAddress.haro).
+#
+#   Scene 1  the engine: refused before a connection, in every spelling
+#   Scene 2  the engine: the one place allowed, and options that cannot be read
+#   Scene 3  application code: unchanged, and PublicOnly
+#   Scene 4  an acting agent: refused, unless its code allowed the host
+#   Scene 5  an engine built before the rule, or a proxy: only an allowed host, and no redirect
+#   Scene 6  the batch, the reactive client and the reactor's client pass the same gate
+#   Scene 7  a setting cannot add another setting
+#   Scene 8  a whole agent, from its file
+#
+# A redirect from a public site to a private address needs a public site: the crate's own test plays it with two ports
+# (client.rs, a_request_for_public_addresses_stays_out_of_this_machine). RUNS ON haro.exe with the library, on loopback;
+# nothing leaves the machine.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+StzCloseSecurityLedger()
+StzOpenSecurityLedger(500)
+$nPort = StzEngineTestServerStart(0)
+$tPort = String($nPort)
+$tBase = "http://127.0.0.1:" + $tPort
+$tNo = "the address is not public"
+$tLf = Char(10)
+
+Scenario("1. the engine refuses")
+Then("without the option, this machine is reached", Ask($tBase + "/status/200", ""), "200")
+for tHost in ["127.0.0.1", "localhost", "[::1]", "[::ffff:127.0.0.1]", "0.0.0.0", "10.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "[fe80::1]", "[fd00::1]", "[64:ff9b::7f00:1]", "[2002:7f00:1::]"]
+    Then(tHost + " is refused", Ask("http://" + tHost + ":" + $tPort + "/status/200", "public=1"), $tNo)
+end
+
+Scenario("2. the one place allowed")
+$tHome = "public=1" + $tLf + "publicexcept=127.0.0.1:" + $tPort
+Then("the allowed host and port answer", Ask($tBase + "/status/200", $tHome), "200")
+Then("...with a redirect inside that place", Ask($tBase + "/redirect/2", $tHome), "200")
+Then("another port of the same machine is refused", Ask("http://127.0.0.1:1/", $tHome), $tNo)
+Then("another name of the same machine is refused", Ask("http://localhost:" + $tPort + "/status/200", $tHome), $tNo)
+Then("a later line does not turn the rule off", Ask($tBase + "/status/200", "public=1" + $tLf + "public=0"), $tNo)
+for tBad in ["public=yes", "public=", "publicexcept=127.0.0.1:80", "public=1" + $tLf + "publicexcept=127.0.0.1", $tHome + $tLf + "publicexcept=localhost:80"]
+    Then("an option that cannot be read fails the request", Has("the option public", Ask($tBase + "/status/200", tBad)), true)
+end
+
+Scenario("3. application code")
+Then("the library finds that this engine knows the rule", StzPublicAddressEngine(), true)
+oC = new stzHttpClient()
+oC.Get_($tBase + "/status/200")
+Then("a plain request is unchanged", oC.ResponseCode(), 200)
+oC = new stzHttpClient()
+oC.PublicOnly()
+oC.Get_($tBase + "/status/200")
+Then("PublicOnly: nothing is answered", oC.ResponseCode() <= 0, true)
+Then("...and the reason is said", Has($tNo, StzEngineHttpLastError()), true)
+Then("...outside an agent nothing is noted", Refusals(), 0)
+
+Scenario("4. an acting agent")
+$tStzCaller = "reader"
+Then("this machine is refused", Client($tBase + "/status/200"), "none")
+Then("...and noted once", Refusals(), 1)
+StzAllowTarget("host", "127.0.0.1")
+Then("allowed by code, it answers", Client($tBase + "/status/200"), "200")
+Then("...with its redirects", Client($tBase + "/redirect/2"), "200")
+Then("another name of it is still refused", Client("http://localhost:" + $tPort + "/status/200"), "none")
+Then("an allowed host before an @ is no allowance", Client("http://127.0.0.1@localhost:" + $tPort + "/status/200"), "none")
+StzDisallowTarget("host", "127.0.0.1")
+Then("the allowance withdrawn, refused again", Client($tBase + "/status/200"), "none")
+
+Scenario("5. an engine built before the rule, or a proxy")
+$nStzPublicEngine = 0
+Then("a host code did not allow is refused before sending", Client($tBase + "/status/200"), "refused")
+Then("...a public one too: nobody can judge it", Client("http://public.example/"), "refused")
+StzAllowTarget("host", "127.0.0.1")
+Then("an allowed host answers", Client($tBase + "/status/200"), "200")
+Then("...and its redirect is not followed", Client($tBase + "/redirect/2"), "302")
+for tBad in ["http://127.0.0.1'@localhost:" + $tPort + "/", "http://127.0.0.1\@localhost:" + $tPort + "/", "http://localhost:" + $tPort + "/?x=127.0.0.1", "ftp://127.0.0.1/", "127.0.0.1"]
+    Then("not taken for the allowed host: " + tBad, Client(tBad), "refused")
+end
+$tStzCaller = ""
+Then("PublicOnly is not promised on such an engine", Promise(""), "refused")
+$nStzPublicEngine = -1
+Then("...nor through a proxy", Promise("127.0.0.1:1"), "refused")
+Then("the engine is tried again and known", StzPublicAddressEngine(), true)
+
+Scenario("6. the other ways out")
+$tStzCaller = "reader"
+oC = new stzHttpClient()
+vR = oC.GetMany([$tBase + "/status/200", $tBase + "/headers"])
+Then("a batch to an allowed host", String(vR[1][:code]) + " " + String(vR[2][:code]), "200 200")
+vR = oC.GetMany([$tBase + "/status/200", "http://localhost:" + $tPort + "/status/200"])
+Then("a batch that mixes: the allowed one answers", vR[1][:code], 200)
+Then("...and the other does not", vR[2][:code] <= 0, true)
+Then("the reactor's client: an allowed host passes its gate", Gate("127.0.0.1"), "passed")
+Then("...another does not", Gate("localhost"), "refused")
+Then("...so the client refuses it before sending", ReactorClient("http://localhost:" + $tPort + "/status/200"), "refused")
+Then("the reactive client, waiting: an allowed host answers", Task($tBase + "/reqheaders"), "answered")
+nHad = Refusals()
+Then("...another does not", Task("http://localhost:" + $tPort + "/reqheaders"), "nothing")
+Then("...and it is noted", Refusals() - nHad, 1)
+Then("the reactive client, not waiting: an allowed host is queued", Queued($tBase + "/status/200"), "queued")
+Then("...another is refused before sending", Queued("http://localhost:" + $tPort + "/status/200"), "refused")
+$tStzCaller = ""
+
+Scenario("7. a setting cannot add another")
+Then("a line break in a proxy password raises", Setting("proxy"), "refused")
+Then("a line break in a header value raises", Setting("header"), "refused")
+Then("a line break in an address of a batch raises", Setting("batch"), "refused")
+
+Scenario("8. a whole agent, from its file")
+StzDisallowTarget("host", "127.0.0.1")
+StzAllowAgentFunction("ActFetch", "trusted")
+$tGot = ""
+oA = StzAgentDeclarationQ(FetcherPia()).ToAgent()
+oA.Cycle()
+Then("it ran, and reached nothing", $tGot, "0")
+StzAllowTarget("host", "127.0.0.1")
+$tGot = ""
+oA = StzAgentDeclarationQ(FetcherPia()).ToAgent()
+oA.Cycle()
+Then("allowed by code, it reads the page", $tGot, "200")
+
+StzEngineTestServerStop()
+? ""
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+if $nFail > 0
+    Shutdown(1)
+end
+
+func Scenario(tT)
+    ? ""
+    ? "== " + tT
+end
+
+func Then(tWhat, xGot, xWant)
+    if xGot = xWant
+        $nPass++
+        ? "  ok   " + tWhat
+    else
+        $nFail++
+        ? "  FAIL " + tWhat + " -- got [" + xGot + "], wanted [" + xWant + "]"
+    end
+end
+
+func Has(tNeedle, tText)
+    return SubStr("" + tText, tNeedle) > 0
+end
+
+# the status, or the engine's words
+func Ask(tUrl, tOpts)
+    tB = StzEngineHttpRequestEx(0, tUrl, "", "", "", 1000, 3000, tOpts)
+    nS = StzEngineHttpLastStatus()
+    if nS > 0
+        return String(nS)
+    end
+    tE = "" + StzEngineHttpLastError()
+    if Has($tNo, tE)
+        return $tNo
+    end
+    return tE
+end
+
+# the status, "none" when nothing was answered, "refused" when the library raised target-admission
+func Client(tUrl)
+    oC = new stzHttpClient()
+    oC.SetConnectTimeout(1000)
+    try
+        oC.Get_(tUrl)
+    catch
+        if Has("target-admission:", cCatchError)
+            return "refused"
+        end
+        return "raised: " + cCatchError
+    end
+    if oC.ResponseCode() > 0
+        return String(oC.ResponseCode())
+    end
+    return "none"
+end
+
+func Refusals
+    return Len(StzSecurityLedgerQ().OfKind("target.refused"))
+end
+
+func Promise(tProxy)
+    oC = new stzHttpClient()
+    oC.PublicOnly()
+    if tProxy != ""
+        oC.SetProxy(tProxy)
+    end
+    try
+        oC.Get_($tBase + "/status/200")
+    catch
+        if Has("cannot be promised", cCatchError)
+            return "refused"
+        end
+        return "raised: " + cCatchError
+    end
+    return "sent"
+end
+
+func Gate(tHost)
+    try
+        StzRequireAllowedHost("a door", "http://" + tHost + ":" + $tPort + "/")
+    catch
+        return "refused"
+    end
+    return "passed"
+end
+
+# the blocking path of stzReactiveHttp
+func Task(tUrl)
+    oT = new stzHttpTask("t1", tUrl, "GET", "", "")
+    if oT.PerformHttpGet(tUrl) = ""
+        return "nothing"
+    end
+    return "answered"
+end
+
+# its path over the reactor
+func Queued(tUrl)
+    oH = new stzReactiveHttp(new stzReactiveSystem())
+    oWay = new stzReactor()
+    oH.SetReactor(oWay)
+    try
+        xJ = oH.Get_(tUrl, "", "")
+    catch
+        if Has("target-admission:", cCatchError)
+            return "refused"
+        end
+        return "raised: " + cCatchError
+    end
+    if oH.PendingCount() = 1
+        oWay.AwaitHttp(xJ, 3000)
+        return "queued"
+    end
+    return "not queued"
+end
+
+func ReactorClient(tUrl)
+    oWay = new stzReactorHttpClient()
+    try
+        vA = oWay.GetFrom(tUrl)
+    catch
+        if Has("target-admission:", cCatchError)
+            return "refused"
+        end
+        return "raised: " + cCatchError
+    end
+    return "sent"
+end
+
+func Setting(tWhich)
+    oC = new stzHttpClient()
+    try
+        if tWhich = "proxy"
+            oC.SetProxy("127.0.0.1:1")
+            oC.SetProxyAuth("me", "pw" + $tLf + "public=0")
+            oC.Get_($tBase + "/status/200")
+        elseif tWhich = "header"
+            oC.SetHeader("X-Note", "a" + $tLf + "Authorization: b")
+            oC.Get_($tBase + "/status/200")
+        else
+            vR = oC.GetMany([$tBase + "/status/200" + $tLf + "http://localhost/"])
+        end
+    catch
+        if Has("line break", cCatchError)
+            return "refused"
+        end
+        return "raised: " + cCatchError
+    end
+    return "sent"
+end
+
+func ActFetch(oMem)
+    oC = new stzHttpClient()
+    oC.Get_($tBase + "/status/200")
+    $tGot = String(0 + Max2(oC.ResponseCode(), 0))
+    return true
+end
+
+func Max2(nA, nB)
+    if nA > nB
+        return nA
+    end
+    return nB
+end
+
+func FetcherPia
+    return AgentPia("fetcher", Skill("fetch", "always", "ActFetch", "fact fetch was tried"))
+end
+
+func AgentPia(tName, tSkills)
+    return "pia: 2" + Char(10) + "name: " + tName + Char(10) + "kind: pi" + Char(10) + "coverage: answers its inbox" + Char(10) + "reversibility: reversible" + Char(10) + "schedule:" + Char(10) + "  timer: 20" + Char(10) + "skills:" + Char(10) + tSkills
+end
+
+func Skill(tName, tWhen, tFn, tVerify)
+    return "  - name: " + tName + Char(10) + "    when: " + tWhen + Char(10) + "    does: ring:" + tFn + Char(10) + "    verify: " + tVerify + Char(10) + "    posture: trusted" + Char(10)
+end

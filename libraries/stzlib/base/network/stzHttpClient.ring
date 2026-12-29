@@ -66,6 +66,7 @@ class stzHttpClient from stzNetwork
 	# Connection / TLS / auth settings -- all engine-backed via libcurl
 	# (passed as the per-request options blob; see _ComposeOptionsBlob).
 	@bFollowRedirects = 1
+	@bPublicOnly = 0          # 1: public addresses only, redirects included
 	@bVerifySSL = 1
 	@cProxy = ""
 	@cProxyAuth = ""          # "user:pass" for the proxy
@@ -192,6 +193,10 @@ class stzHttpClient from stzNetwork
 		_cOut_ = ""
 		_nL_ = len(_aLines_)
 		for _i_ = 1 to _nL_
+			# one header is one line: a line break in a value would add another header
+			if substr("" + _aLines_[_i_], char(10)) > 0 or substr("" + _aLines_[_i_], char(13)) > 0
+				StzRaise("stzHttpClient: a header holds a line break.")
+			ok
 			if _i_ > 1 _cOut_ += char(10) ok
 			_cOut_ += _aLines_[_i_]
 		next
@@ -312,6 +317,18 @@ class stzHttpClient from stzNetwork
 	#@ aka  ── settings (all engine-backed via libcurl) ─────────────
 	def FollowRedirects(bFollow)
 		@bFollowRedirects = bFollow
+		return This
+
+	# Makes every later request go to public internet addresses only, each redirect included.
+	#
+	#   returns    the client itself, so calls chain
+	#   note       use it when someone else chooses the address: this machine, the local network and a cloud's
+	#              own service are refused, and the request then fails with "the address is not public"
+	#   warning    it raises when the request is sent through a proxy, which resolves the names itself, or on an
+	#              engine built before the rule
+	#   see        FollowRedirects, SetProxy
+	def PublicOnly()
+		@bPublicOnly = 1
 		return This
 
 	# Switches the check of the server's TLS certificate on or off for later requests; it is on by default.
@@ -468,6 +485,10 @@ class stzHttpClient from stzNetwork
 		_cOut_ = ""
 		_nL_ = len(_aLines_)
 		for _i_ = 1 to _nL_
+			# one setting is one line: a line break in a value would add another setting
+			if substr(_aLines_[_i_], char(10)) > 0 or substr(_aLines_[_i_], char(13)) > 0
+				StzRaise("stzHttpClient: a setting holds a line break.")
+			ok
 			if _i_ > 1 _cOut_ += char(10) ok
 			_cOut_ += _aLines_[_i_]
 		next
@@ -533,14 +554,8 @@ class stzHttpClient from stzNetwork
 	# ── unified perform ──────────────────────────────────────
 
 	def _Perform(nMethodCode, cUrl, cContentType, cBody)
-		# a shut door (stzExposureResponder, W6) refuses here, before any byte leaves
-		StzDoorCheck("fetch", StzUrlHost(cUrl), "stzHttpClient", 0)
 		_cHeaders_ = This._ComposeHeaderBlob()
-		_cOpts_ = This._ComposeOptionsBlob()
-		# an acting agent carries no credential it came across (stzFoundCredential)
-		if $tStzCaller != ""
-			StzRequireNoFoundCredential("stzHttpClient", "" + cUrl + char(10) + _cHeaders_ + char(10) + _cOpts_ + char(10) + cBody)
-		ok
+		_cOpts_ = This._Admit(cUrl, _cHeaders_, This._ComposeOptionsBlob(), cBody)
 		# Unified path: RequestEx carries timeouts (0 = engine default) AND
 		# the options blob (proxy/auth/mTLS/cookies/verify/redirect/encoding).
 		@last_response = StzEngineHttpRequestEx(nMethodCode, cUrl, _cHeaders_,
@@ -551,10 +566,29 @@ class stzHttpClient from stzNetwork
 		if @last_response_code <= 0
 			# Transport / engine error -- LastError already captured
 			# by _RecordRequest via StzEngineHttpLastError().
+			StzNotePrivateAddress("stzHttpClient", cUrl)
 			return This
 		ok
 		ClearErrors()
 		return This
+
+	# What every request passes before it leaves, and the options it leaves with.
+	def _Admit(cUrl, pcHeaders, pcOpts, cBody)
+		# a shut door (stzExposureResponder, W6) refuses here, before any byte leaves
+		StzDoorCheck("fetch", StzUrlHost(cUrl), "stzHttpClient", 0)
+		# an acting agent carries no credential it came across (stzFoundCredential)
+		if $tStzCaller != ""
+			StzRequireNoFoundCredential("stzHttpClient", "" + cUrl + char(10) + pcHeaders + char(10) + pcOpts + char(10) + cBody)
+		ok
+		# nor does it reach a private network its code did not allow (stzPublicAddress)
+		_cPublic_ = StzPublicOptions("stzHttpClient", cUrl, @bPublicOnly = 1, @cProxy != "")
+		if _cPublic_ = ""
+			return pcOpts
+		ok
+		if pcOpts = ""
+			return _cPublic_
+		ok
+		return pcOpts + char(10) + _cPublic_
 
 	# Does nothing and returns the client; it exists only so that older code that calls it still runs.
 	#
@@ -667,8 +701,21 @@ class stzHttpClient from stzNetwork
 	#@ aka  ── batched GET ───────────────────────────────────────── GetMany uses the engine's threaded parallel-GET path (one std.Thread per URL, blocking client.fetch in each). The engine joins all threads before returning, so from Ring's perspective the call is synchronous; the win is wall-clock, not concurrency model. Up to 32 URLs per batch.
 	def GetMany(aUrls)
 		_cBlob_ = ""
+		_cHeaders_ = This._ComposeHeaderBlob()
+		_cBase_ = This._ComposeOptionsBlob()
+		_cOpts_ = _cBase_
 		_nL_ = len(aUrls)
 		for _i_ = 1 to _nL_
+			# each address passes what a single Get_() passes
+			if substr("" + aUrls[_i_], char(10)) > 0
+				StzRaise("stzHttpClient: an address holds a line break.")
+			ok
+			_cOne_ = This._Admit(aUrls[_i_], _cHeaders_, _cBase_, "")
+			if _i_ > 1 and _cOne_ != _cOpts_
+				# the batch has one set of options, and these addresses need different ones
+				return This.GetManySequential(aUrls)
+			ok
+			_cOpts_ = _cOne_
 			if _i_ > 1 _cBlob_ += char(10) ok
 			_cBlob_ += aUrls[_i_]
 		next
@@ -679,8 +726,8 @@ class stzHttpClient from stzNetwork
 		# per-client timeout fell back to the process default.
 		_cJoined_ = StzEngineHttpParallelGet(
 			_cBlob_,
-			This._ComposeHeaderBlob(),
-			This._ComposeOptionsBlob(),
+			_cHeaders_,
+			_cOpts_,
 			@connect_timeout_ms,
 			@request_timeout_ms
 		)

@@ -497,6 +497,11 @@ class stzReactorHttpClient from stzObject
 	#   see         GetFrom, PostTo, SetTimeout
 	#@ aka  the PORT contract, same three arguments as the sandbox
 	def Request(pcMethod, pcUrl, pcReqBody)
+		# while an agent acts: no credential it came across, and only a host its code allowed (stzPublicAddress)
+		if $tStzCaller != ""
+			StzRequireNoFoundCredential("stzReactorHttpClient", "" + pcUrl + char(10) + pcReqBody)
+			StzRequireAllowedHost("stzReactorHttpClient", "" + pcUrl)
+		ok
 		_m_ = StzUpper("" + pcMethod)
 		_body_ = ""
 		if _m_ = "GET"
