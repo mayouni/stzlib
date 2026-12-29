@@ -557,3 +557,13 @@ server; 2 unit tests; the same 4 names in the same order; and the 7 library prog
 (faculty/release_narrated fails 10 on both, for want of the model folders in the copy it ran in).
 
 So thirteen files are staged from d442766c2: the ten, stz_neural, stz_csv and stz_testsrv.
+
+## RUST-D07: stz_neural is approved for the shared engine (2026-12-29 02:43)
+
+The Principal was asked "Share the staged neural library in the shared engine?" (NEURAL-SHARE-01), the file named as the one
+the 26 model programs ran on, and answered: **"Yes, share it"**. The file is
+
+    db0ed24c538c8ce3bc838e03c5e2861a3257598347a02ceac8dede23efaf9eda  stz_neural, from cdf2e3225
+
+The staging folder already holds the later build of d442766c2 (978ae952...). The ruling does not cover that one: it is asked
+with the other twelve. This desk keeps the approved bytes for the copy, which is the Haro desk's.
