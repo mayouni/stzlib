@@ -63,7 +63,7 @@ $vStzInstructionLanguages = [
 #              #--> instruction
 #              ? o1.Meaning()
 #              #--> next
-#   warning    measured on the machine's own voice; no person has been heard by it (UNPERCEIVED)
+#   warning    measured on the machine's own voice; no person has spoken to it yet
 class stzInstructionListener
 
 	@tLang = ""
