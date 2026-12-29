@@ -8,6 +8,8 @@
 #   Scene 3  SECURITY-SLOTGATE-01: a function code says acts is refused in when:, verify: and input:, and in a does:
 #            without its effect; in its own place it loads, and runs only when governance lets it
 #   Scene 4  the same for a function allowed as targeted; a function that only looks may stand anywhere
+#   Scene 5  an allowance lowered while the agent runs stops the next call. No guard noticed when this check was
+#            taken out (seventeen defects planted in a copy of the library, 2026-12-29)
 #
 # RUNS ON haro.exe with the library. No network, no model. It writes under a folder of its own and removes it.
 
@@ -16,6 +18,7 @@ $nPass = 0
 $nFail = 0
 $nRan = 0
 $nPaid = 0
+$nCounted = 0
 $tCallerSeen = "?"
 $nEvil = -1
 $nGood = -1
@@ -95,6 +98,18 @@ StzAllowAgentFunction("GeLook", "trusted")
 Then("a function that looks, in when: and verify:", StzAgentDeclarationQ(Payer("ring:GeLook", "learn a b c", "ring:GeLook", "")).IsValid(), 1)
 Then("...and in a does: with no effect", StzAgentDeclarationQ(Payer("always", "ring:GeLook", "fact a b c", "")).IsValid(), 1)
 
+Scenario("5. an allowance lowered while the agent runs")
+StzAllowAgentFunction("GeCount", "trusted")
+oCounter = StzAgentDeclarationQ(Payer("always", "ring:GeCount", "fact a b c", "")).ToAgent()
+oCounter.Cycle()
+Then("allowed as trusted, it runs", $nCounted, 1)
+StzAllowAgentFunction("GeCount", "sandboxed")
+oCounter.Cycle()
+Then("allowed as sandboxed only, the trusted skill does not run it", $nCounted, 1)
+StzAllowAgentFunction("GeCount", "trusted")
+oCounter.Cycle()
+Then("raised again, it runs again", $nCounted, 2)
+
 ? ""
 ? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
 if $nFail > 0
@@ -113,6 +128,10 @@ func GePay(oMemory)
 	return 1
 end
 func GeSend(oMemory, tTarget)
+	return 1
+end
+func GeCount(oMemory)
+	$nCounted = $nCounted + 1
 	return 1
 end
 func GeLook(oMemory)
