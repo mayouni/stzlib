@@ -140,8 +140,15 @@ func Then(tWhat, xGot, xWant)
         ? "  ok   " + tWhat
     else
         $nFail++
-        ? "  FAIL " + tWhat + " -- got [" + xGot + "], wanted [" + xWant + "]"
+        ? "  FAIL " + tWhat + " -- got [" + Said(xGot) + "], wanted [" + Said(xWant) + "]"
     end
+end
+
+func Said(xV)
+    if IsString(xV)
+        return xV
+    end
+    return String(xV)
 end
 
 func Has(tNeedle, tText)
