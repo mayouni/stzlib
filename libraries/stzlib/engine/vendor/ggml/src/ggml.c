@@ -22,6 +22,7 @@
 #endif
 
 #include <assert.h>
+#include <stdatomic.h> // SOFTANZA PATCH (NEURAL-NOMEMORY-01)
 #include <errno.h>
 #include <time.h>
 #include <math.h>
@@ -340,6 +341,15 @@ void ggml_log_callback_default(enum ggml_log_level level, const char * text, voi
 #endif
 #endif
 
+// SOFTANZA PATCH (NEURAL-NOMEMORY-01): see ggml-impl.h
+static atomic_int stz_alloc_failures = 0;
+void stz_ggml_alloc_failed(void) {
+    atomic_fetch_add_explicit(&stz_alloc_failures, 1, memory_order_relaxed);
+}
+int stz_ggml_alloc_failures(void) {
+    return atomic_load_explicit(&stz_alloc_failures, memory_order_relaxed);
+}
+
 void * ggml_aligned_malloc(size_t size) {
 #if defined(__s390x__)
     const int alignment = 256;
@@ -348,7 +358,11 @@ void * ggml_aligned_malloc(size_t size) {
 #endif
 
 #if defined(_MSC_VER) || defined(__MINGW32__)
-    return _aligned_malloc(size, alignment);
+    void * stz_block = _aligned_malloc(size, alignment);
+    if (stz_block == NULL) {
+        stz_ggml_alloc_failed();
+    }
+    return stz_block;
 #else
     if (size == 0) {
         GGML_LOG_WARN("Behavior may be unexpected when allocating 0 bytes for ggml_aligned_malloc!\n");
@@ -391,7 +405,7 @@ void * ggml_aligned_malloc(size_t size) {
                 break;
         }
         GGML_LOG_ERROR("%s: %s (attempted to allocate %6.2f MB)\n", __func__, error_desc, size/(1024.0*1024.0));
-        return NULL;
+        stz_ggml_alloc_failed(); return NULL; // SOFTANZA PATCH (NEURAL-NOMEMORY-01)
     }
     return aligned_memory;
 #endif
@@ -1640,7 +1654,12 @@ struct ggml_context * ggml_init(struct ggml_init_params params) {
 
     ggml_critical_section_end();
 
-    struct ggml_context * ctx = GGML_MALLOC(sizeof(struct ggml_context));
+    // SOFTANZA PATCH (NEURAL-NOMEMORY-01): no memory is NULL here, not the end of the process
+    struct ggml_context * ctx = malloc(sizeof(struct ggml_context));
+    if (ctx == NULL) {
+        stz_ggml_alloc_failed();
+        return NULL;
+    }
 
     // allow to call ggml_init with 0 size
     if (params.mem_size == 0) {
@@ -1659,7 +1678,10 @@ struct ggml_context * ggml_init(struct ggml_init_params params) {
         /*.objects_end        =*/ NULL,
     };
 
-    GGML_ASSERT(ctx->mem_buffer != NULL);
+    if (ctx->mem_buffer == NULL) { // SOFTANZA PATCH (NEURAL-NOMEMORY-01)
+        GGML_FREE(ctx);
+        return NULL;
+    }
 
     GGML_ASSERT_ALIGNED(ctx->mem_buffer);
 

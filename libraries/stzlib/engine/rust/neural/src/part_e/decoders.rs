@@ -593,7 +593,9 @@ fn run(g: &mut Gen, ids: &[i32], n_past: usize, lfm3: bool, build: &Build) -> bo
         plan.work_data = work.as_mut_ptr();
     }
     // SAFETY: the graph and its plan, with a work buffer of the plan's size alive for the call.
-    let _ = unsafe { g::ggml_graph_compute(graph, &raw mut plan) };
+    if !unsafe { crate::ggml_mem::compute(graph, &mut plan) } {
+        return false;
+    }
     g.phase[3] = ms_since(tp);
     g.st.n_past = n_past + n_new;
     decoder::kv_ids_set(&mut g.st, n_past, ids, false);

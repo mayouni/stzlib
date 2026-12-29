@@ -25,6 +25,9 @@
 //! At load (`rpp_init`) part I registers its routes with part C, and part E its two hooks (a load puts a model slot
 //! back first; a free releases the generation caches).
 //!
+//! Memory that cannot be had is a refusal and not the end of the program (`memory`, NEURAL-NOMEMORY-01): every native
+//! runs through `memory::call`, the generated ones too (build.rs).
+//!
 //! Since part A1 the library links C++ (the vendored ggml) and builds for x86_64-pc-windows-gnullvm only
 //! (engine/rust/CPP-TARGET.md), in a cargo command of its own: never with stz_matrix (see Cargo.toml).
 
@@ -35,6 +38,7 @@ pub mod gpu_hook;
 pub mod grammar;
 pub mod ledger;
 pub mod lists;
+pub mod memory;
 pub mod model_digest;
 pub mod native;
 pub mod ocr_error;

@@ -3339,6 +3339,9 @@ static struct ggml_threadpool * ggml_threadpool_new_impl(
 
     struct ggml_threadpool * threadpool =
         ggml_aligned_malloc(sizeof(struct ggml_threadpool));
+    if (threadpool == NULL) { // SOFTANZA PATCH (NEURAL-NOMEMORY-01)
+        return NULL;
+    }
     {
         threadpool->cgraph           = cgraph;
         threadpool->cplan            = cplan;
@@ -3359,6 +3362,10 @@ static struct ggml_threadpool * ggml_threadpool_new_impl(
     // Allocate and init workers state
     const size_t workers_size = sizeof(struct ggml_compute_state) * tpp->n_threads;
     struct ggml_compute_state * workers = ggml_aligned_malloc(workers_size);
+    if (workers == NULL) { // SOFTANZA PATCH (NEURAL-NOMEMORY-01)
+        ggml_aligned_free(threadpool, sizeof(struct ggml_threadpool));
+        return NULL;
+    }
 
     memset(workers, 0, workers_size);
     for (int j = 0; j < tpp->n_threads; j++) {
@@ -3388,7 +3395,12 @@ static struct ggml_threadpool * ggml_threadpool_new_impl(
         ggml_thread_cpumask_next(tpp->cpumask, workers[j].cpumask, tpp->strict_cpu, &cpumask_iter);
 
         int32_t rc = ggml_thread_create(&workers[j].thrd, NULL, ggml_graph_compute_secondary_thread, &workers[j]);
-        GGML_ASSERT(rc == 0);
+        if (rc != 0) {
+            // SOFTANZA PATCH (NEURAL-NOMEMORY-01): a thread the system cannot start leaves the graph to
+            // the threads already started, the calling one included
+            threadpool->n_threads = j;
+            break;
+        }
     }
 
     ggml_thread_cpumask_next(tpp->cpumask, workers[0].cpumask, tpp->strict_cpu, &cpumask_iter);
@@ -3427,6 +3439,9 @@ enum ggml_status ggml_graph_compute(struct ggml_cgraph * cgraph, struct ggml_cpl
 
         struct ggml_threadpool_params ttp = ggml_threadpool_params_default(n_threads);
         threadpool = ggml_threadpool_new_impl(&ttp, cgraph, cplan);
+        if (threadpool == NULL) { // SOFTANZA PATCH (NEURAL-NOMEMORY-01)
+            return GGML_STATUS_ALLOC_FAILED;
+        }
     } else {
         // Reset some of the parameters that need resetting
         // No worker threads should be accessing the parameters below at this stage

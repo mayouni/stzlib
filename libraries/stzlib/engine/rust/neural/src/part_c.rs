@@ -311,7 +311,7 @@ fn load_in(st: &mut State, path: &[u8]) -> i32 {
     // SAFETY: a C string, and a place for the ggml context the weights are read into.
     let gguf = unsafe { g::gguf_init_from_file(cpath.as_ptr(), params) };
     if gguf.is_null() {
-        st.load_status = digest::ERR_UNREADABLE;
+        st.load_status = if crate::memory::ran_out() { digest::ERR_NO_MEMORY } else { digest::ERR_UNREADABLE };
         return 0;
     }
     let Some(meta) = GgufFile::open(&cpath) else {
@@ -322,7 +322,7 @@ fn load_in(st: &mut State, path: &[u8]) -> i32 {
                 g::ggml_free(mctx);
             }
         }
-        st.load_status = digest::ERR_UNREADABLE;
+        st.load_status = if crate::memory::ran_out() { digest::ERR_NO_MEMORY } else { digest::ERR_UNREADABLE };
         return 0;
     };
     st.m.gguf = gguf.expose_provenance();
@@ -439,6 +439,9 @@ fn build_vocab(st: &mut State) -> bool {
     let tid = meta.find(c"tokenizer.ggml.tokens");
     let Some(n) = meta.arr_n(tid, gr::T_STR) else { return false };
     if n == 0 || n > usize::try_from(i32::MAX).unwrap_or(usize::MAX) {
+        return false;
+    }
+    if !crate::memory::room_for_words(n) {
         return false;
     }
     let mut map: HashMap<Vec<u8>, i32> = HashMap::new();
@@ -947,7 +950,7 @@ unsafe fn build_backbone(st: &mut State, ctx: *mut g::GgmlContext, inp: &Inputs,
     }
 }
 
-/// Compute the graph ending at `out` with 4 threads; false when the work buffer cannot be had.
+/// Compute the graph ending at `out` with 4 threads; false when it did not compute, or its work buffer cannot be had.
 ///
 /// # Safety
 /// A live compute context holding `out`.
@@ -966,9 +969,8 @@ unsafe fn compute(ctx: *mut g::GgmlContext, out: *mut g::GgmlTensor) -> bool {
         if plan.work_size > 0 {
             plan.work_data = wbuf.as_mut_ptr();
         }
-        let _ = g::ggml_graph_compute(graph, &raw mut plan);
+        crate::ggml_mem::compute(graph, &mut plan)
     }
-    true
 }
 
 /// The pool a pass needs: base + n_tok^2 * n_head * n_layer * per; None past usize.
@@ -1357,7 +1359,7 @@ pub fn model_load(path: &[u8]) -> i32 {
 }
 
 /// stzengineneuralmodelloadstatus() -> why the last load was refused: 0 ok, -1 unreadable, -2 digest mismatch, -3 no
-/// recorded digest, -4 shut by an advisory
+/// recorded digest, -4 shut by an advisory, -5 not enough memory (the load itself is then refused)
 pub fn model_load_status() -> i32 {
     let st = state();
     if st.load_shut { -4 } else { st.load_status }

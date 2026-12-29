@@ -663,7 +663,7 @@ unsafe fn compute(graph: *mut g::GgmlCgraph, n_threads: c_int) -> R<g::ggml_gall
         if galloc.is_null() {
             return Err("OutOfMemory");
         }
-        if !g::ggml_gallocr_alloc_graph(galloc, graph) {
+        if !crate::memory::lend(|| g::ggml_gallocr_alloc_graph(galloc, graph)) {
             g::ggml_gallocr_free(galloc);
             return Err("OutOfMemory");
         }
@@ -675,7 +675,7 @@ unsafe fn compute(graph: *mut g::GgmlCgraph, n_threads: c_int) -> R<g::ggml_gall
         if plan.work_size > 0 {
             plan.work_data = work.as_mut_ptr();
         }
-        if g::ggml_graph_compute(graph, &raw mut plan) != g::GGML_STATUS_SUCCESS {
+        if !crate::ggml_mem::compute(graph, &mut plan) {
             g::ggml_gallocr_free(galloc);
             return Err("ComputeFailed");
         }

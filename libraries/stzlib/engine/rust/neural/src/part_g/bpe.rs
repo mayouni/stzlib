@@ -47,6 +47,9 @@ pub fn from_gguf(f: &GgufFile) -> Result<Option<Bpe>, String> {
     if f.arr_n(bid, T_STR) != Some(na) || nv > max || na > max {
         return Err(String::from(BAD));
     }
+    if !crate::memory::room_for_words(nv.saturating_add(na)) {
+        return Err(String::from("no memory for the vocabulary"));
+    }
     let mut vocab: HashMap<Vec<u8>, u32> = HashMap::new();
     vocab.try_reserve(nv).map_err(|_| String::from("no memory for the vocabulary"))?;
     for i in 0..nv {

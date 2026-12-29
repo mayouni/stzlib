@@ -795,7 +795,9 @@ pub fn forward_decode_x(g: &mut Gen, ids: &[i32], embd: Option<&[f32]>) -> bool 
         plan.work_data = work.as_mut_ptr();
     }
     // SAFETY: the graph and its plan, with a work buffer of the plan's size alive for the call.
-    let _ = unsafe { g::ggml_graph_compute(graph, &raw mut plan) };
+    if !unsafe { crate::ggml_mem::compute(graph, &mut plan) } {
+        return false;
+    }
     g.phase[3] = ms_since(tp);
     tp = Instant::now();
 

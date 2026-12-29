@@ -23,6 +23,8 @@ pub const OK: i32 = 0;
 pub const ERR_UNREADABLE: i32 = -1;
 pub const ERR_MISMATCH: i32 = -2;
 pub const ERR_UNKNOWN: i32 = -3;
+/// the file is right, and there is no memory to hold it (NEURAL-NOMEMORY-01); -4 is part C's, a model an advisory shuts
+pub const ERR_NO_MEMORY: i32 = -5;
 
 const HEX: usize = 64;
 

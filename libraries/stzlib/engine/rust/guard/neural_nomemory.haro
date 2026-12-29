@@ -1,0 +1,185 @@
+# neural_nomemory.haro -- the host guard of the neural library when memory runs out, on haro.exe (NEURAL-NOMEMORY-01)
+#
+# WHAT THIS IS. A model needs hundreds of megabytes, and the machine can have less. The library must then REFUSE the call,
+# with an error a program catches, and the program goes on. Before this guard three things ended the program instead, and
+# no `try` catches that: ggml's own GGML_ASSERT(ctx->mem_buffer != NULL), a C++ error that reached Rust, and a table of
+# the library's own. A fourth was quieter: the call answered 0 or an empty text, which reads as an answer.
+#
+# Each case runs in child processes that first fill the memory, each leaving less of it free, and then ask. A child
+# writes one line:
+#   ANSWERED <a>      there was memory enough, and the answer is <a>
+#   REFUSED <a>       the call was refused, the error names the native and speaks of memory; the child then gave the
+#                     memory back, asked again, and the answer is <a>
+# Any other line, or none (the child was ended), fails. <a> must be the right answer both times.
+#
+# The guard runs under a memory cap, so that it is the same on every machine and never fills one: IT REFUSES TO RUN
+# WITHOUT THE CAP (STZ_NOMEMORY_CAP says how large it is, in MB).
+#
+# RUN, from this folder:
+#   STZ_NEURAL_DLL=<...> STZ_BYTES_DLL=<...> STZ_SECLOG_DLL=<...> STZ_NEURAL_MODELS=<folder> STZ_VISION_MODELS=<folder>
+#   STZ_SPEECH_MODELS=<folder> STZ_NEURAL_OCR_MODELS=<folder> STZ_NEURAL_OCR_PARITY=<folder> STZ_NOMEMORY_CAP=1600
+#   python -I jobcap.py --mb 1600 -- haro neural_nomemory.haro
+# With a number after it, only that case runs (each under a cap of its own, they can run at once).
+# The exit code is the number of assertions that failed or did not run.
+
+load "doors.haro"
+
+# a case, the file it needs, its right answer, and the megabytes its children leave free, by reckoning ($nOwn is taken
+# for what the guard and an idle child use, so a small or negative number is still a few megabytes)
+$vCases = [
+	["generate", "STZ_NEURAL_MODELS", "smollm2-135m-instruct-q8_0.gguf", " Paris. Paris is the largest", [12, 25, 40, 90, 140, 160, 170, 180, 195, 210, 230, 260, 300, 700]],
+	["embed", "STZ_NEURAL_MODELS", "all-MiniLM-L6-v2.Q8_0.gguf", "384", [12, 20, 30, 38, 46, 54, 62, 70, 80, 95, 110, 700]],
+	["words", "STZ_VISION_MODELS", "siglip2_text.gguf", "768", [12, 500, 1100, 1480]],
+	["picture", "STZ_VISION_MODELS", "mobilenetv3_large.gguf", "3", [-25, -20, -15, -10, -5, 0, 5, 10, 14, 20, 40, 700]],
+	["page", "STZ_NEURAL_OCR_MODELS", "ppocr_det.gguf", "49152", [-25, -20, -15, -10, -5, 0, 5, 10, 20, 40, 700]],
+	["projector", "STZ_VISION_MODELS", "smolvlm_256m_mmproj.gguf", "147456", [12, 40, 90, 120, 150, 180, 210, 250, 300, 1200]],
+	["speech", "STZ_SPEECH_MODELS", "ggml-tiny.bin", "en", [12, 40, 80, 100, 130, 160, 200, 250, 300, 900]]
+]
+$nCases = Len($vCases)
+$tWav = SysGet("TEMP") + "/stz_nomemory_silence.wav"
+
+func Lit(nV, nBytes)
+	tOut = ""
+	for i = 1 to nBytes
+		tOut = tOut + Char(nV % 256)
+		nV = Floor(nV / 256)
+	end
+	return tOut
+end
+
+# one second of silence, 16,000 samples a second, one channel of 16 bits
+func Silence
+	return "RIFF" + Lit(32036, 4) + "WAVEfmt " + Lit(16, 4) + Lit(1, 2) + Lit(1, 2) + Lit(16000, 4) + Lit(32000, 4) + Lit(2, 2) + Lit(16, 2) + "data" + Lit(32000, 4) + Copy(Char(0), 32000)
+end
+
+func Ask(tCase, tFile)
+	switch tCase
+	case "generate"
+		if stzengineneuralmodelload(tFile) = 0		return "no model"	end
+		return stzengineneuralgenerate("The capital of France is", 6)
+	case "embed"
+		if stzengineneuralmodelload(tFile) = 0		return "no model"	end
+		return String(stzengineneuralembed("a red apple on the table"))
+	case "words"
+		return String(Len(stzengineneuralvisionembedtext(tFile, "a red apple", 4)))
+	case "picture"
+		return String(Len(stzengineneuralvisionclassify(tFile, Copy("abcdef", 512), 32, 32, 3, 3, 4)))
+	case "page"
+		tDir = SysGet("STZ_NEURAL_OCR_PARITY") + "/"
+		return String(stzengineneuralocrgraphparity(tFile, tDir + "det_in.bin", tDir + "det_exp.bin", "", 4)[1])
+	case "projector"
+		return String(Len(stzengineneuralvlmembed(tFile, Copy(Char(200), 786432), 512, 512, 3, 4)))
+	case "speech"
+		stzengineneuralwhispertranscribe(tFile, $tWav, "en", 4, 4)
+		return stzengineneuralwhisperlanguage()
+	end
+	return "no case named " + tCase
+end
+
+# ---- a child: <the case's number> <megabytes to fill> ----
+if Len(sysargv) >= 4
+	vMine = $vCases[Number(sysargv[3])]
+	tMine = SysGet(vMine[2]) + "/" + vMine[3]
+	LoadLib(SysGet("STZ_NEURAL_DLL"))
+	LoadLib(SysGet("STZ_BYTES_DLL"))
+	# the filler is the bytes library's, which gives its memory back at once (Haro keeps a dropped text's)
+	xFill = stzenginebytesfrom("x")
+	stzenginebytesresize(xFill, Number(sysargv[4]) * 1048576)
+	try
+		? "ANSWERED " + Ask(vMine[1], tMine)
+	catch e
+		stzenginebytesfree(xFill)
+		if SubStr(e, "stzengineneural") > 0 and SubStr(e, "not enough memory") > 0
+			try
+				? "REFUSED " + Ask(vMine[1], tMine)
+			catch e2
+				? "REFUSED TWICE " + e2
+			end
+		else
+			? "ANOTHER ERROR " + e
+		end
+	end
+	FFlush(stdout)
+	Shutdown(0)
+end
+
+# ---- the guard ----
+$nExpected = 0
+$nFrom = 1
+$nTo = $nCases
+if Len(sysargv) = 3
+	$nFrom = Number(sysargv[3])
+	$nTo = $nFrom
+end
+for i = $nFrom to $nTo
+	$nExpected = $nExpected + Len($vCases[i][5]) + 2
+end
+$nCap = Number("0" + SysGet("STZ_NOMEMORY_CAP"))
+if $nCap < 1500 or SysGet("STZ_NEURAL_DLL") = "" or not FExists(SysGet("STZ_NEURAL_DLL"))
+	? "GUARD CANNOT RUN: STZ_NOMEMORY_CAP (1500 or more) or STZ_NEURAL_DLL is not set (see RUN in the header)"
+	Shutdown($nExpected)
+end
+$tQ = Char(34)
+$sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
+	" DEFINE COMMAND child AS (ITSELF yes, TAKES [place, word, word], QUIET yes) RATIONALE " + $tQ + "one request, in a process of its own" + $tQ)
+$nPass = 0
+$nFail = 0
+if $nTo = $nCases
+	Write($tWav, Silence())
+end
+# what the guard, its runner and an idle child commit
+$nOwn = 90
+
+func Chk(tWhat, bOk, tGot)
+	if bOk
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat + " -- " + tGot
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + tGot + "]"
+	end
+	FFlush(stdout)
+end
+
+func Child(nCase, nFill)
+	rRun = $sDoors.Invocation("child", [$sDoors.Place("guard", "neural_nomemory.haro"), String(nCase), String(nFill)]).Run()
+	tOut = rRun.tOutput
+	if SubStr(tOut, Char(10)) > 0
+		tOut = Left(tOut, SubStr(tOut, Char(10)) - 1)
+	end
+	if Right(tOut, 1) = Char(13)
+		tOut = Left(tOut, Len(tOut) - 1)
+	end
+	if tOut = ""
+		tOut = "ENDED: the child wrote nothing, code " + String(rRun.iCode)
+	end
+	return tOut
+end
+
+for i = $nFrom to $nTo
+	vCase = $vCases[i]
+	? ""
+	? "-- " + vCase[1] + ", " + vCase[3] + " --"
+	tFile = SysGet(vCase[2]) + "/" + vCase[3]
+	if not FExists(tFile)
+		? "  NOT RUN: " + vCase[2] + " does not hold it"
+		loop
+	end
+	nRefused = 0
+	nAnswered = 0
+	nLevels = Len(vCase[5])
+	for j = 1 to nLevels
+		nFree = vCase[5][j]
+		tGot = Child(i, $nCap - $nOwn - nFree)
+		if tGot = "REFUSED " + vCase[4]		nRefused = nRefused + 1		end
+		if tGot = "ANSWERED " + vCase[4]	nAnswered = nAnswered + 1	end
+		Chk("about " + String(nFree) + " MB free", tGot = "REFUSED " + vCase[4] or tGot = "ANSWERED " + vCase[4], tGot)
+	end
+	Chk("some were refused", nRefused > 0, String(nRefused))
+	Chk("some had memory enough", nAnswered > 0, String(nAnswered))
+end
+
+nNotRun = $nExpected - $nPass - $nFail
+? ""
+? "neural_nomemory: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " did not run, of " + String($nExpected)
+Shutdown($nFail + nNotRun)

@@ -370,6 +370,11 @@ GGML_API bool ggml_op_can_inplace(enum ggml_op op);
 // Memory allocation
 
 GGML_API void * ggml_aligned_malloc(size_t size);
+
+// SOFTANZA PATCH (NEURAL-NOMEMORY-01): a request the system has no memory for is counted and answered with
+// a failure the caller sees, where ggml ended the process. stz_ggml_alloc_failures() only grows.
+GGML_API void stz_ggml_alloc_failed(void);
+GGML_API int  stz_ggml_alloc_failures(void);
 GGML_API void ggml_aligned_free(void * ptr, size_t size);
 
 // FP16 <-> FP32

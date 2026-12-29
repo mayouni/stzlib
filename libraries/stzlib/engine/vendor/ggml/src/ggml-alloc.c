@@ -495,18 +495,28 @@ struct ggml_gallocr {
     int n_leafs;
 };
 
+// SOFTANZA PATCH (NEURAL-NOMEMORY-01): the allocator could not have the memory for its own tables
+static bool stz_gallocr_failed(void) {
+    stz_ggml_alloc_failed();
+    GGML_LOG_ERROR("ggml_gallocr: no memory for the allocator's tables\n");
+    return false;
+}
+
 ggml_gallocr_t ggml_gallocr_new_n(ggml_backend_buffer_type_t * bufts, int n_bufs) {
     ggml_gallocr_t galloc = (ggml_gallocr_t)calloc(1, sizeof(struct ggml_gallocr));
-    GGML_ASSERT(galloc != NULL);
+    if (galloc == NULL) { // SOFTANZA PATCH (NEURAL-NOMEMORY-01)
+        stz_gallocr_failed();
+        return NULL;
+    }
 
     galloc->bufts = calloc(n_bufs, sizeof(ggml_backend_buffer_type_t));
-    GGML_ASSERT(galloc->bufts != NULL);
-
     galloc->buffers = calloc(n_bufs, sizeof(struct vbuffer *));
-    GGML_ASSERT(galloc->buffers != NULL);
-
     galloc->buf_tallocs = calloc(n_bufs, sizeof(struct ggml_dyn_tallocr *));
-    GGML_ASSERT(galloc->buf_tallocs != NULL);
+    if (galloc->bufts == NULL || galloc->buffers == NULL || galloc->buf_tallocs == NULL) { // SOFTANZA PATCH
+        stz_gallocr_failed();
+        ggml_gallocr_free(galloc); // n_buffers is 0: it frees the tables only
+        return NULL;
+    }
 
     for (int i = 0; i < n_bufs; i++) {
         galloc->bufts[i] = bufts[i];
@@ -831,12 +841,16 @@ static bool ggml_gallocr_reserve_n_impl(
     // initialize hash table
     if (galloc->hash_set.size < min_hash_size) {
         ggml_hash_set_free(&galloc->hash_set);
-        galloc->hash_set = ggml_hash_set_new(min_hash_size);
-        GGML_ASSERT(galloc->hash_set.keys != NULL);
-
+        // SOFTANZA PATCH (NEURAL-NOMEMORY-01): ggml_hash_set_new ends the process without memory; the same set here
+        galloc->hash_set.size = ggml_hash_size(min_hash_size);
+        galloc->hash_set.keys = malloc(sizeof(struct ggml_tensor *) * galloc->hash_set.size);
+        galloc->hash_set.used = calloc(ggml_bitset_size(galloc->hash_set.size), sizeof(ggml_bitset_t));
         free(galloc->hash_values);
         galloc->hash_values = malloc(sizeof(struct hash_node) * galloc->hash_set.size);
-        GGML_ASSERT(galloc->hash_values != NULL);
+        if (galloc->hash_set.keys == NULL || galloc->hash_set.used == NULL || galloc->hash_values == NULL) {
+            galloc->hash_set.size = 0; // the next reserve starts again; the three are freed there or with galloc
+            return stz_gallocr_failed();
+        }
     }
 
     // reset allocators
@@ -851,7 +865,10 @@ static bool ggml_gallocr_reserve_n_impl(
     if (galloc->n_nodes < graph->n_nodes) {
         free(galloc->node_allocs);
         galloc->node_allocs = calloc(graph->n_nodes, sizeof(struct node_alloc));
-        GGML_ASSERT(galloc->node_allocs != NULL);
+        if (galloc->node_allocs == NULL) { // SOFTANZA PATCH (NEURAL-NOMEMORY-01)
+            galloc->n_nodes = 0;
+            return stz_gallocr_failed();
+        }
     }
     galloc->n_nodes = graph->n_nodes;
     for (int i = 0; i < graph->n_nodes; i++) {
@@ -884,7 +901,10 @@ static bool ggml_gallocr_reserve_n_impl(
     if (galloc->n_leafs < graph->n_leafs) {
         free(galloc->leaf_allocs);
         galloc->leaf_allocs = calloc(graph->n_leafs, sizeof(galloc->leaf_allocs[0]));
-        GGML_ASSERT(galloc->leaf_allocs != NULL);
+        if (galloc->leaf_allocs == NULL) { // SOFTANZA PATCH (NEURAL-NOMEMORY-01)
+            galloc->n_leafs = 0;
+            return stz_gallocr_failed();
+        }
     }
     galloc->n_leafs = graph->n_leafs;
     for (int i = 0; i < graph->n_leafs; i++) {

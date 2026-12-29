@@ -74,3 +74,11 @@ perplexity 15.57 either way). Every guard and measurement since 0.29.0 ran with 
 off. Both switch readers (ggml_tiled_matmul_enabled, ggml_tiled_matmul_forced)
 also lose their function-local std::once_flag, a static this DLL never constructs
 (the root cause above): each reads its variable on every call.
+
+SOFTANZA PATCH (src/ggml-impl.h, src/ggml.c, src/ggml-alloc.c, src/gguf.cpp, src/ggml-cpu/ggml-cpu.c, 2026-12-29,
+NEURAL-NOMEMORY-01): a request the system has no memory for is a failure the caller sees, where it ended the process.
+ggml_init answers NULL when its header or its pool cannot be had; the graph allocator's tables answer NULL or false;
+gguf_init_from_reader keeps std::bad_alloc inside the file and answers nullptr; ggml_graph_compute answers
+GGML_STATUS_ALLOC_FAILED when its threadpool cannot be had, and a worker thread the system cannot start leaves the
+graph to the threads already started. Each is counted, and the count is read with stz_ggml_alloc_failures(), so a
+library above can refuse a call whose answer came from a failure. With memory enough no path changes.
