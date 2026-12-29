@@ -1,0 +1,535 @@
+#=====================================================================#
+#  STZFRACTIONFIGURE -- M1b: a fraction is a FIGURE, and the picture   #
+#  agrees with a count                                                 #
+#=====================================================================#
+/*
+	THE THIRD VISUAL DOOR (base/math/CHARTER.md, level L0): three of four
+	is three shaded parts of four equal ones, and a child proves it by
+	counting. So does the gate. A fraction is declared -- a numerator and
+	a denominator, or several fractions to compare, as bars or as discs
+	-- and the builder COMPUTES every part; nothing is solved, because a
+	fraction picture has no choice to make, and the figure says so
+	("nothing to lay out"), the way the gantt and the timeline do.
+
+	WHAT A FRACTION IS HERE:
+
+	    DOMAIN     Whole, a bar or a disc; Part, one of its equal pieces,
+	               Shaded when it counts; Note, the name of a whole (a
+	               constructor over Whole), "3/4"; Verdict, what two
+	               fractions compared say, ">" "<" or "=", decided by
+	               cross-multiplication on integers -- exactly.
+
+	    SUBSTANCE  built from a declaration:
+	                 [ :of = [ 3, 4 ] ]                          one fraction
+	                 [ :compare = [ [ 3, 4 ], [ 2, 3 ] ] ]       several
+	                 :as = :bar (default) or :disc; :label
+	               Bars share one width, so equal fractions END at the
+	               same place -- 2/4 and 1/2 align to the pixel, which is
+	               the picture's own proof that they are equal. Discs sit
+	               side by side.
+
+	    STYLE      a whole as a faint field with a stroke; a shaded part
+	               in the primary colour, an unshaded one nearly clear;
+	               parts separated by the paper's colour; the name to the
+	               left of a bar or under a disc; a verdict between two
+	               bars.
+
+	WHAT THE DOMAIN OWES THE GATE:
+
+	    shaded_is_the_numerator     a whole's shaded parts number its
+	                                numerator
+	    parts_are_the_denominator   a whole's parts number its denominator
+	    parts_tile_the_whole        a bar's parts add up to its width, a
+	                                disc's to a full turn
+
+	WHAT IS SAID PLAINLY: a numerator larger than its denominator wants
+	more than one whole, and is refused here until a later slice draws
+	two; a denominator over 48 draws parts no eye can count and is
+	refused; the name "3/4" is text, since the notation of a stacked
+	fraction is M1's last step.
+*/
+
+StzRegisterMathRuleSet("fraction", StzFractionRuleSet())
+
+#---------------------------------------------------------------------#
+#  THE DOMAIN                                                          #
+#---------------------------------------------------------------------#
+
+func StzFractionDomain
+	oO = new stzMathDomain("fraction")
+	oO.AddType("Figure")
+	oO.AddType("Whole")
+	oO.AddType("Part")
+	oO.AddType("Note")
+	oO.AddType("Verdict")
+	oO.AddConstructor("Note", [ "Whole" ])
+	oO.AddConstructor("Verdict", [ "Whole", "Whole" ])
+	oO.AddPredicate("Shaded", [ "Part" ])
+	oO.AddPredicate("Disc", [ "Whole" ])
+	oO.AddPredicate("Wedge", [ "Part" ])
+	# a wedge is a polygon of a fixed vertex count, and a polygon rule is
+	# written for a count, so each count that can occur is a predicate
+	for n = 3 to 24
+		oO.AddPredicate("Pts" + String(n), [ "Part" ])
+	end
+	return oO
+end
+func StzFractionFigureWidth
+	return 900
+end
+func StzFractionFigureTypeSize
+	return 17
+end
+func StzFractionFigureTitleSize
+	return 20
+end
+func StzFractionFigureBarLeft
+	return 150
+end
+func StzFractionFigureBarRight
+	return 760
+end
+func StzFractionFigureBarHeight
+	return 54
+end
+func StzFractionFigureBarPitch
+	return 96
+end
+func StzFractionFigureDiscRadius
+	return 108
+end
+func StzFractionFigureMaxDenominator
+	return 48
+end
+#---------------------------------------------------------------------#
+#  THE SUBSTANCE, FROM A DECLARATION                                   #
+#---------------------------------------------------------------------#
+
+func StzFractionFigureKeys
+	return [ "of", "compare", "as", "label" ]
+end
+func StzFractionFigureFrom(pxSpec)
+	return StzFractionFigureFromXT("", pxSpec)
+end
+func StzFractionFigureBuildXT(poFont, pxSpec)
+	oS = StzFractionFigureFromXT(poFont, pxSpec)
+	oO = new stzMathDiagram(oS.DomainQ(), oS, StzFractionStyleXT(StzFractionFigureHeightOf(oS)))
+	if IsObject(poFont)  oO.SetFont(poFont, StzFractionFigureTypeSize())  end
+	oO.SetVariation("fraction")
+	return oO
+end
+func StzFractionFigureHeightOf(poSubstance)
+	return poSubstance.DataOf("fig", "h")
+end
+func StzFractionFigureFromXT(poFont, pxSpec)
+	xD = _FrDeclaration(pxSpec)
+	vF = xD[:fractions]
+	nW = Len(vF)
+	oS = new stzMathSubstance(StzFractionDomain())
+	nTop = 56
+	if xD[:label] = ""  nTop = 26  end
+
+	# the figure's own datum: its height follows how many wholes it holds
+	oS.Declare("Figure", "fig")
+	oS.Label("fig", xD[:label])
+	oS.SetData("fig", "wholes", nW)
+	# THE LAYOUT IS IN FLOATS where a place is computed; counts and sizes stay whole
+	oS.SetData("fig", "tx", 40.0f + Float(_FfTextWidth(poFont, xD[:label], StzFractionFigureTitleSize())) / 2.0f)
+	oS.SetData("fig", "ty", 30)
+
+	if xD[:as] = "bar"
+		nH = nTop + nW * StzFractionFigureBarPitch() + 10
+		nX0 = StzFractionFigureBarLeft()
+		nX1 = StzFractionFigureBarRight()
+		for w = 1 to nW
+			nN = vF[w][1]
+			nD = vF[w][2]
+			tW = "w" + String(w)
+			nY = Float(nTop + (w - 1) * StzFractionFigureBarPitch()) + Float(StzFractionFigureBarHeight()) / 2.0f + 10.0f
+			oS.Declare("Whole", tW)
+			oS.Label(tW, "")
+			oS.SetData(tW, "n", nN)  oS.SetData(tW, "d", nD)
+			oS.SetData(tW, "x0", nX0)  oS.SetData(tW, "x1", nX1)
+			oS.SetData(tW, "x", Float(nX0 + nX1) / 2.0f)  oS.SetData(tW, "y", nY)
+			oS.SetData(tW, "w", nX1 - nX0)  oS.SetData(tW, "hh", StzFractionFigureBarHeight())
+			oS.SetData(tW, "r", 0)
+			oS.SetData(tW, "nx", Float(nX0) - 16.0f - Float(_FfTextWidth(poFont, String(nN) + "/" + String(nD), StzFractionFigureTypeSize() + 4)) / 2.0f)
+			oS.SetData(tW, "ny", nY)
+			nPw = Float(nX1 - nX0) / Float(nD)
+			for k = 1 to nD
+				tP = _FrPartName(w, k, k <= nN)
+				oS.Declare("Part", tP)
+				oS.Label(tP, "")
+				oS.SetData(tP, "whole", w)
+				oS.SetData(tP, "k", k)
+				oS.SetData(tP, "x", Float(nX0) + (Float(k) - 0.5f) * nPw)
+				oS.SetData(tP, "y", nY)
+				oS.SetData(tP, "w", nPw)
+				oS.SetData(tP, "hh", StzFractionFigureBarHeight())
+				oS.SetData(tP, "angle", 0)
+				if k <= nN  oS.Assert("Shaded", [ tP ])  end
+			end
+			oS.Define("nm" + String(w), "Note", [ tW ])
+			oS.Label("nm" + String(w), String(nN) + "/" + String(nD))
+		end
+		# the verdicts, between consecutive bars: cross-multiplied, exactly
+		for w = 1 to nW - 1
+			tV = "v" + String(w)
+			oS.Define(tV, "Verdict", [ "w" + String(w), "w" + String(w + 1) ])
+			oS.Label(tV, _FrCompare(vF[w], vF[w + 1]))
+			oS.SetData(tV, "x", nX1 + 34)
+			oS.SetData(tV, "y", Float(nTop) + (Float(w) - 0.5f) * Float(StzFractionFigureBarPitch()) + Float(StzFractionFigureBarHeight()) / 2.0f + 10.0f)
+		end
+	else
+		nR = StzFractionFigureDiscRadius()
+		nH = nTop + 2 * nR + 70
+		nGap = Float(StzFractionFigureWidth() - nW * 2 * nR) / Float(nW + 1)
+		for w = 1 to nW
+			nN = vF[w][1]
+			nD = vF[w][2]
+			tW = "w" + String(w)
+			nCx = nGap + Float(nR) + Float(w - 1) * (Float(2 * nR) + nGap)
+			nCy = Float(nTop + nR + 10)
+			oS.Declare("Whole", tW)
+			oS.Label(tW, "")
+			oS.Assert("Disc", [ tW ])
+			oS.SetData(tW, "n", nN)  oS.SetData(tW, "d", nD)
+			oS.SetData(tW, "x", nCx)  oS.SetData(tW, "y", nCy)
+			oS.SetData(tW, "x0", nCx - Float(nR))  oS.SetData(tW, "x1", nCx + Float(nR))
+			oS.SetData(tW, "w", 2 * nR)  oS.SetData(tW, "hh", 2 * nR)
+			oS.SetData(tW, "r", nR)
+			oS.SetData(tW, "nx", nCx)
+			oS.SetData(tW, "ny", nCy + Float(nR) + 30.0f)
+			# a wedge is a polygon: the centre, then the arc sampled so
+			# that the whole disc has about 22 points on its rim
+			nA = 2.0f * 3.14159265358979f / Float(nD)
+			for k = 1 to nD
+				tP = _FrPartName(w, k, k <= nN)
+				oS.Declare("Part", tP)
+				oS.Label(tP, "")
+				oS.Assert("Wedge", [ tP ])
+				oS.SetData(tP, "whole", w)
+				oS.SetData(tP, "k", k)
+				oS.SetData(tP, "angle", nA)
+				oS.SetData(tP, "w", 0)  oS.SetData(tP, "hh", 0)
+				oS.SetData(tP, "x", nCx)  oS.SetData(tP, "y", nCy)
+				# every wedge takes the polygon's full rim of 23 points: with a
+				# share of 22 spread over the disc, an eighth had four, its
+				# chords fell a pixel short of the circle, and the whole's
+				# stroke showed through as a dotted ring
+				nArc = 23
+				xT0 = -3.14159265358979f / 2.0f + Float(k - 1) * nA
+				oS.SetData(tP, "pts", nArc + 1)
+				oS.Assert("Pts" + String(nArc + 1), [ tP ])
+				oS.SetData(tP, "x1", nCx)  oS.SetData(tP, "y1", nCy)
+				for q = 0 to nArc - 1
+					xT = xT0 + nA * Float(q) / Float(nArc - 1)
+					oS.SetData(tP, "x" + String(q + 2), nCx + Float(nR) * Cos(xT))
+					oS.SetData(tP, "y" + String(q + 2), nCy + Float(nR) * Sin(xT))
+				end
+				if k <= nN  oS.Assert("Shaded", [ tP ])  end
+			end
+			oS.Define("nm" + String(w), "Note", [ tW ])
+			oS.Label("nm" + String(w), String(nN) + "/" + String(nD))
+		end
+		for w = 1 to nW - 1
+			tV = "v" + String(w)
+			oS.Define(tV, "Verdict", [ "w" + String(w), "w" + String(w + 1) ])
+			oS.Label(tV, _FrCompare(vF[w], vF[w + 1]))
+			oS.SetData(tV, "x", nGap + Float(2 * nR) + nGap / 2.0f + Float(w - 1) * (Float(2 * nR) + nGap))
+			oS.SetData(tV, "y", nTop + nR + 10)
+		end
+	end
+	oS.SetData("fig", "h", nH)
+	oS.SetData("fig", "isbar", (xD[:as] = "bar"))
+	return oS
+end
+# the shaded parts are named s<whole>_<k>, the others u<whole>_<k>, so a
+# consumer -- and a child -- can COUNT them by their ids
+func _FrPartName(pnW, pnK, pbShaded)
+	if pbShaded  return "s" + String(pnW) + "_" + String(pnK)  end
+	return "u" + String(pnW) + "_" + String(pnK)
+end
+# ">" "<" or "=" between two fractions, by cross-multiplication on integers
+func _FrCompare(pxA, pxB)
+	nL = pxA[1] * pxB[2]
+	nR = pxB[1] * pxA[2]
+	if nL > nR  return ">"  end
+	if nL < nR  return "<"  end
+	return "="
+end
+func StzFractionFigureWhy(poSubstance)
+	nW = poSubstance.DataOf("fig", "wholes")
+	tC = "a fraction figure of " + String(nW) + " whole(s)"
+	if poSubstance.DataOf("fig", "isbar") = 1  tC += " as bars"  else  tC += " as discs"  end
+	tC += ": "
+	for w = 1 to nW
+		if w > 1  tC += ", "  end
+		tC += StzTextOf(poSubstance.DataOf("w" + String(w), "n")) + " of " + StzTextOf(poSubstance.DataOf("w" + String(w), "d")) + " shaded"
+	end
+	return tC
+end
+#-- the declaration, read and refused by name -------------------------
+
+func _FrDeclaration(pxSpec)
+	if not IsList(pxSpec) or Len(pxSpec) = 0
+		StzRaise("StzFractionFigure: a fraction is declared as keys, like [ :of = [ 3, 4 ] ].")
+	end
+	vtKeys = StzFractionFigureKeys()
+	for i = 1 to Len(pxSpec)
+		xE = pxSpec[i]
+		if not IsList(xE) or Len(xE) != 2 or not IsString(xE[1])
+			StzRaise("StzFractionFigure: entry " + String(i) + " of the declaration is not a key and a value.")
+		end
+		if not _FfIn(vtKeys, StzLower(xE[1]))
+			StzRaise("StzFractionFigure: ':" + xE[1] + "' is not a key of a fraction figure -- " +
+				"the keys are " + @@(vtKeys) + ".")
+		end
+	end
+	vD = [ [:fractions, []], [:as, "bar"], [:label, ""] ]
+	vOf = _FfGet(pxSpec, "of", [])
+	vCmp = _FfGet(pxSpec, "compare", [])
+	if IsList(vOf) and Len(vOf) > 0 and IsList(vCmp) and Len(vCmp) > 0
+		StzRaise("StzFractionFigure: :of and :compare cannot both be given -- one fraction, or several.")
+	end
+	if IsList(vOf) and Len(vOf) > 0
+		vD[:fractions] + _FrFraction(vOf, 1)
+	elseif IsList(vCmp) and Len(vCmp) > 0
+		if Len(vCmp) > 5
+			StzRaise("StzFractionFigure: at most five fractions compare on one paper.")
+		end
+		for i = 1 to Len(vCmp)
+			vD[:fractions] + _FrFraction(vCmp[i], i)
+		end
+	else
+		StzRaise("StzFractionFigure: say which fraction -- :of = [ 3, 4 ] -- or which to compare.")
+	end
+	tAs = _FfGet(pxSpec, "as", "bar")
+	if not IsString(tAs)
+		StzRaise("StzFractionFigure: :as is :bar or :disc.")
+	end
+	tAs = StzLower(Trim(tAs))
+	if tAs != "bar" and tAs != "disc"
+		StzRaise("StzFractionFigure: :as is :bar or :disc.")
+	end
+	vD[:as] = tAs
+	tL = _FfGet(pxSpec, "label", "")
+	if not IsString(tL)
+		StzRaise("StzFractionFigure: :label is text.")
+	end
+	vD[:label] = tL
+	return vD
+end
+func _FrFraction(pxF, pnAt)
+	if not IsList(pxF) or Len(pxF) != 2 or not IsNumber(pxF[1]) or not IsNumber(pxF[2])
+		StzRaise("StzFractionFigure: fraction " + String(pnAt) + " is [ numerator, denominator ], two whole numbers.")
+	end
+	# a whole number may come as an integer or as a float with nothing after its point; it is kept as an integer
+	if not _FrIsWhole(pxF[1]) or not _FrIsWhole(pxF[2])
+		StzRaise("StzFractionFigure: " + _FfNum(pxF[1], 6) + "/" + _FfNum(pxF[2], 6) +
+			" -- a fraction is made of whole numbers.")
+	end
+	nN = Integer(Float(pxF[1]))
+	nD = Integer(Float(pxF[2]))
+	if nD < 1
+		StzRaise("StzFractionFigure: a denominator of " + String(nD) + " cuts a whole into no parts.")
+	end
+	if nD > StzFractionFigureMaxDenominator()
+		StzRaise("StzFractionFigure: " + String(nD) + " parts cannot be counted by eye -- the most is " +
+			String(StzFractionFigureMaxDenominator()) + ".")
+	end
+	if nN < 0
+		StzRaise("StzFractionFigure: a numerator of " + String(nN) + " shades fewer than no parts.")
+	end
+	if nN > nD
+		StzRaise("StzFractionFigure: " + String(nN) + "/" + String(nD) + " is more than one whole, and this figure " +
+			"draws one -- an improper fraction is a later slice.")
+	end
+	return [ nN, nD ]
+end
+func _FrIsWhole(pnX)
+	xF = Float(pnX)
+	xW = Float(Floor(xF))
+	return not (xF < xW or xF > xW)
+end
+#---------------------------------------------------------------------#
+#  THE STYLE -- every position a datum                                 #
+#---------------------------------------------------------------------#
+
+func StzFractionStyle
+	return StzFractionStyleXT(300)
+end
+func StzFractionStyleXT(pnHeight)
+	oO = new stzMathStyle()
+	oO.SetCanvas(StzFractionFigureWidth(), pnHeight)
+	oO.SetMargin(4)
+	nT = StzFractionFigureTypeSize()
+	# the figure's title
+	oO.ForAll("Figure g", [
+		[ :shape, "g.text", :text, [ [:cx, "g.tx"], [:cy, "g.ty"], [:size, StzFractionFigureTitleSize()],
+		                             [:fill, [ :on, "paper" ]] ] ] ])
+	# A BAR: a faint field with a stroke; its name to its left
+	oO.ForAll("Whole w", [
+		[ :shape, "w.box", :rect, [ [:cx, "w.x"], [:cy, "w.y"], [:w, "w.w"], [:h, "w.hh"],
+		                            [:fill, [ :alpha, "primary", 0.06 ]], [:stroke, "neutral"], [:strokeWidth, 1.5] ] ] ])
+	oO.ForAllWhere("Whole w", "Disc(w)", [
+		[ :delete, "w.box" ],
+		[ :shape, "w.box", :circle, [ [:cx, "w.x"], [:cy, "w.y"], [:r, "w.r"],
+		                              [:fill, [ :alpha, "primary", 0.06 ]], [:stroke, "neutral"], [:strokeWidth, 1.5] ] ] ])
+	# A PART of a bar: a rect, shaded or nearly clear, edged in the paper's colour
+	oO.ForAll("Part p", [
+		[ :shape, "p.icon", :rect, [ [:cx, "p.x"], [:cy, "p.y"], [:w, "p.w"], [:h, "p.hh"],
+		                             [:fill, [ :alpha, "primary", 0.10 ]], [:stroke, "background"], [:strokeWidth, 2] ] ] ])
+	oO.ForAllWhere("Part p", "Shaded(p)", [
+		[ :delete, "p.icon" ],
+		[ :shape, "p.icon", :rect, [ [:cx, "p.x"], [:cy, "p.y"], [:w, "p.w"], [:h, "p.hh"],
+		                             [:fill, "primary"], [:stroke, "background"], [:strokeWidth, 2] ] ] ])
+	# A WEDGE of a disc: a polygon from the centre round the arc
+	# (a + on a Ring list appends IN PLACE, so each property list is copied
+	# by assignment before it grows)
+	for nSides = 3 to 24
+		vP = [ [:n, nSides] ]
+		for v = 1 to nSides
+			vP + [ "x" + String(v), "p.x" + String(v) ]
+			vP + [ "y" + String(v), "p.y" + String(v) ]
+		end
+		vC = vP
+		vC + [ "fill", [ :alpha, "primary", 0.10 ] ]
+		vC + [ "stroke", "background" ]
+		vC + [ "strokeWidth", 2 ]
+		vS = vP
+		vS + [ "fill", "primary" ]
+		vS + [ "stroke", "background" ]
+		vS + [ "strokeWidth", 2 ]
+		oO.ForAllWhere("Part p", "Wedge(p); Pts" + String(nSides) + "(p)", [
+			[ :delete, "p.icon" ],
+			[ :shape, "p.icon", :poly, vC ] ])
+		oO.ForAllWhere("Part p", "Wedge(p); Pts" + String(nSides) + "(p); Shaded(p)", [
+			[ :delete, "p.icon" ],
+			[ :shape, "p.icon", :poly, vS ] ])
+	end
+	# the name of a whole, and the verdict between two
+	oO.ForAllWhere("Note n; Whole w", "n := Note(w)", [
+		[ :shape, "n.text", :text, [ [:cx, "w.nx"], [:cy, "w.ny"], [:size, nT + 4], [:fill, [ :on, "paper" ]] ] ] ])
+	oO.ForAllWhere("Verdict v; Whole a; Whole b", "v := Verdict(a, b)", [
+		[ :shape, "v.text", :text, [ [:cx, "v.x"], [:cy, "v.y"], [:size, nT + 6], [:fill, [ :on, "paper" ]] ] ] ])
+	return oO
+end
+#---------------------------------------------------------------------#
+#  THE RULES, INTO THE ONE GATE                                        #
+#---------------------------------------------------------------------#
+
+func _FrIsFraction(poDg)
+	if not IsObject(poDg)  return false  end
+	if StzLower(ClassName(poDg)) != "stzmathdiagram"  return false  end
+	return StzLower("" + poDg.Substance().DomainQ().Name_()) = "fraction"
+end
+func _FrScope(poDg, ptPrefix)
+	vR = []
+	if not _FrIsFraction(poDg)  return vR  end
+	xAc = poDg.Substance().ObjectsOfType("Whole")
+	for i = 1 to Len(xAc)  vR + (ptPrefix + xAc[i])  end
+	return vR
+end
+func _FrCounter(poDg, ptPrefix)
+	vR = []
+	if not IsObject(poDg) or _FrIsFraction(poDg)  return vR  end
+	if StzLower(ClassName(poDg)) != "stzmathdiagram"  return vR  end
+	xAc = poDg.Substance().ObjectNames()
+	for i = 1 to Len(xAc)  vR + (ptPrefix + xAc[i])  end
+	return vR
+end
+func _FrPartsOf(poSubstance, ptWhole)
+	nW = 0
+	for i = 2 to Len(ptWhole)
+		nW = nW * 10 + (Ascii(ptWhole[i]) - 48)
+	end
+	vA = []
+	xAc = poSubstance.ObjectsOfType("Part")
+	for i = 1 to Len(xAc)
+		if _FrSameNumber(poSubstance.DataOf(xAc[i], "whole"), nW)  vA + xAc[i]  end
+	end
+	return vA
+end
+# two counts are the same number whatever kind of number each is: a datum may come from a .ring program
+func _FrSameNumber(pnA, pnB)
+	return not (Float(pnA) < Float(pnB) or Float(pnA) > Float(pnB))
+end
+# a whole's fraction as its rules name it, "3/4"
+func _FrNameOf(poSubstance, ptWhole)
+	return StzTextOf(poSubstance.DataOf(ptWhole, "n")) + "/" + StzTextOf(poSubstance.DataOf(ptWhole, "d"))
+end
+func StzFractionRuleSet
+	vAo = []
+
+	xO1 = StzPlasticRule("shaded_is_the_numerator")
+	xO1.SetClaim("a whole's shaded parts number its numerator")
+	xO1.SetOrder(76)
+	xO1.SetReads([ "substance" ])
+	xO1.SetScope(func(oDg) { return _FrScope(oDg, "whole:") })
+	xO1.SetCounter(func(oDg) { return _FrCounter(oDg, "whole:") })
+	xO1.SetClaimCheck(func(oDg, tSub) {
+		tW = StzStringSection(tSub, 7, Len(tSub))
+		oS = oDg.Substance()
+		xAc = _FrPartsOf(oS, tW)
+		nN = 0
+		for i = 1 to Len(xAc)
+			if oS.Holds("Shaded", [ xAc[i] ])  nN++  end
+		end
+		if not _FrSameNumber(nN, oS.DataOf(tW, "n"))
+			return [ false, "'" + _FrNameOf(oS, tW) + "' shades " +
+				String(nN) + " part(s), not " + StzTextOf(oS.DataOf(tW, "n")) ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO1
+
+	xO2 = StzPlasticRule("parts_are_the_denominator")
+	xO2.SetClaim("a whole's parts number its denominator")
+	xO2.SetOrder(77)
+	xO2.SetReads([ "substance" ])
+	xO2.SetScope(func(oDg) { return _FrScope(oDg, "whole:") })
+	xO2.SetCounter(func(oDg) { return _FrCounter(oDg, "whole:") })
+	xO2.SetClaimCheck(func(oDg, tSub) {
+		tW = StzStringSection(tSub, 7, Len(tSub))
+		oS = oDg.Substance()
+		nN = Len(_FrPartsOf(oS, tW))
+		if not _FrSameNumber(nN, oS.DataOf(tW, "d"))
+			return [ false, "'" + _FrNameOf(oS, tW) + "' is cut into " +
+				String(nN) + " part(s), not " + StzTextOf(oS.DataOf(tW, "d")) ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO2
+
+	xO3 = StzPlasticRule("parts_tile_the_whole")
+	xO3.SetClaim("a bar's parts add up to its width, a disc's to a full turn")
+	xO3.SetOrder(78)
+	xO3.SetReads([ "substance" ])
+	xO3.SetScope(func(oDg) { return _FrScope(oDg, "whole:") })
+	xO3.SetCounter(func(oDg) { return _FrCounter(oDg, "whole:") })
+	xO3.SetClaimCheck(func(oDg, tSub) {
+		tW = StzStringSection(tSub, 7, Len(tSub))
+		oS = oDg.Substance()
+		xAc = _FrPartsOf(oS, tW)
+		# a datum a caller may have set from a .ring program is read as a float, whatever number it is
+		nSum = 0.0f
+		if oS.Holds("Disc", [ tW ])
+			for i = 1 to Len(xAc)  nSum = nSum + Float(oS.DataOf(xAc[i], "angle"))  end
+			if Abs(nSum - 2.0f * 3.14159265358979f) > 0.000001f
+				return [ false, "the wedges of '" + _FrNameOf(oS, tW) +
+					"' turn " + _FfNum(nSum, 4) + " radians, not a full turn" ]
+			end
+		else
+			for i = 1 to Len(xAc)  nSum = nSum + Float(oS.DataOf(xAc[i], "w"))  end
+			if Abs(nSum - Float(oS.DataOf(tW, "w"))) > 0.001f
+				return [ false, "the parts of '" + _FrNameOf(oS, tW) +
+					"' add up to " + _FfNum(nSum, 2) + " px, not the bar's " + _FfNum(oS.DataOf(tW, "w"), 2) ]
+			end
+		end
+		return [ true, "" ]
+	})
+	vAo + xO3
+
+	return vAo
+end
