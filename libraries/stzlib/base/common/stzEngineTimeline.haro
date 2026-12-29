@@ -77,7 +77,7 @@ class stzEngineTimeline from stzObject
 	#   tLabel       the event's name, a non-empty text
 	#   nTimestamp   when it happened, as a number in any unit you choose
 	#   returns      nothing
-	#   note         events keep the order in which they were added
+	#   note         events keep the order in which they were added; a timestamp keeps its whole part, so 2.5 is 2
 	#   warning      a label that is empty or not a text, and a timestamp that is not a number,
 	#                raise an error
 	#   see          EventCount, RemoveEvent
@@ -91,7 +91,12 @@ class stzEngineTimeline from stzObject
 			end
 		end
 
-		nResult = StzEngineTimelineAddEvent(tLabel, nTimestamp)
+		# the engine's times are whole numbers, and it refuses a fraction: the whole part is taken here
+		nWhole = Floor(nTimestamp)
+		if Float(nTimestamp) < 0.0f
+			nWhole = Ceil(nTimestamp)
+		end
+		nResult = StzEngineTimelineAddEvent(tLabel, nWhole)
 		if nResult < 0
 			StzRaise("Can't add event! Event slots full.")
 		end

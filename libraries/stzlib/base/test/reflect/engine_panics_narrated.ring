@@ -68,15 +68,20 @@ Scenario("stzTable.FillCQ returns a filled copy instead of ending the process")
 EndScenario()
 
 Scenario("The engine's locale case functions refuse a non-text instead of ending the process")
+	# (the words are the engine's own: the Rust one says "where a text is wanted")
 	Then("a text is still uppercased", StzEngineLocaleToUpper("abc"), "ABC")
 	Then("and lowercased", StzEngineLocaleToLower("ABC"), "abc")
 	cErr = "" try StzEngineLocaleToUpper(5) catch cErr = cCatchError done
-	Then("ToUpper(5) raises a normal error (exit 1 before)", StzFindFirst("must be a text", cErr) > 0, TRUE)
+	Then("ToUpper(5) raises a normal error (exit 1 before)", EpRefusesNonText(cErr), TRUE)
 	cErr = "" try StzEngineLocaleToLower(5) catch cErr = cCatchError done
-	Then("ToLower(5) raises a normal error", StzFindFirst("must be a text", cErr) > 0, TRUE)
+	Then("ToLower(5) raises a normal error", EpRefusesNonText(cErr), TRUE)
 	cErr = "" try StzEngineLocaleToTitlecase([ 1 ]) catch cErr = cCatchError done
-	Then("ToTitlecase of a list raises a normal error", StzFindFirst("must be a text", cErr) > 0, TRUE)
+	Then("ToTitlecase of a list raises a normal error", EpRefusesNonText(cErr), TRUE)
 EndScenario()
 
 Summary()
 shutdown($_zst_fail)
+
+# either engine's words for "this argument is no text"
+func EpRefusesNonText cErr
+	return StzFindFirst("must be a text", cErr) > 0 or StzFindFirst("where a text is wanted", cErr) > 0

@@ -571,6 +571,7 @@ with the other twelve. This desk keeps the approved bytes for the copy, which is
 ## RUST-D07 is in the shared engine, and the thirteen are checked (2026-12-29 13:37)
 
 stz_neural db0ed24c... is in the shared engine since 2026-12-29 04:25:22, the bytes approved: 89 of 97 groups run in Rust.
+(Corrected 2026-12-30: 87, read from the files; `WAVE-5.md`.)
 
 The thirteen staged from d442766c2 have the sums expected. They ran on a copy of today's shared engine with only these
 thirteen changed, on haro v0.97.2:
