@@ -1,0 +1,605 @@
+#=====================================================================#
+#  STZBOXPLOTFIGURE -- M1d: a box plot is a FIGURE, and the five       #
+#  numbers it draws are the five numbers it says                       #
+#=====================================================================#
+/*
+	THE SIXTH VISUAL DOOR (base/math/CHARTER.md, and the Tukey plan's
+	TK3, which asks for a box plot that can be READ BACK -- its median
+	and hinge columns asserted -- and a text rendition beside the drawn
+	one). A box plot is five numbers and a rule: the box from the first
+	to the third quartile, the median across it, whiskers to the last
+	values inside the fences at 1.5 times the box's width, and every
+	value beyond a fence drawn alone. The numbers come from stzDataSet
+	(engine percentiles, the same fences as stats.zig); the figure draws
+	them, names them, and its rules hold the drawing to them.
+
+	WHAT A BOX PLOT IS HERE:
+
+	    DOMAIN     Frame; Axis, the value axis with its Ticks; Box, one
+	               group's five numbers and its fences; Outlier, a value
+	               beyond a fence (a constructor over Box); Note, a
+	               number written above its place (a constructor over
+	               Box). Named(Box) when the group has a name.
+
+	    SUBSTANCE  built from a declaration:
+	                 [ :of = [ 2, 4, 4, 5, 7, 9, 12, 25 ] ]            one group
+	                 [ :groups = [ [ "A", [ ... ] ], [ "B", [ ... ] ] ] ]
+	               with :numbers (the five numbers written, on by default
+	               for one group), :label. Groups stack downward; they
+	               share one value axis, so their boxes compare.
+
+	    STYLE      the box as a rect, the median a heavier line, the
+	               whiskers lines with caps, an outlier a hollow dot; the
+	               notes SOLVED above the box, off one another and off
+	               the median line; the group's name to the left.
+
+	    TEXT       StzBoxPlotFigureText(substance): one ruled line per
+	               group, the five numbers in a header, the box drawn in
+	               characters on a sixty-column scale -- the rendition a
+	               terminal, a test log or a blind reader gets.
+
+	WHAT THE DOMAIN OWES THE GATE:
+
+	    box_keeps_its_order            q1 <= median <= q3
+	    whiskers_stay_inside_the_fences the whiskers end inside 1.5 IQR
+	    outliers_lie_beyond_the_fences  every outlier is past a fence
+
+	WHAT IS SAID PLAINLY: the quartiles are the engine's percentiles at
+	25 and 75, which is one of several conventions -- Tukey's fourths
+	are TK0's spike, not this figure's; a group of fewer than four values
+	has no quartiles worth drawing and is refused.
+*/
+
+StzRegisterMathRuleSet("boxplot", StzBoxPlotRuleSet())
+
+#---------------------------------------------------------------------#
+#  THE DOMAIN                                                          #
+#---------------------------------------------------------------------#
+
+func StzBoxPlotDomain
+	oO = new stzMathDomain("boxplot")
+	oO.AddType("Frame")
+	oO.AddType("Axis")
+	oO.AddType("Tick")
+	oO.AddType("Box")
+	oO.AddType("Outlier")
+	oO.AddType("Note")
+	oO.AddConstructor("Outlier", [ "Box" ])
+	oO.AddConstructor("Note", [ "Box" ])
+	oO.AddPredicate("Named", [ "Box" ])
+	return oO
+end
+func StzBoxPlotFigureWidth
+	return 900
+end
+func StzBoxPlotFigureLeft
+	return 150
+end
+func StzBoxPlotFigureRight
+	return 50
+end
+func StzBoxPlotFigureRowPitch
+	return 96
+end
+func StzBoxPlotFigureBoxHeight
+	return 36
+end
+func StzBoxPlotFigureTypeSize
+	return 15
+end
+func StzBoxPlotFigureTitleSize
+	return 20
+end
+func StzBoxPlotFigureLeash
+	return 30
+end
+func StzBoxPlotFigureMaxGroups
+	return 6
+end
+#---------------------------------------------------------------------#
+#  THE SUBSTANCE, FROM A DECLARATION                                   #
+#---------------------------------------------------------------------#
+
+func StzBoxPlotFigureKeys
+	return [ "of", "groups", "numbers", "label", "convention" ]
+end
+func StzBoxPlotFigureFrom(pxSpec)
+	return StzBoxPlotFigureFromXT("", pxSpec)
+end
+func StzBoxPlotFigureBuildXT(poFont, pxSpec)
+	oS = StzBoxPlotFigureFromXT(poFont, pxSpec)
+	oO = new stzMathDiagram(oS.DomainQ(), oS, StzBoxPlotStyleXT(oS.DataOf("fr", "h")))
+	if IsObject(poFont)  oO.SetFont(poFont, StzBoxPlotFigureTypeSize())  end
+	oO.SetVariation("boxplot")
+	return oO
+end
+func StzBoxPlotFigureFromXT(poFont, pxSpec)
+	xD = _BpDeclaration(pxSpec)
+	vG = xD[:groups]        # [ [ name, values ] ]
+	nG = Len(vG)
+
+	# THE NUMBERS, from the data set: engine percentiles and 1.5 IQR fences
+	vSt = []
+	nMin = 0  nMax = 0  bAny = false
+	for g = 1 to nG
+		if xD[:convention] = "fourths"
+			vB = _BpFourthsStats(vG[g][2])
+			vO = _BpFourthsOutliers(vG[g][2])
+		else
+			oD = new stzDataSet(vG[g][2])
+			vB = oD.BoxPlotStats()
+			vO = oD.Outliers()
+		end
+		# THE NUMBERS ARE FLOATS from here on: a statistic or a value may cross as an integer when it is whole
+		vB = _BpStatsAsFloats(vB)
+		vO = _BpFloats(vO)
+		vSt + [ vB, vO ]
+		if not bAny  nMin = vB[:min]  nMax = vB[:max]  bAny = true  end
+		if vB[:min] < nMin  nMin = vB[:min]  end
+		if vB[:max] > nMax  nMax = vB[:max]  end
+	end
+	if nMax - nMin < 0.000000001f  nMin = nMin - 1.0f  nMax = nMax + 1.0f  end
+	nPad = (nMax - nMin) * 0.06f
+	nVmin = nMin - nPad
+	nVmax = nMax + nPad
+
+	nTop = 60
+	if xD[:label] = ""  nTop = 30  end
+	if xD[:numbers]  nTop += 34  end
+	nX0 = StzBoxPlotFigureLeft()
+	nX1 = StzBoxPlotFigureWidth() - StzBoxPlotFigureRight()
+	nK = Float(nX1 - nX0) / (nVmax - nVmin)
+	nAxY = nTop + nG * StzBoxPlotFigureRowPitch() + 10
+	nH = nAxY + 46
+
+	oS = new stzMathSubstance(StzBoxPlotDomain())
+	oS.Declare("Frame", "fr")
+	oS.Label("fr", xD[:label])
+	oS.SetData("fr", "h", nH)
+	oS.SetData("fr", "groups", nG)
+	oS.SetData("fr", "vmin", nVmin)  oS.SetData("fr", "vmax", nVmax)
+	oS.SetData("fr", "x0", nX0)  oS.SetData("fr", "x1", nX1)
+	oS.SetData("fr", "tx", 30.0f + Float(_FfTextWidth(poFont, xD[:label], StzBoxPlotFigureTitleSize())) / 2.0f)
+	oS.SetData("fr", "ty", 30)
+	oS.SetData("fr", "numbers", xD[:numbers])
+	oS.SetData("fr", "fourths", 0)
+	if xD[:convention] = "fourths"  oS.SetData("fr", "fourths", 1)  end
+
+	# the value axis and its ticks
+	oS.Declare("Axis", "ax")
+	oS.Label("ax", "")
+	oS.SetData("ax", "x0", nX0 - 10)  oS.SetData("ax", "x1", nX1 + 10)
+	oS.SetData("ax", "y", nAxY)
+	nStep = Float(_FfNiceStep(nVmax - nVmin, 8))
+	nK2 = 0
+	for j = Ceil(nVmin / nStep) to Floor(nVmax / nStep)
+		xV = Float(j) * nStep
+		nK2++
+		tT = "t" + String(nK2)
+		oS.Declare("Tick", tT)
+		oS.Label(tT, _FfNum(xV, 6))
+		oS.SetData(tT, "v", xV)
+		oS.SetData(tT, "x", Float(nX0) + (xV - nVmin) * nK)
+		oS.SetData(tT, "y", nAxY)
+		oS.SetData(tT, "ly", nAxY + 20)
+	end
+	oS.SetData("ax", "ticks", nK2)
+
+	# the boxes, one row each
+	nOut = 0
+	for g = 1 to nG
+		vB = vSt[g][1]
+		vO = vSt[g][2]
+		tB = "b" + String(g)
+		nY = Float(nTop) + (Float(g) - 0.5f) * Float(StzBoxPlotFigureRowPitch()) + 14.0f
+		oS.Declare("Box", tB)
+		oS.Label(tB, vG[g][1])
+		if vG[g][1] != ""  oS.Assert("Named", [ tB ])  end
+		oS.SetData(tB, "n", Len(vG[g][2]))
+		oS.SetData(tB, "min", vB[:min])  oS.SetData(tB, "max", vB[:max])
+		oS.SetData(tB, "q1", vB[:q1])  oS.SetData(tB, "med", vB[:median])  oS.SetData(tB, "q3", vB[:q3])
+		oS.SetData(tB, "iqr", vB[:iqr])
+		oS.SetData(tB, "wlo", vB[:whisker_low])  oS.SetData(tB, "whi", vB[:whisker_high])
+		oS.SetData(tB, "flo", vB[:q1] - 1.5f * vB[:iqr])  oS.SetData(tB, "fhi", vB[:q3] + 1.5f * vB[:iqr])
+		oS.SetData(tB, "y", nY)
+		oS.SetData(tB, "hh", StzBoxPlotFigureBoxHeight())
+		oS.SetData(tB, "xq1", Float(nX0) + (vB[:q1] - nVmin) * nK)
+		oS.SetData(tB, "xmed", Float(nX0) + (vB[:median] - nVmin) * nK)
+		oS.SetData(tB, "xq3", Float(nX0) + (vB[:q3] - nVmin) * nK)
+		oS.SetData(tB, "xwlo", Float(nX0) + (vB[:whisker_low] - nVmin) * nK)
+		oS.SetData(tB, "xwhi", Float(nX0) + (vB[:whisker_high] - nVmin) * nK)
+		oS.SetData(tB, "nx", Float(nX0) - 20.0f - Float(_FfTextWidth(poFont, vG[g][1], StzBoxPlotFigureTypeSize() + 1)) / 2.0f)
+		oS.SetData(tB, "outliers", Len(vO))
+		for i = 1 to Len(vO)
+			nOut++
+			tOut = "o" + String(nOut)
+			oS.Define(tOut, "Outlier", [ tB ])
+			oS.Label(tOut, "")
+			oS.SetData(tOut, "v", vO[i])
+			oS.SetData(tOut, "x", Float(nX0) + (vO[i] - nVmin) * nK)
+			oS.SetData(tOut, "y", nY)
+		end
+		# the five numbers, written above their places and SOLVED apart
+		if xD[:numbers]
+			vN = [ [ "q1", "Q1 = " + _FfNum(vB[:q1], 4) ], [ "med", "median = " + _FfNum(vB[:median], 4) ],
+			         [ "q3", "Q3 = " + _FfNum(vB[:q3], 4) ] ]
+			for i = 1 to 3
+				tN = "n" + String(g) + "_" + vN[i][1]
+				oS.Define(tN, "Note", [ tB ])
+				oS.Label(tN, vN[i][2])
+				oS.SetData(tN, "ax", oS.DataOf(tB, "x" + vN[i][1]))
+				oS.SetData(tN, "ay", nY - Float(StzBoxPlotFigureBoxHeight()) / 2.0f)
+			end
+		end
+	end
+	oS.SetData("fr", "outliers", nOut)
+	return oS
+end
+func StzBoxPlotFigureWhy(poSubstance)
+	nG = poSubstance.DataOf("fr", "groups")
+	tC = "a box plot of " + String(nG) + " group(s) under "
+	if poSubstance.DataOf("fr", "fourths") = 1
+		tC += "Tukey's fourths: "
+	else
+		tC += "percentile quartiles: "
+	end
+	for g = 1 to nG
+		if g > 1  tC += "; "  end
+		tB = "b" + String(g)
+		tN = poSubstance.LabelOf(tB)
+		if tN != ""  tC += tN + " "  end
+		tC += "n = " + StzTextOf(poSubstance.DataOf(tB, "n")) + ", box " + _FfNum(poSubstance.DataOf(tB, "q1"), 4) +
+			" | " + _FfNum(poSubstance.DataOf(tB, "med"), 4) + " | " + _FfNum(poSubstance.DataOf(tB, "q3"), 4) +
+			", " + StzTextOf(poSubstance.DataOf(tB, "outliers")) + " outlier(s)"
+	end
+	return tC
+end
+# THE TEXT RENDITION: one ruled line per group on a sixty-column scale,
+# the five numbers in a header, the box in characters -- what a terminal,
+# a test log or a blind reader gets, and what TK3 asks to read back
+func StzBoxPlotFigureText(poSubstance)
+	nG = poSubstance.DataOf("fr", "groups")
+	nLo = poSubstance.DataOf("fr", "vmin")
+	nHi = poSubstance.DataOf("fr", "vmax")
+	nCols = 60
+	tC = ""
+	for g = 1 to nG
+		tB = "b" + String(g)
+		tN = poSubstance.LabelOf(tB)
+		if tN = ""  tN = "group " + String(g)  end
+		tC += tN + "  n=" + StzTextOf(poSubstance.DataOf(tB, "n")) + "  min " + _FfNum(poSubstance.DataOf(tB, "min"), 4) +
+			"  Q1 " + _FfNum(poSubstance.DataOf(tB, "q1"), 4) + "  med " + _FfNum(poSubstance.DataOf(tB, "med"), 4) +
+			"  Q3 " + _FfNum(poSubstance.DataOf(tB, "q3"), 4) + "  max " + _FfNum(poSubstance.DataOf(tB, "max"), 4) +
+			"  outliers " + StzTextOf(poSubstance.DataOf(tB, "outliers")) + Char(10)
+		# the ruled line: spaces, whiskers as -, the box as [ ], the median as |, outliers as o
+		vL = []
+		for i = 1 to nCols  vL + " "  end
+		nA = _BpCol(poSubstance.DataOf(tB, "wlo"), nLo, nHi, nCols)
+		nB = _BpCol(poSubstance.DataOf(tB, "whi"), nLo, nHi, nCols)
+		for i = nA to nB  vL[i] = "-"  end
+		nQ1 = _BpCol(poSubstance.DataOf(tB, "q1"), nLo, nHi, nCols)
+		nQ3 = _BpCol(poSubstance.DataOf(tB, "q3"), nLo, nHi, nCols)
+		for i = nQ1 to nQ3  vL[i] = "="  end
+		vL[nQ1] = "["
+		vL[nQ3] = "]"
+		vL[_BpCol(poSubstance.DataOf(tB, "med"), nLo, nHi, nCols)] = "|"
+		xAc = poSubstance.ObjectsOfType("Outlier")
+		vD = poSubstance.Definitions()
+		for i = 1 to Len(vD)
+			if vD[i][2] != "Outlier" or "" + vD[i][3][1] != tB  loop  end
+			vL[_BpCol(poSubstance.DataOf(vD[i][1], "v"), nLo, nHi, nCols)] = "o"
+		end
+		tLine = ""
+		for i = 1 to nCols  tLine += vL[i]  end
+		tC += "  " + tLine + Char(10)
+	end
+	tC += "  " + _FfNum(nLo, 4) + _BpSpaces(nCols - Len(_FfNum(nLo, 4)) - Len(_FfNum(nHi, 4))) +
+		_FfNum(nHi, 4) + Char(10)
+	if poSubstance.DataOf("fr", "fourths") = 1
+		tC += "  hinges: Tukey's fourths, fences at 1.5 fourth-spreads" + Char(10)
+	else
+		tC += "  hinges: percentile quartiles, fences at 1.5 IQR" + Char(10)
+	end
+	return tC
+end
+func _BpSpaces(xPn)
+	tC = ""
+	for i = 1 to xPn  tC += " "  end
+	return tC
+end
+func _BpCol(pnV, pnLo, pnHi, pnCols)
+	# a column is a whole number: the place is computed in floats, then rounded half up
+	xC = 1 + Integer(Floor((Float(pnV) - Float(pnLo)) / (Float(pnHi) - Float(pnLo)) * Float(pnCols - 1) + 0.5f))
+	if xC < 1  xC = 1  end
+	if xC > pnCols  xC = pnCols  end
+	return xC
+end
+#-- the declaration, read and refused by name -------------------------
+
+func _BpDeclaration(pxSpec)
+	if not IsList(pxSpec) or Len(pxSpec) = 0
+		StzRaise("StzBoxPlotFigure: a box plot is declared as keys, like [ :of = [ 2, 4, 4, 5, 7, 9 ] ].")
+	end
+	vtKeys = StzBoxPlotFigureKeys()
+	for i = 1 to Len(pxSpec)
+		xE = pxSpec[i]
+		if not IsList(xE) or Len(xE) != 2 or not IsString(xE[1])
+			StzRaise("StzBoxPlotFigure: entry " + String(i) + " of the declaration is not a key and a value.")
+		end
+		if not _FfIn(vtKeys, StzLower(xE[1]))
+			StzRaise("StzBoxPlotFigure: ':" + xE[1] + "' is not a key of a box plot -- the keys are " + @@(vtKeys) + ".")
+		end
+	end
+	vD = [ [:groups, []], [:numbers, false], [:label, ""], [:convention, "percentile"] ]
+	vOf = _FfGet(pxSpec, "of", [])
+	vGr = _FfGet(pxSpec, "groups", [])
+	if IsList(vOf) and Len(vOf) > 0 and IsList(vGr) and Len(vGr) > 0
+		StzRaise("StzBoxPlotFigure: :of and :groups cannot both be given.")
+	end
+	if IsList(vOf) and Len(vOf) > 0
+		vD[:groups] + [ "", _BpValues(vOf, "the values") ]
+	elseif IsList(vGr) and Len(vGr) > 0
+		if Len(vGr) > StzBoxPlotFigureMaxGroups()
+			StzRaise("StzBoxPlotFigure: at most " + String(StzBoxPlotFigureMaxGroups()) + " groups on one paper.")
+		end
+		for i = 1 to Len(vGr)
+			xE = vGr[i]
+			if not IsList(xE) or Len(xE) != 2 or not IsString(xE[1]) or not IsList(xE[2])
+				StzRaise("StzBoxPlotFigure: group " + String(i) + " is [ name, values ].")
+			end
+			vD[:groups] + [ xE[1], _BpValues(xE[2], "group '" + xE[1] + "'") ]
+		end
+	else
+		StzRaise("StzBoxPlotFigure: say what to draw -- :of = the values, or :groups = [ [ name, values ] ].")
+	end
+	xN = _FfGet(pxSpec, "numbers", "")
+	if IsNumber(xN)
+		vD[:numbers] = (Float(xN) < 0.0f or Float(xN) > 0.0f)
+	elseif IsString(xN) and xN = ""
+		vD[:numbers] = (Len(vD[:groups]) = 1)
+	else
+		StzRaise("StzBoxPlotFigure: :numbers is TRUE or FALSE -- whether the five numbers are written.")
+	end
+	tL = _FfGet(pxSpec, "label", "")
+	if not IsString(tL)
+		StzRaise("StzBoxPlotFigure: :label is text.")
+	end
+	vD[:label] = tL
+	# THE HINGE CONVENTION, NAMED (Tukey plan 2.2): percentile quartiles are
+	# what this figure shipped with in M1 and what stzDataSet uses, so they
+	# stay the default here; :fourths asks for Tukey's hinges from eda.zig,
+	# and Why() and Text() say which was used either way
+	tC = _FfGet(pxSpec, "convention", "percentile")
+	if not IsString(tC)
+		StzRaise("StzBoxPlotFigure: :convention is :Percentile or :Fourths.")
+	end
+	tC = StzLower(tC)
+	if tC = "tukey" or tC = "hinges"  tC = "fourths"  end
+	if tC = "quartiles"  tC = "percentile"  end
+	if tC != "percentile" and tC != "fourths"
+		StzRaise("StzBoxPlotFigure: :convention is :Percentile (stzDataSet's quartiles) or :Fourths (Tukey's hinges) -- not '" + tC + "'.")
+	end
+	vD[:convention] = tC
+	return vD
+end
+# the five numbers under Tukey's fourths, in the shape stzDataSet.BoxPlotStats gives
+func _BpFourthsStats(pxValues)
+	vF = _BpFloats(StzEngineTukeyFourths(pxValues))
+	vFen = _BpFloats(StzEngineTukeyFences(pxValues, 1.5f, 0))
+	vV = _BpFloats(pxValues)
+	nMin = vV[1]  nMax = vV[1]
+	nWlo = 0.0f  nWhi = 0.0f  bW = false
+	for i = 1 to Len(vV)
+		xV = vV[i]
+		if xV < nMin  nMin = xV  end
+		if xV > nMax  nMax = xV  end
+		if xV >= vFen[1] and xV <= vFen[2]
+			if not bW  nWlo = xV  nWhi = xV  bW = true  end
+			if xV < nWlo  nWlo = xV  end
+			if xV > nWhi  nWhi = xV  end
+		end
+	end
+	nMed = Float(StzEngineStatsMedian(StzEngineStatsCreate(pxValues)))
+	return [ [:min, nMin], [:q1, vF[1]], [:median, nMed], [:q3, vF[2]], [:max, nMax],
+	         [:whisker_low, nWlo], [:whisker_high, nWhi], [:iqr, vF[2] - vF[1]] ]
+end
+func _BpFourthsOutliers(pxValues)
+	vFen = _BpFloats(StzEngineTukeyFences(pxValues, 1.5f, 0))
+	vV = _BpFloats(pxValues)
+	vA = []
+	for i = 1 to Len(vV)
+		if vV[i] < vFen[1] or vV[i] > vFen[2]  vA + vV[i]  end
+	end
+	return vA
+end
+# a list of numbers as floats, whatever kind each one is
+func _BpFloats(pxValues)
+	vR = []
+	for i = 1 to Len(pxValues)  vR + Float(pxValues[i])  end
+	return vR
+end
+# the box plot statistics, every number a float, in the shape stzDataSet.BoxPlotStats gives
+func _BpStatsAsFloats(pxStats)
+	vR = []
+	vtNames = [ "min", "q1", "median", "q3", "max", "whisker_low", "whisker_high", "iqr" ]
+	for i = 1 to Len(vtNames)
+		vR + [ vtNames[i], Float(pxStats[vtNames[i]]) ]
+	end
+	return vR
+end
+func _BpValues(pxV, ptWhat)
+	if not IsList(pxV) or Len(pxV) < 4
+		StzRaise("StzBoxPlotFigure: " + ptWhat + " needs at least four numbers for quartiles to mean anything.")
+	end
+	for i = 1 to Len(pxV)
+		if not IsNumber(pxV[i])
+			StzRaise("StzBoxPlotFigure: value " + String(i) + " of " + ptWhat + " is not a number.")
+		end
+	end
+	return pxV
+end
+#---------------------------------------------------------------------#
+#  THE STYLE                                                           #
+#---------------------------------------------------------------------#
+
+func StzBoxPlotStyle
+	return StzBoxPlotStyleXT(300)
+end
+func StzBoxPlotStyleXT(pnH)
+	oO = new stzMathStyle()
+	oO.SetCanvas(StzBoxPlotFigureWidth(), pnH)
+	oO.SetMargin(4)
+	nT = StzBoxPlotFigureTypeSize()
+	oO.ForAll("Frame f", [
+		[ :shape, "f.text", :text, [ [:cx, "f.tx"], [:cy, "f.ty"], [:size, StzBoxPlotFigureTitleSize()],
+		                             [:fill, [ :on, "paper" ]] ] ] ])
+	oO.ForAll("Axis a", [
+		[ :shape, "a.icon", :line, [ [:x1, "a.x0"], [:y1, "a.y"], [:x2, "a.x1"], [:y2, "a.y"],
+		                             [:stroke, "neutral"], [:strokeWidth, 1.5] ] ] ])
+	oO.ForAll("Tick k", [
+		[ :shape, "k.icon", :line, [ [:x1, "k.x"], [:y1, "k.y - 4"], [:x2, "k.x"], [:y2, "k.y + 4"],
+		                             [:stroke, "neutral"], [:strokeWidth, 1] ] ],
+		[ :shape, "k.text", :text, [ [:cx, "k.x"], [:cy, "k.ly"], [:size, nT], [:fill, "neutral"] ] ] ])
+	# THE BOX: whiskers first (under), the box, the median heavier, the caps
+	oO.ForAll("Box b", [
+		[ :shape, "b.wlo", :line, [ [:x1, "b.xwlo"], [:y1, "b.y"], [:x2, "b.xq1"], [:y2, "b.y"],
+		                            [:stroke, "neutral"], [:strokeWidth, 1.5] ] ],
+		[ :shape, "b.whi", :line, [ [:x1, "b.xq3"], [:y1, "b.y"], [:x2, "b.xwhi"], [:y2, "b.y"],
+		                            [:stroke, "neutral"], [:strokeWidth, 1.5] ] ],
+		[ :shape, "b.caplo", :line, [ [:x1, "b.xwlo"], [:y1, "b.y - b.hh / 3"], [:x2, "b.xwlo"], [:y2, "b.y + b.hh / 3"],
+		                              [:stroke, "neutral"], [:strokeWidth, 1.5] ] ],
+		[ :shape, "b.caphi", :line, [ [:x1, "b.xwhi"], [:y1, "b.y - b.hh / 3"], [:x2, "b.xwhi"], [:y2, "b.y + b.hh / 3"],
+		                              [:stroke, "neutral"], [:strokeWidth, 1.5] ] ],
+		[ :shape, "b.icon", :rect, [ [:cx, "(b.xq1 + b.xq3) / 2"], [:cy, "b.y"], [:w, "b.xq3 - b.xq1"], [:h, "b.hh"],
+		                             [:fill, [ :alpha, "primary", 0.18 ]], [:stroke, "primary"], [:strokeWidth, 1.5] ] ],
+		[ :shape, "b.med", :line, [ [:x1, "b.xmed"], [:y1, "b.y - b.hh / 2"], [:x2, "b.xmed"], [:y2, "b.y + b.hh / 2"],
+		                            [:stroke, "primary"], [:strokeWidth, 3] ] ],
+		[ :layer, "b.icon", :above, "b.wlo" ], [ :layer, "b.icon", :above, "b.whi" ],
+		[ :layer, "b.med", :above, "b.icon" ] ])
+	oO.ForAllWhere("Box b", "Named(b)", [
+		[ :shape, "b.text", :text, [ [:cx, "b.nx"], [:cy, "b.y"], [:size, nT + 1], [:fill, [ :on, "paper" ]] ] ] ])
+	oO.ForAllWhere("Outlier o; Box b", "o := Outlier(b)", [
+		[ :shape, "o.icon", :circle, [ [:cx, "o.x"], [:cy, "o.y"], [:r, 4.5],
+		                               [:fill, "background"], [:stroke, "primary"], [:strokeWidth, 1.8] ] ] ])
+	# A NOTE STARTS WHERE IT CAN END: an offset above its place on the box,
+	# and settles off the other notes and off the box's edge
+	oO.ForAllWhere("Note n; Box b", "n := Note(b)", [
+		[ :unknown, "n.ox", -30, 30 ],
+		[ :unknown, "n.oy", 16, 34 ],
+		[ :shape, "n.text", :text, [ [:cx, "n.ax + n.ox"], [:cy, "n.ay - n.oy"], [:size, nT], [:fill, [ :on, "paper" ]] ] ],
+		[ :encourage, "near", [ "n.text", "b.med", 14 ] ],
+		# ABOVE the box, always: left free, a note slid under the box onto
+		# the value axis
+		[ :ensure, "greaterThan", [ "n.oy", 12 ] ],
+		[ :ensure, "disjoint", [ "n.text", "b.icon", 4 ] ],
+		[ :ensure, "disjoint", [ "n.text", "b.caplo", 3 ] ],
+		[ :ensure, "disjoint", [ "n.text", "b.caphi", 3 ] ] ])
+	oO.ForAll("Note n; Note m", [
+		[ :ensure, "disjoint", [ "n.text", "m.text", 5 ] ] ])
+	oO.ForAll("Note n; Axis a", [
+		[ :ensure, "disjoint", [ "n.text", "a.icon", 4 ] ] ])
+	oO.ForAll("Note n; Tick k", [
+		[ :ensure, "disjoint", [ "n.text", "k.text", 4 ] ] ])
+	oO.ForAll("Note n; Frame f", [
+		[ :ensure, "disjoint", [ "n.text", "f.text", 6 ] ] ])
+	oO.ForAll("Note n; Outlier o", [
+		[ :ensure, "disjoint", [ "n.text", "o.icon", 4 ] ] ])
+	return oO
+end
+#---------------------------------------------------------------------#
+#  THE RULES, INTO THE ONE GATE                                        #
+#---------------------------------------------------------------------#
+
+func _BpIsBoxPlot(poDg)
+	if not IsObject(poDg)  return false  end
+	if StzLower(ClassName(poDg)) != "stzmathdiagram"  return false  end
+	return StzLower("" + poDg.Substance().DomainQ().Name_()) = "boxplot"
+end
+func _BpScope(poDg, ptType, ptPrefix)
+	vR = []
+	if not _BpIsBoxPlot(poDg)  return vR  end
+	xAc = poDg.Substance().ObjectsOfType(ptType)
+	for i = 1 to Len(xAc)  vR + (ptPrefix + xAc[i])  end
+	return vR
+end
+func _BpCounter(poDg, ptPrefix)
+	vR = []
+	if not IsObject(poDg) or _BpIsBoxPlot(poDg)  return vR  end
+	if StzLower(ClassName(poDg)) != "stzmathdiagram"  return vR  end
+	xAc = poDg.Substance().ObjectNames()
+	for i = 1 to Len(xAc)  vR + (ptPrefix + xAc[i])  end
+	return vR
+end
+func _BpBoxOf(poSubstance, ptOutlier)
+	vD = poSubstance.Definitions()
+	for i = 1 to Len(vD)
+		if vD[i][1] = ptOutlier  return "" + vD[i][3][1]  end
+	end
+	return ""
+end
+func StzBoxPlotRuleSet
+	vAo = []
+
+	xO1 = StzPlasticRule("box_keeps_its_order")
+	xO1.SetClaim("the first quartile, the median and the third quartile stand in order")
+	xO1.SetOrder(85)
+	xO1.SetReads([ "substance" ])
+	xO1.SetScope(func(oDg) { return _BpScope(oDg, "Box", "box:") })
+	xO1.SetCounter(func(oDg) { return _BpCounter(oDg, "box:") })
+	xO1.SetClaimCheck(func(oDg, tSub) {
+		tB = StzStringSection(tSub, 5, Len(tSub))
+		oS = oDg.Substance()
+		# a datum a caller may have set from a .ring program is read as a float, whatever number it is
+		xQ1 = Float(oS.DataOf(tB, "q1"))  xMed = Float(oS.DataOf(tB, "med"))  xQ3 = Float(oS.DataOf(tB, "q3"))
+		if xQ1 > xMed or xMed > xQ3
+			return [ false, "the box says Q1 = " + _FfNum(xQ1, 4) + ", median = " + _FfNum(xMed, 4) +
+				", Q3 = " + _FfNum(xQ3, 4) + " -- not in order" ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO1
+
+	xO2 = StzPlasticRule("whiskers_stay_inside_the_fences")
+	xO2.SetClaim("the whiskers end inside the fences at 1.5 IQR from the box")
+	xO2.SetOrder(86)
+	xO2.SetReads([ "substance" ])
+	xO2.SetScope(func(oDg) { return _BpScope(oDg, "Box", "box:") })
+	xO2.SetCounter(func(oDg) { return _BpCounter(oDg, "box:") })
+	xO2.SetClaimCheck(func(oDg, tSub) {
+		tB = StzStringSection(tSub, 5, Len(tSub))
+		oS = oDg.Substance()
+		xLo = Float(oS.DataOf(tB, "wlo"))  xHi = Float(oS.DataOf(tB, "whi"))
+		xFlo = Float(oS.DataOf(tB, "q1")) - 1.5f * Float(oS.DataOf(tB, "iqr"))
+		xFhi = Float(oS.DataOf(tB, "q3")) + 1.5f * Float(oS.DataOf(tB, "iqr"))
+		if xLo < xFlo - 0.000000001f or xHi > xFhi + 0.000000001f
+			return [ false, "the whiskers reach " + _FfNum(xLo, 4) + " and " + _FfNum(xHi, 4) +
+				" while the fences stand at " + _FfNum(xFlo, 4) + " and " + _FfNum(xFhi, 4) ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO2
+
+	xO3 = StzPlasticRule("outliers_lie_beyond_the_fences")
+	xO3.SetClaim("every value drawn alone lies beyond a fence")
+	xO3.SetOrder(87)
+	xO3.SetReads([ "substance" ])
+	xO3.SetScope(func(oDg) { return _BpScope(oDg, "Outlier", "outlier:") })
+	xO3.SetCounter(func(oDg) { return _BpCounter(oDg, "outlier:") })
+	xO3.SetClaimCheck(func(oDg, tSub) {
+		tOut = StzStringSection(tSub, 9, Len(tSub))
+		oS = oDg.Substance()
+		tB = _BpBoxOf(oS, tOut)
+		if tB = ""  return [ true, "" ]  end
+		xV = Float(oS.DataOf(tOut, "v"))
+		xFlo = Float(oS.DataOf(tB, "q1")) - 1.5f * Float(oS.DataOf(tB, "iqr"))
+		xFhi = Float(oS.DataOf(tB, "q3")) + 1.5f * Float(oS.DataOf(tB, "iqr"))
+		if xV >= xFlo - 0.000000001f and xV <= xFhi + 0.000000001f
+			return [ false, "the value " + _FfNum(xV, 4) + " is drawn alone yet lies inside the fences " +
+				_FfNum(xFlo, 4) + " .. " + _FfNum(xFhi, 4) ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO3
+
+	return vAo
+end

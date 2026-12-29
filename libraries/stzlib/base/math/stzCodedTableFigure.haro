@@ -1,0 +1,430 @@
+#=====================================================================#
+#  STZCODEDTABLEFIGURE -- the coded two-way table, as a figure of M1   #
+#  (SOFTANZA_TUKEY_PLAN.md 2.5 and 2.8, TK3; plane stzlib-math, M4c)   #
+#=====================================================================#
+/*
+	A two-way table's residuals, each shown as a GLYPH for the band of
+	residual over scale it falls in, so the eye reads the whole table at
+	once: where the fit holds, where it misses mildly, where a cell stands
+	out. The scale is the residuals' fourth-spread; the bands are fixed
+	(plan 2.5) and the legend prints them with the scale, or the table is
+	a lie:
+
+	    |r| / s  < 0.5    at the fit       .
+	             < 1      mild, signed     - / +
+	             < 2      notable, signed  < / >
+	             < 3      outside, signed  v / ^
+	             >= 3     far out          *
+
+	    oF = StzMathFigureQ(:CodedTable, [ :of = vRows, :names = [ vRowNames, vColNames ] ])
+	    ? oF.Text()
+
+	Keys: :of, :names, :glyphs (:ascii, the default, or :symbols for the
+	dot, circles, triangles and diamond of the plan -- the font must have
+	them), :label. Glyph SETS are swappable; the meaning of a band is not.
+	Rules: a cell's glyph is its band, recomputed from its residual and
+	the scale; the legend is printed with the scale; the cells tile the
+	table.
+*/
+
+StzRegisterMathRuleSet("codedtable", StzCodedTableRuleSet())
+
+func StzCodedTableDomain
+	oO = new stzMathDomain("codedtable")
+	oO.AddType("Figure")
+	oO.AddType("Row")
+	oO.AddType("Col")
+	oO.AddType("Cell")
+	oO.AddType("Legend")
+	return oO
+end
+func StzCodedTableFigureCell
+	return 44
+end
+func StzCodedTableFigureTypeSize
+	return 17
+end
+func StzCodedTableFigureTitleSize
+	return 20
+end
+func StzCodedTableFigureMaxSide
+	return 20
+end
+func StzCodedTableFigureKeys
+	return [ "of", "names", "glyphs", "label" ]
+end
+# the glyph of a band (0..4) and a sign (-1, 0, 1) in a set
+func StzCodedGlyph(ptSet, pnBand, pnSign)
+	if ptSet = "symbols"
+		if pnBand = 0  return "·"  end
+		if pnBand = 1  if pnSign < 0  return "○"  else  return "●"  end  end
+		if pnBand = 2  if pnSign < 0  return "◔"  else  return "◕"  end  end
+		if pnBand = 3  if pnSign < 0  return "▽"  else  return "▲"  end  end
+		return "◆"
+	end
+	if pnBand = 0  return "."  end
+	if pnBand = 1  if pnSign < 0  return "-"  else  return "+"  end  end
+	if pnBand = 2  if pnSign < 0  return "<"  else  return ">"  end  end
+	if pnBand = 3  if pnSign < 0  return "v"  else  return "^"  end  end
+	return "*"
+end
+# the band of a residual over the scale: 0 at the fit .. 4 far out
+func StzCodedBand(pnRes, pnScale)
+	# a residual and a scale may come as numbers of any kind; the band is computed in floats
+	if Float(pnScale) <= 0.0f  return 0  end
+	nB = Abs(Float(pnRes)) / Float(pnScale)
+	if nB < 0.5f  return 0  end
+	if nB < 1.0f  return 1  end
+	if nB < 2.0f  return 2  end
+	if nB < 3.0f  return 3  end
+	return 4
+end
+func StzCodedBandName(pnBand)
+	if pnBand = 0  return "at the fit"  end
+	if pnBand = 1  return "mild"  end
+	if pnBand = 2  return "notable"  end
+	if pnBand = 3  return "outside"  end
+	return "far out"
+end
+func StzCodedTableFigureFrom(pxSpec)
+	return StzCodedTableFigureFromXT(StzMathFigureFont(), pxSpec)
+end
+func StzCodedTableFigureBuildXT(poFont, pxSpec)
+	oS = StzCodedTableFigureFromXT(poFont, pxSpec)
+	oO = new stzMathDiagram(StzCodedTableDomain(), oS,
+		StzCodedTableStyleXT(oS.DataOf("fr", "w"), oS.DataOf("fr", "h")))
+	oO.SetFont(poFont, StzCodedTableFigureTypeSize())
+	return oO
+end
+func StzCodedTableFigureFromXT(poFont, pxSpec)
+	xD = _CtDeclaration(pxSpec)
+	vRows = xD[:rows]
+	nR = Len(vRows)
+	nC = Len(vRows[1])
+	vP = StzEngineTukeyPolish(vRows, 0.01f, 10)
+	if not IsList(vP) or Len(vP) < 6
+		StzRaise("StzCodedTableFigure: the engine refused the table.")
+	end
+	# THE NUMBERS ARE FLOATS from the engine's answer on, and so is the geometry
+	nCommon = Float(vP[1])
+	vRes = []
+	for i = 1 to Len(vP[4])  vRes + _RpFloats(vP[4][i])  end
+	vFlat = []
+	for i = 1 to nR
+		for j = 1 to nC
+			vFlat + vRes[i][j]
+		end
+	end
+	vF = _RpFloats(StzEngineTukeyFourths(vFlat))
+	nS = vF[2] - vF[1]
+	# geometry: row names on the left, column names on top, the legend below
+	nCell = StzCodedTableFigureCell()
+	nT = StzCodedTableFigureTypeSize()
+	nNameW = 0.0f
+	for i = 1 to nR
+		xW = Float(_FfTextWidth(poFont, xD[:rownames][i], nT))
+		if xW > nNameW  nNameW = xW  end
+	end
+	nL = 30.0f + nNameW + 16.0f
+	nTop = 30
+	if xD[:label] != ""  nTop = 60  end
+	nTop += 34
+	nW = nL + Float(nC * nCell) + 40.0f
+	if nW < 520.0f  nW = 520.0f  end
+	nTw = 60.0f + Float(_FfTextWidth(poFont, xD[:label], StzCodedTableFigureTitleSize()))
+	if nW < nTw  nW = nTw  end
+	nLw = 60.0f + Float(_FfTextWidth(poFont, "scale 0000.0000 = the residuals' fourth-spread; common 0000.0000; hinges: Tukey's fourths", nT - 1))
+	if nW < nLw  nW = nLw  end
+	nH = nTop + nR * nCell + 20 + 7 * 24 + 20
+	oS = new stzMathSubstance(StzCodedTableDomain())
+	oS.Declare("Figure", "fr")
+	oS.Label("fr", xD[:label])
+	oS.SetData("fr", "rows", nR)  oS.SetData("fr", "cols", nC)
+	oS.SetData("fr", "common", nCommon)  oS.SetData("fr", "scale", nS)
+	oS.SetData("fr", "w", nW)  oS.SetData("fr", "h", nH)
+	oS.SetData("fr", "x0", nL)  oS.SetData("fr", "y0", nTop)
+	oS.SetData("fr", "cell", nCell)
+	oS.SetData("fr", "tx", 30.0f + Float(_FfTextWidth(poFont, xD[:label], StzCodedTableFigureTitleSize())) / 2.0f)
+	oS.SetData("fr", "ty", 32)
+	oS.SetData("fr", "symbols", 0)
+	if xD[:glyphs] = "symbols"  oS.SetData("fr", "symbols", 1)  end
+	for i = 1 to nR
+		tRw = "r" + String(i)
+		oS.Declare("Row", tRw)
+		oS.Label(tRw, xD[:rownames][i])
+		oS.SetData(tRw, "x", nL - 12.0f - Float(_FfTextWidth(poFont, xD[:rownames][i], nT)) / 2.0f)
+		oS.SetData(tRw, "y", Float(nTop) + (Float(i) - 0.5f) * Float(nCell))
+	end
+	for j = 1 to nC
+		tCl = "c" + String(j)
+		oS.Declare("Col", tCl)
+		oS.Label(tCl, xD[:colnames][j])
+		oS.SetData(tCl, "x", nL + (Float(j) - 0.5f) * Float(nCell))
+		oS.SetData(tCl, "y", nTop - 18)
+	end
+	vCount = [ 0, 0, 0, 0, 0 ]
+	for i = 1 to nR
+		for j = 1 to nC
+			xR = vRes[i][j]
+			nB = StzCodedBand(xR, nS)
+			nSg = 0
+			if xR < 0.0f  nSg = -1  elseif xR > 0.0f  nSg = 1  end
+			tZ = "z" + String(i) + "_" + String(j)
+			oS.Declare("Cell", tZ)
+			oS.Label(tZ, StzCodedGlyph(xD[:glyphs], nB, nSg))
+			oS.SetData(tZ, "row", i)  oS.SetData(tZ, "col", j)
+			oS.SetData(tZ, "res", xR)  oS.SetData(tZ, "band", nB)  oS.SetData(tZ, "sign", nSg)
+			oS.SetData(tZ, "x", nL + (Float(j) - 0.5f) * Float(nCell))
+			oS.SetData(tZ, "y", Float(nTop) + (Float(i) - 0.5f) * Float(nCell))
+			vCount[nB + 1]++
+		end
+	end
+	for nBand = 0 to 4
+		oS.SetData("fr", "band" + String(nBand), vCount[nBand + 1])
+	end
+	# THE LEGEND, OR THE TABLE IS A LIE: the scale, then the five bands
+	vtL = [ "scale " + _FfNum(nS, 4) + " = the residuals' fourth-spread; common " + _FfNum(nCommon, 4) + "; hinges: Tukey's fourths" ]
+	vtL + ("  " + StzCodedGlyph(xD[:glyphs], 0, 0) + "  |r| / scale < 0.5     at the fit")
+	vtL + ("  " + StzCodedGlyph(xD[:glyphs], 1, -1) + " " + StzCodedGlyph(xD[:glyphs], 1, 1) + "  < 1     mild, signed")
+	vtL + ("  " + StzCodedGlyph(xD[:glyphs], 2, -1) + " " + StzCodedGlyph(xD[:glyphs], 2, 1) + "  < 2     notable, signed")
+	vtL + ("  " + StzCodedGlyph(xD[:glyphs], 3, -1) + " " + StzCodedGlyph(xD[:glyphs], 3, 1) + "  < 3     outside, signed")
+	vtL + ("  " + StzCodedGlyph(xD[:glyphs], 4, 0) + "  >= 3    far out")
+	nLy = nTop + nR * nCell + 34
+	for k = 1 to Len(vtL)
+		tG = "g" + String(k)
+		oS.Declare("Legend", tG)
+		oS.Label(tG, vtL[k])
+		oS.SetData(tG, "x", 30.0f + Float(_FfTextWidth(poFont, vtL[k], nT - 1)) / 2.0f)
+		oS.SetData(tG, "y", nLy + (k - 1) * 24)
+	end
+	oS.SetData("fr", "legend", Len(vtL))
+	return oS
+end
+func StzCodedTableFigureWhy(poSubstance)
+	return "a coded table of " + StzTextOf(poSubstance.DataOf("fr", "rows")) + " x " + StzTextOf(poSubstance.DataOf("fr", "cols")) +
+		" residuals over a scale of " + _FfNum(poSubstance.DataOf("fr", "scale"), 4) + ": " +
+		StzTextOf(poSubstance.DataOf("fr", "band0")) + " at the fit, " + StzTextOf(poSubstance.DataOf("fr", "band1")) + " mild, " +
+		StzTextOf(poSubstance.DataOf("fr", "band2")) + " notable, " + StzTextOf(poSubstance.DataOf("fr", "band3")) + " outside, " +
+		StzTextOf(poSubstance.DataOf("fr", "band4")) + " far out"
+end
+# the text rendition: names, glyphs, the legend
+func StzCodedTableFigureText(poSubstance)
+	nR = poSubstance.DataOf("fr", "rows")
+	nC = poSubstance.DataOf("fr", "cols")
+	nW = 0
+	for i = 1 to nR
+		if Len(poSubstance.LabelOf("r" + String(i))) > nW  nW = Len(poSubstance.LabelOf("r" + String(i)))  end
+	end
+	nCw = 3
+	for j = 1 to nC
+		if Len(poSubstance.LabelOf("c" + String(j))) > nCw  nCw = Len(poSubstance.LabelOf("c" + String(j)))  end
+	end
+	tC = "  " + _CtSpaces(nW) + " "
+	for j = 1 to nC
+		tN = poSubstance.LabelOf("c" + String(j))
+		tC += " " + _CtSpaces(nCw - Len(tN)) + tN
+	end
+	tC += Char(10)
+	for i = 1 to nR
+		tN = poSubstance.LabelOf("r" + String(i))
+		tC += "  " + _CtSpaces(nW - Len(tN)) + tN + " "
+		for j = 1 to nC
+			tC += " " + _CtSpaces(nCw - 1) + poSubstance.LabelOf("z" + String(i) + "_" + String(j))
+		end
+		tC += Char(10)
+	end
+	for k = 1 to poSubstance.DataOf("fr", "legend")
+		tC += "  " + poSubstance.LabelOf("g" + String(k)) + Char(10)
+	end
+	return tC
+end
+func _CtSpaces(xPn)
+	tC = ""
+	for i = 1 to xPn  tC += " "  end
+	return tC
+end
+#-- the declaration ---------------------------------------------------------
+
+func _CtDeclaration(pxSpec)
+	if not IsList(pxSpec) or Len(pxSpec) = 0
+		StzRaise("StzCodedTableFigure: a coded table is declared as keys, like [ :of = [ [ 1, 2 ], [ 3, 4 ] ] ].")
+	end
+	vtKeys = StzCodedTableFigureKeys()
+	for i = 1 to Len(pxSpec)
+		xE = pxSpec[i]
+		if not IsList(xE) or Len(xE) != 2 or not IsString(xE[1])
+			StzRaise("StzCodedTableFigure: entry " + String(i) + " of the declaration is not a key and a value.")
+		end
+		if not _FfIn(vtKeys, StzLower(xE[1]))
+			StzRaise("StzCodedTableFigure: ':" + xE[1] + "' is not a key of a coded table -- the keys are " + @@(vtKeys) + ".")
+		end
+	end
+	vD = [ [:rows, []], [:rownames, []], [:colnames, []], [:glyphs, "ascii"], [:label, ""] ]
+	vR = _FfGet(pxSpec, "of", [])
+	_RpCheckTable(vR, "StzCodedTableFigure")
+	if Len(vR) > StzCodedTableFigureMaxSide() or Len(vR[1]) > StzCodedTableFigureMaxSide()
+		StzRaise("StzCodedTableFigure: at most " + String(StzCodedTableFigureMaxSide()) + " rows and columns on one picture.")
+	end
+	vD[:rows] = vR
+	nR = Len(vR)
+	nC = Len(vR[1])
+	vN = _FfGet(pxSpec, "names", [])
+	if not IsList(vN)
+		StzRaise("StzCodedTableFigure: :names is [ row names, column names ].")
+	end
+	if Len(vN) = 0
+		for i = 1 to nR  vD[:rownames] + ("r" + String(i))  end
+		for j = 1 to nC  vD[:colnames] + ("c" + String(j))  end
+	else
+		if Len(vN) != 2 or not IsList(vN[1]) or not IsList(vN[2]) or Len(vN[1]) != nR or Len(vN[2]) != nC
+			StzRaise("StzCodedTableFigure: :names is [ row names, column names ] with " + String(nR) + " and " + String(nC) + " names.")
+		end
+		for i = 1 to nR  vD[:rownames] + _RpName(vN[1][i])  end
+		for j = 1 to nC  vD[:colnames] + _RpName(vN[2][j])  end
+	end
+	tG = _FfGet(pxSpec, "glyphs", "ascii")
+	if not IsString(tG)
+		StzRaise("StzCodedTableFigure: :glyphs is :Ascii or :Symbols.")
+	end
+	tG = StzLower(tG)
+	if tG != "ascii" and tG != "symbols"
+		StzRaise("StzCodedTableFigure: :glyphs is :Ascii or :Symbols -- not '" + tG + "'. The meanings of the bands never change; only the glyph set does.")
+	end
+	vD[:glyphs] = tG
+	tL = _FfGet(pxSpec, "label", "")
+	if not IsString(tL)
+		StzRaise("StzCodedTableFigure: :label is text.")
+	end
+	vD[:label] = tL
+	return vD
+end
+#-- the style ----------------------------------------------------------------
+
+func StzCodedTableStyle
+	return StzCodedTableStyleXT(520, 400)
+end
+func StzCodedTableStyleXT(pnW, pnH)
+	oO = new stzMathStyle()
+	oO.SetCanvas(pnW, pnH)
+	oO.SetMargin(4)
+	nT = StzCodedTableFigureTypeSize()
+	nC = StzCodedTableFigureCell()
+	oO.ForAll("Figure f", [
+		[ :shape, "f.text", :text, [ [:cx, "f.tx"], [:cy, "f.ty"], [:size, StzCodedTableFigureTitleSize()],
+		                             [:fill, [ :on, "paper" ]] ] ] ])
+	oO.ForAll("Row r", [
+		[ :shape, "r.text", :text, [ [:cx, "r.x"], [:cy, "r.y"], [:size, nT], [:fill, "neutral"] ] ] ])
+	oO.ForAll("Col c", [
+		[ :shape, "c.text", :text, [ [:cx, "c.x"], [:cy, "c.y"], [:size, nT - 1], [:fill, "neutral"] ] ] ])
+	oO.ForAll("Cell z", [
+		[ :shape, "z.icon", :rect, [ [:cx, "z.x"], [:cy, "z.y"], [:w, nC - 2], [:h, nC - 2],
+		                             [:fill, [ :ramp, "z.band", 0, 4, "background", "primary" ]],
+		                             [:stroke, "background"], [:strokeWidth, 2] ] ],
+		[ :shape, "z.text", :text, [ [:cx, "z.x"], [:cy, "z.y"], [:size, nT + 4], [:fill, [ :on, "z.icon" ]] ] ],
+		[ :layer, "z.text", :above, "z.icon" ] ])
+	oO.ForAll("Legend g", [
+		[ :shape, "g.text", :text, [ [:cx, "g.x"], [:cy, "g.y"], [:size, nT - 1], [:fill, "neutral"] ] ] ])
+	return oO
+end
+#-- the rules --------------------------------------------------------------
+
+func StzCodedTableRuleSet
+	vAo = []
+
+	xO1 = StzPlasticRule("glyph_is_its_band")
+	xO1.SetClaim("a cell's glyph is the glyph of its residual's band over the scale, with its sign")
+	xO1.SetOrder(95)
+	xO1.SetReads([ "substance" ])
+	xO1.SetScope(func(oDg) { return _CtScope(oDg, "Cell", "cell:") })
+	xO1.SetCounter(func(oDg) { return _CtCounter(oDg, "cell:") })
+	xO1.SetClaimCheck(func(oDg, tSub) {
+		tZ = StzStringSection(tSub, 6, Len(tSub))
+		oS = oDg.Substance()
+		tSet = "ascii"
+		if oS.DataOf("fr", "symbols") = 1  tSet = "symbols"  end
+		# a datum a caller may have set from a .ring program is read as a float, whatever number it is
+		xR = Float(oS.DataOf(tZ, "res"))
+		nB = StzCodedBand(xR, oS.DataOf("fr", "scale"))
+		nSg = 0
+		if xR < 0.0f  nSg = -1  elseif xR > 0.0f  nSg = 1  end
+		tWant = StzCodedGlyph(tSet, nB, nSg)
+		if oS.LabelOf(tZ) != tWant
+			return [ false, "cell (" + StzTextOf(oS.DataOf(tZ, "row")) + ", " + StzTextOf(oS.DataOf(tZ, "col")) + ") shows '" +
+				oS.LabelOf(tZ) + "' for a residual of " + _FfNum(xR, 4) + ", which is " + StzCodedBandName(nB) +
+				" and should show '" + tWant + "'" ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO1
+
+	xO2 = StzPlasticRule("legend_is_printed")
+	xO2.SetClaim("the legend names the scale, the common value and the hinge convention, and lists the five bands")
+	xO2.SetOrder(96)
+	xO2.SetReads([ "substance" ])
+	xO2.SetScope(func(oDg) { return _CtScopeFigure(oDg) })
+	xO2.SetCounter(func(oDg) { return _CtCounterFigure(oDg) })
+	xO2.SetClaimCheck(func(oDg, tSub) {
+		oS = oDg.Substance()
+		xN = oS.DataOf("fr", "legend")
+		if Float(xN) < 6.0f
+			return [ false, "the legend has " + StzTextOf(xN) + " line(s); the scale and five bands need six" ]
+		end
+		xC1 = oS.LabelOf("g1")
+		if StzFindFirst("scale " + _FfNum(oS.DataOf("fr", "scale"), 4), xC1) = 0 or StzFindFirst("hinges", xC1) = 0
+			return [ false, "the legend's first line does not name the scale and the hinge convention: '" + xC1 + "'" ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO2
+
+	xO3 = StzPlasticRule("cells_tile_the_table")
+	xO3.SetClaim("there is one cell per row and column, no more and no fewer")
+	xO3.SetOrder(97)
+	xO3.SetReads([ "substance" ])
+	xO3.SetScope(func(oDg) { return _CtScopeFigure(oDg) })
+	xO3.SetCounter(func(oDg) { return _CtCounterFigure(oDg) })
+	xO3.SetClaimCheck(func(oDg, tSub) {
+		oS = oDg.Substance()
+		xN = Len(oS.ObjectsOfType("Cell"))
+		nWant = Integer(Float(oS.DataOf("fr", "rows"))) * Integer(Float(oS.DataOf("fr", "cols")))
+		if xN != nWant
+			return [ false, String(xN) + " cell(s) for a table of " + String(nWant) ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO3
+	return vAo
+end
+func _CtIsCoded(poDg)
+	return IsObject(poDg) and StzLower("" + poDg.Substance().DomainQ().Name_()) = "codedtable"
+end
+func _CtScope(poDg, ptType, ptPrefix)
+	if not _CtIsCoded(poDg)  return []  end
+	xAc = poDg.Substance().ObjectsOfType(ptType)
+	vA = []
+	for i = 1 to Len(xAc)  vA + (ptPrefix + xAc[i])  end
+	return vA
+end
+# A COUNTER ANSWERS A LIST OF SUBJECT KEYS -- what the rule must NOT govern
+# that this picture holds -- exactly as a scope does; it is never a count.
+func _CtCounter(poDg, ptPrefix)
+	vR = []
+	if not IsObject(poDg)  return vR  end
+	if StzLower(ClassName(poDg)) != "stzmathdiagram"  return vR  end
+	if _CtIsCoded(poDg)  return vR  end
+	xAc = poDg.Substance().ObjectNames()
+	for i = 1 to Len(xAc)  vR + (ptPrefix + xAc[i])  end
+	return vR
+end
+func _CtScopeFigure(poDg)
+	if not _CtIsCoded(poDg)  return []  end
+	return [ "figure:fr" ]
+end
+func _CtCounterFigure(poDg)
+	vR = []
+	if not IsObject(poDg)  return vR  end
+	if StzLower(ClassName(poDg)) != "stzmathdiagram"  return vR  end
+	if _CtIsCoded(poDg)  return vR  end
+	vR + ("figure:" + StzLower("" + poDg.Substance().DomainQ().Name_()))
+	return vR
+end

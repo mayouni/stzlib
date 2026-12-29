@@ -1,0 +1,497 @@
+#=====================================================================#
+#  STZRESIDUALPLOTFIGURE -- residual versus fit, as a figure of M1     #
+#  (SOFTANZA_TUKEY_PLAN.md 2.8, TK3; plane stzlib-math, M4c)           #
+#=====================================================================#
+/*
+	The one picture that tells whether a two-way fit is honest: every
+	cell as a point whose x is its FITTED value (common + row effect +
+	column effect) and whose y is its RESIDUAL, with the zero line and
+	Tukey's FENCES on the residual batch -- outside at hinge -+ 1.5
+	fourth-spreads, far out at hinge -+ 3 -- the same rule the summary,
+	the box plot and the verdicts use, so "far out" is one word here. A
+	fit that misses a corner of the table shows it as a point past a
+	fence; a fit that needs a re-expression shows it as a bow.
+
+	    oF = StzMathFigureQ(:ResidualPlot, [ :of = vRows, :names = [ vRowNames, vColNames ] ])
+	    ? oF.Why()
+	    #--> a residual-versus-fit of 5 x 3 cells: common 8, residual fourth-spread 1, ...
+
+	Keys: :of (the table as rows), :names ([ row names, column names ],
+	optional), :label. The polish is R's, through eda.zig; nothing is
+	solved -- every point sits where its two numbers put it -- and the
+	rules read it back: a point is its cell (its fit is common + row +
+	column, and it is drawn there), and the fences are the residuals'
+	hinges and fourth-spread recomputed from the points themselves.
+*/
+
+StzRegisterMathRuleSet("residualplot", StzResidualPlotRuleSet())
+
+func StzResidualPlotDomain
+	oO = new stzMathDomain("residualplot")
+	oO.AddType("Frame")
+	oO.AddType("Axis")
+	oO.AddType("Tick")
+	oO.AddType("Row")
+	oO.AddType("Col")
+	oO.AddType("Point")
+	oO.AddType("Band")
+	oO.AddType("Note")
+	oO.AddConstructor("Note", [ "Point" ])
+	oO.AddPredicate("Outside", [ "Point" ])
+	oO.AddPredicate("FarOut", [ "Point" ])
+	oO.AddPredicate("OnY", [ "Tick" ])
+	oO.AddPredicate("Stacked", [ "Point" ])
+	return oO
+end
+func StzResidualPlotFigureWidth
+	return 760
+end
+func StzResidualPlotFigureHeight
+	return 500
+end
+func StzResidualPlotFigureTypeSize
+	return 15
+end
+func StzResidualPlotFigureTitleSize
+	return 20
+end
+func StzResidualPlotFigureMaxCells
+	return 400
+end
+func StzResidualPlotFigureKeys
+	return [ "of", "names", "label" ]
+end
+func StzResidualPlotFigureFrom(pxSpec)
+	return StzResidualPlotFigureFromXT(StzMathFigureFont(), pxSpec)
+end
+func StzResidualPlotFigureBuildXT(poFont, pxSpec)
+	oS = StzResidualPlotFigureFromXT(poFont, pxSpec)
+	oO = new stzMathDiagram(StzResidualPlotDomain(), oS, StzResidualPlotStyle())
+	oO.SetFont(poFont, StzResidualPlotFigureTypeSize())
+	return oO
+end
+func StzResidualPlotFigureFromXT(poFont, pxSpec)
+	xD = _RpDeclaration(pxSpec)
+	vRows = xD[:rows]
+	nR = Len(vRows)
+	nC = Len(vRows[1])
+	# THE POLISH, R's, in one crossing
+	vP = StzEngineTukeyPolish(vRows, 0.01f, 10)
+	if not IsList(vP) or Len(vP) < 6
+		StzRaise("StzResidualPlotFigure: the engine refused the table.")
+	end
+	# THE NUMBERS ARE FLOATS from the engine's answer on: a whole number in it crosses as an integer
+	nCommon = Float(vP[1])
+	vRe = _RpFloats(vP[2])
+	vCe = _RpFloats(vP[3])
+	vRes = []
+	for i = 1 to Len(vP[4])  vRes + _RpFloats(vP[4][i])  end
+	# the residual scale: the fourth-spread of all residuals
+	vFlat = []
+	for i = 1 to nR
+		for j = 1 to nC
+			vFlat + vRes[i][j]
+		end
+	end
+	vF = _RpFloats(StzEngineTukeyFourths(vFlat))
+	nS = vF[2] - vF[1]
+	nFlo = vF[1]
+	nFhi = vF[2]
+	# the ranges
+	nFmin = 0.0f  nFmax = 0.0f  nRmax = 0.0f  bAny = false
+	for i = 1 to nR
+		for j = 1 to nC
+			xF = nCommon + vRe[i] + vCe[j]
+			if not bAny  nFmin = xF  nFmax = xF  bAny = true  end
+			if xF < nFmin  nFmin = xF  end
+			if xF > nFmax  nFmax = xF  end
+			if Abs(vRes[i][j]) > nRmax  nRmax = Abs(vRes[i][j])  end
+		end
+	end
+	if nFmax - nFmin < 0.000000001f  nFmin = nFmin - 1.0f  nFmax = nFmax + 1.0f  end
+	nPad = (nFmax - nFmin) * 0.08f
+	nVmin = nFmin - nPad
+	nVmax = nFmax + nPad
+	nRr = nRmax
+	if Abs(nFhi + 3.0f * nS) > nRr  nRr = Abs(nFhi + 3.0f * nS)  end
+	if Abs(nFlo - 3.0f * nS) > nRr  nRr = Abs(nFlo - 3.0f * nS)  end
+	if nRr <= 0.0f  nRr = 1.0f  end
+	nRr = nRr * 1.15f
+	nL = 84
+	nT = 56
+	if xD[:label] = ""  nT = 30  end
+	nPw = StzResidualPlotFigureWidth() - nL - 40
+	nPh = StzResidualPlotFigureHeight() - nT - 70
+	nKx = Float(nPw) / (nVmax - nVmin)
+	nKy = (Float(nPh) / 2.0f) / nRr
+	nZy = Float(nT) + Float(nPh) / 2.0f
+	oS = new stzMathSubstance(StzResidualPlotDomain())
+	oS.Declare("Frame", "fr")
+	oS.Label("fr", xD[:label])
+	oS.SetData("fr", "x0", nL)  oS.SetData("fr", "y0", nT)
+	oS.SetData("fr", "x1", nL + nPw)  oS.SetData("fr", "y1", nT + nPh)
+	oS.SetData("fr", "vmin", nVmin)  oS.SetData("fr", "vmax", nVmax)
+	oS.SetData("fr", "kx", nKx)  oS.SetData("fr", "ky", nKy)  oS.SetData("fr", "zy", nZy)
+	oS.SetData("fr", "common", nCommon)  oS.SetData("fr", "scale", nS)
+	oS.SetData("fr", "flo", nFlo)  oS.SetData("fr", "fhi", nFhi)
+	oS.SetData("fr", "rows", nR)  oS.SetData("fr", "cols", nC)
+	oS.SetData("fr", "tx", Float(nL) + Float(_FfTextWidth(poFont, xD[:label], StzResidualPlotFigureTitleSize())) / 2.0f)
+	oS.SetData("fr", "ty", 28)
+	for i = 1 to nR
+		oS.Declare("Row", "r" + String(i))
+		oS.Label("r" + String(i), xD[:rownames][i])
+		oS.SetData("r" + String(i), "e", vRe[i])
+	end
+	for j = 1 to nC
+		oS.Declare("Col", "c" + String(j))
+		oS.Label("c" + String(j), xD[:colnames][j])
+		oS.SetData("c" + String(j), "e", vCe[j])
+	end
+	# the axes: x along the zero line, y up the left edge
+	oS.Declare("Axis", "ax")
+	oS.Label("ax", "fitted")
+	oS.SetData("ax", "x0", nL)  oS.SetData("ax", "y0", nZy)
+	oS.SetData("ax", "x1", nL + nPw + 12)  oS.SetData("ax", "y1", nZy)
+	oS.SetData("ax", "lx", Float(nL) + Float(nPw) / 2.0f)  oS.SetData("ax", "ly", nT + nPh + 44)
+	oS.Declare("Axis", "ay")
+	oS.Label("ay", "residual")
+	oS.SetData("ay", "x0", nL)  oS.SetData("ay", "y0", nT + nPh)
+	oS.SetData("ay", "x1", nL)  oS.SetData("ay", "y1", nT - 2)
+	oS.SetData("ay", "lx", Float(nL) + 14.0f + Float(_FfTextWidth(poFont, "residual", StzResidualPlotFigureTypeSize() + 2)) / 2.0f)
+	oS.SetData("ay", "ly", nT + 14)
+	# ticks on x (fitted) and y (residual)
+	nStep = Float(_FfNiceStep(nVmax - nVmin, 7))
+	nK = 0
+	for q = Ceil(nVmin / nStep) to Floor(nVmax / nStep)
+		xV = Float(q) * nStep
+		nK++
+		tT = "tx" + String(nK)
+		oS.Declare("Tick", tT)
+		oS.Label(tT, _FfNum(xV, 6))
+		oS.SetData(tT, "v", xV)
+		oS.SetData(tT, "x", Float(nL) + (xV - nVmin) * nKx)
+		oS.SetData(tT, "y", nT + nPh)
+		oS.SetData(tT, "dx", 0)  oS.SetData(tT, "dy", 4)
+		oS.SetData(tT, "lx", Float(nL) + (xV - nVmin) * nKx)
+		oS.SetData(tT, "ly", nT + nPh + 18)
+	end
+	nStepY = Float(_FfNiceStep(2.0f * nRr, 6))
+	nKy2 = 0
+	for q = Ceil(-nRr / nStepY) to Floor(nRr / nStepY)
+		xV = Float(q) * nStepY
+		nKy2++
+		tT = "ty" + String(nKy2)
+		oS.Declare("Tick", tT)
+		oS.Assert("OnY", [ tT ])
+		oS.Label(tT, _FfNum(xV, 6))
+		oS.SetData(tT, "v", xV)
+		oS.SetData(tT, "x", nL)
+		oS.SetData(tT, "y", nZy - xV * nKy)
+		oS.SetData(tT, "dx", 4)  oS.SetData(tT, "dy", 0)
+		oS.SetData(tT, "lx", Float(nL) - 14.0f - Float(_FfTextWidth(poFont, _FfNum(xV, 6), StzResidualPlotFigureTypeSize())) / 2.0f)
+		oS.SetData(tT, "ly", nZy - xV * nKy)
+	end
+	# THE FENCES: outside at hinge -+ 1.5 fourth-spreads, far out at -+ 3
+	vK = [ -3.0f, -1.5f, 1.5f, 3.0f ]
+	for b = 1 to 4
+		xV = nFhi + vK[b] * nS
+		if vK[b] < 0.0f  xV = nFlo + vK[b] * nS  end
+		tB = "b" + String(b)
+		oS.Declare("Band", tB)
+		oS.Label(tB, "")
+		oS.SetData(tB, "k", vK[b])
+		oS.SetData(tB, "v", xV)
+		oS.SetData(tB, "y", nZy - xV * nKy)
+		oS.SetData(tB, "x0", nL)  oS.SetData(tB, "x1", nL + nPw)
+	end
+	# the points, one per cell. TWO CELLS WITH THE SAME NUMBERS SIT ON THE
+	# SAME SPOT, and a dot painted over a dot hides a cell: the second is
+	# drawn as a RING around the first (k = 1), the third as a wider ring
+	# (k = 2), so every cell stays visible and every cell stays at its
+	# numbers. Integer tables coincide often -- R's deaths table three times.
+	nOut = 0  nFar = 0  nP = 0  nStacked = 0
+	vSeenF = []  vSeenR = []
+	for i = 1 to nR
+		for j = 1 to nC
+			nP++
+			tP = "p" + String(nP)
+			xF = nCommon + vRe[i] + vCe[j]
+			xR = vRes[i][j]
+			oS.Declare("Point", tP)
+			oS.Label(tP, "")
+			oS.SetData(tP, "row", i)  oS.SetData(tP, "col", j)
+			oS.SetData(tP, "fit", xF)  oS.SetData(tP, "res", xR)
+			oS.SetData(tP, "x", Float(nL) + (xF - nVmin) * nKx)
+			oS.SetData(tP, "y", nZy - xR * nKy)
+			nKk = 0
+			for q = 1 to Len(vSeenF)
+				if Abs(vSeenF[q] - xF) < 0.000000001f and Abs(vSeenR[q] - xR) < 0.000000001f  nKk++  end
+			end
+			vSeenF + xF  vSeenR + xR
+			oS.SetData(tP, "k", nKk)
+			if nKk > 0
+				oS.Assert("Stacked", [ tP ])
+				nStacked++
+			end
+			nB = 0
+			if nS > 0.0f
+				if xR < nFlo - 3.0f * nS or xR > nFhi + 3.0f * nS
+					nB = 3
+				elseif xR < nFlo - 1.5f * nS or xR > nFhi + 1.5f * nS
+					nB = 2
+				end
+			elseif xR < 0.0f or xR > 0.0f
+				# a zero spread: the fences sit on the hinge and any residual is past them
+				nB = 3
+			end
+			if nB >= 3
+				oS.Assert("FarOut", [ tP ])
+				nFar++
+				nOut++
+				tN = "n" + String(nP)
+				oS.Define(tN, "Note", [ tP ])
+				oS.Label(tN, xD[:rownames][i] + ", " + xD[:colnames][j])
+				oS.SetData(tN, "x", Float(nL) + (xF - nVmin) * nKx + 10.0f +
+					Float(_FfTextWidth(poFont, xD[:rownames][i] + ", " + xD[:colnames][j], StzResidualPlotFigureTypeSize())) / 2.0f)
+				oS.SetData(tN, "y", nZy - xR * nKy - 12.0f)
+			elseif nB >= 2
+				oS.Assert("Outside", [ tP ])
+				nOut++
+			end
+		end
+	end
+	oS.SetData("fr", "points", nP)
+	oS.SetData("fr", "outside", nOut)  oS.SetData("fr", "farout", nFar)
+	oS.SetData("fr", "stacked", nStacked)
+	return oS
+end
+func StzResidualPlotFigureWhy(poSubstance)
+	return "a residual-versus-fit of " + StzTextOf(poSubstance.DataOf("fr", "rows")) + " x " + StzTextOf(poSubstance.DataOf("fr", "cols")) +
+		" cells: common " + _FfNum(poSubstance.DataOf("fr", "common"), 4) + ", residual fourth-spread " +
+		_FfNum(poSubstance.DataOf("fr", "scale"), 4) + ", " + StzTextOf(poSubstance.DataOf("fr", "outside")) +
+		" beyond the outside fences, " + StzTextOf(poSubstance.DataOf("fr", "farout")) + " far out, " +
+		StzTextOf(poSubstance.DataOf("fr", "stacked")) + " ringed on another cell's spot"
+end
+#-- the declaration, read and refused by name -------------------------
+
+func _RpDeclaration(pxSpec)
+	if not IsList(pxSpec) or Len(pxSpec) = 0
+		StzRaise("StzResidualPlotFigure: a residual plot is declared as keys, like [ :of = [ [ 1, 2 ], [ 3, 4 ] ] ].")
+	end
+	vtKeys = StzResidualPlotFigureKeys()
+	for i = 1 to Len(pxSpec)
+		xE = pxSpec[i]
+		if not IsList(xE) or Len(xE) != 2 or not IsString(xE[1])
+			StzRaise("StzResidualPlotFigure: entry " + String(i) + " of the declaration is not a key and a value.")
+		end
+		if not _FfIn(vtKeys, StzLower(xE[1]))
+			StzRaise("StzResidualPlotFigure: ':" + xE[1] + "' is not a key of a residual plot -- the keys are " + @@(vtKeys) + ".")
+		end
+	end
+	vD = [ [:rows, []], [:rownames, []], [:colnames, []], [:label, ""] ]
+	vR = _FfGet(pxSpec, "of", [])
+	_RpCheckTable(vR, "StzResidualPlotFigure")
+	vD[:rows] = vR
+	nR = Len(vR)
+	nC = Len(vR[1])
+	vN = _FfGet(pxSpec, "names", [])
+	if not IsList(vN)
+		StzRaise("StzResidualPlotFigure: :names is [ row names, column names ].")
+	end
+	if Len(vN) = 0
+		for i = 1 to nR  vD[:rownames] + ("r" + String(i))  end
+		for j = 1 to nC  vD[:colnames] + ("c" + String(j))  end
+	else
+		if Len(vN) != 2 or not IsList(vN[1]) or not IsList(vN[2]) or Len(vN[1]) != nR or Len(vN[2]) != nC
+			StzRaise("StzResidualPlotFigure: :names is [ row names, column names ] with " + String(nR) + " and " + String(nC) + " names.")
+		end
+		for i = 1 to nR  vD[:rownames] + _RpName(vN[1][i])  end
+		for j = 1 to nC  vD[:colnames] + _RpName(vN[2][j])  end
+	end
+	tL = _FfGet(pxSpec, "label", "")
+	if not IsString(tL)
+		StzRaise("StzResidualPlotFigure: :label is text.")
+	end
+	vD[:label] = tL
+	return vD
+end
+# a rectangular table of numbers, at least 2 x 2, at most MaxCells
+func _RpCheckTable(pxR, ptWho)
+	if not IsList(pxR) or Len(pxR) < 2 or not IsList(pxR[1]) or Len(pxR[1]) < 2
+		StzRaise(ptWho + ": :of is a table of at least two rows and two columns.")
+	end
+	nC = Len(pxR[1])
+	for i = 1 to Len(pxR)
+		if not IsList(pxR[i]) or Len(pxR[i]) != nC
+			StzRaise(ptWho + ": row " + String(i) + " does not have " + String(nC) + " value(s) -- the table is rectangular.")
+		end
+		for j = 1 to nC
+			if not IsNumber(pxR[i][j])
+				StzRaise(ptWho + ": cell (" + String(i) + ", " + String(j) + ") is not a number.")
+			end
+		end
+	end
+	if Len(pxR) * nC > StzResidualPlotFigureMaxCells()
+		StzRaise(ptWho + ": " + String(Len(pxR) * nC) + " cells -- at most " + String(StzResidualPlotFigureMaxCells()) + " on one picture.")
+	end
+end
+#-- the style ----------------------------------------------------------
+
+func StzResidualPlotStyle
+	oO = new stzMathStyle()
+	oO.SetCanvas(StzResidualPlotFigureWidth(), StzResidualPlotFigureHeight())
+	oO.SetMargin(6)
+	nT = StzResidualPlotFigureTypeSize()
+	oO.ForAll("Frame f", [
+		[ :shape, "f.box", :rect, [ [:cx, "(f.x0 + f.x1) / 2"], [:cy, "(f.y0 + f.y1) / 2"],
+		                            [:w, "f.x1 - f.x0"], [:h, "f.y1 - f.y0"],
+		                            [:fill, [ :alpha, "primary", 0.04 ]], [:stroke, "muted"], [:strokeWidth, 1] ] ],
+		[ :shape, "f.text", :text, [ [:cx, "f.tx"], [:cy, "f.ty"], [:size, StzResidualPlotFigureTitleSize()],
+		                             [:fill, [ :on, "paper" ]] ] ] ])
+	oO.ForAll("Axis a", [
+		[ :shape, "a.icon", :line, [ [:x1, "a.x0"], [:y1, "a.y0"], [:x2, "a.x1"], [:y2, "a.y1"],
+		                             [:stroke, "neutral"], [:strokeWidth, 1.5], [:arrow, "end"] ] ],
+		[ :shape, "a.text", :text, [ [:cx, "a.lx"], [:cy, "a.ly"], [:size, nT + 2], [:fill, "neutral"] ] ] ])
+	oO.ForAll("Tick k", [
+		[ :shape, "k.icon", :line, [ [:x1, "k.x - k.dx"], [:y1, "k.y - k.dy"], [:x2, "k.x + k.dx"], [:y2, "k.y + k.dy"],
+		                             [:stroke, "neutral"], [:strokeWidth, 1] ] ],
+		[ :shape, "k.text", :text, [ [:cx, "k.lx"], [:cy, "k.ly"], [:size, nT], [:fill, "neutral"] ] ] ])
+	oO.ForAll("Band b", [
+		[ :shape, "b.icon", :line, [ [:x1, "b.x0"], [:y1, "b.y"], [:x2, "b.x1"], [:y2, "b.y"],
+		                             [:stroke, [ :alpha, "primary", 0.35 ]], [:strokeWidth, 1] ] ] ])
+	oO.ForAll("Point p", [
+		[ :shape, "p.icon", :circle, [ [:cx, "p.x"], [:cy, "p.y"], [:r, 5.5],
+		                               [:fill, "primary"], [:stroke, "background"], [:strokeWidth, 1.5] ] ] ])
+	oO.ForAllWhere("Point p", "Outside(p)", [
+		[ :delete, "p.icon" ],
+		[ :shape, "p.icon", :circle, [ [:cx, "p.x"], [:cy, "p.y"], [:r, 6],
+		                               [:fill, "warning"], [:stroke, "background"], [:strokeWidth, 1.5] ] ] ])
+	oO.ForAllWhere("Point p", "FarOut(p)", [
+		[ :delete, "p.icon" ],
+		[ :shape, "p.icon", :circle, [ [:cx, "p.x"], [:cy, "p.y"], [:r, 6.5],
+		                               [:fill, "danger"], [:stroke, "background"], [:strokeWidth, 1.5] ] ] ])
+	oO.ForAllWhere("Point p", "Stacked(p)", [
+		[ :delete, "p.icon" ],
+		[ :shape, "p.icon", :circle, [ [:cx, "p.x"], [:cy, "p.y"], [:r, "6.5 + 4 * p.k"],
+		                               [:stroke, "primary"], [:strokeWidth, 1.5] ] ] ])
+	oO.ForAllWhere("Note n; Point p", "n := Note(p)", [
+		[ :shape, "n.text", :text, [ [:cx, "n.x"], [:cy, "n.y"], [:size, nT], [:fill, [ :on, "paper" ]] ] ],
+		[ :layer, "n.text", :above, "p.icon" ] ])
+	return oO
+end
+#-- the rules --------------------------------------------------------------
+
+func StzResidualPlotRuleSet
+	vAo = []
+
+	xO1 = StzPlasticRule("point_is_its_cell")
+	xO1.SetClaim("a point's fit is the common value plus its row's and its column's effects, it is drawn there, and a cell on another's spot is ringed, never hidden")
+	xO1.SetOrder(93)
+	xO1.SetReads([ "substance" ])
+	xO1.SetScope(func(oDg) { return _RpScope(oDg, "Point", "point:") })
+	xO1.SetCounter(func(oDg) { return _RpCounter(oDg, "point:") })
+	xO1.SetClaimCheck(func(oDg, tSub) {
+		tP = StzStringSection(tSub, 7, Len(tSub))
+		oS = oDg.Substance()
+		# a datum a caller may have set from a .ring program is read as a float, whatever number it is
+		tI = StzTextOf(oS.DataOf(tP, "row"))
+		tJ = StzTextOf(oS.DataOf(tP, "col"))
+		nFit = _RpF(oS, "fr", "common") + _RpF(oS, "r" + tI, "e") + _RpF(oS, "c" + tJ, "e")
+		if Abs(nFit - _RpF(oS, tP, "fit")) > 0.000000001f
+			return [ false, "cell (" + tI + ", " + tJ + ") carries fit " + _FfNum(oS.DataOf(tP, "fit"), 4) +
+				" where common + row + column is " + _FfNum(nFit, 4) ]
+		end
+		nX = _RpF(oS, "fr", "x0") + (nFit - _RpF(oS, "fr", "vmin")) * _RpF(oS, "fr", "kx")
+		nY = _RpF(oS, "fr", "zy") - _RpF(oS, tP, "res") * _RpF(oS, "fr", "ky")
+		if Abs(nX - _RpF(oS, tP, "x")) > 0.000001f or Abs(nY - _RpF(oS, tP, "y")) > 0.000001f
+			return [ false, "cell (" + tI + ", " + tJ + ") is drawn " + _FfNum(Abs(nX - _RpF(oS, tP, "x")) + Abs(nY - _RpF(oS, tP, "y")), 2) + " px from its numbers" ]
+		end
+		# its ring index is the number of EARLIER cells on the same spot
+		xAc = oS.ObjectsOfType("Point")
+		nEarlier = 0
+		for q = 1 to Len(xAc)
+			if xAc[q] = tP  exit  end
+			if Abs(_RpF(oS, xAc[q], "fit") - _RpF(oS, tP, "fit")) < 0.000000001f and
+			   Abs(_RpF(oS, xAc[q], "res") - _RpF(oS, tP, "res")) < 0.000000001f
+				nEarlier++
+			end
+		end
+		if Float(nEarlier) < _RpF(oS, tP, "k") or Float(nEarlier) > _RpF(oS, tP, "k")
+			return [ false, "cell (" + tI + ", " + tJ + ") shares its spot with " + String(nEarlier) +
+				" earlier cell(s) and is drawn as ring " + StzTextOf(oS.DataOf(tP, "k")) ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO1
+
+	xO2 = StzPlasticRule("bands_are_the_scale")
+	xO2.SetClaim("each fence sits at its multiple of the residuals' fourth-spread beyond the hinge, hinges and spread recomputed from the points")
+	xO2.SetOrder(94)
+	xO2.SetReads([ "substance" ])
+	xO2.SetScope(func(oDg) { return _RpScope(oDg, "Band", "band:") })
+	xO2.SetCounter(func(oDg) { return _RpCounter(oDg, "band:") })
+	xO2.SetClaimCheck(func(oDg, tSub) {
+		tB = StzStringSection(tSub, 6, Len(tSub))
+		oS = oDg.Substance()
+		xAc = oS.ObjectsOfType("Point")
+		vR = []
+		for xI = 1 to Len(xAc)  vR + _RpF(oS, xAc[xI], "res")  end
+		vF = _RpFloats(StzEngineTukeyFourths(vR))
+		nS = vF[2] - vF[1]
+		if Abs(nS - _RpF(oS, "fr", "scale")) > 0.000000001f
+			return [ false, "the picture says the scale is " + _FfNum(oS.DataOf("fr", "scale"), 4) +
+				" and the points' fourth-spread is " + _FfNum(nS, 4) ]
+		end
+		if Abs(vF[1] - _RpF(oS, "fr", "flo")) > 0.000000001f or Abs(vF[2] - _RpF(oS, "fr", "fhi")) > 0.000000001f
+			return [ false, "the picture says the hinges are " + _FfNum(oS.DataOf("fr", "flo"), 4) + " and " +
+				_FfNum(oS.DataOf("fr", "fhi"), 4) + " and the points' are " + _FfNum(vF[1], 4) + " and " + _FfNum(vF[2], 4) ]
+		end
+		nK = _RpF(oS, tB, "k")
+		nV = vF[2] + nK * nS
+		if nK < 0.0f  nV = vF[1] + nK * nS  end
+		nY = _RpF(oS, "fr", "zy") - nV * _RpF(oS, "fr", "ky")
+		if Abs(nY - _RpF(oS, tB, "y")) > 0.000001f
+			return [ false, "the fence at " + _FfNum(nK, 2) + " fourth-spread(s) from the hinge is drawn " +
+				_FfNum(Abs(nY - _RpF(oS, tB, "y")), 2) + " px from its place" ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO2
+	return vAo
+end
+# a list of numbers as floats, whatever kind each one is
+func _RpFloats(pxValues)
+	vR = []
+	for i = 1 to Len(pxValues)  vR + Float(pxValues[i])  end
+	return vR
+end
+# a datum read as a float
+func _RpF(poSubstance, ptName, ptKey)
+	return Float(poSubstance.DataOf(ptName, ptKey))
+end
+# a row or column name as text, whatever it was given as
+func _RpName(pxName)
+	if IsString(pxName)  return pxName  end
+	return StzTextOf(pxName)
+end
+func _RpIsResidual(poDg)
+	return IsObject(poDg) and StzLower("" + poDg.Substance().DomainQ().Name_()) = "residualplot"
+end
+func _RpScope(poDg, ptType, ptPrefix)
+	if not _RpIsResidual(poDg)  return []  end
+	xAc = poDg.Substance().ObjectsOfType(ptType)
+	vA = []
+	for i = 1 to Len(xAc)  vA + (ptPrefix + xAc[i])  end
+	return vA
+end
+# A COUNTER ANSWERS A LIST OF SUBJECT KEYS -- what the rule must NOT govern
+# that this picture holds -- exactly as a scope does; it is never a count.
+func _RpCounter(poDg, ptPrefix)
+	vR = []
+	if not IsObject(poDg)  return vR  end
+	if StzLower(ClassName(poDg)) != "stzmathdiagram"  return vR  end
+	if _RpIsResidual(poDg)  return vR  end
+	xAc = poDg.Substance().ObjectNames()
+	for i = 1 to Len(xAc)  vR + (ptPrefix + xAc[i])  end
+	return vR
+end

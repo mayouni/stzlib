@@ -148,6 +148,7 @@ func BenchListener
 		oI.Hear(oV.ToSoundOf("corrigé"))
 		Then("a no forgets it", oI.Hear(oV.ToSoundOf("non")), "cancelled")
 		Then("with no meaning left", oI.Meaning(), "")
+		ThenPerceived("the question is understood, and what a yes does is clear", "sound.instruction-said-back")
 		oI.Hear(oV.ToSoundOf("corrigé"))
 		Then("a pedal may say yes", oI.Confirm() + " " + oI.Meaning(), "instruction corrected")
 		oI.Hear(oV.ToSoundOf("corrigé"))
