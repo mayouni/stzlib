@@ -235,20 +235,20 @@ class stzStringSubStringCS from stzObject
 
 	# Returns the text with every occurrence of the fragment replaced by another text.
 	#
-	#   ptNewSubStr   the text that takes the place of each occurrence
+	#   pxNewSubStr   the text that takes the place of each occurrence
 	#   returns       a text; the object is not changed
 	#   note          Replaced is the same call; the flag 0 replaces AN as well as an: Banana
 	#                 bandana with - gives B--a b-d-a; occurrences are non-overlapping, so ana in
 	#                 banana gives b-na
 	#   see           Removed, Uppercased
-	def ReplacedWith(ptNewSubStr)
+	def ReplacedWith(pxNewSubStr)
 		oStr = new stzString(@tStr)
 		oReplacer = new stzStringReplacer(oStr)
-		oReplacer.ReplaceCS(@tSubStr, ptNewSubStr, @bCaseSensitive)
+		oReplacer.ReplaceCS(@tSubStr, pxNewSubStr, @bCaseSensitive)
 		return oReplacer.Content()
 	end
-		def Replaced(ptNewSubStr)
-			return this.ReplacedWith(ptNewSubStr)
+		def Replaced(pxNewSubStr)
+			return this.ReplacedWith(pxNewSubStr)
 		end
 	# Returns the text with every occurrence of the fragment deleted.
 	#
@@ -310,15 +310,15 @@ class stzStringSubStringCS from stzObject
 
 	# TRUE if the first occurrence of the fragment comes before the first occurrence of another fragment.
 	#
-	#   ptOtherSubStr   the other fragment to compare positions with
+	#   pxOtherSubStr   the other fragment to compare positions with
 	#   returns         TRUE or FALSE, as 1 or 0; FALSE when either is absent
 	#   note            ComesBefore is the same call; an before dana in Banana bandana gives 1
 	#   see             IsAfter, IsBetween
-	def IsBefore(ptOtherSubStr)
+	def IsBefore(pxOtherSubStr)
 		nMyPos = this.FirstPosition()
 		oStr = new stzString(@tStr)
 		oFinder = new stzStringFinder(oStr)
-		nOtherPos = oFinder.FindFirstCS(ptOtherSubStr, @bCaseSensitive)
+		nOtherPos = oFinder.FindFirstCS(pxOtherSubStr, @bCaseSensitive)
 		if nMyPos = 0 or nOtherPos = 0
 			return false
 		end
@@ -329,15 +329,15 @@ class stzStringSubStringCS from stzObject
 		end
 	# TRUE if the first occurrence of the fragment comes after the first occurrence of another fragment.
 	#
-	#   ptOtherSubStr   the other fragment to compare positions with
+	#   pxOtherSubStr   the other fragment to compare positions with
 	#   returns         TRUE or FALSE, as 1 or 0; FALSE when either is absent
 	#   note            ComesAfter is the same call; an after B in Banana bandana gives 1
 	#   see             IsBefore, IsBetween
-	def IsAfter(ptOtherSubStr)
+	def IsAfter(pxOtherSubStr)
 		nMyPos = this.FirstPosition()
 		oStr = new stzString(@tStr)
 		oFinder = new stzStringFinder(oStr)
-		nOtherPos = oFinder.FindFirstCS(ptOtherSubStr, @bCaseSensitive)
+		nOtherPos = oFinder.FindFirstCS(pxOtherSubStr, @bCaseSensitive)
 		if nMyPos = 0 or nOtherPos = 0
 			return false
 		end

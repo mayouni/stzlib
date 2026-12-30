@@ -1988,17 +1988,17 @@ class stzHashList from stzList # Also called stzAssociativeList
 	# Renames the given key, in place.
 	#
 	#   ptKey      the key to rename
-	#   ptNewKey   the new key
+	#   pxNewKey   the new key
 	#   returns    nothing; the hash list changes
 	#   warning    a key that is absent raises an index error
 	#   see        UpdateKey
 	#@ aka  Same as UpdateKey: rename the given key (mutating).
-	def ReplaceKey(ptKey, ptNewKey)
+	def ReplaceKey(ptKey, pxNewKey)
 		nRkN = this.FindKey(ptKey)
-		this.ReplaceNthKey(nRkN, ptNewKey)
+		this.ReplaceNthKey(nRkN, pxNewKey)
 	end
-		def ReplaceKeyQ(ptKey, ptNewKey)
-			this.ReplaceKey(ptKey, ptNewKey)
+		def ReplaceKeyQ(ptKey, pxNewKey)
+			this.ReplaceKey(ptKey, pxNewKey)
 			return this
 		end
 	# Replaces the key of the pair at position n, in place.
@@ -2018,34 +2018,34 @@ class stzHashList from stzList # Also called stzAssociativeList
 		this.NthPair(xN)[1] = pxNewKey
 		this._InvalidateEngineMap()
 	end
-		def ReplaceNthKeyQ(xN, ptNewKey)
-			this.ReplaceNthKey(xN, ptNewKey)
+		def ReplaceNthKeyQ(xN, pxNewKey)
+			this.ReplaceNthKey(xN, pxNewKey)
 			return this
 		end
 	# Replaces the key of the first pair, in place.
 	#
-	#   ptNewKey   the new key
+	#   pxNewKey   the new key
 	#   returns    nothing; the hash list changes
 	#   see        ReplaceLastKey, ReplaceNthKey
 	#@ aka  Replace the key of the first pair (mutating).
-	def ReplaceFirstKey(ptNewKey)
-		this.ReplaceNthKey(1, ptNewKey)
+	def ReplaceFirstKey(pxNewKey)
+		this.ReplaceNthKey(1, pxNewKey)
 	end
-		def ReplaceFirstKeyQ(ptNewKey)
-			this.ReplaceFirstKey(ptNewKey)
+		def ReplaceFirstKeyQ(pxNewKey)
+			this.ReplaceFirstKey(pxNewKey)
 			return this
 		end
 	# Replaces the key of the last pair, in place.
 	#
-	#   ptNewKey   the new key
+	#   pxNewKey   the new key
 	#   returns    nothing; the hash list changes
 	#   see        ReplaceFirstKey
 	#@ aka  Replace the key of the last pair (mutating).
-	def ReplaceLastKey(ptNewKey)
-		this.ReplaceNthKey(this.NumberOfKeys(), ptNewKey)
+	def ReplaceLastKey(pxNewKey)
+		this.ReplaceNthKey(this.NumberOfKeys(), pxNewKey)
 	end
-		def ReplaceLastKeyQ(ptNewKey)
-			this.ReplaceLastKey(ptNewKey)
+		def ReplaceLastKeyQ(pxNewKey)
+			this.ReplaceLastKey(pxNewKey)
 			return this
 		end
 	  #--------------------#

@@ -247,8 +247,8 @@ class stzStringList from stzObject
 	def ReplaceAt(pxN, ptNewStr)
 		@vtContent[pxN] = ptNewStr
 	end
-		def ReplaceAtQ(pxN, ptNewStr)
-			this.ReplaceAt(pxN, ptNewStr)
+		def ReplaceAtQ(pxN, pxNewStr)
+			this.ReplaceAt(pxN, pxNewStr)
 			return this
 		end
 	# Replaces the whole content with a new list of strings, in place; it raises unless every item is a string.
@@ -836,8 +836,8 @@ class stzStringList from stzObject
 			end
 		end
 	end
-		def ReplaceStringCSQ(ptOld, ptNew, pxCaseSensitive)
-			this.ReplaceStringCS(ptOld, ptNew, pxCaseSensitive)
+		def ReplaceStringCSQ(ptOld, pxNew, pxCaseSensitive)
+			this.ReplaceStringCS(ptOld, pxNew, pxCaseSensitive)
 			return this
 		end
 	# Turns every string equal to the old one into the new one, in place; only whole strings match.
@@ -845,11 +845,11 @@ class stzStringList from stzObject
 	#   returns    nothing; the list changes
 	#   note       to change a part of each string, use stzString methods on the items
 	#   see        ReplaceAt, ReplaceManyOneByOne
-	def ReplaceString(ptOld, ptNew)
-		this.ReplaceStringCS(ptOld, ptNew, 1)
+	def ReplaceString(ptOld, pxNew)
+		this.ReplaceStringCS(ptOld, pxNew, 1)
 	end
-		def ReplaceStringQ(ptOld, ptNew)
-			this.ReplaceString(ptOld, ptNew)
+		def ReplaceStringQ(ptOld, pxNew)
+			this.ReplaceString(ptOld, pxNew)
 			return this
 		end
 	# ONE BY ONE, pairwise: the first old becomes the first new, the second

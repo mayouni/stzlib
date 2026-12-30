@@ -167,8 +167,8 @@ class stzListex from stzObject
 					nMax = 1
 				end
 			else
-				oNumberMatch = rx(@tSingleNumberPattern).MatchFirst(tRest)
-				if oNumberMatch
+				oNumberMatch = rx(@tSingleNumberPattern)
+				if oNumberMatch.MatchFirst(tRest)
 					xMatches = oNumberMatch.Matches()
 					nQuantifier = Number(xMatches[1])
 					nMin = nQuantifier

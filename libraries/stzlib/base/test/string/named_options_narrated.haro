@@ -1,0 +1,54 @@
+# A NAMED OPTION IS WELCOME AT EVERY DOOR. Run from inside test/string on haro.exe:
+#   STZ_ENGINE_DIR=<engine> haro named_options_narrated.haro
+#
+# `:With = "coffee"` reaches a method as a pair, a name and its value. The method that does the work accepts the pair; the
+# methods in front of it, which only hand it on, must let it through. Between 2026-11-29 and 2026-12-30 several of them
+# refused it, and three other calls of the elementary introduction stopped too. The education desk found them; they are
+# held here, beside the library, so that a change of this kind is seen before it reaches a reader.
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+func TextOf(tText)
+	oT = new stzString(tText)
+	return oT
+end
+
+Scenario("the new text given by name")
+	Then("Replaced", TextOf("tea, rice, tea").Replaced("tea", [ :with, "coffee" ]), "coffee, rice, coffee")
+	oT = TextOf("tea, rice, tea")
+	oT.ReplaceAll("tea", [ :by, "milk" ])
+	Then("ReplaceAll", oT.Content(), "milk, rice, milk")
+	oT = TextOf("tea, rice, tea")
+	oT.ReplaceFirst("tea", [ :with, "milk" ])
+	Then("ReplaceFirst", oT.Content(), "milk, rice, tea")
+	oT = TextOf("tea, rice, tea")
+	oT.ReplaceMany([ "tea", "rice" ], [ :with, "x" ])
+	Then("ReplaceMany", oT.Content(), "x, x, x")
+	Then("a plain text is still a plain text", TextOf("tea, rice, tea").Replaced("tea", "milk"), "milk, rice, milk")
+EndScenario()
+
+Scenario("the starting place given by name")
+	oT = new stzList([ "a", "b", "a", "c", "a" ])
+	Then("NextNthOccurrence", oT.NextNthOccurrence(1, "a", [ :startingat, 2 ]), 3)
+EndScenario()
+
+Scenario("the marks under a match, with its positions")
+	xLines = Str2List(TextOf("fjringljringdjringg").VizFindXT("ring", [ [ :numbered, true ] ]))
+	Then("the first line is the text", xLines[1], "fjringljringdjringg")
+	Then("the second points at each match", xLines[2], "--^-----^-----^----")
+	Then("the third gives the positions", Trim(xLines[3]), "3     9     15")
+EndScenario()
+
+Scenario("a list inside a list pattern")
+	Then("a nested pattern matches", StzIsTrue(Lx("[@N, [@N2], @N]").Match([ 1, [ 2, 3 ], 4 ])), true)
+	Then("... and refuses another shape", StzIsTrue(Lx("[@N, [@N2], @N]").Match([ 1, 2, 4 ])), false)
+EndScenario()
+
+Scenario("the library says how a thing is done")
+	Then("remove duplicates", StzSelfDocQ("stzList").HowTo("remove duplicates"),
+		"Q([...]).RemoveDuplicates()   -- composed by grammar (remove duplicates)")
+	Then("a text asked for is shown as a text", StzFindCS('Replace("..."', _StzCallTemplate("stzString", "Replace", "stzString"), true) != [], true)
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)

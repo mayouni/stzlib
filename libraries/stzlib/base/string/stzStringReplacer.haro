@@ -266,8 +266,8 @@ class stzStringReplacer from stzObject
 		@oString.Update(xC)
 		@TraceObjectHistory(this)
 	end
-		def ReplaceNthCSQ(pxN, ptSubStr, ptNewSubStr, pxCaseSensitive)
-			this.ReplaceNthCS(pxN, ptSubStr, ptNewSubStr, pxCaseSensitive)
+		def ReplaceNthCSQ(pxN, ptSubStr, pxNewSubStr, pxCaseSensitive)
+			this.ReplaceNthCS(pxN, ptSubStr, pxNewSubStr, pxCaseSensitive)
 			return this
 		end
 	# Substitutes one occurrence of a substring, chosen by its rank, in place.
@@ -276,11 +276,11 @@ class stzStringReplacer from stzObject
 	#   returns    nothing; the text changes. ReplaceNthQ returns the replacer for chaining
 	#   note       ReplaceNthCS("ONE", "1", 0) ignores case; RemoveNth counts its rank from 1 as well
 	#   see        ReplaceFirst, ReplaceLast, RemoveNth
-	def ReplaceNth(pxN, ptSubStr, ptNewSubStr)
-		this.ReplaceNthCS(pxN, ptSubStr, ptNewSubStr, 1)
+	def ReplaceNth(pxN, ptSubStr, pxNewSubStr)
+		this.ReplaceNthCS(pxN, ptSubStr, pxNewSubStr, 1)
 	end
-		def ReplaceNthQ(pxN, ptSubStr, ptNewSubStr)
-			this.ReplaceNth(pxN, ptSubStr, ptNewSubStr)
+		def ReplaceNthQ(pxN, ptSubStr, pxNewSubStr)
+			this.ReplaceNth(pxN, ptSubStr, pxNewSubStr)
 			return this
 		end
 	  #========================================#
@@ -296,8 +296,8 @@ class stzStringReplacer from stzObject
 		@oString.Update(xC)
 		@TraceObjectHistory(this)
 	end
-		def ReplaceFirstCSQ(ptSubStr, ptNewSubStr, pxCaseSensitive)
-			this.ReplaceFirstCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
+		def ReplaceFirstCSQ(ptSubStr, pxNewSubStr, pxCaseSensitive)
+			this.ReplaceFirstCS(ptSubStr, pxNewSubStr, pxCaseSensitive)
 			return this
 		end
 	# Substitutes the first occurrence of a substring by a new one, in place.
@@ -305,11 +305,11 @@ class stzStringReplacer from stzObject
 	#   returns    nothing; the text changes. ReplaceFirstQ returns the replacer for chaining
 	#   note       ReplaceFirstCS("ONE", "1", 0) ignores case
 	#   see        ReplaceLast, ReplaceNth, Replace
-	def ReplaceFirst(ptSubStr, ptNewSubStr)
-		this.ReplaceFirstCS(ptSubStr, ptNewSubStr, 1)
+	def ReplaceFirst(ptSubStr, pxNewSubStr)
+		this.ReplaceFirstCS(ptSubStr, pxNewSubStr, 1)
 	end
-		def ReplaceFirstQ(ptSubStr, ptNewSubStr)
-			this.ReplaceFirst(ptSubStr, ptNewSubStr)
+		def ReplaceFirstQ(ptSubStr, pxNewSubStr)
+			this.ReplaceFirst(ptSubStr, pxNewSubStr)
 			return this
 		end
 	  #========================================#
@@ -325,8 +325,8 @@ class stzStringReplacer from stzObject
 		@oString.Update(xC)
 		@TraceObjectHistory(this)
 	end
-		def ReplaceLastCSQ(ptSubStr, ptNewSubStr, pxCaseSensitive)
-			this.ReplaceLastCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
+		def ReplaceLastCSQ(ptSubStr, pxNewSubStr, pxCaseSensitive)
+			this.ReplaceLastCS(ptSubStr, pxNewSubStr, pxCaseSensitive)
 			return this
 		end
 	# Substitutes the last occurrence of a substring by a new one, in place.
@@ -334,11 +334,11 @@ class stzStringReplacer from stzObject
 	#   returns    nothing; the text changes. ReplaceLastQ returns the replacer for chaining
 	#   note       ReplaceLastCS("ONE", "1", 0) ignores case
 	#   see        ReplaceFirst, ReplaceNth, Replace
-	def ReplaceLast(ptSubStr, ptNewSubStr)
-		this.ReplaceLastCS(ptSubStr, ptNewSubStr, 1)
+	def ReplaceLast(ptSubStr, pxNewSubStr)
+		this.ReplaceLastCS(ptSubStr, pxNewSubStr, 1)
 	end
-		def ReplaceLastQ(ptSubStr, ptNewSubStr)
-			this.ReplaceLast(ptSubStr, ptNewSubStr)
+		def ReplaceLastQ(ptSubStr, pxNewSubStr)
+			this.ReplaceLast(ptSubStr, pxNewSubStr)
 			return this
 		end
 	  #========================================#
@@ -355,15 +355,15 @@ class stzStringReplacer from stzObject
 			this.ReplaceCS(pxSubStrings[i], pxNewSubStr, pxCaseSensitive)
 		end
 	end
-		def ReplaceManyCSQ(pvtSubStrings, ptNewSubStr, pxCaseSensitive)
-			this.ReplaceManyCS(pvtSubStrings, ptNewSubStr, pxCaseSensitive)
+		def ReplaceManyCSQ(pvtSubStrings, pxNewSubStr, pxCaseSensitive)
+			this.ReplaceManyCS(pvtSubStrings, pxNewSubStr, pxCaseSensitive)
 			return this
 		end
-	def ReplaceMany(pvtSubStrings, ptNewSubStr)
-		this.ReplaceManyCS(pvtSubStrings, ptNewSubStr, 1)
+	def ReplaceMany(pvtSubStrings, pxNewSubStr)
+		this.ReplaceManyCS(pvtSubStrings, pxNewSubStr, 1)
 	end
-		def ReplaceManyQ(pvtSubStrings, ptNewSubStr)
-			this.ReplaceMany(pvtSubStrings, ptNewSubStr)
+		def ReplaceManyQ(pvtSubStrings, pxNewSubStr)
+			this.ReplaceMany(pvtSubStrings, pxNewSubStr)
 			return this
 		end
 	  #===============================#
@@ -740,19 +740,19 @@ class stzStringReplacer from stzObject
 		StzEngineStringFree(xR)
 		@oString.Update(xC)
 	end
-		def ReplaceCharCPQ(ptOldChar, ptNewChar)
-			this.ReplaceCharCP(ptOldChar, ptNewChar)
+		def ReplaceCharCPQ(ptOldChar, pxNewChar)
+			this.ReplaceCharCP(ptOldChar, pxNewChar)
 			return this
 		end
 	# Returns the text with every occurrence of one character substituted by another, leaving the replacer unchanged.
 	#
 	#   ptOldChar   the character to replace
-	#   ptNewChar   the character that takes its place
+	#   pxNewChar   the character that takes its place
 	#   returns     a text
 	#   see         ReplaceCharCP, AnyCharReplaced
-	def CharReplacedCP(ptOldChar, ptNewChar)
+	def CharReplacedCP(ptOldChar, pxNewChar)
 		oCopy = new stzStringReplacer(@oString.Content())
-		oCopy.ReplaceCharCP(ptOldChar, ptNewChar)
+		oCopy.ReplaceCharCP(ptOldChar, pxNewChar)
 		return oCopy.Content()
 	end
 	  #===============================#
@@ -775,19 +775,19 @@ class stzStringReplacer from stzObject
 		StzEngineStringFree(xR)
 		@oString.Update(xC)
 	end
-		def ReplaceAnyCharQ(ptCharsToReplace, ptReplacement)
-			this.ReplaceAnyChar(ptCharsToReplace, ptReplacement)
+		def ReplaceAnyCharQ(ptCharsToReplace, pxReplacement)
+			this.ReplaceAnyChar(ptCharsToReplace, pxReplacement)
 			return this
 		end
 	# Returns the text with each character of a given set substituted by one replacement, leaving the replacer unchanged.
 	#
 	#   ptCharsToReplace   a text whose characters are the ones to replace
-	#   ptReplacement      the text that replaces each of them
+	#   pxReplacement      the text that replaces each of them
 	#   returns            a text
 	#   see                ReplaceAnyChar, CharReplacedCP
-	def AnyCharReplaced(ptCharsToReplace, ptReplacement)
+	def AnyCharReplaced(ptCharsToReplace, pxReplacement)
 		oCopy = new stzStringReplacer(@oString.Content())
-		oCopy.ReplaceAnyChar(ptCharsToReplace, ptReplacement)
+		oCopy.ReplaceAnyChar(ptCharsToReplace, pxReplacement)
 		return oCopy.Content()
 	end
 	  #===============================#
@@ -811,8 +811,8 @@ class stzStringReplacer from stzObject
 		StzEngineStringFree(xR)
 		@oString.Update(xC)
 	end
-		def ReplaceAtQ(pxCpPos, pxCpCount, ptReplacement)
-			this.ReplaceAt(pxCpPos, pxCpCount, ptReplacement)
+		def ReplaceAtQ(pxCpPos, pxCpCount, pxReplacement)
+			this.ReplaceAt(pxCpPos, pxCpCount, pxReplacement)
 			return this
 		end
 	  #===============================#
@@ -836,20 +836,20 @@ class stzStringReplacer from stzObject
 		StzEngineStringFree(xR)
 		@oString.Update(tRbResult)
 	end
-		def ReplaceBetweenQ(ptOpen, ptClose, ptReplacement)
-			this.ReplaceBetween(ptOpen, ptClose, ptReplacement)
+		def ReplaceBetweenQ(ptOpen, ptClose, pxReplacement)
+			this.ReplaceBetween(ptOpen, ptClose, pxReplacement)
 			return this
 		end
 	# Returns the text with every opening bound, what lies between and the closing bound substituted by one text, leaving the replacer unchanged.
 	#
 	#   ptOpen          the opening bound
 	#   ptClose         the closing bound
-	#   ptReplacement   the text put in place of each pair
+	#   pxReplacement   the text put in place of each pair
 	#   returns         a text
 	#   see             ReplaceBetween, FirstBetweenReplaced
-	def BetweenReplaced(ptOpen, ptClose, ptReplacement)
+	def BetweenReplaced(ptOpen, ptClose, pxReplacement)
 		oCopy = new stzStringReplacer(@oString.Content())
-		oCopy.ReplaceBetween(ptOpen, ptClose, ptReplacement)
+		oCopy.ReplaceBetween(ptOpen, ptClose, pxReplacement)
 		return oCopy.Content()
 	end
 	  #=======================================#
@@ -874,20 +874,20 @@ class stzStringReplacer from stzObject
 		StzEngineStringFree(xR)
 		@oString.Update(tRfbResult)
 	end
-		def ReplaceFirstBetweenQ(ptOpen, ptClose, ptReplacement)
-			this.ReplaceFirstBetween(ptOpen, ptClose, ptReplacement)
+		def ReplaceFirstBetweenQ(ptOpen, ptClose, pxReplacement)
+			this.ReplaceFirstBetween(ptOpen, ptClose, pxReplacement)
 			return this
 		end
 	# Returns the text with its first pair of bounds and what lies between substituted by one text, leaving the replacer unchanged.
 	#
 	#   ptOpen          the opening bound
 	#   ptClose         the closing bound
-	#   ptReplacement   the text put in place of the pair
+	#   pxReplacement   the text put in place of the pair
 	#   returns         a text
 	#   see             ReplaceFirstBetween, BetweenReplaced
-	def FirstBetweenReplaced(ptOpen, ptClose, ptReplacement)
+	def FirstBetweenReplaced(ptOpen, ptClose, pxReplacement)
 		oCopy = new stzStringReplacer(@oString.Content())
-		oCopy.ReplaceFirstBetween(ptOpen, ptClose, ptReplacement)
+		oCopy.ReplaceFirstBetween(ptOpen, ptClose, pxReplacement)
 		return oCopy.Content()
 	end
 	  #===============================#
@@ -910,8 +910,8 @@ class stzStringReplacer from stzObject
 		StzEngineStringFree(xR)
 		@oString.Update(xC)
 	end
-		def ReplaceSubstringQ(pxFrom, pxTo, ptReplacement)
-			this.ReplaceSubstring(pxFrom, pxTo, ptReplacement)
+		def ReplaceSubstringQ(pxFrom, pxTo, pxReplacement)
+			this.ReplaceSubstring(pxFrom, pxTo, pxReplacement)
 			return this
 		end
 	  #===============================#
@@ -934,8 +934,8 @@ class stzStringReplacer from stzObject
 		StzEngineStringFree(xR)
 		@oString.Update(xC)
 	end
-		def Replace2Q(ptOld1, ptNew1, ptOld2, ptNew2)
-			this.Replace2(ptOld1, ptNew1, ptOld2, ptNew2)
+		def Replace2Q(ptOld1, pxNew1, ptOld2, pxNew2)
+			this.Replace2(ptOld1, pxNew1, ptOld2, pxNew2)
 			return this
 		end
 	  #===============================#
@@ -956,19 +956,19 @@ class stzStringReplacer from stzObject
 		StzEngineStringFree(xR)
 		@oString.Update(xC)
 	end
-		def ReplaceCharAtQ(pxCpPos, ptNewStr)
-			this.ReplaceCharAt(pxCpPos, ptNewStr)
+		def ReplaceCharAtQ(pxCpPos, pxNewStr)
+			this.ReplaceCharAt(pxCpPos, pxNewStr)
 			return this
 		end
 	# Returns the text with the character at a given position substituted by a text, leaving the replacer unchanged.
 	#
 	#   pxCpPos    the position of the character, counted from 1
-	#   ptNewStr   the text put in its place
+	#   pxNewStr   the text put in its place
 	#   returns    a text
 	#   see        ReplaceCharAt, CharReplacedCP
-	def CharReplacedAt(pxCpPos, ptNewStr)
+	def CharReplacedAt(pxCpPos, pxNewStr)
 		oCopy = new stzStringReplacer(@oString.Content())
-		oCopy.ReplaceCharAt(pxCpPos, ptNewStr)
+		oCopy.ReplaceCharAt(pxCpPos, pxNewStr)
 		return oCopy.Content()
 	end
 	  #===============================#
@@ -1056,8 +1056,8 @@ class stzStringReplacer from stzObject
 		StzEngineStringFree(xR)
 		@oString.Update(xC)
 	end
-		def ReplaceAllRegexQ(ptPattern, ptReplacement)
-			this.ReplaceAllRegex(ptPattern, ptReplacement)
+		def ReplaceAllRegexQ(ptPattern, pxReplacement)
+			this.ReplaceAllRegex(ptPattern, pxReplacement)
 			return this
 		end
 		# Substitutes every match of a regular expression by a replacement text, in place.
@@ -1065,8 +1065,8 @@ class stzStringReplacer from stzObject
 		#   returns    nothing; the text changes
 		#   note       same effect as ReplaceAllRegex, under a shorter name
 		#   see        ReplaceAllRegex, AllRegexReplaced
-		def ReplaceRegex(ptPattern, ptReplacement)
-			this.ReplaceAllRegex(ptPattern, ptReplacement)
+		def ReplaceRegex(ptPattern, pxReplacement)
+			this.ReplaceAllRegex(ptPattern, pxReplacement)
 		end
 	# Returns the text with every match of a regular expression substituted, leaving the replacer unchanged.
 	#
@@ -1080,8 +1080,8 @@ class stzStringReplacer from stzObject
 		StzEngineStringFree(xR)
 		return xC
 	end
-		def RegexReplaced(ptPattern, ptReplacement)
-			return this.AllRegexReplaced(ptPattern, ptReplacement)
+		def RegexReplaced(ptPattern, pxReplacement)
+			return this.AllRegexReplaced(ptPattern, pxReplacement)
 		end
 	def ReplaceAllRegexCS(ptPattern, ptReplacement, pxCaseSensitive)
 		bCase = @CaseSensitive(pxCaseSensitive)
@@ -1096,8 +1096,8 @@ class stzStringReplacer from stzObject
 		StzEngineStringFree(xR)
 		@oString.Update(xC)
 	end
-		def ReplaceAllRegexCSQ(ptPattern, ptReplacement, pxCaseSensitive)
-			this.ReplaceAllRegexCS(ptPattern, ptReplacement, pxCaseSensitive)
+		def ReplaceAllRegexCSQ(ptPattern, pxReplacement, pxCaseSensitive)
+			this.ReplaceAllRegexCS(ptPattern, pxReplacement, pxCaseSensitive)
 			return this
 		end
 end
