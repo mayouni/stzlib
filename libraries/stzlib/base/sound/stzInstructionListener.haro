@@ -84,6 +84,13 @@ class stzInstructionListener
 	@nPending = 0              # the row that waits for a yes
 	@nStale = 0                # 1 when words were set after Declare, and the lists must be made again
 
+	# Builds a listener for one language, with that language's ordinary words, its yes and its no.
+	#
+	#   ptLanguage   the language to hear, such as "fr-FR"
+	#   returns      nothing; the object is built
+	#   note         French and English words are known; another language needs SetFillers and SetAnswers
+	#   warning      a language this machine does not hear is said in LastError, and IsUsable gives 0
+	#   see          Declare, IsUsable
 	def init(ptLanguage)
 		@tLang = ptLanguage
 		tPrimary = Lower(Left(ptLanguage, 2))
@@ -104,7 +111,10 @@ class stzInstructionListener
 		end
 	end
 
-	# 1 if this machine hears the language.
+	# TRUE if this machine hears the language the listener was built for.
+	#
+	#   returns    1 or 0
+	#   see        LastError
 	def IsUsable
 		if @oEar.IsUsable() and @oEar.HasLanguage(@tLang)
 			return 1
@@ -160,6 +170,7 @@ class stzInstructionListener
 
 	# Replaces the ordinary words that stand beside the instructions, for a setting or a language of the caller's.
 	#
+	#   pvWords    a list of texts, the ordinary words and short phrases
 	#   returns    the listener itself, so calls chain; before or after Declare, the next Hear knows the words
 	#   see        SetAnswers
 	def SetFillers(pvWords)
@@ -170,6 +181,7 @@ class stzInstructionListener
 
 	# Adds ordinary words of a setting to those that stand beside the instructions.
 	#
+	#   pvWords    a list of texts, the ordinary words and short phrases to add
 	#   returns    the listener itself, so calls chain; before or after Declare, the next Hear knows the words
 	#   warning    an ordinary phrase that sounds like an instruction belongs here: with
 	#              "suis-moi" added, "suis-moi" is no longer heard as "suivant"
@@ -184,8 +196,11 @@ class stzInstructionListener
 
 	# Sets the words for yes and no, and the text that says an instruction back, in which @ is the phrase heard.
 	#
-	#   returns    the listener itself, so calls chain; before or after Declare, the next Hear knows the words
-	#   see        SaidBack
+	#   ptYes        the word that makes an instruction count, such as "oui"
+	#   ptNo         the word that forgets it, such as "non"
+	#   ptSaidBack   the sentence to say, such as "J'ai compris : @. Oui ou non ?"
+	#   returns      the listener itself, so calls chain; before or after Declare, the next Hear knows the words
+	#   see          SaidBack
 	def SetAnswers(ptYes, ptNo, ptSaidBack)
 		@tYes = ptYes
 		@tNo = ptNo
@@ -195,6 +210,10 @@ class stzInstructionListener
 	end
 
 	# Sets the confidence, from 0 to 1, under which the person is asked again; 0.7 at first.
+	#
+	#   pnLimit    a number from 0 to 1; 0 asks nobody again
+	#   returns    the listener itself, so calls chain
+	#   see        Confidence, SetLengthLimits
 	def SetConfidenceLimit(pnLimit)
 		@nFloor = Float(pnLimit)
 		return this
@@ -202,7 +221,11 @@ class stzInstructionListener
 
 	# Sets how much shorter or longer than the machine's own voice a person may be, as two factors; 0.6 and 1.5 at first.
 	#
-	#   warning    0 and a large number leave the length out of the judgement
+	#   pnShortest   the shortest accepted, as a factor of the length the machine's voice takes
+	#   pnLongest    the longest accepted, as a factor of the same length
+	#   returns      the listener itself, so calls chain
+	#   warning      0 and a large number leave the length out of the judgement
+	#   see          SetConfidenceLimit
 	def SetLengthLimits(pnShortest, pnLongest)
 		@nShortest = Float(pnShortest)
 		@nLongest = Float(pnLongest)
@@ -264,6 +287,7 @@ class stzInstructionListener
 	# Records from a microphone for a number of seconds, hears it, and frees the sound at once.
 	#
 	#   poMicrophone   a stzMicrophone, or any object whose RecordFor(seconds) gives a stzSound
+	#   pnSeconds      how long to record, in seconds
 	#   returns        what Hear returns
 	#   warning        the microphone is open during the call and at no other time; showing the person that it is open
 	#                  is the caller's part
@@ -294,7 +318,8 @@ class stzInstructionListener
 
 	# Answers no for the person; the instruction is forgotten.
 	#
-	#   see   Confirm
+	#   returns    "cancelled", or the outcome as it was when nothing waits
+	#   see        Confirm
 	def Cancel
 		if @nPending = 0
 			return @tOutcome
@@ -304,7 +329,10 @@ class stzInstructionListener
 		return this._Outcome("cancelled")
 	end
 
-	# 1 while an instruction waits for its yes.
+	# TRUE if an instruction was heard and waits for its yes.
+	#
+	#   returns    1 or 0
+	#   see        Confirm, Cancel, SaidBack
 	def IsWaiting
 		if @nPending > 0
 			return 1
@@ -314,7 +342,8 @@ class stzInstructionListener
 
 	# Returns the sentence to say to the person while an instruction waits for its yes, or "".
 	#
-	#   see   Confirm, SetAnswers
+	#   returns    a text; "" when nothing waits
+	#   see        Confirm, SetAnswers
 	def SaidBack
 		if @nPending = 0
 			return ""
@@ -323,13 +352,18 @@ class stzInstructionListener
 	end
 
 	# Returns what the last hearing was, the word Hear returned.
+	#
+	#   returns    "instruction", "confirm", "unsure", "other", "silence" or "cancelled"; "silence" before any hearing
+	#   see        Hear
 	def Outcome
 		return @tOutcome
 	end
 
 	# Returns the meaning of the instruction, and "" for every outcome but "instruction".
 	#
+	#   returns    a text, the meaning given in Declare
 	#   warning    an instruction that waits for its yes has no meaning yet
+	#   see        Declare, Outcome
 	def Meaning
 		if @tOutcome != "instruction"
 			return ""
@@ -342,16 +376,24 @@ class stzInstructionListener
 	end
 
 	# Returns the text the recogniser gave, an instruction or an ordinary word, or "".
+	#
+	#   returns    a text; "" when nothing was recognised
+	#   see        Confidence
 	def HeardText
 		return @tHeard
 	end
 
 	# Returns how sure the recogniser was, from 0 to 1.
+	#
+	#   returns    a float; 0 when nothing was recognised
+	#   see        SetConfidenceLimit
 	def Confidence
 		return @nConfidence
 	end
 
 	# Returns the reason the last call was refused, or "".
+	#
+	#   returns    a text; "" when the last declaration went well
 	def LastError
 		return @tLastError
 	end
