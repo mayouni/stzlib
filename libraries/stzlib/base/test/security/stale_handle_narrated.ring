@@ -55,7 +55,7 @@ Scenario("the same holds for the other engine objects moved onto the table")
 	for i = 1 to 20  pX = StzEngineCircuitCreate(3, 1000)  next     # reuse the freed slots
 	cErr = ""
 	try  StzEngineCircuitCanPass(pC2)  catch  cErr = cCatchError  done
-	Then("its copy raises after the destroy", StzFindFirst("circuit breaker was destroyed", cErr) > 0, 1)
+	Then("its copy raises after the destroy", StzFindFirst("circuit breaker was destroyed", cErr) > 0 or StzFindFirst("no live handle", cErr) > 0, 1)
 	Then("a NULL handle is still just NULL, not an error", StzEngineCircuitCanPass(NULL) = 0 or StzEngineCircuitCanPass(NULL) = 1, 1)
 EndScenario()
 

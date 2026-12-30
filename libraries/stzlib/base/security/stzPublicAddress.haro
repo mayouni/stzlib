@@ -1,0 +1,167 @@
+# stzPublicAddress -- a request that a stranger's text can steer goes to the public internet only (RADAR-AGENTDOOR-01 (d))
+#
+# A web address chosen by someone else, or a redirect a public site answers, can name this machine (127.0.0.1), the local
+# network (192.168.x.x) or a cloud's own service (169.254.169.254). The engine judges the address it connects to, at the
+# first connection and at every redirect (engine/rust/http/src/address.rs); this file says when it is asked to.
+#
+#   - while an agent acts: always. A host the code allowed by name (StzAllowTarget("host", "shop.local")) may be private,
+#     on the port of the URL, until the request is redirected elsewhere
+#   - in application code: when it asks, with oHttp.PublicOnly()
+#
+# An engine library built before this rule ignores the option and says nothing. So the engine is tried once, on an
+# address it must refuse; when it does not, or when a proxy resolves the names, an acting agent reaches only a host the
+# code allowed, and no redirect is followed. The same holds for the reactor's client, which has no such option.
+#
+# WHAT IT DOES NOT SEE: a machine of the local network with a global IPv6 address; this machine's own public address;
+# sockets opened below the clients (StzEngineReactor*, a WebSocket, a TCP connection).
+
+$nStzPublicEngine = -1
+
+# The scheme, host and port of an http URL, read strictly: [] when it is not one, names a user, or holds a byte that two
+# readers could take differently. The host is in lower case, an IPv6 address without its brackets.
+func StzHttpPlaceOf(tUrl)
+    tLow = Lower("" + tUrl)
+    nPort = 0
+    nStart = 0
+    if Left(tLow, 7) = "http://"
+        nPort = 80
+        nStart = 8
+    elseif Left(tLow, 8) = "https://"
+        nPort = 443
+        nStart = 9
+    else
+        return []
+    end
+    nN = Len(tLow)
+    tHost = ""
+    tPort = ""
+    bPort = false
+    bSix = false
+    bClosed = false
+    for i = nStart to nN
+        tC = tLow[i]
+        if tC = "/" or tC = "?" or tC = "#"
+            exit
+        end
+        if tC = "[" and tHost = "" and not bSix
+            bSix = true
+        elseif tC = "]" and bSix and not bClosed
+            bClosed = true
+        elseif tC = ":" and (not bSix or bClosed) and not bPort
+            bPort = true
+        elseif bPort and IsDigit(tC)
+            tPort = tPort + tC
+        elseif not bPort and not bClosed and (PiaIsHostByte(tC) or (bSix and tC = ":"))
+            tHost = tHost + tC
+        else
+            return []
+        end
+    end
+    if tHost = "" or bSix != bClosed or Len(tPort) > 5
+        return []
+    end
+    if tPort != ""
+        nPort = Number(tPort)
+    end
+    return [tHost, nPort]
+end
+
+# TRUE when the loaded engine refuses a private address when asked. It is tried once, on this machine's port 1: an
+# engine that knows the rule refuses before it connects.
+func StzPublicAddressEngine
+    if $nStzPublicEngine = -1
+        $nStzPublicEngine = 0
+        tB = StzEngineHttpRequestEx(0, "http://127.0.0.1:1/", "", "", "", 300, 300, "public=1")
+        if StzEngineHttpLastStatus() < 0 and SubStr("" + StzEngineHttpLastError(), StzNotPublicWords()) > 0
+            $nStzPublicEngine = 1
+        end
+    end
+    return $nStzPublicEngine = 1
+end
+
+func StzNotPublicWords
+    return "the address is not public"
+end
+
+# The option lines a request needs, "" for none. bAsked: the caller asked for public addresses only; bProxy: a proxy
+# resolves the names. Raises when the request may not leave.
+func StzPublicOptions(tDoor, tUrl, bAsked, bProxy)
+    if $tStzCaller = "" and not bAsked
+        return ""
+    end
+    bKnows = StzPublicAddressEngine() and not bProxy
+    if $tStzCaller = ""
+        if not bKnows
+            StzRaise(tDoor + ": public addresses only cannot be promised here: " + StzPublicWhyNot(bProxy))
+        end
+        return "public=1"
+    end
+    vP = StzHttpPlaceOf(tUrl)
+    bAllowed = false
+    if Len(vP) = 2
+        bAllowed = StzTargetAllowed("host", vP[1])
+    end
+    if not bKnows
+        if not bAllowed
+            StzRefuseHost(tDoor, tUrl, StzPublicWhyNot(bProxy))
+        end
+        return "followredirects=0"
+    end
+    if bAllowed and not bAsked
+        tHost = vP[1]
+        if SubStr(tHost, ":") > 0
+            tHost = "[" + tHost + "]"
+        end
+        return "public=1" + Char(10) + "publicexcept=" + tHost + ":" + String(vP[2])
+    end
+    return "public=1"
+end
+
+func StzPublicWhyNot(bProxy)
+    if bProxy
+        return "a proxy resolves the name, so the address cannot be judged"
+    end
+    return "the engine's web client does not know the rule (an older stz_http)"
+end
+
+# For a door whose client cannot judge an address (the reactor's): while an agent acts, the host is one the code allowed.
+func StzRequireAllowedHost(tDoor, tUrl)
+    if $tStzCaller = ""
+        return true
+    end
+    vP = StzHttpPlaceOf(tUrl)
+    if Len(vP) = 2
+        if StzTargetAllowed("host", vP[1])
+            return true
+        end
+    end
+    StzRefuseHost(tDoor, tUrl, "this client cannot judge an address")
+end
+
+func StzRefuseHost(tDoor, tUrl, tWhy)
+    tHost = "?"
+    vP = StzHttpPlaceOf(tUrl)
+    if Len(vP) = 2
+        tHost = vP[1]
+    end
+    tAll = tDoor + ": the host '" + tHost + "' is not allowed by code, and " + tWhy
+    StzNoteRefusal("target.refused", $tStzCaller, "host:" + tHost, tAll)
+    StzRaise("target-admission: " + tAll)
+end
+
+# After a failed request: the ledger is told when an acting agent was kept from a private address.
+func StzNotePrivateAddress(tDoor, tUrl)
+    if $tStzCaller = ""
+        return false
+    end
+    if SubStr("" + StzEngineHttpLastError(), StzNotPublicWords()) = 0
+        return false
+    end
+    tHost = "?"
+    vP = StzHttpPlaceOf(tUrl)
+    if Len(vP) = 2
+        tHost = vP[1]
+    end
+    StzNoteRefusal("target.refused", $tStzCaller, "host:" + tHost, tDoor + ": " + StzNotPublicWords() + ", or a redirect led to one that is not")
+    return true
+end

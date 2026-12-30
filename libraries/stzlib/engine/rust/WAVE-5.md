@@ -30,7 +30,7 @@ now on, this desk builds the ten after any change to a file one of them borrows.
 
 ## The build, for the Haro desk
 
-    python engine/build_engine.py --staging --build --rust=<waves 1 to 4>,stz_sound,stz_audiodev,stz_voice,stz_window,stz_gui,stz_a11y
+    python engine/build_engine.py --staging --build --rust=<waves 1 to 4>,stz_sound,stz_audiodev,stz_voice,stz_window,stz_gui,stz_a11y,stz_camera,stz_locale,stz_resilience,stz_timeline
 
 The earlier waves' groups stay in the list.
 
@@ -143,3 +143,49 @@ Evidence: `guard/results/camera.txt`.
 
 stz_sound, stz_audiodev and stz_gui are taken from the commit that adds this section or a later one: before it, a WAV
 could end the program or never return. The record is `guard/results/readerflags.txt`.
+
+## Brought up to date, with the last three groups (2026-12-30)
+
+**The wave has ten groups now**: the six above, stz_camera, and stz_locale, stz_resilience and stz_timeline, which wave 2
+left in Zig for three tests of the library. With them, no library of the shared folder comes from Zig any more, apart from
+stz_softanzuter, the old name of stz_agentslots, kept beside it for one release.
+
+**The three rows are settled in the library by this desk**, as stz_reactor's was:
+
+- `reflect/engine_panics` and `security/stale_handle` take either engine's words for a refusal (RUST-SWITCHWORDS-01: the
+  Rust keeps its own).
+- `stzEngineTimeline.AddEvent` takes the whole part of a time itself, so 2.5 is 2, as its test says; the Rust refuses a
+  fraction (STZLIB-REFUSEDARGS-01 c).
+
+**The count, corrected.** `WAVE-4.md` says 89 of 97 groups ran in Rust in the shared engine on 2026-12-29. Read from the
+files, 87 do: every library of the folder was searched for the marks a Rust build leaves. Nine groups are still Zig there,
+and stz_wasm, the 97th, is Rust and built for the browser, not for this folder. stz_camera is in no list of 97 and is not in
+the shared folder yet.
+
+**Built** by this desk from stzlib bb53bdecf, whose Rust sources for these groups are main's of today:
+
+| library | SHA-256 | its guard |
+|---|---|---|
+| stz_sound | 35cba9f315f82dc68e1bbfc230a4c8d691c6b1419fa5ff774129dafa6f557318 | 754 of 754 |
+| stz_audiodev | aa683f349c11a96d4102431721e95a4d99d7931685c331581b095166acdeb279 | 73, and 40 that need a listener |
+| stz_voice | 1c1a1e9263f8b45ffe0c55915505e6f10d9c4685302a2f7a272eee4f2c34c052 | 143 of 143 |
+| stz_window | d87a0e64ec9354778bb3d89937e7432aa2db169be740ab0da04aa39c70a8a808 | needs a person |
+| stz_gui | eec75fa93972b2e1557bcf850b91d341ca757a706d59b8895f5f5de858477825 | 240 of 240 |
+| stz_a11y | dbd0049f86b52372e160c56ee9cd79ad9295b7c27788f45cedc43267f7b1298d | needs a person |
+| stz_camera | 46032942fe52d5d5001a387c0a78339eed37ac15d191269276cf8b87c42853f0 | 111 of 111 |
+| stz_locale | 82793962b1b95ce0996b75c3b196e6300e4b2edefa6242b9e5ac0c2e15a888b4 | 98 of 98 |
+| stz_resilience | 0be7547e6beeb3eb048756d4a10938e88ce878a722ebefefae42ecb5aa0577a6 | 117 of 117 |
+| stz_timeline | 336484537fb550c63020ee89382b3eb0993934806b7a3bb999fa9240805faa8f | 106 of 106 |
+
+- **Unit tests**: 30 in the seven groups that make no sound and open no window.
+- **Library programs**: 44 that make no sound and open no window, on the shared engine and on the same engine with the ten:
+  every exit code and every line the same, apart from numbers such as times. (stz_camera, which the shared engine lacks, was
+  compared with the staged Zig one.) `engine_panics` stops at the same early line on both, because the statistics class no
+  longer lets a test read its engine handle; its locale part was run alone and passes on both.
+- **What a person perceived carries over as bytes.** The sounds' file is the one heard on 2026-12-20 (23d64fcc...); the gui's
+  picture is the one seen on 2026-12-04 (4b369911...); the four voice files are the same from the shared Zig, from this
+  Rust and from the rehearsal of 2026-12-20, so the listener's change of 2026-12-27 moved no spoken sound.
+
+**What is left before the switch:** with a person at the machine, window_guard, a11y_guard with Narrator on, scenes 4 to 7 of
+audiodev_guard, and the 25 programs that play, speak, record or open a window; then the staging, the guards there, and the
+copy. None of these was run at night without a word.

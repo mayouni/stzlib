@@ -176,6 +176,12 @@ class stzReactiveHttp from stzObject
 		if isString(data) and data != ""
 			_cBody_ = data
 		ok
+		# while an agent acts: no credential it came across, and only a host its code allowed, because the
+		# reactor's client cannot judge an address (stzPublicAddress)
+		if $tStzCaller != ""
+			StzRequireNoFoundCredential("stzReactiveHttp", "" + url + char(10) + _cBody_)
+			StzRequireAllowedHost("stzReactiveHttp", "" + url)
+		ok
 		_nJob_ = @oReactor.SubmitHttp(_nCode_, "" + url, _cBody_)
 		if _nJob_ < 1
 			if onError != ""
@@ -411,8 +417,12 @@ class stzHttpTask from stzReactiveTask
 	    if $tStzCaller != ""
 	        StzRequireNoFoundCredential("stzReactiveHttp", "" + purl + char(10) + _cBody_)
 	    ok
-	    _cOut_ = StzEngineHttpRequestEx(pnCode, "" + purl, "", "", _cBody_, 0, 0, "")
+	    _cPublic_ = StzPublicOptions("stzReactiveHttp", "" + purl, 0, 0)
+	    _cOut_ = StzEngineHttpRequestEx(pnCode, "" + purl, "", "", _cBody_, 0, 0, _cPublic_)
 	    @lastStatus = StzEngineHttpLastStatus()
+	    if @lastStatus <= 0
+	        StzNotePrivateAddress("stzReactiveHttp", "" + purl)
+	    ok
 
 	    # A non-2xx is a failure here, as it is on the async path. Returning the
 	    # body would make Execute() call the SUCCESS handler with an error page.

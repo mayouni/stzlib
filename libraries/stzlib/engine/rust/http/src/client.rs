@@ -30,6 +30,7 @@
 //! * encodings are read as libcurl reads them when the `acceptencoding` option is given (decode.rs, HTTP-GZIP-01);
 //! * no Expect: 100-continue is sent before a large body.
 
+use crate::address::{NOT_PUBLIC, Reach, is_public};
 use crate::cookies::Jar;
 use crate::decode::{self, Bad, Decoder};
 use crate::h2;
@@ -126,6 +127,10 @@ pub struct Options {
     /// CURLOPT_SSLCERT and CURLOPT_SSLKEY: this side's certificate, presented when both are named
     sslcert: Option<Vec<u8>>,
     sslkey: Option<Vec<u8>>,
+    /// `public=1` and `publicexcept=<host>:<port>`: the addresses the request may reach (address.rs)
+    reach: Reach,
+    /// a line about those addresses that cannot be read: the request fails, it does not go on unprotected
+    bad: Option<&'static str>,
 }
 
 fn auth_mask(v: &[u8]) -> Auth {
@@ -139,7 +144,8 @@ fn auth_mask(v: &[u8]) -> Auth {
     }
 }
 
-/// The options blob: "key=value" lines; a line with no `=`, or a key it does not know, changes nothing.
+/// The options blob: "key=value" lines; a line with no `=`, or a key it does not know, changes nothing. A `public` or
+/// `publicexcept` that cannot be read is kept as `bad`, and the request fails.
 pub fn parse_opts(opts: &[u8]) -> Options {
     let mut o = Options {
         proxy: None,
@@ -154,6 +160,8 @@ pub fn parse_opts(opts: &[u8]) -> Options {
         verify: true,
         sslcert: None,
         sslkey: None,
+        reach: Reach::default(),
+        bad: None,
     };
     for raw in opts.split(|&c| c == b'\n') {
         let line = raw.strip_suffix(b"\r").unwrap_or(raw);
@@ -190,9 +198,12 @@ pub fn parse_opts(opts: &[u8]) -> Options {
             }
             b"sslcert" => o.sslcert = Some(val.to_vec()),
             b"sslkey" => o.sslkey = Some(val.to_vec()),
+            b"public" => o.bad = o.bad.or(o.reach.set_public(val).err()),
+            b"publicexcept" => o.bad = o.bad.or(o.reach.set_except(val).err()),
             _ => {}
         }
     }
+    o.bad = o.bad.or(o.reach.complete().err());
     o
 }
 
@@ -380,6 +391,8 @@ pub struct Conn {
     pos: usize,
     /// HTTP/2, when the server chose it
     h2: Option<Box<h2::State>>,
+    /// the peer's address is one of the public internet (address.rs)
+    public: bool,
 }
 
 /// What a TLS connection was opened under: whether the certificate was checked, and this side's own certificate. A kept
@@ -445,7 +458,7 @@ fn io_fail(e: &std::io::Error, receiving: bool) -> Fail {
 
 impl Conn {
     fn over(s: Wire) -> Conn {
-        Conn { s, buf: Vec::new(), pos: 0, h2: None }
+        Conn { s, buf: Vec::new(), pos: 0, h2: None, public: false }
     }
 
     /// Drops what was read from the buffer: all of it, or once there is much.
@@ -563,7 +576,9 @@ impl Conn {
     }
 }
 
-fn connect(host: &str, port: u16, connect_ms: u32, clock: Clock, proxy: bool) -> Result<Conn, Fail> {
+/// A connection to the first address of `host` that takes one; with `only_public`, to a public address or none
+/// (address.rs).
+fn connect(host: &str, port: u16, connect_ms: u32, clock: Clock, proxy: bool, only_public: bool) -> Result<Conn, Fail> {
     let addrs: Vec<_> = match (host, port).to_socket_addrs() {
         Ok(a) => a.collect(),
         Err(_) => Vec::new(),
@@ -572,7 +587,13 @@ fn connect(host: &str, port: u16, connect_ms: u32, clock: Clock, proxy: bool) ->
         return Err(curl(if proxy { "Could not resolve proxy name" } else { "Could not resolve hostname" }));
     }
     let mut timed_out = false;
+    let mut tried = false;
     for addr in addrs {
+        let public = is_public(&addr.ip());
+        if only_public && !public {
+            continue;
+        }
+        tried = true;
         let mut limit = if connect_ms > 0 { Some(Duration::from_millis(u64::from(connect_ms))) } else { None };
         if let Some(rem) = clock.wait()?.filter(|_| clock.deadline.is_some()) {
             limit = Some(limit.map_or(rem, |l| l.min(rem)));
@@ -582,7 +603,9 @@ fn connect(host: &str, port: u16, connect_ms: u32, clock: Clock, proxy: bool) ->
         match r {
             Ok(s) => {
                 let _ = s.set_nodelay(true);
-                return Ok(Conn::over(Wire::Plain(s)));
+                let mut c = Conn::over(Wire::Plain(s));
+                c.public = public;
+                return Ok(c);
             }
             Err(e) => {
                 if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) {
@@ -591,13 +614,16 @@ fn connect(host: &str, port: u16, connect_ms: u32, clock: Clock, proxy: bool) ->
             }
         }
     }
+    if !tried {
+        return Err(curl(NOT_PUBLIC));
+    }
     Err(curl(if timed_out { "Timeout was reached" } else { "Could not connect to server" }))
 }
 
-/// A kept connection to this server; `old`: one that speaks HTTP/1.1.
-fn take_idle(host: &str, port: u16, trust: &Option<Trust>, old: bool) -> Option<Conn> {
+/// A kept connection to this server; `old`: one that speaks HTTP/1.1; `only_public`: one whose peer is public.
+fn take_idle(host: &str, port: u16, trust: &Option<Trust>, old: bool, only_public: bool) -> Option<Conn> {
     let mut p = lock(&POOL);
-    let i = p.iter().rposition(|c| c.port == port && c.trust == *trust && !(old && c.conn.h2.is_some()) && c.host.eq_ignore_ascii_case(host))?;
+    let i = p.iter().rposition(|c| c.port == port && c.trust == *trust && !(old && c.conn.h2.is_some()) && (c.conn.public || !only_public) && c.host.eq_ignore_ascii_case(host))?;
     Some(p.remove(i).conn)
 }
 
@@ -1072,7 +1098,15 @@ pub fn perform(call: &Call, sink: &mut dyn FnMut(&[u8]) -> bool) -> Result<i64, 
         lock(&HEADERS).clear();
     }
     let method0 = method_name(call.method).ok_or(Fail::Method)?;
-    let opts = parse_opts(call.opts);
+    let mut opts = parse_opts(call.opts);
+    if let Some(why) = opts.bad {
+        return Err(curl(why));
+    }
+    // a proxy resolves the name itself, so the address it reaches cannot be judged here
+    if opts.reach.asked() && opts.proxy.is_some() {
+        return Err(curl("public addresses only: not through a proxy"));
+    }
+    let mut reach = std::mem::take(&mut opts.reach);
     let clock = Clock {
         deadline: if call.request_ms > 0 && !call.download {
             Instant::now().checked_add(Duration::from_millis(u64::from(call.request_ms)))
@@ -1089,7 +1123,7 @@ pub fn perform(call: &Call, sink: &mut dyn FnMut(&[u8]) -> bool) -> Result<i64, 
     let custom = custom_lines(call.headers, call.ct);
     let mut connects: u64 = 0;
     let mut version = 1;
-    let r = run(call, method0, &opts, clock, &custom, &mut jar, &mut connects, &mut version, capture, sink);
+    let r = run(call, method0, &opts, &mut reach, clock, &custom, &mut jar, &mut connects, &mut version, capture, sink);
     if let (Some(j), Some(path)) = (&jar, &opts.cookiejar) {
         let _ = j.save(path);
     }
@@ -1109,6 +1143,7 @@ fn run(
     call: &Call,
     method0: &'static str,
     opts: &Options,
+    reach: &mut Reach,
     clock: Clock,
     custom: &[Vec<u8>],
     jar: &mut Option<Jar>,
@@ -1130,6 +1165,7 @@ fn run(
     let mut first_host: Option<String> = None;
     loop {
         let t = parse_target(&url)?;
+        let only_public = reach.next(&t.host, t.port);
         let same_host = first_host.as_ref().is_none_or(|h| h.eq_ignore_ascii_case(&t.host));
         if first_host.is_none() {
             first_host = Some(t.host.clone());
@@ -1152,17 +1188,19 @@ fn run(
             attempt += 1;
             // a connection tunnelled through a proxy is never kept: it is bound to its target
             let tunnelled = via_proxy && t.secure;
-            let idle = if attempt == 1 && !tunnelled { take_idle(&conn_host, conn_port, &trust, old) } else { None };
+            let idle = if attempt == 1 && !tunnelled { take_idle(&conn_host, conn_port, &trust, old, only_public) } else { None };
             let (mut conn, reused) = match idle {
                 Some(c) => (c, true),
                 None => {
-                    let mut c = connect(&conn_host, conn_port, call.connect_ms, clock, via_proxy)?;
+                    let mut c = connect(&conn_host, conn_port, call.connect_ms, clock, via_proxy, only_public)?;
+                    let public = c.public;
                     *connects += 1;
                     if t.secure {
                         if tunnelled {
                             tunnel(&mut c, &t, opts, clock, capture)?;
                         }
                         c = tls_open(c, &t, opts, old, call.connect_ms, clock)?;
+                        c.public = public;
                     }
                     (c, false)
                 }
@@ -1431,6 +1469,60 @@ mod tests {
 
     /// The captured headers and the counts belong to the process: the tests that make requests take turns.
     static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// A server on 127.0.0.1 that answers every request with a redirect to `to`.
+    fn redirector(to: String) -> u16 {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for mut c in l.incoming().flatten() {
+                let _ = c.read(&mut [0u8; 4096]);
+                let _ = c.write_all(format!("HTTP/1.1 302 Found\r\nLocation: {to}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes());
+            }
+        });
+        port
+    }
+
+    fn ask(url: &str, opts: &str) -> String {
+        let r = run(&Call { opts: opts.as_bytes(), ..call(0, url.as_bytes(), b"", 5000) });
+        match r.0 {
+            Ok(s) => format!("{s} {}", String::from_utf8_lossy(&r.1)),
+            Err(Fail::Curl(w)) => w,
+            Err(e) => format!("{e:?}"),
+        }
+    }
+
+    #[test]
+    fn a_request_for_public_addresses_stays_out_of_this_machine() {
+        let _turn = TURN.lock().unwrap_or_else(|p| p.into_inner());
+        let (a, b) = (server(), server());
+        let no = super::NOT_PUBLIC;
+        assert_eq!(ask(&format!("http://127.0.0.1:{a}/keep"), ""), "200 kept", "the server answers");
+        // the connection just kept is private: it is not taken
+        for host in ["127.0.0.1", "localhost", "[::ffff:127.0.0.1]", "0.0.0.0"] {
+            assert_eq!(ask(&format!("http://{host}:{a}/keep"), "public=1"), no, "{host}");
+        }
+        // other spellings of 127.0.0.1: some resolvers read them and some do not, and neither way is a connection made
+        for host in ["2130706433", "0x7f.1", "127.1", "0177.0.0.1"] {
+            let r = ask(&format!("http://{host}:{a}/keep"), "public=1");
+            assert!(r == no || r == "Could not resolve hostname", "{host}: {r}");
+        }
+        // the one place, its own redirect, another port, and a redirect to another port
+        let home = format!("public=1\npublicexcept=127.0.0.1:{a}");
+        assert_eq!(ask(&format!("http://127.0.0.1:{a}/keep"), &home), "200 kept");
+        assert_eq!(ask(&format!("http://127.0.0.1:{a}/hop"), &home), "200 kept");
+        assert_eq!(ask(&format!("http://127.0.0.1:{b}/keep"), &home), no);
+        let c = redirector(format!("http://127.0.0.1:{a}/keep"));
+        let away = format!("http://127.0.0.1:{c}/");
+        assert_eq!(ask(&away, ""), "200 kept", "the redirect works");
+        assert_eq!(ask(&away, &format!("public=1\npublicexcept=127.0.0.1:{c}")), no, "sent to another port");
+        // fail closed
+        assert_eq!(ask(&format!("http://127.0.0.1:{a}/keep"), "public=1\npublic=0"), no);
+        for bad in ["public=yes", "public=", "publicexcept=127.0.0.1:80", "public=1\npublicexcept=127.0.0.1", "public=1\npublicexcept=a:1\npublicexcept=b:2"] {
+            assert!(ask(&format!("http://127.0.0.1:{a}/keep"), bad).starts_with("the option public"), "{bad}");
+        }
+        assert_eq!(ask(&format!("http://127.0.0.1:{a}/keep"), "public=1\nproxy=127.0.0.1:1"), "public addresses only: not through a proxy");
+    }
 
     fn call<'a>(method: i32, url: &'a [u8], body: &'a [u8], request_ms: u32) -> Call<'a> {
         Call { method, url, ct: b"", body, headers: b"", connect_ms: 2000, request_ms, opts: b"", most: MOST, download: false }

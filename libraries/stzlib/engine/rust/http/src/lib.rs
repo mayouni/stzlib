@@ -7,6 +7,7 @@
 //! generated from `seam.decl` by stz_bridgegen; the parallel GET, which takes one to five arguments, is written by hand
 //! (native.rs).
 
+mod address;
 mod broker;
 mod client;
 mod cookies;
