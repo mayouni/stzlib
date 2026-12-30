@@ -233,3 +233,6 @@ the end", so the Principal saw them late. Timed with the volume at zero, the lin
 the beeps do, on the Rust and on the Zig alike (0.44, 0.90, 1.41 s against 0.59, 1.05, 1.55 s). The port changed nothing there.
 The delay arises after the program, on the way to the screen; the app's terminal panel is suspected and not proven.
 **P4 is therefore not confirmed by a person.**
+
+**P4 confirmed, the same day**: in an ordinary PowerShell window the Principal saw each line "With the beeps". The lateness was
+seen only in the desktop app's terminal panel. Every question of wave 5 for a person is now answered, and each answer is right.

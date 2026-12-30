@@ -58,3 +58,6 @@ P4 measured again with the volume at zero: when each line arrived at the end of 
   Rust again 0.44   0.90   1.41
 The beeps start half a second apart. The lines leave the program on time on both libraries. Where the delay between the
 program and the screen arises was not measured; the lines were shown in the desktop app's terminal panel.
+
+== P4 once more, the Rust libraries, in an ordinary PowerShell window, each line shown as a large banner
+P4 lines:  "With the beeps" -- confirmed
