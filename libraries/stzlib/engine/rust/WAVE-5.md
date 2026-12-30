@@ -189,3 +189,20 @@ the shared folder yet.
 **What is left before the switch:** with a person at the machine, window_guard, a11y_guard with Narrator on, scenes 4 to 7 of
 audiodev_guard, and the 25 programs that play, speak, record or open a window; then the staging, the guards there, and the
 copy. None of these was run at night without a word.
+
+## stz_http refuses private addresses: reviewed (2026-12-30)
+
+The security desk's change (stzlib 7c03267f4, RADAR-AGENTDOOR-01 (d)) was read and built by this desk from 493376cca:
+
+| library | SHA-256 |
+|---|---|
+| stz_http | f81acaff8e90685192c27e21067083d5f808deaa0972af9233411b23b20c50bb |
+
+- One function makes every connection of the client, and it judges the address it connects to; a kept connection is judged
+  too, and a setting that cannot be read fails the request.
+- **The ranges were compared with IANA's two special-purpose registries, read the same day.** Every range they mark as not
+  globally reachable is refused, in IPv4 and in IPv6. A few small ones they mark reachable are refused too (192.0.0.9,
+  192.0.0.10, and parts of 2001::/23): services no web page lives on.
+- http_guard 283 of 283, http_h2 107 of 107, 28 unit tests, public_address_narrated 65 of 65.
+- **Outside this change:** stzWebSocket.Connect asks none of the checks stzHttpClient asks (the shut door, a found
+  credential, a private address). Reported to the security desk.
