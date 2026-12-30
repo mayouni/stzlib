@@ -190,3 +190,10 @@ pxLabel	A label, as text.
 pxVal	A value.
 pxId	An identifier.
 pxOtherNumber	The other number, to compare with or to combine with.
+pxOf	The item to look for.
+pxWith	What to put in place, or to add.
+pxAnd	The second of the two.
+pxThan	The other list, to compare the size with.
+pxAs	The other list, to compare the content with.
+pxWhere	The condition, as text, in the library's condition syntax.
+pxPosition	The position; 1 is the first.

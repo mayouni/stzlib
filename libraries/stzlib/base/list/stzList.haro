@@ -9837,13 +9837,14 @@ class stzList from stzObject
 
 	# Registers a named walker over the list.
 	#
-	#   xP1        the name of the walker
-	#   xP2        where it starts
-	#   xP3        where it stops
-	#   xP4        its step
+	#   pxNamed        the name of the walker
+	#   pxStartingAt   the position it starts at; 1 when not given
+	#   pxEndingAt     the position it stops at; the last when not given
+	#   pxNStep        how many positions it moves at a time; 1 when not given
+	#   pxNEqualMoves  how many equal moves from start to end, in place of a step
 	#   returns    nothing; the walker is stored
 	#   see        Walk
-	#@ aka  -- AddWalker: register a NAMED walker over this list. The 4 args may be -- given positionally (name, start, end, step) OR as named pairs / -- function-style helpers in any order: -- AddWalker(:Named=:W, :StartingAt=1, :EndingAt=10, :NStep=2) -- AddWalker(Named(:W), StartingAt(1), EndingAt(10), NStepsATime(2)) -- AddWalker(:W, 6, 10, [:NStepsATime, 3]) -- AddWalker(Named(:W), StartingAt(1), EndingA
+	#@ aka  AddWalker(Named: "w", StartingAt: 1, EndingAt: 10, NStep: 2), or by place, AddWalker("w", 1, 10, 2). The older pairs, [ :NStepsATime, 2 ] and the like, are read in any order.
 	def AddWalker(pxNamed, pxStartingAt = "", pxEndingAt = "", pxNStep = "", pxNEqualMoves = "")
 		xAwName = ""
 		xAwStart = ""
@@ -10227,8 +10228,8 @@ class stzList from stzObject
 
 	# Moves the item at one position to another position, in place.
 	#
-	#   _n1_       the position to take the item from
-	#   _n2_       the position to put it at
+	#   pxFrom         the position to take the item from
+	#   pxTo           the position to put it at
 	#   returns    nothing; the list changes
 	#   see        SwapItems
 	#@ aka  Move / Swap accept the named-param spellings Move(From: a, To: b), Swap(a, And: b), and the value form Swap(item1, And: item2).
@@ -10248,8 +10249,8 @@ class stzList from stzObject
 	end
 	# Exchanges the items at the two given positions, in place.
 	#
-	#   _n1_       the first position
-	#   _n2_       the second position
+	#   xN1            the first position, or the first item
+	#   pxAnd          the second position, or the second item
 	#   returns    nothing; the list changes
 	#   example    o1.Swap(1, 3)
 	#              ? @@( o1.Content() )
@@ -10459,7 +10460,8 @@ class stzList from stzObject
 	end
 	# Returns the sections that lie outside the given sections, as [ start, end ] pairs.
 	#
-	#   returns    a list of [ start, end ] pairs
+	#   pxOf           the sections, as [ start, end ] pairs
+	#   returns        a list of [ start, end ] pairs
 	#   see        AntiSections
 	#@ aka  The [start, end] sections OUTSIDE the given sections.
 	def FindAntiSections(pxOf)
@@ -10497,7 +10499,8 @@ class stzList from stzObject
 	end
 	# Returns the items that lie outside the given sections.
 	#
-	#   returns    a list of lists, one per stretch between the sections
+	#   pxOf           the sections, as [ start, end ] pairs
+	#   returns        a list of lists, one per stretch between the sections
 	#   see        FindAntiSections, Sections
 	#@ aka  The items lying outside the given sections.
 	def AntiSections(pxOf)
