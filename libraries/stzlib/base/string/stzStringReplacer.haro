@@ -1062,6 +1062,8 @@ class stzStringReplacer from stzObject
 		end
 		# Substitutes every match of a regular expression by a replacement text, in place.
 		#
+		#   ptPattern      the regular expression, as text
+		#   pxReplacement  the text to put in place of each match
 		#   returns    nothing; the text changes
 		#   note       same effect as ReplaceAllRegex, under a shorter name
 		#   see        ReplaceAllRegex, AllRegexReplaced

@@ -15969,6 +15969,7 @@ class stzList from stzObject
 	end
 	# TRUE if the two lists are equal when letter case and tiny numeric differences are ignored.
 	#
+	#   pxTo       the list to compare with
 	#   returns    TRUE or FALSE
 	#   see        IsEqualTo
 	#@ aka  -- IsQuietEqualTo: approximate equality. Exact-equal (engine-backed -- IsEqualTo) OR the length-difference ratio is below the tunable -- QuietEqualityRatio (default 0.09; SetQuietEqualityRatio to change). -- No element loop here -- the content compare is the engine's job.
