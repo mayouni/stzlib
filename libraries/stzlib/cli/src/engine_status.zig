@@ -228,7 +228,7 @@ pub const domains = [_]Domain{
     .{
         .name = "json",
         .engine_module = "engine/src/json.zig",
-        .ring_class = "base/file/stzJson.ring",
+        .ring_class = "base/file/stzJson.haro",
         .bridge = "engine/src/ring_bridge_json.zig",
         .engine_fns = 12,
         .ring_methods_bridged = 10,
@@ -434,7 +434,7 @@ pub const milestones = [_]Milestone{
         .track = "depcleanup",
         .title = "Replace html.ring (lexbor) with Zig HTML5 Parser",
         .status = .done,
-        .summary = "CLOSED 2026-06-13 (sessions 56-57). Slice 1: html_dom.zig (~450 LOC) ships tokenizer + flat element index with 14 Zig unit tests. Bridge exposes 14 functions (Parse/Free/Count/CountByTag/TextOfTag/AttrOfTag/AllText/TagOf + FindById/CountByClass/FindByClass/ChildrenCount/ChildAt/ParentOf). Slice 2: stzHtml.ring rewritten to use engine -- `load \"html.ring\"` REMOVED. Supports tag/#id/.class selectors via Find(), Node API with Tag/Text/Attr/Id/Klass/HasKlass. Tests 52+53 narrated_html: 36 assertions, all green. NOT YET (slice 3, only if needed): CSS combinator selectors, DOM mutation, stzHtmlBuilder. Current surface covers typical scrape-data-from-HTML use case.",
+        .summary = "CLOSED 2026-06-13 (sessions 56-57). Slice 1: html_dom.zig (~450 LOC) ships tokenizer + flat element index with 14 Zig unit tests. Bridge exposes 14 functions (Parse/Free/Count/CountByTag/TextOfTag/AttrOfTag/AllText/TagOf + FindById/CountByClass/FindByClass/ChildrenCount/ChildAt/ParentOf). Slice 2: stzHtml.haro rewritten to use engine -- `load \"html.ring\"` REMOVED. Supports tag/#id/.class selectors via Find(), Node API with Tag/Text/Attr/Id/Klass/HasKlass. Tests 52+53 narrated_html: 36 assertions, all green. NOT YET (slice 3, only if needed): CSS combinator selectors, DOM mutation, stzHtmlBuilder. Current surface covers typical scrape-data-from-HTML use case.",
     },
     .{
         .id = "M-DEP3",

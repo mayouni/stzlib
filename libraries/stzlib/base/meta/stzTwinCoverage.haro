@@ -217,7 +217,7 @@ func _StzTwinTextCarries(ptText, ptName, ptContent)
 end
 # the nodes of the accessibility JSON as Ring lists, [] when the JSON does not parse
 func _StzTwinA11yNodes(ptJson)
-	if not StzJsonIsValid(ptJson)
+	if not StzIsTrue(StzJsonIsValid(ptJson))
 		return []
 	end
 	xA = StzEngineJsonParseToList(ptJson)

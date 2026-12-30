@@ -135,7 +135,7 @@ The three slices share the `:document` parcel type; D1's golden pages can be **g
 
 **How it ran**: the venv is outside the tree (`D:\GitHub\_wt_dl\docling-venv`, plus `onnxruntime` for RapidOCR), and the models were fetched beforehand with `curl -C -` and checked against the hub's SHA-256 (layout 171,658,996 B `00333a43...`, TableFormer accurate 212,758,388 B `2a7d6c92...`), because the Hugging Face client stalled on this network. Run with `--artifacts <models dir>` and `HF_HUB_OFFLINE=1`.
 
-**The floor now exists (2026-10-22): Softanza's native reader**, `engine/src/pdf.zig` in `stz_file.dll`, Zig standard library only, with its Ring face `base/file/stzPdf.ring`. It reads the text layer: objects (a broken xref does not matter), object streams, five filters, ToUnicode and simple encodings, the text and path operators; then lays the glyphs out (rows, right-to-left lines in logical order, tables from ruling lines, an XY cut for columns) and types each block. Guard `pdf_reader_narrated.ring`, 42 assertions.
+**The floor now exists (2026-10-22): Softanza's native reader**, `engine/src/pdf.zig` in `stz_file.dll`, Zig standard library only, with its Ring face `base/file/stzPdf.haro`. It reads the text layer: objects (a broken xref does not matter), object streams, five filters, ToUnicode and simple encodings, the text and path operators; then lays the glyphs out (rows, right-to-left lines in logical order, tables from ruling lines, an XY cut for columns) and types each block. Guard `pdf_reader_narrated.ring`, 42 assertions.
 
 **Measured on golden_v2**, 12 harder PDFs written by a second independent agent that saw neither reader nor golden_v1 (borderless table, three columns, a sidebar, a table across two pages, Hebrew, a scientific page, a form, bold-only headings, a) b) lists, German with a soft hyphen, landscape, code with tabs). Both readers write the same prediction format and are scored by the same function, `_doc_score.py`:
 
@@ -213,7 +213,7 @@ The native reader keeps a wide lead on text and headings on unseen documents, dr
 
 **The letterhead decision as a measured faculty, and round 7 on golden_v8 -- now under Ring++.** Ring is retired (the author, 2026-10-23): the reader and its guards run on Ring++ (`rnxc`), against the Rule-A-migrated library, with every engine DLL built for Ring++'s native interface (`rpp_init`) from this tree's sources by Ring++'s own `bench/engine_copy.py`. The PDF guard passes 111 of 111 under Ring++, and the letterhead floor scores the same under Ring++ as under Ring (128 of 167).
 
-The **:letterhead faculty** (`base/file/stzPdfLetterhead.ring`) decides, for each block of page 1's top band, letterhead or content. Its floor is the reader's own rule; each installed generative model reads its probability for the two answers; the registry takes a model only if it measures strictly better than the floor. Golden set: the 167 top-band blocks of golden_v7 (fixed before any rule or model was tuned to it), labelled from that set's own furniture lists: 55 letterhead, 112 content.
+The **:letterhead faculty** (`base/file/stzPdfLetterhead.haro`) decides, for each block of page 1's top band, letterhead or content. Its floor is the reader's own rule; each installed generative model reads its probability for the two answers; the registry takes a model only if it measures strictly better than the floor. Golden set: the 167 top-band blocks of golden_v7 (fixed before any rule or model was tuned to it), labelled from that set's own furniture lists: 55 letterhead, 112 content.
 
 | letterhead, 167 blocks of golden_v7 | score | chosen |
 |---|---|---|
@@ -748,7 +748,7 @@ Written when the grind that ran from round 20 to round 34 stopped, so that whoev
 
 ### 8.1 What it is
 
-`engine/src/pdf.zig`, reached through `StzPdfQ` (`base/file/stzPdf.ring`): a PDF reader in Zig, in the engine, no model, no OCR, no network. It returns blocks in reading order -- headings with levels, paragraphs, list items with levels, tables as rows of cells (merged cells repeated), code, captions, page furniture (headers, footers, letterheads) -- for text-based PDFs. It runs a 24-document set in 0.06 to 0.11 s; Docling 2.141 takes 85 to 215 s for the same, on this machine, in the same session.
+`engine/src/pdf.zig`, reached through `StzPdfQ` (`base/file/stzPdf.haro`): a PDF reader in Zig, in the engine, no model, no OCR, no network. It returns blocks in reading order -- headings with levels, paragraphs, list items with levels, tables as rows of cells (merged cells repeated), code, captions, page furniture (headers, footers, letterheads) -- for text-based PDFs. It runs a 24-document set in 0.06 to 0.11 s; Docling 2.141 takes 85 to 215 s for the same, on this machine, in the same session.
 
 ### 8.2 What it reads, by mechanism (so a failure can be traced to a rule)
 

@@ -5651,6 +5651,10 @@ end
 #              A float of 10^15 or more, an infinity or a NaN comes back unchanged
 #   see        StzNumbersAreEqual
 func StzPlainNumber(pxN)
+	if Type(pxN) = "DECIMAL"
+		if pxN = Floor(pxN)  return Integer(pxN)  end
+		return pxN
+	end
 	if Type(pxN) != "NUMBER"
 		return pxN
 	end

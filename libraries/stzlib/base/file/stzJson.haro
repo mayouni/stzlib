@@ -6,92 +6,108 @@
 
 load "stzJsonFuncs.ring"
 
-func StzJsonQ(p)
-	return new stzJson(p)
-
-func StzJsonIsValid(cJson)
-	_pH_ = StzEngineJsonParse(cJson)
-	if _pH_ = ""
+func StzJsonQ(xP)
+	return new stzJson(xP)
+end
+func StzJsonIsValid(tJson)
+	xH = StzEngineJsonParse(tJson)
+	if StzIsNullValue(xH)
 		return 0
-	ok
-	_nValid_ = StzEngineJsonIsValid(_pH_)
-	StzEngineJsonFree(_pH_)
-	return _nValid_ = 1
-
-func StzJsonPretty(cJson)
-	_pH_ = StzEngineJsonParse(cJson)
-	if _pH_ = ""
+	end
+	nValid = StzEngineJsonIsValid(xH)
+	StzEngineJsonFree(xH)
+	return nValid = 1
+end
+func StzJsonPretty(tJson)
+	xH = StzEngineJsonParse(tJson)
+	if StzIsNullValue(xH)
 		return ""
-	ok
-	_cResult_ = StzEngineJsonToStringPretty(_pH_)
-	StzEngineJsonFree(_pH_)
-	return _cResult_
-
-func StzJsonCompact(cJson)
-	_pH_ = StzEngineJsonParse(cJson)
-	if _pH_ = ""
+	end
+	tResult = StzEngineJsonToStringPretty(xH)
+	StzEngineJsonFree(xH)
+	return tResult
+end
+func StzJsonCompact(tJson)
+	xH = StzEngineJsonParse(tJson)
+	if StzIsNullValue(xH)
 		return ""
-	ok
-	_cResult_ = StzEngineJsonToString(_pH_)
-	StzEngineJsonFree(_pH_)
-	return _cResult_
-
-func StzJsonGet(cJson, cKey)
-	_pH_ = StzEngineJsonParse(cJson)
-	if _pH_ = ""
+	end
+	tResult = StzEngineJsonToString(xH)
+	StzEngineJsonFree(xH)
+	return tResult
+end
+func StzJsonGet(tJson, tKey)
+	xH = StzEngineJsonParse(tJson)
+	if StzIsNullValue(xH)
 		return ""
-	ok
-	_cResult_ = StzEngineJsonGetString(_pH_, cKey)
-	StzEngineJsonFree(_pH_)
-	return _cResult_
-
-func StzJsonGetInt(cJson, cKey)
-	_pH_ = StzEngineJsonParse(cJson)
-	if _pH_ = ""
+	end
+	tResult = StzEngineJsonGetString(xH, tKey)
+	StzEngineJsonFree(xH)
+	return tResult
+end
+func StzJsonGetInt(tJson, tKey)
+	xH = StzEngineJsonParse(tJson)
+	if StzIsNullValue(xH)
 		return 0
-	ok
-	_nResult_ = StzEngineJsonGetInt(_pH_, cKey)
-	StzEngineJsonFree(_pH_)
-	return _nResult_
-
-func StzJsonHasKey(cJson, cKey)
-	_pH_ = StzEngineJsonParse(cJson)
-	if _pH_ = ""
+	end
+	nResult = StzEngineJsonGetInt(xH, tKey)
+	StzEngineJsonFree(xH)
+	return nResult
+end
+func StzJsonHasKey(tJson, tKey)
+	xH = StzEngineJsonParse(tJson)
+	if StzIsNullValue(xH)
 		return 0
-	ok
-	_nResult_ = StzEngineJsonHasKey(_pH_, cKey)
-	StzEngineJsonFree(_pH_)
-	return _nResult_ = 1
-
-func StzJsonKeys(cJson)
-	_pH_ = StzEngineJsonParse(cJson)
-	if _pH_ = ""
+	end
+	nResult = StzEngineJsonHasKey(xH, tKey)
+	StzEngineJsonFree(xH)
+	return nResult = 1
+end
+func StzJsonKeys(tJson)
+	xH = StzEngineJsonParse(tJson)
+	if StzIsNullValue(xH)
 		return []
-	ok
-	_cKeys_ = StzEngineJsonKeys(_pH_)
-	StzEngineJsonFree(_pH_)
-	if StzLen(_cKeys_) = 0
+	end
+	tKeys = StzEngineJsonKeys(xH)
+	StzEngineJsonFree(xH)
+	if StzLen(tKeys) = 0
 		return []
-	ok
-	return ring_split(_cKeys_, char(10))
-
-func StzJsonSize(cJson)
-	_pH_ = StzEngineJsonParse(cJson)
-	if _pH_ = ""
+	end
+	return ring_split(tKeys, Char(10))
+end
+func StzJsonSize(tJson)
+	xH = StzEngineJsonParse(tJson)
+	if StzIsNullValue(xH)
 		return 0
-	ok
-	_nResult_ = StzEngineJsonSize(_pH_)
-	StzEngineJsonFree(_pH_)
-	return _nResult_
-
-func StzJsonIsArray(cJson)
-	_pH_ = StzEngineJsonParse(cJson)
-	if _pH_ = ""
+	end
+	nResult = StzEngineJsonSize(xH)
+	StzEngineJsonFree(xH)
+	return nResult
+end
+func StzJsonIsArray(tJson)
+	xH = StzEngineJsonParse(tJson)
+	if StzIsNullValue(xH)
 		return 0
-	ok
-	_nResult_ = StzEngineJsonIsArray(_pH_)
-	StzEngineJsonFree(_pH_)
-	return _nResult_ = 1
+	end
+	nResult = StzEngineJsonIsArray(xH)
+	StzEngineJsonFree(xH)
+	return nResult = 1
+end
+# True when two values read from JSON are the same: both numbers and equal, both texts and equal, or two lists holding
+# the same values. A text is never a number here: "5" and 5 are two values in JSON.
+func _StzJsonSameValue(pxA, pxB)
+	if IsNumber(pxA) and IsNumber(pxB) return StzNumbersAreEqual(pxA, pxB) end
+	if IsString(pxA) and IsString(pxB) return pxA = pxB end
+	if IsList(pxA) and IsList(pxB)
+		if Len(pxA) != Len(pxB) return false end
+		for i = 1 to Len(pxA)
+			if not _StzJsonSameValue(pxA[i], pxB[i]) return false end
+		end
+		return true
+	end
+	if Type(pxA) = "BOOLEAN" and Type(pxB) = "BOOLEAN" return StzNumbersAreEqual(pxA, pxB) end
+	return false
+end
 
 # Holds a JSON document as a Ring list, as an object of keys or an array of items, and records its mistakes instead of raising them.
 #
@@ -106,391 +122,394 @@ func StzJsonIsArray(cJson)
 #              ? o1.ToString()
 #              #--> {"name":"John","age":30}
 #   see        stzHashList
-Class stzJson from stzObject
+class stzJson from stzObject
 
-	@aData = []
-	@bIsArray = 0
+	@xData = []
+	@bIsArray = false
 	@tLastError = ""
 
 # Builds the object from a JSON text or from a Ring list; an empty or invalid text leaves it empty and records an error.
 #
-#   p          a JSON text, or a Ring list (a list of [ key, value ] pairs gives an object, any
+#   xP         a JSON text, or a Ring list (a list of [ key, value ] pairs gives an object, any
 #              other list gives an array)
 #   returns    nothing; the object is built
 #   note       a text that is not valid JSON never raises: read LastError; an argument that is
 #              neither text nor list builds an empty object with no error
 #   see        FromString, FromList, LastError
-def init(p)
+def init(xP)
 
-    if isString(p)
-        p = _TrimJson(p)
-        if StzLen(p) = 0
+    if IsString(xP)
+        xP = _TrimJson(xP)
+        if StzLen(xP) = 0
             @tLastError = "Empty JSON string"
             return
-        ok
-        if NOT _IsValidJsonStructure(p)
+        end
+        if not StzIsTrue(_IsValidJsonStructure(xP))
             @tLastError = "Invalid JSON string"
             return
-        ok
-        @aData = JsonToList(p)
-        @bIsArray = (StzLeft(p, 1) = "[")
+        end
+        @xData = JsonToList(xP)
+        @bIsArray = (StzLeft(xP, 1) = "[")
 
-    but isList(p)
-        @aData = p
-        @bIsArray = NOT IsHashList(p)
+    elseif IsList(xP)
+        @xData = xP
+        @bIsArray = not StzIsTrue(IsHashList(xP))
 
-    ok
-
+    end
+end
 	# TRUE if the JSON held is an array, FALSE if it is an object.
 	#
 	#   note       a list given to the constructor counts as an array unless it is a list of [ key,
 	#              value ] pairs
 	#   see        IsEmpty, Keys
 	#@ aka  Core Properties
-	def IsArray()
+	def IsArray
 		return @bIsArray
-
+	end
 	# TRUE if the object holds no key and no item, as after Clear or after a text that failed to parse.
 	#
 	#   note       an empty object and an empty array are both empty
 	#   see        IsNull, Size
-	def IsEmpty()
-		return len(@aData) = 0
-
+	def IsEmpty
+		return Len(@xData) = 0
+	end
 	# TRUE if the object is empty and an error has been recorded, as after a text that is not valid JSON.
 	#
 	#   note       an empty object built from a valid text is not null
 	#   see        IsEmpty, HasError
-	def IsNull()
-		return len(@aData) = 0 and @tLastError != ""
-
+	def IsNull
+		return Len(@xData) = 0 and @tLastError != ""
+	end
 	# Returns how many keys the object holds, or how many items the array holds.
 	#
 	#   returns    a number
 	#   note       Count gives the same answer
 	#   see        IsEmpty
-	def Size()
-		return len(@aData)
-
-		def Count()
-			return This.Size()
-
+	def Size
+		return Len(@xData)
+	end
+		def Count
+			return this.Size()
+		end
 	# Returns the content as indented JSON text, one key or item per line.
 	#
 	#   returns    a text
 	#   note       an empty object writes as {} and an empty array as []
 	#   see        ToString, Show
-	def ToStringXT()
+	def ToStringXT
 		# ListToJsonXT accepts lists of pairs only, so an array is written
 		# by the array writer directly; an empty object is {}, not []
 		if @bIsArray
-			return _ListToJsonArrayXT(@aData, 0)
-		but ring_len(@aData) = 0
+			return _ListToJsonArrayXT(@xData, 0)
+		elseif ring_len(@xData) = 0
 			return "{}"
 		else
-			return ListToJsonXT(@aData)
-		ok
-
+			return ListToJsonXT(@xData)
+		end
+	end
 	# Returns the content as JSON text on one line, without spaces after the colons and commas.
 	#
 	#   returns    a text
 	#   note       an empty object writes as {} and an empty array as []; true and false held as 1
 	#              and 0 come out as numbers; ToStringXT gives the indented form
 	#   see        ToList, Print, Show
-	def ToString()
+	def ToString
 		# ListToJson accepts lists of pairs only, so an array is written
 		# by the array writer directly; an empty object is {}, not []
 		if @bIsArray
-			return _ListToJsonArray(@aData)
-		but ring_len(@aData) = 0
+			return _ListToJsonArray(@xData)
+		elseif ring_len(@xData) = 0
 			return "{}"
 		else
-			return ListToJson(@aData)
-		ok
-
+			return ListToJson(@xData)
+		end
+	end
 	# TRUE if the object has the key; on an array it answers FALSE and records an error.
 	#
-	#   cKey       the key to look for, as text
+	#   xKey       the key to look for, as text
 	#   note       the answer is FALSE and LastError reads "Cannot check key on array" when the JSON
 	#              is an array
 	#   see        Keys, Value
 	#@ aka  Object Operations
-	def HasKey(cKey)
+	def HasKey(xKey)
 		if @bIsArray
 			_SetError("Cannot check key on array")
 			return 0
-		ok
-		_nLen_ = len(@aData)
-		for i = 1 to _nLen_
-			if isList(@aData[i]) and len(@aData[i]) = 2 and @aData[i][1] = cKey
+		end
+		nLen = Len(@xData)
+		for i = 1 to nLen
+			if IsList(@xData[i]) and Len(@xData[i]) = 2 and @xData[i][1] = xKey
 				return 1
-			ok
-		next
+			end
+		end
 		return 0
-
+	end
 	# Returns the keys of the object, in the order they have in the JSON text.
 	#
 	#   returns    a list of text; [ ] for an array, with an error recorded
 	#   see        HasKey, Value
-	def Keys()
+	def Keys
 		if @bIsArray
 			_SetError("Cannot get keys from array")
 			return []
-		ok
-		_acKeys_ = []
-		_nLen_ = len(@aData)
-		for i = 1 to _nLen_
-			if isList(@aData[i]) and len(@aData[i]) >= 1
-				_acKeys_ + @aData[i][1]
-			ok
-		next
-		return _acKeys_
-
+		end
+		vtKeys = []
+		nLen = Len(@xData)
+		for i = 1 to nLen
+			if IsList(@xData[i]) and Len(@xData[i]) >= 1
+				vtKeys + @xData[i][1]
+			end
+		end
+		return vtKeys
+	end
 	# Returns the value stored under the key, or an empty text when the key is absent.
 	#
-	#   cKey       the key to read, as text
+	#   xKey       the key to read, as text
 	#   returns    the value: a text, a number, or a list of [ key, value ] pairs for a nested
 	#              object
 	#   note       true and false in the JSON come back as 1 and 0; an absent key records no error;
 	#              an array answers an empty text and records an error
 	#   see        SetValue, TakeKey, HasKey
-	def Value(cKey)
+	def Value(xKey)
 		if @bIsArray
 			_SetError("Cannot get value by key from array")
 			return ""
-		ok
-		_nLen_ = len(@aData)
-		for i = 1 to _nLen_
-			if isList(@aData[i]) and len(@aData[i]) = 2 and @aData[i][1] = cKey
-				return @aData[i][2]
-			ok
-		next
+		end
+		nLen = Len(@xData)
+		for i = 1 to nLen
+			if IsList(@xData[i]) and Len(@xData[i]) = 2 and @xData[i][1] = xKey
+				return @xData[i][2]
+			end
+		end
 		return ""
-
+	end
 	# Sets the key to the value, replacing the old value or adding the key at the end; returns the object itself.
 	#
-	#   cKey       the key to set, as text
-	#   value      the value to store: a text, a number or a list
+	#   tKey       the key to set, as text
+	#   xValue     the value to store: a text, a number or a list
 	#   returns    the stzJson itself, so calls chain
 	#   note       on an array nothing changes and LastError reads "Cannot set value by key on
 	#              array"
 	#   see        Value, RemoveKey
-	def SetValue(cKey, value)
+	def SetValue(tKey, xValue)
 		if @bIsArray
 			_SetError("Cannot set value by key on array")
-			return This
-		ok
-		_nLen_ = len(@aData)
-		for i = 1 to _nLen_
-			if isList(@aData[i]) and len(@aData[i]) = 2 and @aData[i][1] = cKey
-				@aData[i][2] = value
-				return This
-			ok
-		next
-		@aData + [cKey, value]
-		return This
-
+			return this
+		end
+		nLen = Len(@xData)
+		for i = 1 to nLen
+			if IsList(@xData[i]) and Len(@xData[i]) = 2 and @xData[i][1] = tKey
+				@xData[i][2] = xValue
+				return this
+			end
+		end
+		@xData + [tKey, xValue]
+		return this
+	end
 	# Removes the key and its value from the object, in place; returns the object itself.
 	#
-	#   cKey       the key to remove, as text
+	#   tKey       the key to remove, as text
 	#   returns    the stzJson itself, so calls chain
 	#   note       an absent key changes nothing and records no error; an array records an error and
 	#              changes nothing
 	#   see        TakeKey, SetValue
-	def RemoveKey(cKey)
+	def RemoveKey(tKey)
 		if @bIsArray
 			_SetError("Cannot remove key from array")
-			return This
-		ok
-		_aNew_ = []
-		_nLen_ = len(@aData)
-		for i = 1 to _nLen_
-			if isList(@aData[i]) and len(@aData[i]) = 2 and @aData[i][1] = cKey
+			return this
+		end
+		xNew = []
+		nLen = Len(@xData)
+		for i = 1 to nLen
+			if IsList(@xData[i]) and Len(@xData[i]) = 2 and @xData[i][1] = tKey
 				loop
-			ok
-			_aNew_ + @aData[i]
-		next
-		@aData = _aNew_
-		return This
-
+			end
+			xNew + @xData[i]
+		end
+		@xData = xNew
+		return this
+	end
 	# Removes the key from the object, in place, and returns the value it held.
 	#
-	#   cKey       the key to take, as text
+	#   tKey       the key to take, as text
 	#   returns    the value that was stored; an empty text when the key is absent
 	#   note       an array answers an empty text and records an error
 	#   see        RemoveKey, Value
-	def TakeKey(cKey)
+	def TakeKey(tKey)
 		if @bIsArray
 			_SetError("Cannot take key from array")
 			return ""
-		ok
-		_result_ = ""
-		_aNew_ = []
-		_nLen_ = len(@aData)
-		for i = 1 to _nLen_
-			if isList(@aData[i]) and len(@aData[i]) = 2 and @aData[i][1] = cKey
-				_result_ = @aData[i][2]
+		end
+		xResult = ""
+		xNew = []
+		nLen = Len(@xData)
+		for i = 1 to nLen
+			if IsList(@xData[i]) and Len(@xData[i]) = 2 and @xData[i][1] = tKey
+				xResult = @xData[i][2]
 				loop
-			ok
-			_aNew_ + @aData[i]
-		next
-		@aData = _aNew_
-		return _result_
-
-	# Returns the item at position nIndex of the array, 1 being the first.
+			end
+			xNew + @xData[i]
+		end
+		@xData = xNew
+		return xResult
+	end
+	# Returns the item at position xIndex of the array, 1 being the first.
 	#
-	#   nIndex     the position of the item, from 1
-	#   returns    the item; an empty text when nIndex is outside the array, with an error recorded
+	#   xIndex     the position of the item, from 1
+	#   returns    the item; an empty text when xIndex is outside the array, with an error recorded
 	#   note       an object answers an empty text and records the error "Cannot get index from
 	#              object"
 	#   see        First, Last, TakeAt
 	#@ aka  Array Operations
-	def At(nIndex)
+	def At(xIndex)
+		xIndex = StzPlainNumber(xIndex)
 		if not @bIsArray
 			_SetError("Cannot get index from object")
 			return ""
-		ok
-		if nIndex < 1 or nIndex > len(@aData)
+		end
+		if xIndex < 1 or xIndex > Len(@xData)
 			_SetError("Index out of range")
 			return ""
-		ok
-		return @aData[nIndex]
-
+		end
+		return @xData[xIndex]
+	end
 	# Returns the first item of the array.
 	#
 	#   returns    the item; an empty text for an empty array, with an error recorded
 	#   note       an object answers an empty text and records an error
 	#   see        Last, At
-	def First()
+	def First
 		if not @bIsArray
 			_SetError("Cannot get first from object")
 			return ""
-		ok
-		if len(@aData) = 0
+		end
+		if Len(@xData) = 0
 			_SetError("Array is empty")
 			return ""
-		ok
-		return @aData[1]
-
+		end
+		return @xData[1]
+	end
 	# Returns the last item of the array.
 	#
 	#   returns    the item; an empty text for an empty array, with an error recorded
 	#   note       an object answers an empty text and records an error
 	#   see        First, At
-	def Last()
+	def Last
 		if not @bIsArray
 			_SetError("Cannot get last from object")
 			return ""
-		ok
-		if len(@aData) = 0
+		end
+		if Len(@xData) = 0
 			_SetError("Array is empty")
 			return ""
-		ok
-		return @aData[len(@aData)]
-
+		end
+		return @xData[Len(@xData)]
+	end
 	# Appends the value after the last item of the array, in place; returns the object itself.
 	#
-	#   value      the item to append
+	#   xValue     the item to append
 	#   returns    the stzJson itself, so calls chain
 	#   note       on an object nothing changes and LastError reads "Cannot add to object"
 	#   see        Prepend, Insert
-	def Add(value)
+	def Add(xValue)
 		if not @bIsArray
 			_SetError("Cannot add to object")
-			return This
-		ok
-		@aData + value
-		return This
-
+			return this
+		end
+		@xData + xValue
+		return this
+	end
 	# Puts the value before the first item of the array, in place; returns the object itself.
 	#
-	#   value      the item to put first
+	#   xValue     the item to put first
 	#   returns    the stzJson itself, so calls chain
 	#   note       on an object nothing changes and an error is recorded
 	#   see        Add, Insert
-	def Prepend(value)
+	def Prepend(xValue)
 		if not @bIsArray
 			_SetError("Cannot prepend to object")
-			return This
-		ok
+			return this
+		end
 		# Use ring_insert (1-based softanza wrapper) -- bare `insert`
 		# resolves case-insensitively to this class's own
 		# Insert(nIndex, value) method (2 params) and raises R20.
-		ring_insert(@aData, 1, value)
-		return This
-
-	# Inserts the value at position nIndex of the array, in place, pushing the later items one place on; returns the object itself.
+		ring_insert(@xData, 1, xValue)
+		return this
+	end
+	# Inserts the value at position xIndex of the array, in place, pushing the later items one place on; returns the object itself.
 	#
-	#   nIndex     the position the new item takes, from 1 to one past the last
-	#   value      the item to insert
+	#   xIndex     the position the new item takes, from 1 to one past the last
+	#   xValue     the item to insert
 	#   returns    the stzJson itself, so calls chain
 	#   note       a position outside that range changes nothing and records "Index out of range";
 	#              an object records an error
 	#   see        Add, Prepend, RemoveAt
-	def Insert(nIndex, value)
+	def Insert(xIndex, xValue)
+		xIndex = StzPlainNumber(xIndex)
 		if not @bIsArray
 			_SetError("Cannot insert into object")
-			return This
-		ok
-		if nIndex < 1 or nIndex > len(@aData) + 1
+			return this
+		end
+		if xIndex < 1 or xIndex > Len(@xData) + 1
 			_SetError("Index out of range")
-			return This
-		ok
-		ring_insert(@aData, nIndex, value)
-		return This
-
-	# Removes the item at position nIndex of the array, in place; returns the object itself.
+			return this
+		end
+		ring_insert(@xData, xIndex, xValue)
+		return this
+	end
+	# Removes the item at position xIndex of the array, in place; returns the object itself.
 	#
-	#   nIndex     the position of the item to remove, from 1
+	#   xIndex     the position of the item to remove, from 1
 	#   returns    the stzJson itself, so calls chain
 	#   note       a position outside the array changes nothing and records "Index out of range"
 	#   see        TakeAt, RemoveFirst
-	def RemoveAt(nIndex)
+	def RemoveAt(xIndex)
+		xIndex = StzPlainNumber(xIndex)
 		if not @bIsArray
 			_SetError("Cannot remove from object by index")
-			return This
-		ok
-		if nIndex < 1 or nIndex > len(@aData)
+			return this
+		end
+		if xIndex < 1 or xIndex > Len(@xData)
 			_SetError("Index out of range")
-			return This
-		ok
-		del(@aData, nIndex)
-		return This
-
+			return this
+		end
+		Del(@xData, xIndex)
+		return this
+	end
 	# Removes the first item of the array, in place; returns the object itself.
 	#
 	#   returns    the stzJson itself, so calls chain
 	#   note       an empty array records the error "Array is empty"
 	#   see        RemoveLast, RemoveAt
-	def RemoveFirst()
+	def RemoveFirst
 		if not @bIsArray
 			_SetError("Cannot remove first from object")
-			return This
-		ok
-		if len(@aData) = 0
+			return this
+		end
+		if Len(@xData) = 0
 			_SetError("Array is empty")
-			return This
-		ok
-		del(@aData, 1)
-		return This
-
+			return this
+		end
+		Del(@xData, 1)
+		return this
+	end
 	# Removes the last item of the array, in place; returns the object itself.
 	#
 	#   returns    the stzJson itself, so calls chain
 	#   note       an empty array records the error "Array is empty"
 	#   see        RemoveFirst, RemoveAt
-	def RemoveLast()
+	def RemoveLast
 		if not @bIsArray
 			_SetError("Cannot remove last from object")
-			return This
-		ok
-		if len(@aData) = 0
+			return this
+		end
+		if Len(@xData) = 0
 			_SetError("Array is empty")
-			return This
-		ok
-		del(@aData, len(@aData))
-		return This
-
+			return this
+		end
+		Del(@xData, Len(@xData))
+		return this
+	end
 	# Removes the item at position nIndex of the array, in place, and returns it.
 	#
 	#   nIndex     the position of the item to take, from 1
@@ -498,75 +517,77 @@ def init(p)
 	#   note       a position outside the array records "Index out of range"
 	#   see        RemoveAt, At
 	def TakeAt(nIndex)
+		nIndex = StzPlainNumber(nIndex)
 		if not @bIsArray
 			_SetError("Cannot take from object by index")
 			return ""
-		ok
-		if nIndex < 1 or nIndex > len(@aData)
+		end
+		if nIndex < 1 or nIndex > Len(@xData)
 			_SetError("Index out of range")
 			return ""
-		ok
-		_result_ = @aData[nIndex]
-		del(@aData, nIndex)
-		return _result_
-
+		end
+		xResult = @xData[nIndex]
+		Del(@xData, nIndex)
+		return xResult
+	end
 	# TRUE if some item of the array equals the value.
 	#
-	#   value      the item to look for
+	#   xValue     the item to look for
 	#   returns    TRUE or FALSE
-	#   note       the comparison is Ring's loose equality, so 30 and "30" match; an object answers
+	#   note       an item matches only a value of its own kind, so 30 and "30" differ; an object answers
 	#              FALSE and records an error
 	#   see        At
-	def Contains(value)
+	def Contains(xValue)
 		if not @bIsArray
 			_SetError("Cannot check contains on object")
 			return 0
-		ok
-		_nLen_ = len(@aData)
-		for i = 1 to _nLen_
-			if @aData[i] = value
+		end
+		nLen = Len(@xData)
+		for i = 1 to nLen
+			if _StzJsonSameValue(@xData[i], xValue)
 				return 1
-			ok
-		next
+			end
+		end
 		return 0
-
-	# Puts the value in place of the item at position nIndex of the array, in place; returns the object itself.
+	end
+	# Puts the value in place of the item at position xIndex of the array, in place; returns the object itself.
 	#
-	#   nIndex     the position of the item to replace, from 1
-	#   value      the new item
+	#   xIndex     the position of the item to replace, from 1
+	#   xValue     the new item
 	#   returns    the stzJson itself, so calls chain
 	#   note       a position outside the array changes nothing and records "Index out of range"
 	#   see        At, Insert
-	def Replace(nIndex, value)
+	def Replace(xIndex, xValue)
+		xIndex = StzPlainNumber(xIndex)
 		if not @bIsArray
 			_SetError("Cannot replace in object by index")
-			return This
-		ok
-		if nIndex < 1 or nIndex > len(@aData)
+			return this
+		end
+		if xIndex < 1 or xIndex > Len(@xData)
 			_SetError("Index out of range")
-			return This
-		ok
-		@aData[nIndex] = value
-		return This
-
+			return this
+		end
+		@xData[xIndex] = xValue
+		return this
+	end
 	# Returns the content as a Ring list: [ key, value ] pairs for an object, the items for an array.
 	#
 	#   returns    a list
 	#   note       it is the held list itself, so it reads what the other methods changed
 	#   see        ToString
 	#@ aka  Conversion Methods
-	def ToList()
-		return @aData
-
+	def ToList
+		return @xData
+	end
 	# Returns a new stzJson built from the text of this one, so changing the copy leaves the original alone.
 	#
 	#   returns    a stzJson
 	#   note       the recorded error is not copied
 	#   see        FromString
-	def Copy()
-		_oCopy_ = new stzJson(This.ToString())
-		return _oCopy_
-
+	def Copy
+		oCopy = new stzJson(this.ToString())
+		return oCopy
+	end
 	# Removes every key or item, in place; returns the object itself.
 	#
 	#   returns    the stzJson itself, so calls chain
@@ -574,17 +595,17 @@ def init(p)
 	#              recorded error is kept
 	#   see        RemoveKey, IsEmpty
 	#@ aka  Utility Methods
-	def Clear()
-		@aData = []
-		return This
-
+	def Clear
+		@xData = []
+		return this
+	end
 	# TRUE if no error has been recorded since the object was built or since the last ClearError.
 	#
 	#   note       misusing a method, for example At on an object, makes it FALSE
 	#   see        HasError, LastError, ClearError
-	def IsValid()
+	def IsValid
 		return @tLastError = ""
-
+	end
 	# Returns the message of the last error recorded, or an empty text when there is none.
 	#
 	#   returns    a text
@@ -592,76 +613,78 @@ def init(p)
 	#              the object unchanged
 	#   see        HasError, ClearError
 	#@ aka  Error Handling
-	def LastError()
+	def LastError
 		return @tLastError
-
+	end
 	# TRUE if an error has been recorded and not cleared.
 	#
 	#   note       it is the opposite of IsValid
 	#   see        LastError, ClearError, IsValid
-	def HasError()
+	def HasError
 		return @tLastError != ""
-
+	end
 	# Forgets the recorded error, in place; returns the object itself.
 	#
 	#   returns    the stzJson itself, so calls chain
 	#   see        HasError, LastError
-	def ClearError()
+	def ClearError
 		@tLastError = ""
-		return This
-
+		return this
+	end
 	# Returns a new stzJson built from the JSON text; the receiver is not changed.
 	#
-	#   cJson      the JSON text to parse
+	#   tJson      the JSON text to parse
 	#   returns    a stzJson
 	#   note       an invalid text gives an empty object with LastError set
 	#   see        FromList, EmptyObject
 	#@ aka  Static Factory Methods
-	def FromString(cJson)
-		return new stzJson(cJson)
-
+	def FromString(tJson)
+		return new stzJson(tJson)
+	end
 	# Returns a new stzJson built from the Ring list; the receiver is not changed.
 	#
-	#   aList      the Ring list to hold, as [ key, value ] pairs or as items
+	#   xList      the Ring list to hold, as [ key, value ] pairs or as items
 	#   returns    a stzJson
 	#   see        FromString, ToList
-	def FromList(aList)
-		return new stzJson(aList)
-
+	def FromList(xList)
+		return new stzJson(xList)
+	end
 	# Returns a new stzJson holding an empty object.
 	#
 	#   returns    a stzJson
 	#   note       it writes as {} and IsArray answers FALSE
 	#   see        EmptyArray, FromString
-	def EmptyObject()
+	def EmptyObject
 		return new stzJson("{}")
-
+	end
 	# Returns a new stzJson holding an empty array.
 	#
 	#   returns    a stzJson
 	#   note       it writes as [] and IsArray answers TRUE
 	#   see        EmptyObject, FromString
-	def EmptyArray()
+	def EmptyArray
 		return new stzJson("[]")
-
+	end
 	# Prints the content to the console as indented JSON.
 	#
 	#   returns    nothing; the text is printed
 	#   note       the indented text uses tabs
 	#   see        Print, ToString
 	#@ aka  Display
-	def Show()
-		? This.ToStringXT()
-
+	def Show
+		? this.ToStringXT()
+	end
 	# Prints the content to the console as JSON on one line.
 	#
 	#   returns    nothing; the text is printed
 	#   see        Show, ToString
-	def Print()
-		? This.ToString()
-
+	def Print
+		? this.ToString()
+	end
 	# Private Methods
 	private
 
-	def _SetError(cError)
-		@tLastError = cError
+	def _SetError(tError)
+		@tLastError = tError
+	end
+end

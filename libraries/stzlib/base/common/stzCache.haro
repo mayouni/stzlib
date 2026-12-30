@@ -503,10 +503,10 @@ class stzCacheStorage from stzObject
 
 		switch tStorageType
 		case :infile
-			if not StzDirExists(pxStoragePath)
+			if not StzIsTrue(StzDirExists(pxStoragePath))
 				StzDirCreatePath(pxStoragePath)
 			end
-			if not StzFileExists(tCompleteFileName)
+			if not StzIsTrue(StzFileExists(tCompleteFileName))
 				StzFileWrite(tCompleteFileName, "")
 			end
 			tFileHandler = tCompleteFileName

@@ -1,0 +1,3717 @@
+﻿# stzZipFile reads and writes archives through the engine's ZIP container (stz_compress); no part of Ring's zip library is loaded
+
+/*
+Intent-Based File API for Softanza v2.0
+=======================================
+
+FUNDAMENTAL PRINCIPLE: Every file interaction includes read capability.
+Just like opening a physical notebook - regardless of your intent (reading, writing, 
+updating), you can always read what's already there.
+
+Philosophy:
+- Every file handler provides full read access
+- Write capabilities are intent-specific and clearly named
+- Safety through explicit intent, not artificial restrictions
+- Natural mental model: "I can always see what's in the file"
+
+#NOTE #SMANTIC-PRECISION-GOAL
+
+# Sotanza file semantics does not include "Update" and "Repalce" at all,
+# because those are dedicated to the string semantics. Instead, the file
+# API uses two clear terms: "Overwrite" for chaning all the content
+# of a file, and "Modify" to change only parts of that file.
+
+# Also, Softanza uses "Delete" a file run then "Remove". The term "Remove"
+# is dedicated to string and list domain and is not used here for file.
+# In fact, "removing" a file would be ambiguous and mean many thing:
+# deleting, moving it elsewhere, or removing a reference of that file
+# from  (e.g., from a list, array, index).
+
+# "RemoveLine" however can be used in Softanza File API, since it's
+# actually a string removal operation happening inside a file!
+
+# Of course, Softanza "FLEXIBILITY" goal let it be permissive to keep
+# the other alternatives too for whom feels confortable with them.
+
+*/
+
+# TODO
+# All the methofs of the class must be wrapped here in global functions
+# because those functions makes it easy to mange files inside a stzFolder object
+
+
+  #/////////////////////////////////////////////
+ #/   ENGINE-BACKED FILE/DIR/PATH FUNCTIONS ///
+#/////////////////////////////////////////////
+
+# Standalone Softanza wrappers around the Zig engine DLL.
+# These provide a simple functional API for file I/O,
+# directory management, and path parsing.
+
+  #/   FILE FUNCTIONS    ///
+
+func StzFileExists(ptPath)
+	return StzEngineFileExists(ptPath)
+end
+func StzFileSize(ptPath)
+	return StzEngineFileSize(ptPath)
+end
+func StzFileRead(ptPath)
+	return StzEngineFileRead(ptPath)
+end
+func StzFileWrite(ptPath, pxContent)
+	return StzEngineFileWrite(ptPath, pxContent)
+end
+func StzFileAppend(ptPath, pxContent)
+	return StzEngineFileAppend(ptPath, pxContent)
+end
+func StzFileDelete(ptPath)
+	return StzEngineFileDelete(ptPath)
+end
+# Write pcContent to pcPath so that ONLY ITS OWNER can read it -- for a key or a
+# token that has to exist as a file for a call that wants a path (a TLS client
+# key). StzFileManager's MakeReadOnly stops an overwrite and says nothing about
+# who may read; this is the other half. The file is created with the narrow
+# access from the first byte (a protected DACL on Windows, 0600 elsewhere), an
+# existing file is replaced, and the caller deletes it as soon as the call that
+# needed it returns. Returns 1 when written; raises when it could not be.
+func StzWritePrivateFile(pxPath, pxContent)
+	if not IsString(pxPath) or ring_trim(pxPath) = ""
+		StzRaise("StzWritePrivateFile: a path is required.")
+	end
+	if StzEngineFileWritePrivate(pxPath, String(pxContent)) != 1
+		StzRaise("StzWritePrivateFile: could not write '" + pxPath + "'.")
+	end
+	return 1
+end
+func StzFileCopy(ptSrc, ptDst)
+	return StzEngineFileCopy(ptSrc, ptDst)
+end
+  #/   DIR FUNCTIONS      ///
+
+func StzDirExists(ptPath)
+	return StzEngineDirExists(ptPath)
+end
+func StzDirCreate(ptPath)
+	return StzEngineDirCreate(ptPath)
+end
+func StzDirCreatePath(ptPath)
+	return StzEngineDirCreatePath(ptPath)
+end
+	func StzDirCreateAll(ptPath)
+		return StzDirCreatePath(ptPath)
+	end
+func StzDirDelete(ptPath)
+	return StzEngineDirDelete(ptPath)
+end
+# Recursively delete a directory and EVERYTHING under it -- files, subdirs, and
+# dotfiles (.stzsite, .git-style). StzEngineDirDelete only removes an EMPTY dir
+# (it silently no-ops on a non-empty one), so this empties the tree bottom-up
+# first. The engine's dir listings include dotfiles (verified), so nothing is
+# left behind. Returns TRUE when the path is gone (or never existed), FALSE if
+# the directory still stands afterwards.
+func StzDirDeleteAll(ptPath)
+	tP = String(ptPath)
+	if StzEngineDirExists(tP) = 0
+		return 1
+	end
+	xFiles = StzEngineDirListFiles(tP)
+	nNf = Len(xFiles)
+	for i = 1 to nNf
+		StzEngineFileDelete(tP + "/" + xFiles[i])
+	end
+	xDirs = StzEngineDirListDirs(tP)
+	nNd = Len(xDirs)
+	for i = 1 to nNd
+		tSub = xDirs[i]
+		if tSub = "." or tSub = ".."
+			loop
+		end
+		StzDirDeleteAll(tP + "/" + tSub)
+	end
+	StzEngineDirDelete(tP)
+	return StzEngineDirExists(tP) = 0
+end
+	func StzDirRemoveAll(ptPath)
+		return StzDirDeleteAll(ptPath)
+	end
+func StzDirCountFiles(ptPath)
+	return StzEngineDirCountFiles(ptPath)
+end
+func StzDirCountDirs(ptPath)
+	return StzEngineDirCountDirs(ptPath)
+end
+  #/   PATH FUNCTIONS      ///
+
+func StzPathExtension(ptPath)
+	return StzEnginePathExtension(ptPath)
+end
+	func StzFileExtension(ptPath)
+		return StzPathExtension(ptPath)
+	end
+func StzPathBasename(ptPath)
+	return StzEnginePathBasename(ptPath)
+end
+	func StzFileName(ptPath)
+		return StzPathBasename(ptPath)
+	end
+func StzPathDirname(ptPath)
+	return StzEnginePathDirname(ptPath)
+end
+	func StzFileDir(ptPath)
+		return StzPathDirname(ptPath)
+	end
+
+func FileExists(xFullPath)
+    return StzFileExists(xFullPath)
+end
+	func @FileExists(tFullPath)
+		return StzFileExists(tFullPath)
+	end
+	func IsFile(xFullPath)
+		return StzFileExists(xFullPath)
+	end
+	func @IsFile(tFullPath)
+		return StzFileExists(tFullPath)
+	end
+	func IsValidFile(xFullPath)
+		return StzFileExists(xFullPath)
+	end
+	func @IsValidFile(tFullPath)
+		return StzFileExists(tFullPath)
+	end
+	#--
+
+	func FilePathExists(tFullPath)
+		return StzFileExists(tFullPath)
+	end
+	func @FilePathExists(tFullPath)
+		return StzFileExists(tFullPath)
+	end
+	func IsFilePath(xFullPath)
+		return StzFileExists(xFullPath)
+	end
+	func @IsFilePath(tFullPath)
+		return StzFileExists(tFullPath)
+	end
+	func IsValidFilePath(tFullPath)
+		return StzFileExists(tFullPath)
+	end
+	func @IsValidFilePath(tFullPath)
+		return StzFileExists(tFullPath)
+	end
+	#>
+
+func StzFileReadQ(tFile)
+    # Pure reading intent - read-only access
+    return new stzFileReader(tFile)
+end
+	func FileReadQ(xFile)
+		return StzFileReadQ(xFile)
+	end
+	func @FileReadQ(tFile)
+		return StzFileReadQ(tFile)
+	end
+func FileRead(xFile)
+	return StzFileRead(xFile)
+end
+	func @FileRead(tFile)
+		return StzFileRead(tFile)
+	end
+func StzFileInfoQ(tFile)
+	# Intent to get information without opening file
+	return new stzFileInfo(tFile)
+end
+	func FileInfoQ(xFile)
+		return StzFileInfoQ(xFile)
+	end
+	func @FileInfoQ(tFile)
+		return StzFileInfoQ(tFile)
+	end
+func StzFileInfo(tFile)
+	return StzFileInfoQ(tFile).Info()
+end
+	func FileInfo(xFile)
+		return StzFileInfo(xFile)
+	end
+	func @FileInfo(tFile)
+		return StzFileInfo(tFile)
+	end
+func StzFileInfoXT(tFile)
+	return StzFileInfoQ(tFile).InfoXT()
+end
+	func FileInfoXT(xFile)
+		return StzFileInfoXT(xFile)
+	end
+	func @FileInfoXT(tFile)
+		return StzFileInfoXT(tFile)
+	end
+func StzCopyFileContent(tSource, xDest)
+	if not StzIsTrue(FExists(tSource))
+		StzRaise("Source file does not exist: " + tSource)
+	end
+
+	# Extract and create destination directory if needed
+	tDestDir = ""
+	for i = StzLen(xDest) to 1 step -1
+		if xDest[i] = "/" or xDest[i] = "\"
+			tDestDir = StzLeft(xDest, i - 1)
+			exit
+		end
+	end
+
+	if tDestDir != "" and not StzIsTrue(IsDir(tDestDir))
+		if StzNumbersAreEqual(StzEngineDirCreatePath(tDestDir), 0)
+			StzRaise("Cannot create destination directory: " + tDestDir)
+		end
+	end
+
+	tContent = Read(tSource)
+	Write(xDest, tContent)
+end
+	func CopyFileContent(tSource, xDest)
+		return StzCopyFileContent(tSource, xDest)
+	end
+func StzListFiles(tDir)
+	xFiles = []
+	xList = @dir(tDir)
+	nLen = Len(xList)
+
+	for i = 1 to nLen
+		if xList[i][2] = 0  # Files only
+			xFiles + xList[i][1]
+		end
+	end
+
+	return xFiles
+end
+	func ListFiles(tDir)
+		return StzListFiles(tDir)
+	end
+func StzFileModifTime(tFile)
+	if not StzIsTrue(FExists(tFile))
+		return 0
+	end
+	return 0
+end
+	func FileModifTime(tFile)
+		return StzFileModifTime(tFile)
+	end
+	func FileModificationTime(tFile)
+		return StzFileModifTime(tFile)
+	end
+	func filemtime(tFile)
+		return StzFileModifTime(tFile)
+	end
+# Appending to a file -- OBJECT-ONLY intent (per the unified Q convention):
+# you need the returned appender to be usable, so the bare FileAppend() and
+# FileAppendQ() do the SAME thing -- both return the appender object. The file
+# is created if it does not exist (append-or-create). For a one-shot raw
+# append use the low-level StzFileAppend(file, text) further below.
+
+func FileAppend(xFileName)
+	return StzFileAppendQ(xFileName)
+end
+	#< @FunctionFluentForm
+
+	func StzFileAppendQ(tFileName)
+		# Append-or-create (the constructor creates the file if missing).
+		return new stzFileAppender(tFileName)
+	end
+	func FileAppendQ(xFileName)
+		return StzFileAppendQ(xFileName)
+	end
+	#>
+
+	#< @FunctionAlternativeForms
+
+	func AppendFile(xFileName)
+		return StzFileAppendQ(xFileName)
+	end
+	func AppendFileQ(xFileName)
+		return StzFileAppendQ(xFileName)
+	end
+	#--
+
+	func @FileAppend(tFileName)
+		return StzFileAppendQ(tFileName)
+	end
+		func @FileAppendQ(tFileName)
+			return StzFileAppendQ(tFileName)
+		end
+	func @AppendFile(tFileName)
+		return StzFileAppendQ(tFileName)
+	end
+		func @AppendFileQ(tFileName)
+			return StzFileAppendQ(tFileName)
+		end
+	#>
+
+func StzFileCreate(tFileName)
+	if StzIsTrue(StzFileExists(tFileName))
+		StzRaise("Can't proceed! The file already exists: " + tFileName)
+	end
+
+	oFile = new stzFileCreator(tFileName)
+	oFile.Close()
+	return 1
+end
+	#< @FunctionFluentForm
+
+	func StzFileCreateQ(tFileName)
+		if StzIsTrue(StzFileExists(tFileName))
+			StzRaise("Can't proceed! The file already exists: " + tFileName)
+		end
+		oFile = new stzFileCreator(tFileName)
+		return oFile
+	end
+	#>
+
+	#< @FunctionAlternativeForms
+
+	func FileCreate(xFileName)
+		return StzFileCreate(xFileName)
+	end
+		func FileCreateQ(xFileName)
+			return StzFileCreateQ(xFileName)
+		end
+	func CreateFile(xFileName)
+		return StzFileCreate(xFileName)
+	end
+		func CreateFileQ(xFileName)
+			return StzFileCreateQ(xFileName)
+		end
+	func @FileCreate(tFileName)
+		return StzFileCreate(tFileName)
+	end
+		func @FileCreateQ(tFileName)
+			return StzFileCreateQ(tFileName)
+		end
+	func @CreateFile(tFileName)
+		return StzFileCreate(tFileName)
+	end
+		func @CreateFileQ(tFileName)
+			return StzFileCreate(tFileName)
+		end
+	#>
+
+func StzFileOverwrite(tFileName, tNewContent)
+    StzFileOverwiteQ(tFileName, tNewContent)
+	return 1
+end
+	#< @FunctionAlternativeForms
+
+	func FileOverwrite(xFileName, tNewContent)
+		return StzFileOverwrite(xFileName, tNewContent)
+	end
+	func FileOverrite(tFileName, tNewContent)
+		return StzFileOverwrite(tFileName, tNewContent)
+	end
+	func OverwriteFile(xFileName, tNewContent)
+		return StzFileOverwrite(xFileName, tNewContent)
+	end
+	#--
+
+	func @FileOverwrite(tFileName, tNewContent)
+		return StzFileOverwrite(tFileName, tNewContent)
+	end
+	func @FileOverrite(tFileName, tNewContent)
+		return StzFileOverwrite(tFileName, tNewContent)
+	end
+	func @OverwriteFile(tFileName, tNewContent)
+		return StzFileOverwrite(tFileName, tNewContent)
+	end
+	#>
+
+
+func StzFileOverwiteQ(tFileName, tNewContent)
+    # Immediate operation - replaces entire file content
+    if not StzIsTrue(StzFileExists(tFileName))
+        StzRaise("Cannot overwrite content of non-existent file: " + tFileName)
+    end
+
+    StzEngineFileWrite(tFileName, tNewContent)
+    return ""
+end
+# Pure-intent overwriter: returns a stzFileOverwriter object so the
+# caller can inspect OriginalContent() / OriginalLines() before
+# committing. Test-facing 1-arg form -- companion to the 2-arg
+# StzFileOverwrite(file, content) one-shot above.
+# FileOverwrite is a VALUE intent: the bare FileOverwrite(file, content) does
+# the one-shot overwrite and returns TRUE/FALSE (above). The OBJECT lives
+# behind the Q form, FileOverwriteQ(file), for read-original-then-replace.
+#@ aka  NOTE: the old 2-arg "Q returns a value" overwrite aliases were removed.
+#@ aka  Under the unified convention Q ALWAYS returns the object, so the only
+#@ aka  Q form is FileOverwriteQ(file) -> stzFileOverwriter (defined below). The
+#@ aka  one-shot value form stays as the bare FileOverwrite(file, content)->bool.
+#@ aka  (StzFileOverwiteQ above is internal -- used by StzFileOverwrite.)
+func FileOverwriteQ(xFileName)
+	return new stzFileOverwriter(xFileName)
+end
+	func FileOverwriter(tFileName)   # alias of FileOverwriteQ
+		return new stzFileOverwriter(tFileName)
+	end
+	func @FileOverwriteQ(tFileName)  # @-form for in-class delegation
+		return new stzFileOverwriter(tFileName)
+	end
+# FileUpdate is an OBJECT-ONLY intent (per the unified Q convention): you need
+# the modifier to be usable (Replace/Insert/Remove before Close), so the bare
+# FileUpdate() and FileUpdateQ() do the SAME thing -- both return the object.
+# For a one-shot raw replacement use StzFileModify(file, old, new).
+func FileUpdate(xFileName)
+	return new stzFileModifier(xFileName)
+end
+	func FileUpdateQ(xFileName)
+		return new stzFileModifier(xFileName)
+	end
+	func FileModifier(tFileName)   # alias of FileUpdate
+		return new stzFileModifier(tFileName)
+	end
+	func FileUpdater(tFileName)
+		return new stzFileModifier(tFileName)
+	end
+	func @FileUpdate(tFileName)   # @-forms for in-class delegation
+		return new stzFileModifier(tFileName)
+	end
+	func @FileUpdateQ(tFileName)
+		return new stzFileModifier(tFileName)
+	end
+# FileManage is an OBJECT-ONLY intent: bare FileManage() and FileManageQ() both
+# return the manager object (no useful scalar value for disk management). Kept
+# HERE in the functions region -- a func defined between two classes attaches
+# to the preceding class instead of registering as a global.
+func StzFileManage(tFileName)
+	return new stzFileManager(tFileName)
+end
+	func FileManage(tFileName)
+		return StzFileManage(tFileName)
+	end
+	func FileManageQ(tFileName)
+		return StzFileManage(tFileName)
+	end
+	func @FileManage(tFileName)
+		return StzFileManage(tFileName)
+	end
+	func @FileManageQ(tFileName)
+		return StzFileManage(tFileName)
+	end
+func StzFileErase(tFileName)
+    if not StzIsTrue(StzFileExists(tFileName))
+        StzRaise("Cannot erase non-existent file: " + tFileName)
+    end
+	oFile = new stzFileEaraser(tFileName)
+	oFile.Erase()
+	return 1
+end
+	#< @FunctionFluentForm
+
+	func StzFileEraseQ(tFileName)
+	    if not StzIsTrue(StzFileExists(tFileName))
+	        StzRaise("Cannot erase non-existent file: " + tFileName)
+	    end
+		oFile = new stzFileEaraser(tFileName)
+		oFile.Erase()
+		return oFile
+	end
+	#>
+
+	#< @FunctionAlternativeForms
+
+	func FileErase(xFileName)
+		return StzFileErase(xFileName)
+	end
+		func FileEraseQ(xFileName)
+			return StzFileEraseQ(xFileName)
+		end
+	func EraseFile(xFileName)
+		return StzFileErase(xFileName)
+	end
+		func EraseFileQ(xFileName)
+			return StzFileEraseQ(xFileName)
+		end
+	#--
+
+	func @FileErase(tFileName)
+		return StzFileErase(tFileName)
+	end
+		func @FileEraseQ(tFileName)
+			return StzFileEraseQ(tFileName)
+		end
+	func @EraseFile(tFileName)
+		return StzFileErase(tFileName)
+	end
+		func @EraseFileQ(tFileName)
+			return StzFileEraseQ(tFileName)
+		end
+	#>
+
+func StzFileSafeErase(tFileName)
+
+    if not StzIsTrue(StzFileExists(tFileName))
+        StzRaise("Cannot erase non-existent file: " + tFileName)
+    end
+
+	StzFileBackup(tFileName)
+
+	oFile = new stzFileEaraser(tFileName)
+	oFile.Erase()
+	return 1
+end
+	#< @FunctionFluentForm
+
+	func StzFileSafeEraseQ(tFileName)
+
+	    if not StzIsTrue(StzFileExists(tFileName))
+	        StzRaise("Cannot erase non-existent file: " + tFileName)
+	    end
+
+		StzFileBackup(tFileName)
+
+		oFile = new stzFileEaraser(tFileName)
+		oFile.Erase()
+		return oFile
+	end
+	#>
+
+	#< @FunctionAlternativeForms
+
+	func FileSafeErase(xFileName)
+		return StzFileSafeErase(xFileName)
+	end
+		func FileSafeEraseQ(xFileName)
+			return StzFileSafeEraseQ(xFileName)
+		end
+	func SafEraseFile(tFileName)
+		return StzFileSafeErase(tFileName)
+	end
+		func SafeEraseFileQ(xFileName)
+			return StzFileSafeEraseQ(xFileName)
+		end
+	#--
+
+	func @FileSafeErase(tFileName)
+		return StzFileSafeErase(tFileName)
+	end
+		func @FileSafeEraseQ(tFileName)
+			return StzFileSafeEraseQ(tFileName)
+		end
+	func @SafEraseFile(tFileName)
+		return StzFileSafeErase(tFileName)
+	end
+		func @SafeEraseFileQ(tFileName)
+			return StzFileSafeEraseQ(tFileName)
+		end
+	#>
+
+func StzFileBackup(tFileName)
+    if not StzIsTrue(StzFileExists(tFileName))
+		StzRaise("Cannot backup a non-existent file: " + tFileName)
+	end
+
+    oManager = new stzFileManager(tFileName)
+	oManager.Backup()
+	return 1
+end
+	func FileBackup(xFileName)
+		return StzFileBackup(xFileName)
+	end
+	func BackupFile(xFileName)
+		return StzFileBackup(xFileName)
+	end
+	func @FileBackup(tFileName)
+		return StzFileBackup(tFileName)
+	end
+	func @BackupFile(tFileName)
+		return StzFileBackup(tFileName)
+	end
+func StzFileSafeOverwrite(tFileName, tNewContent)
+    # Creates timestamped backup before overwriting
+	StzFileBackup(tFileName)
+    StzFileOverwrite(tFileName, tNewContent)
+	return 1
+end
+	#< @FunctionAlternativeForms
+
+	func FileSafeOverwrite(xFileName, tNewContent)
+		return StzFileSafeOverwrite(xFileName, tNewContent)
+	end
+	func SafeOverwriteFile(xFileName, tNewContent)
+		return StzFileSafeOverwrite(xFileName, tNewContent)
+	end
+	func FileSafeOverrite(tFileName, tNewContent)
+		return StzFileSafeOverwrite(tFileName, tNewContent)
+	end
+	func SafeOverriteFile(tFileName, tNewContent)
+		return StzFileSafeOverwrite(tFileName, tNewContent)
+	end
+	#--
+
+	func @FileSafeOverwrite(tFileName, tNewContent)
+		return StzFileSafeOverwrite(tFileName, tNewContent)
+	end
+	func @SafeOverwriteFile(tFileName, tNewContent)
+		return StzFileSafeOverwrite(tFileName, tNewContent)
+	end
+	func @FileSafeOverrite(tFileName, tNewContent)
+		return StzFileSafeOverwrite(tFileName, tNewContent)
+	end
+	func @SafeOverriteFile(tFileName, tNewContent)
+		return StzFileSafeOverwrite(tFileName, tNewContent)
+	end
+	#>
+
+func StzFileModify(tFileName, tOldContent, xNewContent)
+    if not StzIsTrue(StzFileExists(tFileName))
+		StzRaise("Cannot modify a non-existent file: " + tFileName)
+	end
+
+	oFileModifier = new stzFileModifier(tFileName)
+	oFileModifier.Modify(tOldContent, xNewContent)
+	return 1
+end
+	func FileModify(xFileName, tOldContent, xNewContent)
+		return StzFileModify(xFileName, tOldContent, xNewContent)
+	end
+	func ModifyFile(xFileName, tOldContent, xNewContent)
+		return StzFileModify(xFileName, tOldContent, xNewContent)
+	end
+	func @FileModify(tFileName, tOldContent, xNewContent)
+		return StzFileModify(tFileName, tOldContent, xNewContent)
+	end
+	func @ModifyFile(tFileName, tOldContent, xNewContent)
+		return StzFileModify(tFileName, tOldContent, xNewContent)
+	end
+
+func FileCopy(xSource, xDestination)
+    if not StzIsTrue(StzFileExists(xSource))
+        StzRaise("Cannot copy non-existent file: " + xSource)
+    end
+    return StzFileCopy(xSource, xDestination)
+end
+	func CopyFile(xSource, xDestination)
+		return FileCopy(xSource, xDestination)
+	end
+	func @FileCopy(xSource, xDestination)
+		return FileCopy(xSource, xDestination)
+	end
+	func @CopyFile(xSource, xDestination)
+		return FileCopy(xSource, xDestination)
+	end
+
+func StzFileMove(tSource, tDestination)
+    if not StzIsTrue(StzFileExists(tSource))
+        StzRaise("Cannot move non-existent file: " + tSource)
+    end
+    if StzEngineFileCopy(tSource, tDestination) = 1
+        StzEngineFileDelete(tSource)
+        return 1
+    end
+    return 0
+end
+	func FileMove(xSource, xDestination)
+		return StzFileMove(xSource, xDestination)
+	end
+	func MoveFile(xSource, xDestination)
+		return StzFileMove(xSource, xDestination)
+	end
+	func @FileMove(tSource, tDestination)
+		return StzFileMove(tSource, tDestination)
+	end
+	func @MoveFile(tSource, tDestination)
+		return StzFileMove(tSource, tDestination)
+	end
+func FileDelete(xFileName)
+    if not StzIsTrue(StzFileExists(xFileName))
+        StzRaise("Cannot Remove non-existent file: " + xFileName)
+    end
+    return StzFileDelete(xFileName)
+end
+	#< @FunctionAlternativeForms
+
+	func DeleteFile(xFileName)
+		return FileDelete(xFileName)
+	end
+	func @FileDelete(xFileName)
+		return FileDelete(xFileName)
+	end
+	func @DeleteFile(xFileName)
+		return FileDelete(xFileName)
+	end
+	#--
+
+	func FileRemove(xFileName)
+		return FileDelete(xFileName)
+	end
+	func RemoveFile(xFileName)
+		return FileDelete(xFileName)
+	end
+	func @FileRemove(xFileName)
+		return FileDelete(xFileName)
+	end
+	func @RemoveFile(xFileName)
+		return FileDelete(xFileName)
+	end
+	#>
+
+func FileSize(xFileName)
+    if not StzIsTrue(StzFileExists(xFileName))
+        StzRaise("Cannot get size of non-existent file: " + xFileName)
+    end
+    return StzFileSize(xFileName)
+end
+	func FileSizeInBytes(xFileName)
+		return FileSize(xFileName)
+	end
+
+func StzFileCreateIfInexistant(tFilePath)
+    if not StzIsTrue(FExists(tFilePath))
+        xFp = FOpen(tFilePath, "w")
+        FClose(xFp)
+    end
+end
+	func FileCreateIfInexistant(tFilePath)
+		StzFileCreateIfInexistant(tFilePath)
+	end
+	func CreateFileIfInexistant(tFilePath)
+		StzFileCreateIfInexistant(tFilePath)
+	end
+	func @FileCreateIfInexistant(tFilePath)
+		StzFileCreateIfInexistant(tFilePath)
+	end
+	func @CreateFileIfInexistant(tFilePath)
+		StzFileCreateIfInexistant(tFilePath)
+	end
+
+# Short form - relative/normalized paths
+#@ aka  ---
+func StzNormalizeFilePath(xName)
+	if StzIsTrue(CheckParams())
+		if not ( IsString(xName) and Trim(xName) != "" )
+			StzRaise("Incorrect param type! cName must be a non-empty string.")
+		end
+	end
+
+	tResult = StzLower(Trim(xName))
+	tResult = StzReplace(tResult, "\", "/")
+	tResult = StzReplace(tResult, "//", "/")
+	return tResult
+end
+	func NormalizeFilePath(xName)
+		return StzNormalizeFilePath(xName)
+	end
+	func NormaliseFilePath(xName)
+		return StzNormalizeFilePath(xName)
+	end
+func StzNormalizeFilePathXT(xName)
+	if StzIsTrue(CheckParams())
+		if not ( IsString(xName) and Trim(xName) != "" )
+			StzRaise("Incorrect param type! cName must be a non-empty string.")
+		end
+	end
+
+	xName = Trim(xName)
+
+	if StzLeft(xName, 1) != "/" and StzFindFirst(":/", xName) = 0
+		xName = CurrentDir() + "/" + xName
+	end
+
+	tResult = StzLower(xName)
+	tResult = StzReplace(tResult, "\", "/")
+	tResult = StzReplace(tResult, "//", "/")
+	return tResult
+end
+	func NormalizeFilePathXT(xName)
+		return StzNormalizeFilePathXT(xName)
+	end
+	func NormaliseFilePathXT(xName)
+		return StzNormalizeFilePathXT(xName)
+	end
+# The last segment of the path: the file name with its extension; "" for a path ending in a separator.
+#@ aka  ==============================#
+#@ aka  PATH AND DISK HELPERS        #
+#@ aka  ==============================#
+func _FileName(tPath)
+	return StzEnginePathBasename(tPath)
+end
+# The folder part of the path; "." for a bare file name, "" for a file at the root (/name).
+func _FileDirPath(tPath)
+	tDir = StzEnginePathDirname(tPath)
+	if not StzIsNullValue(tDir)
+		return tDir
+	end
+	tFirst = StzLeft(tPath, 1)
+	if tFirst = "/" or tFirst = "\"
+		return ""
+	end
+	return "."
+end
+# The extension of the file name WITHOUT its dot ("gz" for a.tar.gz); "" when there is none.
+# A name that only starts with a dot (.hid) has no extension; a dot in a folder name does not count.
+func _FileExtension(tPath)
+	tName = StzEnginePathBasename(tPath)
+	tExt = StzEnginePathExtension(tName)
+	if StzIsNullValue(tExt) or tExt = tName
+		return ""
+	end
+	return StzRight(tExt, StzLen(tExt) - 1)
+end
+# The file name without its last extension (a.tar.gz gives a.tar); the whole name when it has none.
+func _FileCompleteBaseName(tPath)
+	tName = StzEnginePathBasename(tPath)
+	tExt = StzEnginePathExtension(tName)
+	if StzIsNullValue(tExt) or tExt = tName
+		return tName
+	end
+	return StzLeft(tName, StzLen(tName) - StzLen(tExt))
+end
+# A time stamp that is safe inside a file name: yyyyMMdd_HHmmss, with no / and no :.
+# It reads StzSysDate() (dd/mm/yyyy) and StzSysTime() (hh:mm:ss), so a frozen clock is honoured.
+func _FileBackupStamp
+	tD = StzSysDate()
+	tT = StzSysTime()
+	tStamp = StzMid(tD, 7, 4) + StzMid(tD, 4, 2) + StzMid(tD, 1, 2) + "_"
+	tStamp += StzMid(tT, 1, 2) + StzMid(tT, 4, 2) + StzMid(tT, 7, 2)
+	return tStamp
+end
+# cStem + cTail when nothing is there yet, else cStem_2 + cTail, cStem_3 + cTail ...: a path that is free.
+func _FileFreePath(tStem, tTail)
+	tPath = tStem + tTail
+	nN = 2
+	while (StzEngineFileExists(tPath) = 1 or StzEngineDirExists(tPath) = 1) and nN < 10000
+		tPath = tStem + "_" + String(nN) + tTail
+		nN++
+	end
+	return tPath
+end
+# 1 when two paths name the same place by their text: separators are unified, a leading ./ dropped,
+# and the case ignored on Windows. Symbolic links and relative-against-absolute are NOT resolved.
+func _FileSamePath(ptA, ptB)
+	tA = StzReplace(ptA, "\", "/")
+	tB = StzReplace(ptB, "\", "/")
+	while StzLeft(tA, 2) = "./"
+		tA = StzRight(tA, StzLen(tA) - 2)
+	end
+	while StzLeft(tB, 2) = "./"
+		tB = StzRight(tB, StzLen(tB) - 2)
+	end
+	if IsWindows()
+		tA = StzLower(tA)
+		tB = StzLower(tB)
+	end
+	if tA = tB
+		return 1
+	end
+	return 0
+end
+# Copies cSrc to cDest, or moves it (copy, check the size, then delete the original). 1 when the file
+# is at cDest afterwards, else 0 and the original is untouched. An empty destination is refused. The
+# same place for both: a copy answers 0 (nothing to copy onto itself), a move answers 1 and deletes nothing.
+func _FileTransfer(xSrc, xDest, nMove)
+	nMove = StzPlainNumber(nMove)
+	if not IsString(xDest) or xDest = "" or not IsString(xSrc) or xSrc = ""
+		return 0
+	end
+	if _FileSamePath(xSrc, xDest) = 1
+		if nMove = 1 and StzEngineFileExists(xSrc) = 1
+			return 1
+		end
+		return 0
+	end
+	if StzEngineFileExists(xSrc) = 0
+		return 0
+	end
+	if StzEngineFileCopy(xSrc, xDest) != 1
+		return 0
+	end
+	if nMove = 1
+		if StzEngineFileSize(xDest) != StzEngineFileSize(xSrc)
+			return 0
+		end
+		StzEngineFileDelete(xSrc)
+	end
+	return 1
+end
+# The text to write for a value: a text as it is, a number as Ring writes it. Anything else raises a normal error.
+func _FileTextOf(pxValue)
+	if IsString(pxValue)
+		return pxValue
+	end
+	if IsNumber(pxValue)
+		return StzRoundText(pxValue)
+	end
+	StzRaise("Can't write to the file! You must provide a text or a number.")
+end
+# The lines of a text, each WITH its own line feed (a CR before it stays); the last one has none when
+# the text does not end with one. Joining them gives the text back byte for byte. [] for an empty text.
+func _FileLinesKeep(tText)
+	vOut = []
+	if tText = ""
+		return vOut
+	end
+	xParts = @Split(tText, Char(10))
+	nParts = Len(xParts)
+	for i = 1 to nParts - 1
+		vOut + (xParts[i] + Char(10))
+	end
+	if xParts[nParts] != ""
+		vOut + xParts[nParts]
+	end
+	return vOut
+end
+# 1 for a whole number of 1 or more.
+func _FileIsCount(pxValue)
+	pxValue = StzPlainNumber(pxValue)
+	if not IsNumber(pxValue)
+		return 0
+	end
+	if pxValue >= 1 and pxValue = Floor(pxValue)
+		return 1
+	end
+	return 0
+end
+# The text cut into chunks of nLines lines each (the last may be shorter), line feeds kept: joining the chunks gives the text back.
+func _FileChunksByLines(tText, nLines)
+	nLines = StzPlainNumber(nLines)
+	xLines = _FileLinesKeep(tText)
+	nTot = Len(xLines)
+	xChunks = []
+	tChunk = ""
+	nIn = 0
+	for i = 1 to nTot
+		tChunk += xLines[i]
+		nIn++
+		if nIn = nLines
+			xChunks + tChunk
+			tChunk = ""
+			nIn = 0
+		end
+	end
+	if nIn > 0
+		xChunks + tChunk
+	end
+	return xChunks
+end
+# The text cut into chunks of nBytes BYTES each (the last may be shorter); a cut may fall inside a multi-byte character.
+func _FileChunksBySize(tText, nBytes)
+	nBytes = StzPlainNumber(nBytes)
+	xChunks = []
+	nTot = Len(tText)
+	nPos = 1
+	while nPos <= nTot
+		xChunks + SubStr(tText, nPos, nBytes)
+		nPos += nBytes
+	end
+	return xChunks
+end
+# The text cut into chunks of whole lines: a line that contains cPattern opens a new chunk (the first line never leaves an empty one before it).
+func _FileChunksByPattern(tText, xPattern)
+	xLines = _FileLinesKeep(tText)
+	nTot = Len(xLines)
+	xChunks = []
+	tChunk = ""
+	for i = 1 to nTot
+		if tChunk != "" and StzFindFirst(xPattern, xLines[i]) > 0
+			xChunks + tChunk
+			tChunk = ""
+		end
+		tChunk += xLines[i]
+	end
+	if tChunk != ""
+		xChunks + tChunk
+	end
+	return xChunks
+end
+# Writes the chunks next to the source as <name>_1.<ext>, <name>_2.<ext> ... and returns their paths.
+# Nothing is written, and an error is raised, if one of the part paths is already taken.
+func _FileWriteParts(tSource, xChunks)
+	tBase = _FileCompleteBaseName(tSource)
+	tExt = _FileExtension(tSource)
+	tDir = _FileDirPath(tSource)
+	tTail = ""
+	if tExt != ""
+		tTail = "." + tExt
+	end
+	xPaths = []
+	nChunks = Len(xChunks)
+	for i = 1 to nChunks
+		xPaths + (tDir + "/" + tBase + "_" + String(i) + tTail)
+	end
+	for i = 1 to nChunks
+		if StzEngineFileExists(xPaths[i]) = 1 or StzEngineDirExists(xPaths[i]) = 1
+			StzRaise("Can't split! A part already exists, nothing was written: " + xPaths[i])
+		end
+	end
+	for i = 1 to nChunks
+		if StzEngineFileWrite(xPaths[i], xChunks[i]) != 1
+			StzRaise("Can't split! A part could not be written: " + StzRoundText(xPaths[i]))
+		end
+	end
+	return xPaths
+end
+# Holds the file object of an intent (info, read, append, create, overwrite, erase, modify, manage) built from a path.
+#
+# Ring ignores a value returned by a constructor, so new stzFileXT(path, intent) is always a stzFileXT
+# and never the object of the intent itself: the object it built is kept inside, and Intent() gives it.
+# Building the object has the effect of that class (an overwrite or erase intent empties the file at
+# once, a create intent refuses an existing file). The spellings manage, manager and the old mange are
+# accepted; an unknown intent raises an error.
+#
+#   receiver   write("demo_note.txt", "alpha" + char(10) + "beta gamma" + char(10) + "end") o1 = new
+#              stzFileXT("demo_note.txt", "info")
+#   example    ? o1.Intent().Exists()
+#              #--> 1
+#              ? o1.Intent().Size()
+#              #--> 20
+#   see        stzFileInfo, stzFileReader, stzFileManager
+class stzFileXT from stzObject
+	@oIntent
+
+	# Builds the file object of the chosen intent and keeps it; an unknown intent raises an error.
+	#
+	#   pxFileName   the path of the file
+	#   pxIntent     info, read, append, create, overwrite, erase, modify or manage (case ignored)
+	#   returns      nothing; the object is built, and Intent() gives it
+	#   note         the error text for an unknown intent is Can't proceed! The intent you provided
+	#                is not support in Softanza file API.
+	#   see          Intent, stzFileInfo
+	def init(pxFileName, pxIntent)
+		pxIntent = StzLower(pxIntent)
+
+		if pxIntent = "info"
+			@oIntent = new stzFileInfo(pxFileName)
+
+		elseif pxIntent = "read" or pxIntent = "reader" or pxIntent = "readonly"
+			@oIntent = new stzFileReader(pxFileName)
+
+		elseif pxIntent = "append" or pxIntent = "appender"
+			@oIntent = new stzFileAppender(pxFileName)
+
+		elseif pxIntent = "create" or pxIntent = "creator"
+			@oIntent = new stzFileCreator(pxFileName)
+
+		elseif pxIntent = "overwrite" or pxIntent = "overwiriter" or pxIntent = "overwriter"
+			@oIntent = new stzFileOverwriter(pxFileName)
+
+		elseif pxIntent = "erase" or pxIntent = "eraser"
+			@oIntent = new stzFileEaraser(pxFileName)
+
+		elseif pxIntent = "modify" or pxIntent = "modifier"
+			@oIntent = new stzFileModifier(pxFileName)
+
+		elseif pxIntent = "manage" or pxIntent = "mange" or pxIntent = "manager"
+			@oIntent = new stzFileManager(pxFileName)
+
+		else
+			StzRaise("Can't proceed! The intent you provided is not support in Softanza file API.")
+		end
+	end
+	# Returns the file object built for the chosen kind of use: a stzFileInfo, stzFileReader, stzFileAppender and so on.
+	#
+	#   returns    an object, a copy of the one the constructor built
+	#   note       an erase intent gives a stzFileEaraser (the class name is spelt so in the source)
+	#   see        init
+	def Intent
+		return @oIntent
+end
+	end
+#=================================================#
+# META INFORMATION ABOUT FILE WITHOUT OPENING IT  #
+#=================================================#
+
+# The fellowing class uses QFileInfo exclusively, avoiding
+# the overhead of opening files with QFile. This keeps it
+# lightweight and focused on metadata retrieval
+
+# Purpose: Provides metadata (e.g., existence, size, permissions)
+# without opening the file
+
+# Intent: "I want to get information about this file"
+
+# Gives information about a file path (name, size, suffix, times, flags) without opening the file for reading.
+#
+# Reach for it to ask what a file is: Info gives a summary hash list, and the single readers (Size,
+# Suffix, BaseName, DirPath, Exists) give one fact each. The path is kept as given and nothing is
+# resolved. Asking about a missing file never creates it. IsExecutable goes by the extension (exe, bat,
+# cmd, com). CreationTime and LastReadingTime raise an error on purpose.
+#
+#   receiver   write("demo_note.txt", "alpha" + char(10) + "beta gamma" + char(10) + "end") o1 = new
+#              stzFileInfo("demo_note.txt")
+#   example    ? o1.Exists()
+#              #--> 1
+#              ? o1.Size()
+#              #--> 20
+#              ? o1.Suffix()
+#              #--> .txt
+#              ? o1.BaseName()
+#              #--> demo_note
+#   see        stzFileReader, stzFileManager, stzFolder
+class stzFileInfo from stzObject
+    @tFileName
+
+    # Builds an information object for a file path; the file is not opened and need not exist.
+    #
+    #   xFileName   the path of the file
+    #   returns     nothing; the object is built
+    #   note        the path is kept as given and never made absolute
+    #   see         Info, Exists
+    def init(xFileName)
+        @tFileName = xFileName
+    end
+
+	# Returns the hash list of conditions this intent expects of the file.
+	#
+	#   returns    a hash list, [ :FilesExists = 1 ]
+	#   note       the key is spelt FilesExists here and FileExists in the other file classes
+	#   see        Capabilities
+	#@ aka  CONDTITIONS AND CAPABILITIES
+	def Conditions
+		return [
+			[:filesexists, 1]
+		]
+	end
+	# Returns what this intent allows: every right is 0, because it only gives information.
+	#
+	#   returns    a hash list of :Read, :Append, :Create, :Overwrite, :Modify, all 0
+	#   note       even :Read is 0, since the file is never opened; Skills is the same call
+	#   see        Conditions
+	def Capabilities
+		return [
+			[:read, 0],
+			[:append, 0],
+			[:create, 0],
+			[:overwrite, 0],
+			[:modify, 0]
+		]
+	end
+		def Skills
+			return this.Capabilities()
+		end
+   # Returns a summary of the file as a hash list: name, size, suffix, path, exists, isWritable, isReadable, lastModified.
+   #
+   #   returns    a hash list
+   #   note       the name stops at the first dot, so a.tar.gz gives a; for a missing file size is
+   #              -1, isWritable and isReadable are 0, and nothing is created
+   #   see        Exists, Size, BaseName
+   #@ aka  SUMMARISED INFO
+   def Info
+        return [
+            [:name, this.BaseName()],
+            [:size, this.Size()],
+            [:suffix, this.Suffix()],
+            [:path, this.FilePath()],
+            [:exists, this.Exists()],
+            [:iswritable, this.IsWritable()],
+            [:isreadable, this.IsReadable()],
+            [:lastmodified, this.LastModified()]
+        ]
+   end
+    def InfoXT
+        return [
+            [:name, this.BaseName()],
+            [:completename, this.CompleteBaseName()],
+            [:size, this.Size()],
+            [:suffix, this.Suffix()],
+            [:completesuffix, this.CompleteSuffix()],
+            [:path, this.FilePath()],
+            [:absolutepath, this.AbsoluteFilePath()],
+            [:canonicalpath, this.CanonicalFilePath()],
+            [:directory, this.DirPath()],
+            [:exists, this.Exists()],
+            [:iswritable, this.IsWritable()],
+            [:isreadable, this.IsReadable()],
+            [:isexecutable, this.IsExecutable()],
+            [:ishidden, this.IsHidden()],
+            [:issymlink, this.IsSymLink()],
+            [:symlinktarget, this.SymLinkTarget()],
+            [:lastmodified, this.LastModified()],
+            [:lastread, this.LastRead()]
+            # CreationTime omitted due to unsupported feature
+        ]
+    end
+    # Returns TRUE if a file exists at the path.
+    #
+    #   returns    TRUE or FALSE
+    #   see        Size, Info
+    #@ aka  DETAILED INFO METHODS
+    def Exists
+        return StzEngineFileExists(@tFileName) = 1
+    end
+    # Returns the size of the file in bytes; -1 when the file does not exist.
+    #
+    #   returns    a number
+    #   see        Exists, Info
+    def Size
+        return StzEngineFileSize(@tFileName)
+    end
+        def SizeInBytes
+            # Must be defined here: without it, the call resolves to an
+            # inherited stzObject method that returns the OBJECT's repr size
+            # (e.g. 553), not the file's byte size.
+            return this.Size()
+        end
+    # Returns the path the object was built with.
+    #
+    #   returns    a text
+    #   see        FilePath, BaseName
+    def FileName
+        return @tFileName
+    end
+    # Returns 1 if an existing file can be opened for appending, else 0; a missing path answers 0 and is not created.
+    #
+    #   returns    1 or 0
+    #   note       a read-only file answers 0; the file is opened for appending without writing a byte,
+    #              so its content is kept
+    #   see        IsReadable, Exists
+    def IsWritable
+        if StzEngineFileExists(@tFileName) = 0
+            return 0
+        end
+        try
+            xFile = FOpen(@tFileName, "a")
+            if IsPointer(xFile)
+                FClose(xFile)
+                return 1
+            end
+        catch
+        end
+        return 0
+    end
+    # Returns 1 if the file can be opened for reading, else 0.
+    #
+    #   returns    1 or 0
+    #   see        IsWritable, Exists
+    def IsReadable
+        try
+            xFile = FOpen(@tFileName, "r")
+            if IsPointer(xFile)
+                FClose(xFile)
+                return 1
+            end
+        catch
+        end
+        return 0
+    end
+    # Returns 1 if the extension of the file name is exe, bat, cmd or com, whatever its case, else 0.
+    #
+    #   returns    1 or 0
+    #   note       it goes by the name only: a folder name with a dot, a name with no extension or the
+    #              name exe alone answer 0, and the file need not exist
+    #   see        Suffix, IsHidden
+    def IsExecutable
+        tExt = StzLower(_FileExtension(@tFileName))
+        if tExt = "exe" or tExt = "bat" or tExt = "cmd" or tExt = "com"
+            return 1
+        end
+        return 0
+    end
+    # Returns 1 if the file name starts with a dot, else 0.
+    #
+    #   returns    1 or 0
+    #   note       only the dot-name convention is tested, not the hidden attribute of Windows
+    #   see        BaseName, FileName
+    def IsHidden
+        tBase = StzEnginePathBasename(@tFileName)
+        if StzLen(tBase) > 0 and StzLeft(tBase, 1) = "."
+            return 1
+        end
+        return 0
+    end
+    # Raises an error with the text Unsupported feature! instead of giving the creation time.
+    #
+    #   returns    nothing; it raises an error
+    #   note       always raises, whatever the file
+    #   see        LastModificationTime, LastReadingTime
+    def CreationTime
+        StzRaise("Unsupported feature!")
+    end
+    # Returns the time of the last change as epoch seconds; 0 when it cannot be read.
+    #
+    #   returns    a number
+    #   note       a missing file gives 0 only if it is not created by an earlier IsWritable
+    #   see        LastModified, Exists
+    def LastModificationTime
+        # Unix epoch SECONDS of the last modification (via the Softanza Zig
+        # engine's stat()). Returns 0 if the file is missing.
+        nSecs = StzEngineFileMTime(@tFileName)
+        if nSecs < 0 return 0 end
+        return nSecs
+    end
+        def LastModifiedSeconds
+            return this.LastModificationTime()
+        end
+        # Returns the time of the last change as text such as 2026-10-09 04:34:06; the empty text when it cannot be read.
+        #
+        #   returns    a text
+        #   note       the time zone is that of the engine conversion, not stated by the call
+        #   see        LastModificationTime, Info
+        def LastModified
+            # Human-readable form, formatted from the epoch via stzDateTime.
+            nSecs = this.LastModificationTime()
+            if nSecs = 0 return "" end
+            oDT = new stzDateTime([ [:fromepochseconds, nSecs] ])
+            return oDT.ToString()
+        end
+    # Raises an error with the text Unsupported feature! Use OS-level tools for file timestamps.
+    #
+    #   returns    nothing; it raises an error
+    #   note       always raises, and so does InfoXT, which calls it
+    #   see        LastModificationTime, CreationTime
+    def LastReadingTime
+        StzRaise("Unsupported feature! Use OS-level tools for file timestamps.")
+    end
+        def LastRead
+            return this.LastReadingTime()
+        end
+    # Returns the path the object was built with.
+    #
+    #   returns    a text
+    #   note       AbsoluteFilePath and CanonicalFilePath return the same text, not a resolved path
+    #   see        FileName, DirPath
+    def FilePath
+        return @tFileName
+    end
+    # Returns the path as given, not resolved against the current folder.
+    #
+    #   returns    a text
+    #   note       a relative path stays relative
+    #   see        FilePath, CanonicalFilePath
+    def AbsoluteFilePath
+        return @tFileName
+    end
+    # Returns the path as given, not resolved.
+    #
+    #   returns    a text
+    #   note       symbolic links and .. are not followed
+    #   see        FilePath, AbsoluteFilePath
+    def CanonicalFilePath
+        return @tFileName
+    end
+    # Returns the folder part of the path, without the file name.
+    #
+    #   returns    a text
+    #   see        FilePath, BaseName
+    def DirPath
+        return StzEnginePathDirname(@tFileName)
+    end
+    # Returns the file name up to its first dot; a name that starts with a dot gives the empty text.
+    #
+    #   returns    a text
+    #   note       a.tar.gz gives a and .hid gives ""
+    #   see        CompleteBaseName, Suffix
+    def BaseName
+        tBase = StzEnginePathBasename(@tFileName)
+        nDot = StzFindFirst(".", tBase)
+        if nDot > 0
+            return StzLeft(tBase, nDot - 1)
+        end
+        return tBase
+    end
+    # Returns the whole file name, extension included.
+    #
+    #   returns    a text
+    #   note       it is not the name without the last extension: a.tar.gz gives a.tar.gz
+    #   see        BaseName, Suffix
+    def CompleteBaseName
+        return StzEnginePathBasename(@tFileName)
+    end
+    # Returns the extension of the file with its dot, such as .txt; the empty text when there is none.
+    #
+    #   returns    a text
+    #   note       a.tar.gz gives .gz
+    #   see        CompleteSuffix, BaseName
+    def Suffix
+        return StzEnginePathExtension(@tFileName)
+    end
+    # Returns the extension with its dot, only the last one.
+    #
+    #   returns    a text
+    #   note       it answers what Suffix answers: a.tar.gz gives .gz, not .tar.gz
+    #   see        Suffix
+    def CompleteSuffix
+        return StzEnginePathExtension(@tFileName)
+    end
+    # Returns 0 for every file; links are not detected.
+    #
+    #   returns    0
+    #   see        SymLinkTarget
+    def IsSymLink
+        return 0
+    end
+    # Returns the empty text for every file; links are not followed.
+    #
+    #   returns    a text
+    #   see        IsSymLink
+    def SymLinkTarget
+        return ""
+    end
+    # Does nothing; the information is read afresh at each call.
+    #
+    #   returns    nothing
+    #   see        Info
+    def Refresh
+        return
+    end
+end
+#====================================#
+# BASE READING CAPABILITIES (MIXIN)  #
+#====================================#
+
+# Purpose: This mixin provides universal reading
+# capabilities to all file handler classes
+
+# Gives every file class its reading methods: the text, the lines, a search in the text and its size.
+#
+# This is the shared reading half of stzFileReader, stzFileAppender, stzFileCreator,
+# stzFileOverwriter and stzFileModifier; the examples below run through a stzFileReader. The file is
+# read again at every call, so the answers follow the disk. An empty file counts one empty line. The
+# stzFileModifier class redefines LinesContaining to answer texts only.
+#
+#   receiver   write("demo_note.txt", "alpha" + char(10) + "beta gamma" + char(10) + "end") o1 = new
+#              stzFileReader("demo_note.txt")
+#   example    ? @@( o1.Lines() )
+#              #--> [ "alpha", "beta gamma", "end" ]
+#              ? o1.FindText("beta")
+#              #--> 7
+#              ? @@( o1.LinesContaining("a") )
+#              #--> [ [ 1, "alpha" ], [ 2, "beta gamma" ] ]
+#              ? o1.Size()
+#              #--> 20
+#   see        stzFileReader, stzString
+class stzFileReadingMixin from stzObject
+
+    # Returns the whole text of the file as it is on disk now.
+    #
+    #   returns    a text
+    #   note       it reads the file at each call, so it follows changes made by other objects
+    #   see        Lines, Size
+    def Content
+        return Read(@tFileName)
+    end
+        def AllContent
+            return this.Content()
+        end
+    # Returns the lines of the file as a list of texts, without the line breaks.
+    #
+    #   returns    a list of texts
+    #   note       an empty file gives one empty line: [ "" ]
+    #   see        Line, NumberOfLines
+    def Lines
+        return @Lines(this.Content())
+    end
+        def AllLines
+            return this.Lines()
+        end
+    # Returns the line at position n.
+    #
+    #   xN         the line number, counted from 1
+    #   returns    a text
+    #   note       a number past the last line raises the error Array Access (Index out of range)
+    #   see        FirstLine, LastLine, LineNumber
+    def Line(xN)
+        xN = StzPlainNumber(xN)
+        return this.Lines()[xN]
+    end
+		def lineN(xN)
+			return this.Line(xN)
+		end
+		def NthLine(xN)
+			return this.Line(xN)
+		end
+    # Returns the first line of the file.
+    #
+    #   returns    a text
+    #   see        LastLine, Line
+    def FirstLine
+        return this.Line(1)
+    end
+    # Returns the last line of the file.
+    #
+    #   returns    a text
+    #   note       an empty file gives the empty text
+    #   see        FirstLine, Line
+    def LastLine
+        xLines = this.Lines()
+        return xLines[StzLen(xLines)]
+    end
+    # Returns how many lines the file has.
+    #
+    #   returns    a number
+    #   note       an empty file counts 1 line; CountLines and HowManyLine are the same call
+    #   see        Lines, Size
+    def NumberOfLines
+        return Len(this.Lines())
+    end
+		# Returns how many lines the file has.
+		#
+		#   returns    a number
+		#   note       an empty file counts 1 line
+		#   see        NumberOfLines, CountLines
+		def HowManyLine
+			return Len(this.Lines())
+		end
+		# Returns how many lines the file has.
+		#
+		#   returns    a number
+		#   note       an empty file counts 1 line
+		#   see        NumberOfLines, HowManyLine
+		def CountLines
+			return Len(this.Lines())
+		end
+    # Returns the text of the file as a list-of-bytes object.
+    #
+    #   returns    a list-of-bytes object
+    #   see        Content, Size
+    def ContentAsBytes
+        return StzListOfBytesQ(this.Content())
+    end
+    # Returns the size of the file in bytes.
+    #
+    #   returns    a number
+    #   note       -1 when the file has since been deleted
+    #   see        IsEmpty, Content
+    def Size
+        return StzEngineFileSize(@tFileName)
+    end
+		def SizeInBytes
+			return this.Size()
+		end
+    # Returns TRUE if the file holds no byte.
+    #
+    #   returns    TRUE or FALSE
+    #   see        Size
+    def IsEmpty
+        return not StzIsTrue(this.Size())
+    end
+    # Returns the path the object was built with.
+    #
+    #   returns    a text
+    #   see        Size
+    def FileName
+        return @tFileName
+    end
+    # Returns the position of the first occurrence of a text in the file, counted in characters from 1; 0 when absent.
+    #
+    #   xSearchText   the text to look for
+    #   returns       a number
+    #   note          the line breaks count as characters: in alpha, beta gamma on three lines beta
+    #                 is at 7
+    #   see           ContainsText, LineNumber
+    def FindText(xSearchText)
+        # Returns position of text in file, or 0 if not found
+        tContent = this.Content()
+        return StzFindFirst(xSearchText, tContent)
+    end
+    # Returns TRUE if the text occurs anywhere in the file.
+    #
+    #   xSearchText   the text to look for
+    #   returns       TRUE or FALSE
+    #   see           FindText, LinesContaining
+    def ContainsText(xSearchText)
+        return this.FindText(xSearchText) > 0
+    end
+    # Returns how many times a text occurs in the file.
+    #
+    #   tSearchText   the text to count
+    #   returns       a number
+    #   note          NumberOfOccurrences is the same call
+    #   see           ContainsText, LinesContaining
+    def CountOccurrences(tSearchText)
+        return StringNumberOfOccurrence(this.Content(), tSearchText)
+    end
+		def NumberOfOccurrences(xSearchText)
+			return this.CountOccurrences(xSearchText)
+		end
+		def NumberOfOccurrence(xSearchText)
+			return this.CountOccurrences(xSearchText)
+		end
+    # Returns the lines that contain a text, each with its line number.
+    #
+    #   xSearchText   the text to look for
+    #   returns       a list of [ number, text ] pairs
+    #   note          the class stzFileModifier has a method of the same name that answers only the
+    #                 texts
+    #   see           LineNumber, ContainsText
+    def LinesContaining(xSearchText)
+        xLines = this.Lines()
+        xResult = []
+	   nLen = Len(xLines)
+        for i = 1 to nLen
+            if StzFindFirst(xSearchText, xLines[i]) > 0
+                xResult + [i, xLines[i]]
+            end
+        end
+        return xResult
+    end
+    # Returns the number of the first line that contains a text; 0 when none does.
+    #
+    #   xSearchText   the text to look for
+    #   returns       a number
+    #   see           LinesContaining, FindText
+    def LineNumber(xSearchText)
+        # Returns line number containing the text
+        xLines = this.Lines()
+	   nLen = Len(xLines)
+        for i = 1 to nLen
+            if StzFindFirst(xSearchText, xLines[i]) > 0
+                return i
+            end
+        end
+        return 0
+end
+    end
+#====================================#
+# READER CLASS - PURE READING INTENT #
+#====================================#
+
+# Purpose: Enables reading file content with rich
+# querying methods (e.g., Lines(), NumberOfLines())
+
+# Intent: "I want to get information about this file"
+
+# Opens an existing file for reading only and answers questions about its text and lines.
+#
+# Reach for it when you must not change the file: every writing class is built on the same reading
+# methods (Lines, Line, FindText, LinesContaining...), which live in stzFileReadingMixin and are
+# documented there. Building a reader on a path with no file raises an error and creates nothing.
+#
+#   receiver   write("demo_note.txt", "alpha" + char(10) + "beta gamma" + char(10) + "end") o1 = new
+#              stzFileReader("demo_note.txt")
+#   example    ? o1.NumberOfLines()
+#              #--> 3
+#              ? o1.FirstLine()
+#              #--> alpha
+#              ? o1.LineNumber("gamma")
+#              #--> 2
+#   see        stzFileReadingMixin, stzFileAppender, stzFileInfo
+class stzFileReader from stzFileReadingMixin
+    @tFileName
+    
+    # Opens a file for reading only; a path with no file raises an error.
+    #
+    #   xFileName   the path of an existing file
+    #   returns     nothing; the object is built
+    #   note        the error text is Cannot read non-existent file: followed by the path; nothing
+    #               is created
+    #   see         Content, Capabilities
+    def init(xFileName)
+        if not StzIsTrue(StzFileExists(xFileName))
+            StzRaise("Cannot read non-existent file: " + xFileName)
+        end
+        @tFileName = xFileName
+    end
+    # Returns the whole text of the file.
+    #
+    #   returns    a text
+    #   see        Lines, Size
+    def Content
+        return Read(@tFileName)
+    end
+    # Does nothing; reading holds no resource.
+    #
+    #   returns    nothing
+    #   see        Content
+    def Close
+        return
+    end
+	# Returns the hash list of conditions this intent expects of the file.
+	#
+	#   returns    a hash list, [ :FileExists = 1 ]
+	#   see        Capabilities
+	def Conditions
+		return [
+			[:fileexists, 1]
+		]
+	end
+	# Returns what this intent allows: only :Read is 1.
+	#
+	#   returns    a hash list of :Read, :Append, :Create, :Overwrite, :Modify
+	#   note       Skills is the same call
+	#   see        Conditions
+	def Capabilities
+		return [
+			[:read, 1],
+			[:append, 0],
+			[:create, 0],
+			[:overwrite, 0],
+			[:modify, 0]
+		]
+	end
+		def Skills
+			return this.Capabilities()
+end
+		end
+#========================================#
+# APPENDER CLASS - READ + APPEND INTENT  #
+#========================================#
+
+# Intent: "I want to add to the end of this file"
+
+# Purpose: Supports adding content (e.g., logs) with
+# methods like WriteLogEntry() and read access for
+# context-aware operations.
+
+class stzFile from stzFileAppender
+end
+# Opens a file to add text at its end, creating it when missing, and keeps everything already there.
+#
+# Reach for it for logs and any file that only grows: Write, WriteLine, WriteLines and WriteLogEntry
+# add at the end, and the reading methods of stzFileReadingMixin are available too. The folder must
+# exist. Write takes a text or a number (a number is written as Ring prints it); any other value raises
+# an error. The class stzFile is another name for it.
+#
+#   receiver   write("demo_note.txt", "alpha" + char(10) + "beta gamma" + char(10) + "end") o1 = new
+#              stzFileAppender("demo_note.txt")
+#   example    o1.WriteLine("!")
+#              ? o1.NumberOfLines()
+#              #--> 4
+#              ? o1.Line(3)
+#              #--> end!
+#   see        stzFileReader, stzFileCreator, stzFileOverwriter
+class stzFileAppender from stzFileReadingMixin
+    @tFileName
+
+    # Opens a file for appending and creates it empty when it does not exist; existing content is kept.
+    #
+    #   xFileName   the path of the file to append to
+    #   returns     nothing; the object is built
+    #   note        the folder must already exist
+    #   see         Write, Capabilities
+    def init(xFileName)
+        # Append-or-create: appending to a not-yet-existing file (e.g. a fresh
+        # log) creates it empty rather than failing -- this is the universal,
+        # logging-friendly semantics the design intends.
+        if not StzIsTrue(StzFileExists(xFileName))
+            StzEngineFileWrite(xFileName, "")
+        end
+        @tFileName = xFileName
+    end
+	# Returns the hash list of conditions this intent expects of the file.
+	#
+	#   returns    a hash list, [ :FileExists = 1 ]
+	#   note       the file is created if missing, so the condition is met by init
+	#   see        Capabilities
+	def Conditions
+		return [
+			[:fileexists, 1]
+		]
+	end
+	# Returns what this intent allows: :Read and :Append are 1, the rest 0.
+	#
+	#   returns    a hash list of :Read, :Append, :Create, :Overwrite, :Modify
+	#   note       Skills is the same call
+	#   see        Conditions
+	def Capabilities
+		return [
+			[:read, 1],
+			[:append, 1],
+			[:create, 0],
+			[:overwrite, 0],
+			[:modify, 0]
+		]
+	end
+		def Skills
+			return this.Capabilities()
+		end
+    # Adds a text, or a number written as text, at the end of the file, with no line break.
+    #
+    #   pxText     the text to add, or a number such as 5 or 1.5
+    #   returns    1
+    #   note       a number is written as Ring prints it (5 gives 5, 1.5 gives 1.50); a list or an
+    #              object raises the error Can't write to the file! You must provide a text or a
+    #              number.; the empty text adds nothing
+    #   see        WriteLine, WriteLines
+    #@ aka  WRITE METHODS (intent-specific)
+    def Write(pxText)
+        StzEngineFileAppend(@tFileName, _FileTextOf(pxText))
+		return 1
+    end
+		# Adds a text at the end of the file and returns the appender, so calls can be chained.
+		#
+		#   pxText     the text to add, or a number
+		#   returns    the appender itself
+		#   note       the name is misspelt in the source and there is no WriteQ on this class; it
+		#              takes what Write takes
+		#   see        Write, WriteLineQ
+		def WrtiteQ(pxText)
+			this.Write(pxText)
+			return this
+		end
+    # Adds a text, or a number written as text, and a line break at the end of the file.
+    #
+    #   pxText     the text to add, or a number
+    #   returns    1
+    #   note       the line break is added after a number too (7 gives 7 and a line feed)
+    #   see        Write, WriteLines
+    def WriteLine(pxText)
+        this.Write(_FileTextOf(pxText) + Char(10))
+    	return 1
+    end
+		def WriteLineQ(pxText)
+			this.WriteLine(pxText)
+			return this
+		end
+    # Adds each text of a list as its own line at the end of the file.
+    #
+    #   xLines     the list of texts, one per line
+    #   returns    1
+    #   note       an empty list adds nothing
+    #   see        WriteLine, Write
+    def WriteLines(xLines)
+	   nLen = Len(xLines)
+        for i = 1 to nLen
+            this.WriteLine(xLines[i])
+        end
+        return 1
+    end
+	   # Adds each text of a list as its own line and returns the appender, so calls can be chained.
+	   #
+	   #   xLines     the list of texts, one per line
+	   #   returns    the appender itself
+	   #   note       the name is misspelt in the source
+	   #   see        WriteLines
+	   def WrtiteLinesQ(xLines)
+			this.WriteLines(xLines)
+			return this
+	   end
+    # Adds the current date and time, then a colon and a space, with no line break.
+    #
+    #   returns    1
+    #   note       the stamp has the form 09/10/2026 11:37:52 (day, month, year)
+    #   see        WriteLogEntry
+    def WriteTimestamp
+        tTimeStamp = StzTimeStamp()
+        this.Write(tTimeStamp + ": ")
+    	return 1
+    end
+	   def WriteTimeStampQ
+		this.WriteStzTimeStamp()
+		return this
+	   end
+    # Adds one line made of the current date and time, a dash and the message.
+    #
+    #   tMessage   the text of the entry
+    #   returns    1
+    #   note       the line reads 09/10/2026 11:37:52 - started
+    #   see        WriteTimestamp, WriteLine
+    def WriteLogEntry(tMessage)
+        tTimeStamp = StzTimeStamp()
+        this.WriteLine(tTimeStamp + " - " + tMessage)
+    	return 1
+    end
+	   def WriteLogEntryQ(tMessage)
+		this.WriteLogEntryQ(tMessage)
+		return this
+	   end
+    # Adds a line of 50 identical characters; the empty text means a dash.
+    #
+    #   tChar      the character to repeat, or "" for -
+    #   returns    1
+    #   note       only the first character counts; WriteSeperator is the misspelt twin and returns
+    #              nothing
+    #   see        WriteBlankLine, WriteLine
+    def WriteSeparator(tChar)
+        if tChar = ""
+            tChar = "-"
+        end
+        this.WriteLine(RepeatChar(tChar, 50))
+    	return 1
+    end
+	   def WriteSeparatorQ(tChar)
+		this.WriteSeparator(tChar)
+		return this
+	   end
+	   # Adds a line of 50 identical characters, as WriteSeparator does, but returns nothing.
+	   #
+	   #   tChar      the character to repeat, or "" for -
+	   #   returns    nothing
+	   #   note       the name is misspelt in the source
+	   #   see        WriteSeparator
+	   #@ aka  -- @Misspelled
+	   def WriteSeperator(tChar)
+		this.WriteSeparator(tChar)
+	   end
+		def WriteSeperatorQ(tChar)
+			return this.WriteSeparatorQ(tChar)
+		end
+    # Adds an empty line at the end of the file.
+    #
+    #   returns    1
+    #   see        WriteLine, WriteSeparator
+    def WriteBlankLine
+        this.WriteLine("")
+    	return 1
+    end
+	   def WriteBlankLineQ
+		this.WriteBlankLine()
+		return this
+	   end
+    # Adds a text at the end of the file only if the file does not contain it yet.
+    #
+    #   xText      the text to add
+    #   returns    nothing
+    #   note       called twice with the same text it writes it once; no line break is added
+    #   see        Write, ContainsText
+    def AppendIfNotExistant(xText)
+        # Only append if the text doesn't already exist in file
+        if not StzIsTrue(this.ContainsText(xText))
+            this.Write(xText)
+        end
+    end
+	   def AppendIfNotExistantQ(pxText)
+		this.AppendIfNotExistant(pxText)
+		return this
+	   end
+    # Does nothing; appending holds no resource.
+    #
+    #   returns    nothing
+    #   see        Write
+    def Close
+        return
+    end
+end
+#=======================================#
+# CREATOR CLASS - READ + CREATE INTENT  #
+#=======================================#
+
+# Purpose: Creates a new file with write methods and
+# read access, ensuring it doesn't already exists
+
+# Intent: "I want to create a new file"
+
+# Creates a brand new file and writes into it; it refuses a path that already holds a file.
+#
+# Reach for it when overwriting an existing file would be a mistake: the constructor raises an error
+# if the file exists. Write, WriteLine, WriteLines, WriteHeader and WriteTemplate add to the new
+# file, and the reading methods of stzFileReadingMixin read it back. The folder must exist.
+#
+#   receiver   o1 = new stzFileCreator("demo_created.txt")
+#   example    o1.WriteLine("first")
+#              o1.WriteLine("second")
+#              ? o1.NumberOfLines()
+#              #--> 3
+#              ? o1.Line(2)
+#              #--> second
+#   see        stzFileAppender, stzFileOverwriter, stzFileReader
+class stzFileCreator from stzFileReadingMixin
+    @tFileName
+
+    # Creates a new empty file; a path that already has a file raises an error.
+    #
+    #   xFileName   the path of the file to create
+    #   returns     nothing; the file is created
+    #   note        the error text is Cannot create file - already exists: followed by the path; the
+    #               folder must already exist
+    #   see         Write, Capabilities
+    def init(xFileName)
+        if StzIsTrue(StzFileExists(xFileName))
+            StzRaise("Cannot create file - already exists: " + xFileName)
+        end
+
+        @tFileName = xFileName
+        StzEngineFileWrite(xFileName, "")
+    end
+	# Returns the hash list of conditions this intent expects of the file.
+	#
+	#   returns    a hash list, [ :FileExists = 0 ]
+	#   note       the file must not exist
+	#   see        Capabilities
+	#@ aka  CONDTITIONS AND CAPABILITIES
+	def Conditions
+		return [
+			[:fileexists, 0]
+		]
+	end
+	# Returns what this intent allows: :Read and :Create are 1, the rest 0.
+	#
+	#   returns    a hash list of :Read, :Append, :Create, :Overwrite, :Modify
+	#   note       Skills is the same call
+	#   see        Conditions
+	def Capabilities
+		return [
+			[:read, 1],
+			[:append, 0],
+			[:create, 1],
+			[:overwrite, 0],
+			[:modify, 0]
+		]
+	end
+		def Skills
+			return this.Capabilities()
+		end
+    # Adds a text at the end of the new file, with no line break.
+    #
+    #   pxText     the text to add
+    #   returns    1
+    #   see        WriteLine, WriteLines
+    #@ aka  WRITE METHODS (intent-specific)
+    def Write(pxText)
+        StzEngineFileAppend(@tFileName, pxText)
+		return 1
+    end
+	   def WriteQ(pxText)
+		this.Write(pxText)
+		return this
+	   end
+    # Adds a text and a line break at the end of the file.
+    #
+    #   pxText     the text to add
+    #   returns    1
+    #   see        Write, WriteLines
+    def WriteLine(pxText)
+        this.Write(StzRoundText(pxText) + Char(10))
+    	return 1
+    end
+	   def WriteLineQ(pxText)
+		this.WriteLine(pxText)
+		return this
+	   end
+    # Adds each text of a list as its own line.
+    #
+    #   xLines     the list of texts, one per line
+    #   returns    1
+    #   see        WriteLine, Write
+    def WriteLines(xLines)
+	   	nLen = Len(xLines)
+        for i = 1 to nLen
+            this.WriteLine(xLines[i])
+        end
+		return 1
+    end
+	  def WriteLinesQ(xLines)
+		this.WriteLines(xLines)
+		return this
+	  end
+    # Writes a title block: a line # title, a line # Created: with the date and time, an underline of equals signs, and a blank line.
+    #
+    #   xTitle     the title of the file
+    #   returns    1
+    #   note       the underline is two characters longer than the title
+    #   see        WriteTemplate, WriteBlankLine
+    def WriteHeader(xTitle)
+        this.WriteLine("# " + xTitle)
+        this.WriteLine("# Created: " + StzTimeStamp())
+        this.WriteLine("#" + RepeatChar("=", StzLen(xTitle) + 2))
+        this.WriteBlankLine()
+    	return 1
+    end
+	  def WriteHeaderQ(xTitle)
+		this.WriteHeader(xTitle)
+		return this
+	  end
+    # Adds an empty line at the end of the file.
+    #
+    #   returns    1
+    #   see        WriteLine
+    def WriteBlankLine
+        this.WriteLine("")
+    	return 1
+    end
+	   def WriteBlankLineQ
+		this.WriteBlankLine()
+		return this
+	   end
+    # Writes a ready-made header: log, config or data; any other name writes a header naming the file.
+    #
+    #   tTemplateType   log, config or data
+    #   returns         1 for log, config and data; nothing for another name
+    #   note            for another name the header reads # File: followed by the path; the three
+    #                   templates add a comment line and a blank line
+    #   see             WriteHeader
+    def WriteTemplate(tTemplateType)
+        # Example: built-in templates for common file types
+        switch tTemplateType
+        case "log"
+            this.WriteHeader("Log File")
+            this.WriteLine("# Log entries will appear below")
+            this.WriteBlankLine()
+			return 1
+
+        case "config"
+            this.WriteHeader("Configuration File")
+            this.WriteLine("# Add your configuration settings below")
+            this.WriteBlankLine()
+			return 1
+
+        case "data"
+            this.WriteHeader("Data File")
+            this.WriteLine("# Data entries will appear below")
+            this.WriteBlankLine()
+			return 1
+
+        else
+            this.WriteHeader("File: " + this.@tFileName)
+        end
+    end
+	   def WriteTemplateQ(tTemplateType)
+			this.WriteTemplate(tTemplateType)
+			return this
+	   end
+    # Does nothing; creating holds no resource.
+    #
+    #   returns    nothing
+    #   see        Write
+    def Close
+        return
+    end
+end
+#=============================================#
+# OVERWRITER CLASS - READ + OVERWRITE INTENT  #
+#=============================================#
+
+# Intent: "I want to replace this file's contents"
+
+# Purpose: Replaces all content while allowing access
+# to the original content before overwriting
+
+# NOTE: Can't erase the file (overwriding it with an
+# empty conte). To do so, use FileErase().
+
+# Replaces the whole text of a file: it keeps the old text in memory and empties the file when it is built.
+#
+# Reach for it to rewrite a file from nothing while still being able to read what was there
+# (OriginalContent, OriginalLines). Building the object is itself the destructive step: the file is
+# emptied at once, even if you never write. Write and its kin then add to the emptied file and raise
+# an error for an empty text. PreserveAndModify writes the old text back and adds a change after it.
+#
+#   receiver   write("demo_note.txt", "alpha" + char(10) + "beta gamma" + char(10) + "end") o1 = new
+#              stzFileOverwriter("demo_note.txt")
+#   example    ? o1.OriginalLineCount()
+#              #--> 3
+#              o1.Write("new text")
+#              ? o1.Content()
+#              #--> new text
+#   see        stzFileModifier, stzFileEaraser, stzFileAppender
+class stzFileOverwriter from stzFileReadingMixin
+
+    @tFileName
+    @tOriginalContent
+
+    # Takes a file for overwriting: keeps its old text in memory, then empties the file at once; a missing file is created.
+    #
+    #   xFileName   the path of the file to overwrite
+    #   returns     nothing; the file is emptied
+    #   note        the emptying happens in the constructor, before any write, so building the
+    #               object is itself destructive
+    #   see         OriginalContent, Write
+    def init(xFileName)
+        @tFileName = xFileName
+
+        if StzIsTrue(StzFileExists(xFileName))
+            @tOriginalContent = Read(xFileName)
+        else
+            @tOriginalContent = ""
+        end
+
+        StzEngineFileWrite(xFileName, "")
+    end
+	# Returns the hash list of conditions this intent expects of the file.
+	#
+	#   returns    a hash list, [ :FileExists = 1 ]
+	#   see        Capabilities
+	#@ aka  CONDTITIONS AND CAPABILITIES
+	def Conditions
+		return [
+			[:fileexists, 1]
+		]
+	end
+	# Returns what this intent allows: :Read and :Overwrite are 1, the rest 0.
+	#
+	#   returns    a hash list of :Read, :Append, :Create, :Overwrite, :Modify
+	#   note       Skills is the same call
+	#   see        Conditions
+	def Capabilities
+		return [
+			[:read, 1],
+			[:append, 0],
+			[:create, 0],
+			[:overwrite, 1],
+			[:modify, 0]
+		]
+	end
+		def Skills
+			return this.Capabilities()
+		end
+    # Returns the text the file held before it was emptied.
+    #
+    #   returns    a text
+    #   note       the empty text for a file that did not exist
+    #   see        OriginalLines, OriginalSize
+    #@ aka  READING METHODS (access to original content)
+    def OriginalContent
+        return @tOriginalContent
+    end
+    # Returns the lines the file held before it was emptied.
+    #
+    #   returns    a list of texts
+    #   see        OriginalContent, OriginalLineCount
+    def OriginalLines
+        return @Lines(@tOriginalContent)
+    end
+    # Returns the length of the old text in bytes.
+    #
+    #   returns    a number
+    #   note       OriginalSizeInBytes is the same call; a line break counts as one byte
+    #   see        OriginalContent
+    def OriginalSize
+        return Len(@tOriginalContent)
+    end
+		def OriginalSizeInBytes
+			return this.OriginalSize()
+		end
+    # Returns how many lines the old text had.
+    #
+    #   returns    a number
+    #   note       OriginalNumberOfLines is the same call
+    #   see        OriginalLines
+    def OriginalLineCount
+        return Len(this.OriginalLines())
+    end
+		def OriginalNumberOfLines
+			return this.OriginalLineCount()
+		end
+    # Adds a text to the emptied file, with no line break; an empty text or a non-text raises an error.
+    #
+    #   pxText     the non-empty text to write
+    #   returns    1
+    #   note       the error text is Can't write to the file! You must provide a non empty string.;
+    #              successive writes accumulate, they do not replace each other
+    #   see        WriteLine, WriteLines
+    #@ aka  WRITE METHODS (intent-specific)
+    def Write(pxText)
+		if not (IsString(pxText) and pxText != "")
+			StzRaise("Can't write to the file! You must provide a non empty string.")
+		end
+
+        StzEngineFileAppend(@tFileName, pxText)
+		return 1
+    end
+		def WriteQ(pxText)
+			this.Write(pxText)
+			return this
+		end
+    # Adds a text and a line break to the file.
+    #
+    #   pxText     the non-empty text to write
+    #   returns    1
+    #   note       an empty text writes just a line break
+    #   see        Write, WriteLines
+    def WriteLine(pxText)
+        this.Write(StzRoundText(pxText) + Char(10))
+    	return 1
+    end
+		def WriteLineQ(pxText)
+			this.WriteLine(pxText)
+			return this
+		end
+    # Adds each text of a list as its own line.
+    #
+    #   xLines     the list of texts, one per line
+    #   returns    1
+    #   see        WriteLine
+    def WriteLines(xLines)
+		nLen = Len(xLines)
+        for i = 1 to nLen
+            this.WriteLine(xLines[i])
+        end
+		return 1
+    end
+		def WriteLinesQ(xLines)
+			this.WriteLines(xLines)
+			return this
+		end
+    # Writes a title block: a line # title, a line # Updated: with the date and time, an underline, and a blank line.
+    #
+    #   xTitle     the title
+    #   returns    1
+    #   note       the underline is two characters longer than the title
+    #   see        WriteBlankLine
+    def WriteHeader(xTitle)
+        this.WriteLine("# " + xTitle)
+        this.WriteLine("# Updated: " + StzTimeStamp())
+        this.WriteLine("#" + RepeatChar("=", Len(xTitle) + 2))
+        this.WriteBlankLine()
+    	return 1
+    end
+		def WriteHeaderQ(xTitle)
+			this.WriteHeader(xTitle)
+			return this
+		end
+    # Adds an empty line to the file.
+    #
+    #   returns    1
+    #   see        WriteLine
+    def WriteBlankLine
+        this.WriteLine("")
+    	return 1
+    end
+		def WriteBlankLineQ
+			this.WriteBlankLine()
+			return this
+		end
+    # Writes the old text back into the emptied file, then adds a change after it.
+    #
+    #   xModification   the text to add after the old text; the empty text adds nothing
+    #   returns         1
+    #   note            it appends, so text written before the call stays in front; an old text that
+    #                   was empty is not written back; a modification that is not a text raises the
+    #                   error of Write
+    #   see             OriginalContent, Write
+    def PreserveAndModify(xModification)
+        # Write original content back, then add modification
+        if @tOriginalContent != ""
+            this.Write(@tOriginalContent)
+        end
+        if not (IsString(xModification) and xModification = "")
+            this.Write(xModification)
+        end
+		return 1
+    end
+		def PreserveAndModifyQ(tModification)
+			this.PreserveAndModify(tModification)
+			return this
+		end
+    # Does nothing; overwriting holds no resource.
+    #
+    #   returns    nothing
+    #   see        Write
+    def Close
+        return
+    end
+end
+# SPECIAL CASE OF THE OVERWRITE INTENT
+
+# Empties a file, keeping its old text in memory; the file stays on the disk with no content.
+#
+# Reach for it to blank a file on purpose. Building the object empties the file at once; Erase
+# empties it again. The old text stays readable through OriginalContent. The class name is spelt
+# Earaser in the source. It does not delete the file: use stzFileManager.Delete for that.
+#
+#   receiver   write("demo_note.txt", "alpha" + char(10) + "beta gamma" + char(10) + "end") o1 = new
+#              stzFileEaraser("demo_note.txt")
+#   example    ? o1.OriginalLineCount()
+#              #--> 3
+#              ? o1.OriginalSize()
+#              #--> 20
+#   see        stzFileOverwriter, stzFileManager
+class stzFileEaraser from stzObject
+    @tFileName
+    @tOriginalContent
+
+    # Takes a file for erasing: keeps its old text in memory, then empties the file at once; a missing file is created.
+    #
+    #   xFileName   the path of the file to erase
+    #   returns     nothing; the file is emptied
+    #   note        the emptying happens in the constructor, so building the object is itself
+    #               destructive; the class name is spelt Earaser in the source
+    #   see         OriginalContent, Erase
+    def init(xFileName)
+        @tFileName = xFileName
+
+        if StzIsTrue(StzFileExists(xFileName))
+            @tOriginalContent = Read(xFileName)
+        else
+            @tOriginalContent = ""
+        end
+
+        StzEngineFileWrite(xFileName, "")
+    end
+	# Returns the hash list of conditions this intent expects of the file.
+	#
+	#   returns    a hash list, [ :FileExists = 1 ]
+	#   see        Capabilities
+	#@ aka  CONDTITIONS AND CAPABILITIES
+	def Conditions
+		return [
+			[:fileexists, 1]
+		]
+	end
+	# Returns what this intent allows: :Read, :Append and :Overwrite are 1, the rest 0.
+	#
+	#   returns    a hash list of :Read, :Append, :Create, :Overwrite, :Modify
+	#   note       Skills is the same call
+	#   see        Conditions
+	def Capabilities
+		return [
+			[:read, 1],
+			[:append, 1],
+			[:create, 0],
+			[:overwrite, 1],
+			[:modify, 0]
+		]
+	end
+		def Skills
+			return this.Capabilities()
+		end
+    # Returns the text the file held before it was emptied.
+    #
+    #   returns    a text
+    #   see        OriginalLines, OriginalSize
+    #@ aka  READING METHODS (access to original content)
+    def OriginalContent
+        return @tOriginalContent
+    end
+    # Returns the lines the file held before it was emptied.
+    #
+    #   returns    a list of texts
+    #   see        OriginalContent, OriginalLineCount
+    def OriginalLines
+        return @Lines(@tOriginalContent)
+    end
+    # Returns the length of the old text in bytes.
+    #
+    #   returns    a number
+    #   note       OriginalSizeInBytes is the same call
+    #   see        OriginalContent
+    def OriginalSize
+        return Len(@tOriginalContent)
+    end
+		def OriginalSizeInBytes
+			return this.OriginalSize()
+		end
+    # Returns how many lines the old text had.
+    #
+    #   returns    a number
+    #   note       OriginalNumberOfLines is the same call
+    #   see        OriginalLines
+    def OriginalLineCount
+        return Len(this.OriginalLines())
+    end
+		def OriginalNumberOfLines
+			return this.OriginalLineCount()
+		end
+    # Empties the file again.
+    #
+    #   returns    1
+    #   note       the file keeps existing with zero bytes; it is not deleted
+    #   see        OriginalContent
+    #@ aka  WRITE METHODS (intent-specific)
+    def Erase
+        StzEngineFileWrite(@tFileName, "")
+		return 1
+    end
+		# Empties the file and gives an appender on it, to write it again.
+		# (It called StzFileAppend with one of its two arguments: R19.)
+		def EraseQ(tText)
+			this.Erase()
+			return StzFileAppendQ(@tFileName)
+end
+		end
+#======================================================#
+# MODIFIER CLASS - READ + SOPHISTICATED UPDATE INTENT  #
+#======================================================#
+
+# Purpose: Modifies specific parts of a file (e.g., updating lines)
+# with read access to the original state
+
+# Intent: "I want to modify parts of this existing file"
+
+# Changes parts of an existing file line by line, or by text, and rewrites the file after each change.
+#
+# Reach for it to edit a file in place: ModifyLine, InsertLineAt, RemoveLine, Modify (every
+# occurrence of a text) and ReplaceLineContaining each rewrite the file at once. The object keeps
+# its own copy of the text and lines, kept in step with its changes (OriginalContent shows the
+# latest text, not the text at open time), so use one modifier per edit session. Lines are joined
+# with a line feed and no final one is added. Modify takes the new text directly or as :With = text.
+#
+#   receiver   write("demo_note.txt", "alpha" + char(10) + "beta gamma" + char(10) + "end") o1 = new
+#              stzFileModifier("demo_note.txt")
+#   example    o1.ModifyLine(2, "BETA")
+#              ? o1.OriginalContent() = "alpha" + char(10) + "BETA" + char(10) + "end"
+#              #--> 1
+#              o1.InsertLineAtEnd("fin")
+#              ? o1.OriginalLineCount()
+#              #--> 4
+#              ? o1.RemoveLine(9)
+#              #--> 0
+#   see        stzFileOverwriter, stzFileReader, stzString
+class stzFileModifier from stzFileReadingMixin
+
+    @tFileName
+    @tOriginalContent
+    @xOriginalLines
+
+    # Opens an existing file for changing parts of it and keeps its text and lines in memory; a missing file raises an error.
+    #
+    #   xFileName   the path of an existing file
+    #   returns     nothing; the object is built
+    #   note        the error text is Cannot update non-existent file: followed by the path; the
+    #               file is not changed until a Modify... or Insert... call
+    #   see         OriginalContent, Capabilities
+    def init(xFileName)
+        if not StzIsTrue(StzFileExists(xFileName))
+            StzRaise("Cannot update non-existent file: " + xFileName)
+        end
+
+        @tFileName = xFileName
+        @tOriginalContent = Read(xFileName)
+
+        if @tOriginalContent = "" or Len(@tOriginalContent) = 0
+            @tOriginalContent = ""
+            @xOriginalLines = []
+        else
+            @xOriginalLines = @Lines(@tOriginalContent)
+        end
+    end
+	# Returns the hash list of conditions this intent expects of the file.
+	#
+	#   returns    a hash list, [ :FileExists = 1 ]
+	#   see        Capabilities
+	#@ aka  CONDTITIONS AND CAPABILITIES
+	def Conditions
+		return [
+			[:fileexists, 1]
+		]
+	end
+	# Returns what this intent allows: :Read and :Modify are 1, the rest 0.
+	#
+	#   returns    a hash list of :Read, :Append, :Create, :Overwrite, :Modify
+	#   note       Skills is the same call
+	#   see        Conditions
+	def Capabilities
+		return [
+			[:read, 1],
+			[:append, 0],
+			[:create, 0],
+			[:overwrite, 0],
+			[:modify, 1]
+		]
+	end
+		def Skills
+			return this.Capabilities()
+		end
+    # Returns the text the object holds for the file, kept in step with every change made through it.
+    #
+    #   returns    a text
+    #   note       despite its name it shows the latest text written by this object, not the text at
+    #              open time
+    #   see        OriginalLines, Content
+    #@ aka  ACCESS TO ORIGINAL STATE
+    def OriginalContent
+        return @tOriginalContent
+    end
+    # Returns the lines the object holds for the file, kept in step with every change made through it.
+    #
+    #   returns    a list of texts
+    #   note       it follows the changes of this object, not the text at open time
+    #   see        OriginalContent, OriginalLineCount
+    def OriginalLines
+        return @xOriginalLines
+    end
+    # Returns the length of the held text in bytes.
+    #
+    #   returns    a number
+    #   note       OriginalSizeInBytes is the same call
+    #   see        OriginalContent
+    def OriginalSize
+        return Len(@tOriginalContent)
+    end
+    def OriginalSizeInBytes
+        return this.OriginalSize()
+    end
+    # Returns how many lines the held text has.
+    #
+    #   returns    a number
+    #   note       NumberOfOriginalLines is the same call
+    #   see        OriginalLines
+    def OriginalLineCount
+        return Len(@xOriginalLines)
+    end
+    def NumberOfOriginalLines
+        return this.OriginalLineCount()
+    end
+    # Writes a new text over the whole file.
+    #
+    #   tNewContent   the new text of the file
+    #   returns       1
+    #   note          ReplaceAllContent is the same call
+    #   see           ModifyLine, Modify
+    #@ aka  SOPHISTICATED UPDATE METHODS
+    def ModifyAllContent(tNewContent)
+        StzEngineFileWrite(@tFileName, tNewContent)
+		# Re-read so subsequent OriginalContent()/OriginalLines()
+		# reflect the new on-disk state. Modifier methods chain on
+		# the in-memory snapshot, so keeping it in sync is required
+		# for ReplaceLineContaining + InsertLineAtEnd + Remove* etc.
+		@tOriginalContent = tNewContent
+		@xOriginalLines = @Lines(tNewContent)
+		return 1
+    end
+	    def ModifyAllContentQ(tNewContent)
+	        this.ModifyAllContent(tNewContent)
+	        return this
+	    end
+	    # Word-order alias used by sophisticated-update narratives.
+	    def ReplaceAllContent(tNewContent)
+	        return this.ModifyAllContent(tNewContent)
+	    end
+		    def ReplaceAllContentQ(tNewContent)
+		        this.ModifyAllContent(tNewContent)
+		        return this
+		    end
+    # Writes a new text over the whole file.
+    #
+    #   tNewContent   the new text of the file
+    #   returns       nothing
+    #   note          it does what ModifyAllContent does but returns nothing
+    #   see           ModifyAllContent
+    def ModifyAllContentWith(tNewContent)
+        this.ModifyAllContent(tNewContent)
+    end
+	    def ModifyAllContentWithQ(tNewContent)
+	        return this.ModifyAllContentQ(tNewContent)
+	    end
+    # Replaces the line at a number with a new text and rewrites the file.
+    #
+    #   nLineNumber   the line to replace, counted from 1
+    #   tNewLine      the new text of that line
+    #   returns       1
+    #   note          a number past the last line raises the error Array Access (Index out of
+    #                 range); lines are joined with a line feed and no final one is added
+    #   see           InsertLineAt, ReplaceInLine
+    def ModifyLine(nLineNumber, tNewLine)
+        nLineNumber = StzPlainNumber(nLineNumber)
+        xLines = this.OriginalLines()
+        xLines[nLineNumber] = tNewLine
+        tNewContent = JoinXT(xLines, Char(10))
+        this.ModifyAllContent(tNewContent)
+    	return 1
+    end
+	    def ModifyLineQ(nLineNumber, tNewLine)
+	        this.ModifyLine(nLineNumber, tNewLine)
+	        return this
+	    end
+	# Inserts a new line so that it takes the given position, and rewrites the file.
+	#
+	#   nPos       the position of the new line, counted from 1
+	#   tNewLine   the text of the line
+	#   returns    1
+	#   note       a position below 1 means 1 and a position past the end adds at the end; an empty
+	#              file raises the error Cannot insert line in empty file - use ReplaceAllContent()
+	#              instead
+	#   see        InsertLineAtStart, InsertLineAtEnd, InsertAfterLine
+	def InsertLineAt(nPos, tNewLine)
+	    nPos = StzPlainNumber(nPos)
+	    xLines = @xOriginalLines
+	    nLen = Len(xLines)
+
+	    # Handle empty file case
+	    if nLen = 0
+	        StzRaise("Cannot insert line in empty file - use ReplaceAllContent() instead")
+	    end
+	    
+	    # Ensure position is valid for non-empty files
+	    if nPos < 1
+	        nPos = 1
+	    end
+
+	    if nPos > nLen
+	        xLines + tNewLine
+		else
+		   ring_insert(xLines, nPos, tNewLine)
+
+		end
+	    
+	    tNewContent = JoinXT(xLines, Char(10))  # Add newline separator
+	    this.ModifyAllContent(tNewContent)
+		return 1
+	end
+	    def InsertLineAtQ(nPos, tNewLine)
+	        this.InsertLineAt(nPos, tNewLine)
+	        return this
+	    end
+		# Inserts a new line so that it takes the given position, and rewrites the file.
+		#
+		#   nPos       the position of the new line, counted from 1
+		#   tNewLine   the text of the line
+		#   returns    1
+		#   note       it does what InsertLineAt does, including its error for an empty file
+		#   see        InsertLineAt
+		def InsertLine(nPos, tNewLine)
+			this.InsertLineAt(nPos, tNewLine)
+			return 1
+		end
+			def InertLineQ(nPos, tNewLine)
+				return this.InsertLineAtQ(nPos, tNewLine)
+			end
+
+    # Inserts a new line before the first line.
+    #
+    #   tNewLine   the text of the line
+    #   returns    1
+    #   note       an empty file raises the error of InsertLineAt
+    #   see        InsertLineAt, InsertLineAtEnd
+    def InsertLineAtStart(tNewLine)
+        this.InsertLineAt(1, tNewLine)
+    	return 1
+    end
+	    def InsertLineAtStartQ(tNewLine)
+	        this.InsertLineAtStart(tNewLine)
+	        return this
+	    end
+	# Adds a new line after the last line.
+	#
+	#   tNewLine   the text of the line
+	#   returns    1
+	#   note       an empty file raises the error Cannot insert line in empty file - use
+	#              ReplaceAllContent() instead
+	#   see        InsertLineAt, InsertLineAtStart
+	def InsertLineAtEnd(tNewLine)
+	    xLines = @xOriginalLines
+  
+	    # Handle empty file case
+	    if Len(xLines) = 0
+	        StzRaise("Cannot insert line in empty file - use ReplaceAllContent() instead")
+	    end
+	    
+	    this.InsertLineAt(Len(xLines) + 1, tNewLine)
+		return 1
+	end
+		#< @FunctionFluentForm
+
+	    def InsertLineAtEndQ(tNewLine)
+	        this.InsertLineAtEnd(tNewLine)
+	        return this
+	    end
+		# Adds a new line after the last line.
+		#
+		#   tNewLine   the text of the line
+		#   returns    1
+		#   note       it does what InsertLineAtEnd does
+		#   see        InsertLineAtEnd
+		#>
+		#< @FunctionAlternativeForms
+		def AppendWithLine(tNewLine)
+			this.InsertLineAtEnd(tNewLine)
+			return 1
+		end
+			def AppendWithLineQ(tNewLine)
+				return this.InsertLineAtEndQ(tNewLine)
+			end
+    # Inserts a new line right after the given line.
+    #
+    #   nLineNumber   the line to insert after, counted from 1
+    #   tNewLine      the text of the line
+    #   returns       1
+    #   see           InsertBeforeLine, InsertLineAt
+		#>
+    def InsertAfterLine(nLineNumber, tNewLine)
+        nLineNumber = StzPlainNumber(nLineNumber)
+        this.InsertLineAt(nLineNumber + 1, tNewLine)
+    	return 1
+    end
+	    def InsertAfterLineQ(nLineNumber, tNewLine)
+	        this.InsertAfterLine(nLineNumber, tNewLine)
+	        return this
+	    end
+    # Inserts a new line right before the given line.
+    #
+    #   nLineNumber   the line to insert before, counted from 1
+    #   tNewLine      the text of the line
+    #   returns       1
+    #   see           InsertAfterLine, InsertLineAt
+    def InsertBeforeLine(nLineNumber, tNewLine)
+        nLineNumber = StzPlainNumber(nLineNumber)
+        this.InsertLineAt(nLineNumber, tNewLine)
+    	return 1
+    end
+	    def InsertBeforeLineQ(nLineNumber, tNewLine)
+	        this.InsertBeforeLine(nLineNumber, tNewLine)
+	        return this
+	    end
+    # Removes the line at a number and rewrites the file.
+    #
+    #   nLineNumber   the line to remove, counted from 1
+    #   returns       1 if removed, 0 if the number is outside the file
+    #   see           RemoveFirstLine, RemoveLastLine, RemoveLinesContaining
+    def RemoveLine(nLineNumber)
+        nLineNumber = StzPlainNumber(nLineNumber)
+        xLines = @xOriginalLines
+        if nLineNumber >= 1 and nLineNumber <= Len(xLines)
+            Del(xLines, nLineNumber)
+            tNewContent = JoinXT(xLines, Char(10))
+            this.ModifyAllContent(tNewContent)
+			return 1
+        end
+    	return 0
+    end
+	    def RemoveLineQ(nLineNumber)
+	        this.RemoveLine(nLineNumber)
+	        return this
+	    end
+		# Removes the line at a number and rewrites the file.
+		#
+		#   nLineNumber   the line to remove, counted from 1
+		#   returns       nothing
+		#   note          it does what RemoveLine does but returns nothing
+		#   see           RemoveLine
+		def DeleteLine(nLineNumber)
+			this.RemoveLine(nLineNumber)
+		end
+			def DeleteLineQ(nLineNumber)
+				return this.RemoveLineQ(nLineNumber)
+			end
+    # Removes the first line of the file.
+    #
+    #   returns    1
+    #   see        RemoveLastLine, RemoveLine
+    def RemoveFirstLine
+        this.RemoveLine(1)
+	    return 1
+    end
+	    def RemoveFirstLineQ
+	        this.RemoveFirstLine()
+	        return this
+	    end
+		def DeleteFirstLine
+			return this.RemoveFirstLine()
+		end
+		def DeleteFirstLineQ
+			return this.RemoveFirstLineQ()
+		end
+    # Removes the last line of the file.
+    #
+    #   returns    1
+    #   see        RemoveFirstLine, RemoveLine
+    def RemoveLastLine
+        this.RemoveLine(Len(@xOriginalLines))
+    	return 1
+    end
+	    def RemoveLastLineQ
+	        this.RemoveLastLine()
+	        return this
+	    end
+		def DeleteLastLine
+			return this.RemoveLastLine()
+		end
+		def DeleteLastLineQ
+			return this.RemoveLastLineQ()
+		end
+	# Returns the numbers of the lines that contain a text.
+	#
+	#   xSearchText   the text to look for
+	#   returns       a list of numbers
+	#   note          the lines are those held now, so it follows earlier changes of this object
+	#   see           LinesContaining, RemoveLinesContaining
+	def FindLinesContaining(xSearchText)
+        xLines = @xOriginalLines
+        nLen = Len(xLines)
+
+        viResult = []
+        for i = 1 to nLen
+            if StzFindFirst(xSearchText, xLines[i]) > 0
+                viResult + i
+            end
+        end
+
+		return viResult
+	end
+	# Returns the lines that contain a text, as texts.
+	#
+	#   xSearchText   the text to look for
+	#   returns       a list of texts
+	#   note          the reading classes have a method of the same name that answers [ number, text
+	#                 ] pairs instead
+	#   see           FindLinesContaining
+	def LinesContaining(xSearchText)
+        vtLines = @xOriginalLines
+        nLen = Len(vtLines)
+
+        vtResult = []
+        for i = 1 to nLen
+            if StzFindFirst(xSearchText, vtLines[i]) > 0
+                vtResult + vtLines[i]
+            end
+        end
+
+		return vtResult
+	end
+
+    # Removes every line that contains a text and rewrites the file.
+    #
+    #   xSearchText   the text to look for
+    #   returns       1
+    #   note          when no line matches the file is rewritten unchanged
+    #   see           RemoveLine, FindLinesContaining
+    def RemoveLinesContaining(xSearchText)
+        xLines = @xOriginalLines
+        nLen = Len(xLines)
+
+        xNewLines = []
+        for i = 1 to nLen
+            if StzFindFirst(xSearchText, xLines[i]) = 0
+                xNewLines + xLines[i]
+            end
+        end
+
+        tNewContent = JoinXT(xNewLines, Char(10))
+        this.ModifyAllContent(tNewContent)
+    	return 1
+    end
+	    def RemoveLinesContainingQ(xSearchText)
+	        this.RemoveLinesContaining(xSearchText)
+	        return this
+	    end
+		def DeleteLinesContaining(xSearchText)
+			return this.RemoveLinesContaining(xSearchText)
+		end
+		def DeleteLinesContainingQ(xSearchText)
+			return this.RemoveLinesContainingQ(xSearchText)
+		end
+    # Swaps every occurrence of a text for another in the whole file and rewrites it.
+    #
+    #   xOldText   the text to look for
+    #   xNewText   the text put in its place, given directly or as :With = text
+    #   returns    1
+    #   note       when the old text is absent the file is rewritten unchanged
+    #   see        ReplaceInLine, ModifyLine
+    def Modify(xOldText, xNewText)
+		if IsList(xNewText) and StzIsTrue(IsWithNamedParamList(xNewText))
+			xNewText = xNewText[2]
+		end
+
+		if StzIsTrue(CheckParams())
+			if not IsString(xOldText)
+				StzRaise("Incorrect param type! cOldText must be a string.")
+			end
+
+			if not IsString(xNewText)
+				StzRaise("Incorrect param type! cNewText must be a string.")
+			end
+		end
+
+        tNewContent = StzReplace(@tOriginalContent, xOldText, xNewText)
+        this.ModifyAllContent(tNewContent)
+		return 1
+    end
+	    def ModifyQ(tOldText, xNewText)
+	        this.Modify(tOldText, xNewText)
+	        return this
+	    end
+		# Swaps every occurrence of a text for another in the whole file and rewrites it.
+		#
+		#   tOldText   the text to look for
+		#   xNewText   the text put in its place
+		#   returns    1
+		#   note       it does what Modify does
+		#   see        Modify
+		def ModifyText(tOldText, xNewText)
+			this.Modify(tOldText, xNewText)
+			return 1
+		end
+
+    # Swaps every occurrence of a text for another inside one line only, and rewrites the file.
+    #
+    #   nLineNumber   the line to change, counted from 1
+    #   tOldText      the text to look for
+    #   tNewText      the text put in its place
+    #   returns       nothing
+    #   note          a number past the last line raises the error Array Access (Index out of range)
+    #   see           Modify, ModifyLine
+    def ReplaceInLine(nLineNumber, tOldText, tNewText)
+        nLineNumber = StzPlainNumber(nLineNumber)
+        xLines = this.OriginalLines()
+        xLines[nLineNumber] = StzReplace(xLines[nLineNumber], tOldText, tNewText)
+        tNewContent = JoinXT(xLines, Char(10))
+        this.ReplaceAllContent(tNewContent)
+    end
+	    def ReplaceInLineQ(nLineNumber, tOldText, tNewText)
+	        this.ReplaceInLine(nLineNumber, tOldText, tNewText)
+	        return this
+	    end
+	# Replaces the first line that contains a text by a new line and rewrites the file.
+	#
+	#   xSubstr    the text that picks the line
+	#   tNewLine   the new text of that line
+	#   returns    nothing
+	#   note       when no line matches the file is rewritten unchanged
+	#   see        ReplaceInLine, ModifyLine
+	def ReplaceLineContaining(xSubstr, tNewLine)
+	    # Update first line that contains the substring
+	    xLines = @xOriginalLines
+	    nLen = Len(xLines)
+
+	    for i = 1 to nLen
+	        if StzFindFirst(xSubstr, xLines[i]) > 0
+	            xLines[i] = tNewLine
+	            exit
+	        end
+	    end
+
+	    tNewContent = JoinXT(xLines, Char(10))  # Add newline separator
+	    this.ReplaceAllContent(tNewContent)
+	end
+	    def ReplaceLineContainingQ(xSubStr, tNewLine)
+	        this.ReplaceLineContaining(xSubStr, tNewLine)
+	        return this
+	    end
+    # Does nothing; modifying holds no resource.
+    #
+    #   returns    nothing
+    #   see        Modify
+    def Close
+        return
+    end
+end
+#=========================================#
+# MANAGER CLASS - DISK OPERATIONS INTENT  #
+#=========================================#
+# NOTE: the FileManage()/FileManageQ()/StzFileManage() functions live in the
+# functions region above (before the first class) -- a Ring func placed
+# BETWEEN two classes is attached to the preceding class instead of being
+# registered as a global, which left FileManage() dead (R3).
+
+# Does disk operations on one existing file: copy, move, rename, back up, split, zip, delete, and its permission flags.
+#
+# Reach for it to act on the file as an object on the disk rather than on its text. The copy and move
+# methods answer 1 or 0 and never touch the original when they fail; a move or rename makes FileName
+# follow the new path. Backup and CreateBackup name their copy with a time stamp of the form
+# yyyyMMdd_HHmmss (no / and no :) and never replace an earlier backup. The three Split methods write
+# <name>_1.<ext>, <name>_2.<ext> ... next to the file and join back to the original byte for byte.
+# The destination folder of a copy or move must already exist. IsExecutable goes by the extension on
+# Windows only; LastModified reads the time through stzFileInfo.
+#
+#   receiver   write("demo_note.txt", "alpha" + char(10) + "beta gamma" + char(10) + "end") o1 = new
+#              stzFileManager("demo_note.txt")
+#   example    ? o1.Size()
+#              #--> 20
+#              ? o1.Exists()
+#              #--> 1
+#              o1.MakeReadOnly()
+#              ? o1.IsWritable()
+#              #--> 0
+#              o1.MakeWritable()
+#              ? o1.IsClosed()
+#              #--> 0
+#   see        stzFileInfo, stzFolder, stzFileModifier
+class stzFileManager from stzObject
+    @tFileName
+    @bClosed = false
+
+    # Opens an existing file for disk operations: copy, move, rename, split, zip, back up, delete; a missing file raises an error.
+    #
+    #   xFileName   the path of an existing file
+    #   returns     nothing; the object is built
+    #   note        the error text is Cannot manage non-existent file: followed by the path
+    #   see         Capabilities, Delete
+    def init(xFileName)
+        if not StzIsTrue(StzFileExists(xFileName))
+            StzRaise("Cannot manage non-existent file: " + xFileName)
+        end
+
+        @tFileName = xFileName
+    end
+	# Returns the hash list of conditions this intent expects of the file.
+	#
+	#   returns    a hash list, [ :FileExists = 1 ]
+	#   see        Capabilities
+	#@ aka  CONDTITIONS AND CAPABILITIES
+	def Conditions
+		return [
+			[:fileexists, 1]
+		]
+	end
+	# Returns what this intent allows: a hash list with every operation of the class set to 1.
+	#
+	#   returns    a hash list of :Copy, :Move, :Rename, :Delete, :Backup, :Split, :Zip,
+	#              :MakeReadOnly, :MakeWritable, :MakeExecutable, :EncryptDecrypt
+	#   note       the list is a statement of intent: it does not test the disk, and
+	#              :EncryptDecrypt names an operation this class does not have
+	#   see        Conditions
+	def Capabilities
+		return [
+			[:copy, 1],
+			[:move, 1],
+			[:rename, 1],
+			[:delete, 1],
+			[:backup, 1],
+			[:split, 1],
+			[:zip, 1],
+			[:makereadonly, 1],
+			[:makewritable, 1],
+			[:makeexecutable, 1],
+			[:encryptdecrypt, 1]
+		]
+	end
+		def Skills
+			return this.Capabilities()
+		end
+    # Copies the file into a folder under its own name; the original stays.
+    #
+    #   xDestinationPath   the folder to copy into, which must already exist
+    #   returns            1 if copied, 0 if not
+    #   note               the empty text, a folder that does not exist and the folder of the file
+    #                      itself all give 0 and change nothing; a file of that name already in the
+    #                      folder is replaced
+    #   see                CopyToAs, CopyAs
+    #@ aka  COPY OPERATIONS
+    def CopyTo(xDestinationPath)
+        if not IsString(xDestinationPath) or xDestinationPath = ""
+            return 0
+        end
+        tLast = StzRight(xDestinationPath, 1)
+        if tLast != "/" and tLast != "\"
+            xDestinationPath = xDestinationPath + "/"
+        end
+
+        tDestFile = xDestinationPath + _FileName(@tFileName)
+        return _FileTransfer(@tFileName, tDestFile, 0)
+    end
+        def CopyToQ(tDestinationPath)
+            this.CopyTo(tDestinationPath)
+            return this
+        end
+    # Copies the file under a new name in the same folder; the original stays.
+    #
+    #   xNewFileName   the name of the copy
+    #   returns        1 if copied, 0 if not
+    #   note           the empty text and the file's own name give 0 and change nothing; a file of
+    #                  the new name already in the folder is replaced
+    #   see            CopyToAs, CopyTo
+    def CopyAs(xNewFileName)
+        if not IsString(xNewFileName) or xNewFileName = ""
+            return 0
+        end
+        tDestFile = _FileDirPath(@tFileName) + "/" + xNewFileName
+        return _FileTransfer(@tFileName, tDestFile, 0)
+    end
+        def CopyAsQ(tNewFileName)
+            this.CopyAs(tNewFileName)
+            return this
+        end
+    # Copies the file into a folder under a new name; the original stays.
+    #
+    #   xDestinationPath   the folder to copy into, which must already exist
+    #   xNewFileName       the name of the copy
+    #   returns            1 if copied, 0 if not
+    #   note               a folder that does not exist, an empty folder or name, or a copy onto the
+    #                      file itself gives 0 and nothing is created; a file of that name is replaced
+    #   see                CopyTo, MoveToAs
+    def CopyToAs(xDestinationPath, xNewFileName)
+        if not IsString(xDestinationPath) or xDestinationPath = "" or not IsString(xNewFileName) or xNewFileName = ""
+            return 0
+        end
+        tLast = StzRight(xDestinationPath, 1)
+        if tLast != "/" and tLast != "\"
+            xDestinationPath = xDestinationPath + "/"
+        end
+
+        tDestFile = xDestinationPath + xNewFileName
+        return _FileTransfer(@tFileName, tDestFile, 0)
+    end
+        def CopyToAsQ(tDestinationPath, tNewFileName)
+            this.CopyToAs(tDestinationPath, tNewFileName)
+            return this
+        end
+    # Moves the file into a folder under its own name: it copies, deletes the original and follows the new path.
+    #
+    #   xDestinationPath   the folder to move into, which must already exist
+    #   returns            1 if moved, 0 if not
+    #   note               on 0 the original stays where it was; the empty text and a folder that
+    #                      does not exist give 0; the folder the file is already in gives 1 and
+    #                      deletes nothing; a file of that name in the folder is replaced
+    #   see                MoveToAs, CopyTo
+    #@ aka  MOVE OPERATIONS
+    def MoveTo(xDestinationPath)
+        if not IsString(xDestinationPath) or xDestinationPath = ""
+            return 0
+        end
+        tLast = StzRight(xDestinationPath, 1)
+        if tLast != "/" and tLast != "\"
+            xDestinationPath = xDestinationPath + "/"
+        end
+
+        tDestFile = xDestinationPath + _FileName(@tFileName)
+        nResult = _FileTransfer(@tFileName, tDestFile, 1)
+        if nResult = 1
+            @tFileName = tDestFile
+        end
+        return nResult
+    end
+        def MoveToQ(xDestinationPath)
+            this.MoveTo(xDestinationPath)
+            return this
+        end
+    # Renames the file inside its own folder: it copies, deletes the original and follows the new path.
+    #
+    #   xNewFileName   the new name
+    #   returns        1 if renamed, 0 if not
+    #   note           on 0 the original stays; the empty text gives 0; the file's own name gives 1
+    #                  and deletes nothing; a file of the new name in the folder is replaced
+    #   see            RenameAs, MoveToAs
+    def MoveAs(xNewFileName)
+        if not IsString(xNewFileName) or xNewFileName = ""
+            return 0
+        end
+        tDestFile = _FileDirPath(@tFileName) + "/" + xNewFileName
+        nResult = _FileTransfer(@tFileName, tDestFile, 1)
+        if nResult = 1
+            @tFileName = tDestFile
+        end
+        return nResult
+    end
+        def MoveAsQ(tNewFileName)
+            this.MoveAs(tNewFileName)
+            return this
+        end
+    # Moves the file into a folder under a new name: it copies, deletes the original and follows the new path.
+    #
+    #   xDestinationPath   the folder to move into, which must already exist
+    #   xNewFileName       the new name
+    #   returns            1 if moved, 0 if not
+    #   note               afterwards FileName answers the new path; when the copy fails the
+    #                      original is kept; a move onto the same path gives 1 and deletes nothing
+    #   see                MoveTo, RenameAs
+    def MoveToAs(xDestinationPath, xNewFileName)
+        if not IsString(xDestinationPath) or xDestinationPath = "" or not IsString(xNewFileName) or xNewFileName = ""
+            return 0
+        end
+        tLast = StzRight(xDestinationPath, 1)
+        if tLast != "/" and tLast != "\"
+            xDestinationPath = xDestinationPath + "/"
+        end
+
+        tDestFile = xDestinationPath + xNewFileName
+        nResult = _FileTransfer(@tFileName, tDestFile, 1)
+        if nResult = 1
+            @tFileName = tDestFile
+        end
+        return nResult
+    end
+        def MoveToAsQ(tDestinationPath, tNewFileName)
+            this.MoveToAs(tDestinationPath, tNewFileName)
+            return this
+        end
+    # Renames the file inside its own folder: it copies, deletes the original and follows the new path.
+    #
+    #   tNewFileName   the new name
+    #   returns        1 if renamed, 0 if not
+    #   note           it does what MoveAs does; on 0 the original stays where it was
+    #   see            MoveAs, MoveToAs
+    #@ aka  RENAME OPERATIONS
+    def RenameAs(tNewFileName)
+        return this.MoveAs(tNewFileName)
+    end
+        def RenameAsQ(tNewFileName)
+            this.RenameAs(tNewFileName)
+            return this
+        end
+	# Saves a copy of the file beside it, with a time stamp yyyyMMdd_HHmmss added to its name.
+	#
+	#   returns    1 if the backup was written, 0 if not
+	#   note       the copy is named file.backup.yyyyMMdd_HHmmss, for example
+	#              a.txt.backup.20261016_010203, a name with no / and no :; an earlier backup of the same second is kept and this one is named with _2,
+	#              _3 ...; CreateBackup gives the path of its copy, this one does not
+	#   see        CreateBackup, CopyToAs
+	#@ aka  BACKUP OPERATION
+	def Backup
+        tBackup = _FileFreePath(@tFileName + ".backup." + _FileBackupStamp(), "")
+        return _FileTransfer(@tFileName, tBackup, 0)
+	end
+    # Splits the file into parts of a fixed number of lines, written next to it, and gives their paths.
+    #
+    #   xLinesPerFile   how many lines go to each part, a whole number of 1 or more
+    #   returns         a list of texts, the paths name_1.ext, name_2.ext ... in order; [] for an empty file
+    #   note            the parts joined in order give the file back byte for byte, line breaks
+    #                   included; the original is kept; if a part path is already taken an error is
+    #                   raised before anything is written; a name with no extension gives name_1
+    #   see             SplitBySize, SplitByPattern
+    #@ aka  SPLIT OPERATIONS
+    def SplitByLines(xLinesPerFile)
+        xLinesPerFile = StzPlainNumber(xLinesPerFile)
+        if not StzIsTrue(_FileIsCount(xLinesPerFile))
+            StzRaise("Can't split! The number of lines per file must be a whole number of 1 or more.")
+        end
+        return _FileWriteParts(@tFileName, _FileChunksByLines(StzFileRead(@tFileName), xLinesPerFile))
+    end
+        def SplitByLinesQ(nLinesPerFile)
+            this.SplitByLines(nLinesPerFile)
+            return this
+        end
+    # Splits the file into parts of a fixed number of bytes, written next to it, and gives their paths.
+    #
+    #   xBytesPerFile   how many bytes go to each part, a whole number of 1 or more
+    #   returns         a list of texts, the paths name_1.ext, name_2.ext ... in order; [] for an empty file
+    #   note            the cut counts bytes, so it can fall inside a multi-byte character such as a
+    #                   Hebrew letter; the parts joined in order give the file back byte for byte
+    #   see             SplitByLines
+    def SplitBySize(xBytesPerFile)
+        xBytesPerFile = StzPlainNumber(xBytesPerFile)
+        if not StzIsTrue(_FileIsCount(xBytesPerFile))
+            StzRaise("Can't split! The number of bytes per file must be a whole number of 1 or more.")
+        end
+        return _FileWriteParts(@tFileName, _FileChunksBySize(StzFileRead(@tFileName), xBytesPerFile))
+    end
+        def SplitBySizeQ(nBytesPerFile)
+            this.SplitBySize(nBytesPerFile)
+            return this
+        end
+    # Splits the file into parts of whole lines, a new part opening at every line that contains a pattern.
+    #
+    #   xPattern   the text that opens a new part, which must not be empty
+    #   returns    a list of texts, the paths name_1.ext, name_2.ext ... in order
+    #   note       the pattern is a plain text, case sensitive; lines before the first match form the
+    #              first part; a pattern found nowhere gives one part equal to the file; the parts
+    #              joined in order give the file back byte for byte
+    #   see        SplitByLines
+    def SplitByPattern(xPattern)
+        if not IsString(xPattern) or xPattern = ""
+            StzRaise("Can't split! The pattern must be a non-empty text.")
+        end
+        return _FileWriteParts(@tFileName, _FileChunksByPattern(StzFileRead(@tFileName), xPattern))
+    end
+        def SplitByPatternQ(xPattern)
+            this.SplitByPattern(xPattern)
+            return this
+        end
+    # Puts the file in a new zip archive and gives the path of the archive.
+    #
+    #   tZipFileName   the path of the zip to create
+    #   returns        a text, the path of the zip
+    #   note           the archive was created in the scratch folder; its contents were not opened
+    #   see            ZipWith, AddToZip
+    #@ aka  ZIP OPERATIONS (Delegated to stzZipFile)
+    def ZipAs(tZipFileName)
+        # Create zip containing this file
+        oZip = new stzZipFile(tZipFileName)
+        return oZip.CreateFromSingleFile(@tFileName)
+    end
+        def ZipAsQ(tZipFileName)
+            this.ZipAs(tZipFileName)
+            return this
+        end
+    # Puts the file and other files in a new zip archive.
+    #
+    #   xFiles         the list of paths of the other files
+    #   tZipFileName   the path of the zip to create
+    #   returns        a text, the path of the zip
+    #   note           the archive was created; its contents were not opened
+    #   see            ZipAs, AddToZip
+    def ZipWith(xFiles, tZipFileName)
+        # Create zip with this file + additional files
+        oZip = new stzZipFile(tZipFileName)
+        xAllFiles = [@tFileName] + xFiles
+        return oZip.CreateFrom(xAllFiles)
+    end
+        def ZipWithQ(xFiles, tZipFileName)
+            this.ZipWith(xFiles, tZipFileName)
+            return this
+        end
+    # Puts the file in a new zip archive of a given name inside a given folder.
+    #
+    #   tZipFileName   the name of the zip
+    #   tTargetDir     the folder to create it in, which must exist
+    #   returns        a text, the path of the zip
+    #   note           the archive was created; its contents were not opened
+    #   see            ZipAs
+    def ZipToDirectory(tZipFileName, tTargetDir)
+        # Create zip in specified directory
+        if not StzRight(tTargetDir, 1) = "/"
+            tTargetDir = tTargetDir + "/"
+        end
+
+        tFullZipPath = tTargetDir + tZipFileName
+        return this.ZipAs(tFullZipPath)
+    end
+        def ZipToDirectoryQ(tZipFileName, tTargetDir)
+            this.ZipToDirectory(tZipFileName, tTargetDir)
+            return this
+        end
+    # Adds the file to a zip archive, naming the archive.
+    #
+    #   tZipFileName   the path of the zip
+    #   returns        a text, the path of the zip
+    #   note           run on an archive made by ZipAs; the result was the path of the zip
+    #   see            ZipAs, ZipWith
+    def AddToZip(tZipFileName)
+        # Add this file to existing zip
+        oZip = new stzZipFile(tZipFileName)
+        return oZip.AddFile(@tFileName)
+    end
+        def AddToZipQ(tZipFileName)
+            this.AddToZip(tZipFileName)
+            return this
+        end
+    # Puts the file and a list of other files, such as its split parts, in a new zip archive.
+    #
+    #   xFiles         the list of paths of the other files
+    #   tZipFileName   the path of the zip to create
+    #   returns        a text, the path of the zip
+    #   note           it does the same as ZipWith; the archive was created, contents not opened
+    #   see            ZipWith
+    def ZipSplitFiles(xFiles, tZipFileName)
+        # Create zip containing this file and its split files
+        oZip = new stzZipFile(tZipFileName)
+        xAllFiles = [@tFileName] + xFiles
+        return oZip.CreateFrom(xAllFiles)
+    end
+        def ZipSplitFilesQ(xFiles, tZipFileName)
+            this.ZipSplitFiles(xFiles, tZipFileName)
+            return this
+        end
+    # Puts the file in a new zip archive in its own folder, named by you or by a time stamp.
+    #
+    #   tZipFileName   the name of the archive, or the empty text for name_backup_yyyyMMdd_HHmmss.zip
+    #   returns        what ZipAs returns, the path of the archive
+    #   note           the stamped name has no / and no : and is made free with _2, _3 ... if taken;
+    #                  a name you give is used as it is
+    #   see            ZipAs
+    def ZipBackup(tZipFileName)
+        # Create zip backup with timestamp
+        tDirPath = _FileDirPath(@tFileName)
+        if tZipFileName = ""
+            tBaseName = _FileCompleteBaseName(@tFileName)
+            tFullZipPath = _FileFreePath(tDirPath + "/" + tBaseName + "_backup_" + _FileBackupStamp(), ".zip")
+        else
+            tFullZipPath = tDirPath + "/" + tZipFileName
+        end
+
+        return this.ZipAs(tFullZipPath)
+    end
+        def ZipBackupQ(tZipFileName)
+            this.ZipBackup(tZipFileName)
+            return this
+        end
+    # Copies the file to a stamped backup name in its own folder and gives the path of the copy.
+    #
+    #   returns    a text, the path name_backup_yyyyMMdd_HHmmss.ext; the empty text if the copy failed
+    #   note       the stamp has no / and no :; a name with no extension gets no trailing dot; an
+    #              earlier backup of the same second is kept and this one ends in _2, _3 ...
+    #   see        CreateBackupAs, Backup
+    #@ aka  BACKUP OPERATIONS
+    def CreateBackup
+        tBaseName = _FileCompleteBaseName(@tFileName)
+        tSuffix = _FileExtension(@tFileName)
+        tDirPath = _FileDirPath(@tFileName)
+        tTail = ""
+        if tSuffix != ""
+            tTail = "." + tSuffix
+        end
+
+        tStem = tDirPath + "/" + tBaseName + "_backup_" + _FileBackupStamp()
+        tBackupPath = _FileFreePath(tStem, tTail)
+
+        if _FileTransfer(@tFileName, tBackupPath, 0) = 1
+            return tBackupPath
+        else
+            return ""
+        end
+    end
+        def CreateBackupQ
+            this.CreateBackup()
+            return this
+        end
+    # Copies the file to a backup of a chosen name in its own folder and gives the path of the copy.
+    #
+    #   xBackupName   the file name of the backup
+    #   returns       a text, the path of the copy; the empty text if the copy failed
+    #   note          the empty text and the file's own name give the empty text; a file of that
+    #                 name is replaced
+    #   see           CreateBackup, CopyToAs
+    def CreateBackupAs(xBackupName)
+        if not IsString(xBackupName) or xBackupName = ""
+            return ""
+        end
+        tDirPath = _FileDirPath(@tFileName)
+        tBackupPath = tDirPath + "/" + xBackupName
+
+        if _FileTransfer(@tFileName, tBackupPath, 0) = 1
+            return tBackupPath
+        else
+            return ""
+        end
+    end
+        def CreateBackupAsQ(tBackupName)
+            this.CreateBackupAs(tBackupName)
+            return this
+        end
+    # Deletes the file from the disk and closes the manager.
+    #
+    #   returns    1 if deleted
+    #   note       Exists then answers 0, Size -1, IsClosed 1; Remove is the same without a return
+    #              value
+    #   see        SafeDelete, Close
+    #@ aka  DELETE OPERATIONS
+    def Delete
+        # Deleting the file ends the management session: there is nothing left
+        # to manage, so the manager is auto-closed. A following Close() is then
+        # a harmless no-op (Close() automatic after Delete()).
+        nResult = StzEngineFileDelete(@tFileName)
+        @bClosed = true
+        return nResult
+    end
+        def DeleteQ
+            this.Delete()
+            return this
+        end
+			# Deletes the file from the disk and closes the manager.
+			#
+			#   returns    nothing
+			#   note       it does what Delete does
+			#   see        Delete
+			def Remove
+				this.Delete()
+			end
+			def RemoveQ
+				return this.DeleteQ()
+			end
+    # Makes a stamped backup copy in the same folder, then deletes the file and closes the manager.
+    #
+    #   returns    1 if deleted
+    #   note       the backup is the one CreateBackup makes, name_backup_yyyyMMdd_HHmmss.ext; if it
+    #              cannot be made the error Cannot create backup before deletion is raised and the
+    #              file stays
+    #   see        Delete, CreateBackup
+    def SafeDelete
+        tBackupPath = this.CreateBackup()
+        if tBackupPath != ""
+            return this.Delete()
+        else
+            StzRaise("Cannot create backup before deletion")
+        end
+    end
+        def SafeDeleteQ
+            this.SafeDelete()
+            return this
+        end
+		# Makes a stamped backup copy in the same folder, then deletes the file and closes the manager.
+		#
+		#   returns    nothing
+		#   note       it does what SafeDelete does, with the same error when the backup fails
+		#   see        SafeDelete, Remove
+		def SafeRemove
+			this.SafeDelete()
+		end
+			def SafeRemoveQ
+				return this.SafeDeleteQ()
+			end
+    # Sets the read-only attribute through the engine, so later writes fail.
+    #
+    #   returns    1 if done
+    #   note       after it IsWritable answers 0 and IsReadOnly 1
+    #   see        MakeWritable, IsReadOnly
+    #@ aka  PERMISSION OPERATIONS
+    def MakeReadOnly
+        return StzEngineFileSetReadOnly(@tFileName, 1)
+    end
+        def MakeReadOnlyQ
+            this.MakeReadOnly()
+            return this
+        end
+    # Clears the read-only attribute through the engine.
+    #
+    #   returns    1 if done
+    #   note       after it IsWritable answers 1 again
+    #   see        MakeReadOnly
+    def MakeWritable
+        return StzEngineFileSetReadOnly(@tFileName, 0)
+    end
+        def MakeWritableQ
+            this.MakeWritable()
+            return this
+        end
+    # Asks the engine to mark the file executable.
+    #
+    #   returns    1 if done
+    #   note       it answered 1 on Windows, where no visible change was checked
+    #   see        MakeReadOnly
+    def MakeExecutable
+        return StzEngineFileSetExecutable(@tFileName)
+    end
+        def MakeExecutableQ
+            this.MakeExecutable()
+            return this
+        end
+	# ENCRYPT/DECRYPT OPERATIONS (from stzCrypto) #TODO
+
+	/* ... */
+
+    # Returns the path of the managed file, which MoveToAs changes.
+    #
+    #   returns    a text
+    #   see        Exists, Size
+    #@ aka  UTILITY METHODS
+    def FileName
+        return @tFileName
+    end
+    # Returns the size of the file in bytes; -1 once the file is gone.
+    #
+    #   returns    a number
+    #   see        Exists
+    def Size
+        return StzEngineFileSize(@tFileName)
+    end
+    # Returns TRUE if the file is still on the disk.
+    #
+    #   returns    TRUE or FALSE
+    #   see        Size, IsClosed
+    def Exists
+        return FExists(@tFileName)
+    end
+    # Returns TRUE if the file cannot be opened for appending.
+    #
+    #   returns    TRUE or FALSE
+    #   see        IsWritable, MakeReadOnly
+    def IsReadOnly
+        return not StzIsTrue(this.IsWritable())
+    end
+    # Returns 1 if the file exists and can be opened for appending, else 0; it never creates a file.
+    #
+    #   returns    1 or 0
+    #   note       a read-only file and a file that is gone (after Delete or a move) answer 0 and are
+    #              not created; nothing is written
+    #   see        IsReadOnly, MakeWritable
+    def IsWritable
+        if StzEngineFileExists(@tFileName) = 0
+            return 0
+        end
+        try
+            xFp = FOpen(@tFileName, "a")
+            if IsPointer(xFp)
+                FClose(xFp)
+                return 1
+            end
+        catch
+        end
+        return 0
+    end
+    # Returns 1 on Windows when the extension of the file name is exe, bat, cmd or com, else 0.
+    #
+    #   returns    1 or 0
+    #   note       the case is ignored; a folder name with a dot or a name with no extension answers
+    #              0; on other systems it answers 0 whatever the file
+    #   see        MakeExecutable
+    def IsExecutable
+        tExt = StzLower(_FileExtension(@tFileName))
+        if IsWindows()
+            if tExt = "exe" or tExt = "bat" or tExt = "cmd" or tExt = "com"
+                return 1
+            end
+        end
+        return 0
+    end
+    # Returns the time of the last change as text such as 2026-10-09 04:34:06; the empty text when it cannot be read.
+    #
+    #   returns    a text
+    #   note       it reads the time through stzFileInfo.LastModified, so a file that is gone gives ""
+    #   see        Size
+    def LastModified
+        oInfo = new stzFileInfo(@tFileName)
+        return oInfo.LastModified()
+    end
+    # Marks the manager closed; nothing is released.
+    #
+    #   returns    1
+    #   see        IsClosed, Delete
+    def Close
+        @bClosed = true
+        return 1
+    end
+    # Returns 1 if Close or Delete has been called, else 0.
+    #
+    #   returns    1 or 0
+    #   note       no operation checks it: a closed manager still answers
+    #   see        Close
+    def IsClosed
+        return @bClosed
+    end
+end

@@ -13,7 +13,7 @@ else
 	return
 ok
 
-load "../../file/stzFile.ring"
+load "../../file/stzFile.haro"
 ? ""
 ? "=== stzFileEngine Tests ==="
 

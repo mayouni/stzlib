@@ -40,7 +40,7 @@ next
 
 # ---------------------------------------------------------------------------------------------
 Scenario("The register rows reproduced: neither call exists in the library, and neither is called now")
-	cSrc = read("../../file/stzZipFile.ring")
+	cSrc = read("../../file/stzZipFile.haro")
 	aHit1 = StzFind("FilesInDir(", cSrc)
 	aHit2 = StzFind("zip_newentry(", cSrc)
 	aHit3 = StzFind("zip_entry_writestring(", cSrc)

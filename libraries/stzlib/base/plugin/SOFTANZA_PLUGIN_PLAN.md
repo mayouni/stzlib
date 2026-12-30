@@ -57,7 +57,7 @@ family project can vendor it.
 | legacy claims (read once, then only via §0.5) | `libraries/stzlib/max/test/stzPluginSystemTest.ring`, `stzStateSystemTest.ring` |
 | the VM-state builtins (names only, no wrapper exists) | `base/common/stzFuncs.ring` ~265–278 (`ring_state_init/new/delete/runcode/runfile/findvar/setvar/…`) |
 | the working state technique (2024, runs with a warning) | `max/test/stzStateSystemTest.ring` — note its live `Error (E3): Deleting scope while no scope!` |
-| file watching (engine, libuv-free) | `base/file/stzFolderWatcher.ring` over `engine/stz_fswatch.ring` (250 ms snapshot diff) |
+| file watching (engine, libuv-free) | `base/file/stzFolderWatcher.haro` over `engine/stz_fswatch.ring` (250 ms snapshot diff) |
 | process isolation, if a plugin asks for it | `base/cluster/stzNode.ring` (+ `stzNodePlane`, `stzNodeSupervisor`), `base/system/stzProcess.ring` `Spawn()` |
 | async spawn/kill, timers | `base/reactive/stzReactor.ring` (`SubmitSpawn`/`SpawnAwait`/`SpawnKill`) |
 | the skill contract a plugin can be lifted into | `base/agentic/stzAgentSkill.ring` (precondition + action + **verified effect**) |

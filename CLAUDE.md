@@ -546,7 +546,7 @@ cd libraries/stzlib/base/test/render && ring escape_sinks_narrated.ring && ring 
 other sessions, and most of that is the cold start of stzBase, not the assertions. Neither
 guard renders the world; the escape guard parses its own output back with the engine, the
 twin guard judges three projections of a nine-line panel. Both are a PRE-COMMIT GATE for
-`base/file/stzHtml.ring`, `base/meta/stzTwinCoverage.ring`, the JSON faces and the GUI
+`base/file/stzHtml.haro`, `base/meta/stzTwinCoverage.haro`, the JSON faces and the GUI
 projections; develop a new section as a standalone probe first.
 
 ## The Atelier: the library's own assertions run live (A0 and A1, 2026-11-03)

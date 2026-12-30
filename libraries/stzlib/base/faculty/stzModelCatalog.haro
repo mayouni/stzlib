@@ -338,7 +338,7 @@ func StzModelSumsWrite
 	xD = StzModelSumsDirs()
 	for i = 1 to Len(xD)
 		tDir = StzModelsDir() + "/" + xD[i]
-		if not StzDirExists(tDir) StzDirCreatePath(tDir) end
+		if not StzIsTrue(StzDirExists(tDir)) StzDirCreatePath(tDir) end
 		xC = StzModelSumsText(xD[i])
 		Write(tDir + "/SHA256SUMS", xC)
 		xL = Str2List(xC)

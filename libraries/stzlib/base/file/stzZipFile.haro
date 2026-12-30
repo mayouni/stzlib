@@ -1,0 +1,789 @@
+﻿#=========================================#
+# ZIP FILE CLASS - ARCHIVE OPERATIONS     #
+#=========================================#
+
+func _DirOfPath(xPath)
+	xPath = StzReplace(xPath, "\", "/")
+	nPos = 0
+	for i = StzLen(xPath) to 1 step -1
+		if xPath[i] = "/"
+			nPos = i
+			exit
+		end
+	end
+	if nPos = 1
+		return "/"
+	end
+	if nPos > 1
+		return StzLeft(xPath, nPos - 1)
+	end
+	return "."
+end
+func _BaseNameOfPath(xPath)
+	xPath = StzReplace(xPath, "\", "/")
+	nSlash = 0
+	for i = StzLen(xPath) to 1 step -1
+		if xPath[i] = "/"
+			nSlash = i
+			exit
+		end
+	end
+	tName = StzMid(xPath, nSlash + 1, StzLen(xPath) - nSlash)
+	nDot = 0
+	for i = StzLen(tName) to 1 step -1
+		if tName[i] = "."
+			nDot = i
+			exit
+		end
+	end
+	if nDot > 1
+		return StzLeft(tName, nDot - 1)
+	end
+	return tName
+end
+# Tells why a text cannot be the name of an archive entry, or gives "" when it can.
+#
+# The rules keep an archive from holding a path that leaves the folder it is extracted into (zip slip):
+# a name is a text of 1 to 255 bytes, relative (no leading slash, no drive letter), without a
+# backslash, a colon, NUL or any control character, and with no segment made only of dots and spaces
+# that reads as .. (as .., ... or ". .").
+func _ZipEntryNameProblem(xZName)
+	if not IsString(xZName)
+		return "the name is not a text"
+	end
+	nZLen = ring_len(xZName)
+	if nZLen = 0
+		return "the name is empty"
+	end
+	if nZLen > 255
+		return "the name is longer than 255 bytes"
+	end
+	if xZName[1] = "/"
+		return "the name is absolute (it starts with a slash)"
+	end
+	nZSeg = 0
+	nZDots = 0
+	nZSpaces = 0
+	for nZi = 1 to nZLen
+		nZCode = Ascii(xZName[nZi])
+		if nZCode < 32 or nZCode = 127
+			return "the name holds NUL or a control character"
+		end
+		if nZCode = 92
+			return "the name holds a backslash"
+		end
+		if nZCode = 58
+			return "the name holds a colon (a drive letter or a stream)"
+		end
+		if nZCode = 47
+			if nZSeg > 0 and (nZDots + nZSpaces) = nZSeg and nZDots >= 2
+				return "the name holds a .. segment"
+			end
+			nZSeg = 0
+			nZDots = 0
+			nZSpaces = 0
+		else
+			nZSeg = nZSeg + 1
+			if nZCode = 46
+				nZDots = nZDots + 1
+			end
+			if nZCode = 32
+				nZSpaces = nZSpaces + 1
+			end
+		end
+	end
+	if nZSeg > 0 and (nZDots + nZSpaces) = nZSeg and nZDots >= 2
+		return "the name holds a .. segment"
+	end
+	return ""
+end
+# Gives a name made fit to print: at most 60 bytes, each byte that is not plain ASCII shown as ?.
+func _ZipShowName(xZName)
+	if not IsString(xZName)
+		return "(not a text)"
+	end
+	nZMax = ring_len(xZName)
+	if nZMax > 60
+		nZMax = 60
+	end
+	tZOut = ""
+	for nZi = 1 to nZMax
+		nZCode = Ascii(xZName[nZi])
+		if nZCode < 32 or nZCode > 126
+			tZOut = tZOut + "?"
+		else
+			tZOut = tZOut + xZName[nZi]
+		end
+	end
+	return tZOut
+end
+# Says why an archive cannot be written at this path, or "" when it can: its folder is missing, or
+# (to add to it) the file there is not a zip. Asked BEFORE zip_openfile, because that answer is the
+# runtime's: Ring's zip refused both and answered NULL, Ring++'s answers a handle, treats a file that
+# is not a zip as an empty archive and rewrites it at close (2026-11-07: a text file lost its bytes).
+#
+#   tZPath     the archive's path
+#   tZMode     "w" to create it, "a" to add to it
+#   returns    a text; "" when the archive can be written
+func _ZipArchiveProblem(tZPath, tZMode)
+	tZP = StzReplace(String(tZPath), Char(92), "/")
+	nZCut = 0
+	nZLen = ring_len(tZP)
+	for nZi = nZLen to 1 step -1
+		if tZP[nZi] = "/"
+			nZCut = nZi
+			exit
+		end
+	end
+	if nZCut > 1 and not StzIsTrue(DirExists(Left(tZP, nZCut - 1)))
+		return "its folder does not exist"
+	end
+	if tZMode = "a" and StzIsTrue(FExists(tZPath))
+		hZ = FOpen(tZPath, "rb")
+		tZSig = FRead(hZ, 4)
+		FClose(hZ)
+		if not (tZSig = "PK" + Char(3) + Char(4) or tZSig = "PK" + Char(5) + Char(6))
+			return "the file there is not a zip archive"
+		end
+	end
+	return ""
+end
+# Gives an absolute path written with forward slashes, with . and .. segments resolved and folded to
+# lower case on Windows, so two paths of the same file compare equal.
+func _ZipCleanPath(tZPath)
+	tZPath = StzReplace(tZPath, "\", "/")
+	bZAbs = false
+	if ring_len(tZPath) > 0 and tZPath[1] = "/"
+		bZAbs = true
+	end
+	if ring_len(tZPath) > 1 and tZPath[2] = ":"
+		bZAbs = true
+	end
+	if bZAbs = false
+		tZPath = StzReplace(CurrentDir(), "\", "/") + "/" + tZPath
+	end
+	xZParts = StzSplit(tZPath, "/")
+	xZKept = []
+	nZParts = ring_len(xZParts)
+	for nZi = 1 to nZParts
+		tZPart = xZParts[nZi]
+		if tZPart = "" or tZPart = "."
+			loop
+		end
+		if tZPart = ".."
+			if ring_len(xZKept) > 0
+				Del(xZKept, ring_len(xZKept))
+			end
+			loop
+		end
+		xZKept + tZPart
+	end
+	tZOut = ""
+	nZKept = ring_len(xZKept)
+	for nZi = 1 to nZKept
+		if nZi > 1
+			tZOut = tZOut + "/"
+		end
+		tZOut = tZOut + xZKept[nZi]
+	end
+	if ring_len(tZPath) > 0 and tZPath[1] = "/"
+		tZOut = "/" + tZOut
+	end
+	if IsWindows()
+		tZOut = Lower(tZOut)
+	end
+	return tZOut
+end
+# Lists the files under a folder, as names relative to it written with forward slashes and sorted in
+# byte order; it raises past the given depth of folders, number of files or number of folders
+# (CreateFromDirectory gives 64, 100000 and 100000).
+func _ZipWalkFolder(tZRoot, nZMaxDepth, nZMaxFiles, nZMaxFolders)
+	nZMaxDepth = StzPlainNumber(nZMaxDepth)
+	nZMaxFiles = StzPlainNumber(nZMaxFiles)
+	nZMaxFolders = StzPlainNumber(nZMaxFolders)
+	xZTodo = [ "" ]
+	xZLevel = [ 0 ]
+	xZFound = []
+	nZFiles = 0
+	nZFolders = 0
+	while ring_len(xZTodo) > 0
+		nZTop = ring_len(xZTodo)
+		tZRel = xZTodo[nZTop]
+		nZDeep = xZLevel[nZTop]
+		Del(xZTodo, nZTop)
+		Del(xZLevel, nZTop)
+		nZFolders = nZFolders + 1
+		if nZFolders > nZMaxFolders
+			StzRaise("The folder tree holds more than " + String(nZMaxFolders) + " folders (a link loop?), nothing archived: " + tZRoot)
+		end
+		tZHere = tZRoot
+		tZPrefix = ""
+		if tZRel != ""
+			tZHere = tZRoot + "/" + tZRel
+			tZPrefix = tZRel + "/"
+		end
+		xZNames = StzEngineDirListFiles(tZHere)
+		if not IsList(xZNames)
+			StzRaise("Cannot list the folder: " + tZHere)
+		end
+		nZNames = ring_len(xZNames)
+		for nZi = 1 to nZNames
+			if xZNames[nZi] = "." or xZNames[nZi] = ".."
+				loop
+			end
+			nZFiles = nZFiles + 1
+			if nZFiles > nZMaxFiles
+				StzRaise("The folder holds more than " + String(nZMaxFiles) + " files, nothing archived: " + tZRoot)
+			end
+			xZFound + (tZPrefix + xZNames[nZi])
+		end
+		xZNames = StzEngineDirListDirs(tZHere)
+		if not IsList(xZNames)
+			StzRaise("Cannot list the folder: " + tZHere)
+		end
+		nZNames = ring_len(xZNames)
+		for nZi = 1 to nZNames
+			if xZNames[nZi] = "." or xZNames[nZi] = ".."
+				loop
+			end
+			if (nZDeep + 1) > nZMaxDepth
+				StzRaise("The folder tree is deeper than " + String(nZMaxDepth) + " levels (a link loop?), nothing archived: " + tZRoot)
+			end
+			xZTodo + (tZPrefix + xZNames[nZi])
+			xZLevel + (nZDeep + 1)
+		end
+	end
+	return Sort(xZFound)
+end
+# Writes the archive cArchive from entry names and their bytes, through the engine's ZIP
+# writer (stz_compress). With pxAppend, the entries already there are kept and a new entry
+# replaces an old one of the same name. Raises with the engine's reason when it cannot.
+func _ZipWriteEntries(tArchive, pxNames, pxDatas, pxAppend)
+	nE = Len(pxNames)
+	tNames = ""
+	tSizes = ""
+	tBlob = ""
+	for i = 1 to nE
+		if i > 1
+			tNames += Char(10)
+			tSizes += ","
+		end
+		tNames += pxNames[i]
+		tSizes += (String(Len(pxDatas[i])))
+		tBlob += pxDatas[i]
+	end
+	nAppend = 0
+	if StzIsTrue(pxAppend)
+		nAppend = 1
+	end
+	if StzEngineZipWrite(tArchive, tNames, tSizes, tBlob, nAppend) != 1
+		StzRaise("Cannot write the zip file (" + StzEngineZipLastError() + "): " + tArchive)
+	end
+end
+# The entries of the files of a list that exist, under the paths as given: [ names, datas ].
+func _ZipEntriesOfFiles(pxFiles)
+	xN = []
+	xD = []
+	nF = Len(pxFiles)
+	for i = 1 to nF
+		if StzIsTrue(StzFileExists(pxFiles[i]))
+			xN + pxFiles[i]
+			xD + Read(pxFiles[i])
+		end
+	end
+	return [ xN, xD ]
+end
+func ZipFile(tZipFileName)
+    return new stzZipFile(tZipFileName)
+end
+# Creates, extends, lists and unpacks a zip archive named by a path.
+#
+# CreateFrom builds an archive from a list of files and AddFile and AddFiles extend an existing one;
+# each file is stored under the path as given, so give relative paths. ListContents, FileCount and
+# Contains read the entry names, and ExtractTo, ExtractHere and ExtractToNewFolder unpack them.
+# CopyTo, MoveTo and Delete act on the archive file itself. CreateFromDirectory zips a whole folder
+# and AddString stores a text as an entry. The names of entries are checked: AddString refuses a name
+# that could leave the folder it is extracted into, and the extraction methods refuse an archive that
+# holds one, writing nothing.
+#
+#   receiver   o1 = new stzZipFile("demo_not_made.zip")
+#   example    ? o1.Exists()
+#              #--> 0
+#              ? o1.FileCount()
+#              #--> 0
+#              ? o1.IsEmpty()
+#              #--> 1
+#   see        ZipFile, stzFile, stzFolder
+class stzZipFile from stzObject
+    @tZipFileName
+
+    # Builds a handle on a zip archive path; nothing is read or created until a method is called.
+    #
+    #   xZipFileName   the path of the archive, existing or to be created
+    #   returns        nothing; the object is built
+    #   see            CreateFrom, Exists
+    def init(xZipFileName)
+        @tZipFileName = xZipFileName
+    end
+    # Creates the archive, replacing any existing one, from the files of a list that exist; a missing file is skipped without a message.
+    #
+    #   xFiles     the list of file paths
+    #   returns    the archive path
+    #   note       give relative paths to get entries that extract anywhere
+    #   warning    raises Files parameter must be a list for anything else; a path given as absolute
+    #              is stored as absolute, and ExtractTo refuses such an archive as an unsafe name
+    #   see        AddFiles, ExtractTo
+    #@ aka  CREATION OPERATIONS
+    def CreateFrom(xFiles)
+        # Create zip from list of files
+        if not IsList(xFiles)
+            StzRaise("Files parameter must be a list")
+        end
+        
+        tZWhy = _ZipArchiveProblem(@tZipFileName, "w")
+        if tZWhy != ""
+            StzRaise("Cannot write the zip file (" + tZWhy + "): " + @tZipFileName)
+        end
+        xE = _ZipEntriesOfFiles(xFiles)
+        _ZipWriteEntries(@tZipFileName, xE[1], xE[2], 0)
+        return @tZipFileName
+    end
+        def CreateFromQ(xFiles)
+            this.CreateFrom(xFiles)
+            return this
+        end
+    # Creates the archive from one file, as CreateFrom does for a list of one.
+    #
+    #   tFileName   the file to store, under the path as given
+    #   returns     the archive path
+    #   see         CreateFrom, AddFile
+    def CreateFromSingleFile(tFileName)
+        # Create zip from single file
+        return this.CreateFrom([tFileName])
+    end
+        def CreateFromSingleFileQ(tFileName)
+            this.CreateFromSingleFile(tFileName)
+            return this
+        end
+    # Creates the archive, replacing any existing one, from every file under a folder and its subfolders.
+    #
+    # Each file is stored under its path relative to the folder, written with forward slashes and
+    # without the folder's own name, so the archive unpacks to the same layout wherever it goes.
+    # The entries are sorted in byte order of their names, hidden files are included, and a folder
+    # without any file gives an archive without any entry. The archive file itself is left out when
+    # it lies inside the folder. Folders are not stored as entries, so an empty subfolder is lost.
+    #
+    #   xDirPath   the folder to zip, which must exist
+    #   returns    the archive path
+    #   warning    raises Directory does not exist for a missing folder; it raises, before creating
+    #              anything, for a file whose name could not be a safe entry name (see AddString:
+    #              a backslash, a colon, a control character, over 255 bytes), for a tree deeper
+    #              than 64 levels and for more than 100000 folders or 100000 files; the engine lists
+    #              a Windows junction or a symbolic link as an ordinary folder, so a link is
+    #              followed and a loop through one ends at those limits
+    #   see        CreateFrom, AddString
+    def CreateFromDirectory(xDirPath)
+        # Create zip from all files under a directory, with names relative to it
+        if not IsString(xDirPath) or ring_len(ring_trim(xDirPath)) = 0
+            StzRaise("Directory path must be a non-empty text")
+        end
+        if not StzIsTrue(StzDirExists(xDirPath))
+            StzRaise("Directory does not exist: " + xDirPath)
+        end
+
+        tRoot = StzReplace(xDirPath, "\", "/")
+        nRoot = ring_len(tRoot)
+        while nRoot > 1 and tRoot[nRoot] = "/" and not (nRoot = 3 and tRoot[2] = ":")
+            tRoot = Left(tRoot, nRoot - 1)
+            nRoot = nRoot - 1
+        end
+
+        vNames = _ZipWalkFolder(tRoot, 64, 100000, 100000)
+
+        # leave out the archive itself when it lies inside the folder
+        tSelf = _ZipCleanPath(@tZipFileName)
+        tUnder = _ZipCleanPath(tRoot) + "/"
+        tSelfRel = ""
+        if ring_len(tSelf) > ring_len(tUnder) and StrCmp(Left(tSelf, ring_len(tUnder)), tUnder) = 0
+            tSelfRel = Right(tSelf, ring_len(tSelf) - ring_len(tUnder))
+        end
+        vKept = []
+        nNames = ring_len(vNames)
+        for i = 1 to nNames
+            tNameLow = vNames[i]
+            if IsWindows()
+                tNameLow = Lower(tNameLow)
+            end
+            if tSelfRel != "" and StrCmp(tNameLow, tSelfRel) = 0
+                loop
+            end
+            tWhy = _ZipEntryNameProblem(vNames[i])
+            if tWhy != ""
+                StzRaise("A file cannot be stored under a safe entry name (" + tWhy + "), nothing archived: " + _ZipShowName(vNames[i]))
+            end
+            vKept + vNames[i]
+        end
+
+        tZWhy = _ZipArchiveProblem(@tZipFileName, "w")
+        if tZWhy != ""
+            StzRaise("Cannot write the zip file (" + tZWhy + "): " + @tZipFileName)
+        end
+        xDatas = []
+        nKept = ring_len(vKept)
+        for i = 1 to nKept
+            if not StzIsTrue(StzFileExists(tRoot + "/" + vKept[i]))
+                StzRaise("Cannot read the file to add: " + _ZipShowName(vKept[i]))
+            end
+            xDatas + Read(tRoot + "/" + vKept[i])
+        end
+        _ZipWriteEntries(@tZipFileName, vKept, xDatas, 0)
+        if not StzIsTrue(FExists(@tZipFileName))
+            StzRaise("Cannot create zip file: " + @tZipFileName)
+        end
+        return @tZipFileName
+    end
+        def CreateFromDirectoryQ(tDirPath)
+            this.CreateFromDirectory(tDirPath)
+            return this
+        end
+    # Adds an existing file to the archive; the same file added again replaces its entry.
+    #
+    #   tFileName   the file to add, stored under the path as given
+    #   returns     the archive path
+    #   note        use CreateFrom to start an archive
+    #   warning     raises File does not exist for a missing file; on an archive that does not exist
+    #               yet it creates the archive with this one entry
+    #   see         AddFiles, CreateFrom
+    #@ aka  MODIFICATION OPERATIONS
+    def AddFile(tFileName)
+        # Add file to existing zip
+        if not StzIsTrue(StzFileExists(tFileName))
+            StzRaise("File does not exist: " + tFileName)
+        end
+        
+        tZWhy = _ZipArchiveProblem(@tZipFileName, "a")
+        if tZWhy != ""
+            StzRaise("Cannot write the zip file (" + tZWhy + "): " + @tZipFileName)
+        end
+        _ZipWriteEntries(@tZipFileName, [ tFileName ], [ Read(tFileName) ], 1)
+        return @tZipFileName
+    end
+        def AddFileQ(tFileName)
+            this.AddFile(tFileName)
+            return this
+        end
+    # Adds the files of a list to the archive, skipping those that do not exist; a file already inside replaces its entry.
+    #
+    #   xFiles     the list of file paths, each stored as given
+    #   returns    the archive path
+    #   warning    raises Files parameter must be a list for anything else; like AddFile, it creates
+    #              the archive when it does not exist yet
+    #   see        AddFile, CreateFrom
+    def AddFiles(xFiles)
+        # Add multiple files to existing zip
+        if not IsList(xFiles)
+            StzRaise("Files parameter must be a list")
+        end
+        
+        tZWhy = _ZipArchiveProblem(@tZipFileName, "a")
+        if tZWhy != ""
+            StzRaise("Cannot write the zip file (" + tZWhy + "): " + @tZipFileName)
+        end
+        xE = _ZipEntriesOfFiles(xFiles)
+        _ZipWriteEntries(@tZipFileName, xE[1], xE[2], 1)
+        return @tZipFileName
+    end
+        def AddFilesQ(xFiles)
+            this.AddFiles(xFiles)
+            return this
+        end
+    # Stores a text as one entry of the archive, byte for byte, creating the archive when it is missing.
+    #
+    # The text may hold any bytes (UTF-8, NUL, line ends, binary); it is written with its length,
+    # never through a file. The entry name is client data and is checked before anything is written:
+    # a name that could leave the folder it is extracted into is refused and the archive is untouched.
+    # A name is relative and has 1 to 255 bytes. It has no leading slash or drive letter, no
+    # backslash, no colon, no NUL or control character, no segment of dots and spaces such as .. or
+    # ..., no . segment, no empty segment as in a//b and no trailing slash. Forward slashes make
+    # folders: docs/a.txt.
+    #
+    #   xEntryName   the entry name, a relative path of forward slashes
+    #   pxContent    the text to store; a number is stored as its text
+    #   returns      the archive path
+    #   warning      raises Invalid entry name, naming the rule, for a name that breaks one; raises
+    #                Content must be a text for a list or an object; a name already in the archive
+    #                is replaced, as AddFile does
+    #   see          AddFile, CreateFrom, ListContents
+    def AddString(xEntryName, pxContent)
+        # Add string content as file entry
+        tWhy = _ZipEntryNameProblem(xEntryName)
+        if tWhy = ""
+            nName = ring_len(xEntryName)
+            if xEntryName[nName] = "/"
+                tWhy = "the name ends with a slash, which names a folder"
+            end
+            xParts = StzSplit(xEntryName, "/")
+            nParts = ring_len(xParts)
+            for i = 1 to nParts
+                if tWhy = "" and xParts[i] = ""
+                    tWhy = "the name holds an empty segment"
+                end
+                if tWhy = "" and xParts[i] = "."
+                    tWhy = "the name holds a . segment"
+                end
+            end
+        end
+        if tWhy != ""
+            StzRaise("Invalid entry name (" + tWhy + "): " + _ZipShowName(xEntryName))
+        end
+        xText = pxContent
+        if IsNumber(xText)
+            xText = String(xText)
+        end
+        if not IsString(xText)
+            StzRaise("Content must be a text")
+        end
+
+        tMode = 'w'
+        if StzIsTrue(FExists(@tZipFileName))
+            tMode = 'a'
+        end
+        tZWhy = _ZipArchiveProblem(@tZipFileName, tMode)
+        if tZWhy != ""
+            StzRaise("Cannot write the zip file (" + tZWhy + "): " + @tZipFileName)
+        end
+        if StzEngineZipWrite(@tZipFileName, xEntryName, String(ring_len(xText)), xText, 1) != 1
+            StzRaise("Cannot store the entry in the zip file (" + StzEngineZipLastError() + "): " + @tZipFileName)
+        end
+        return @tZipFileName
+    end
+        def AddStringQ(tEntryName, pxContent)
+            this.AddString(tEntryName, pxContent)
+            return this
+        end
+    # Extracts every entry under a folder, keeping each entry's own relative path, and returns the folder.
+    #
+    # Every entry name is checked before the first byte is written, with the rules of AddString for a
+    # name (an entry ending in a slash is a folder and may). One name that could write outside the
+    # folder, such as ../x, /x, C:/x or a name with a backslash, refuses the whole archive: the
+    # extraction stops with a message and nothing is written. Once the library has unpacked, each
+    # file entry is looked for under the folder, so an entry it could not write is reported.
+    #
+    #   xTargetDir   the folder to extract into, created when missing
+    #   returns      the target folder path
+    #   note         create the archive with relative paths, as CreateFrom explains
+    #   warning      raises Zip file does not exist for a missing archive; raises Unsafe entry name
+    #                in the archive, extracting nothing, for an entry name that breaks a rule (an
+    #                archive made by CreateFrom with absolute paths is refused this way, where it
+    #                once ended the Ring process with exit 127); raises Entry was not extracted,
+    #                with the engine's reason, for an entry it cannot write, such as one whose
+    #                folder name is already taken by a file
+    #   see          ExtractHere, ExtractToNewFolder, ListContents
+    #@ aka  EXTRACTION OPERATIONS
+    def ExtractTo(xTargetDir)
+        # Extract all files to target directory, after checking every entry name
+        if not IsString(xTargetDir) or ring_len(ring_trim(xTargetDir)) = 0
+            StzRaise("Target folder must be a non-empty text")
+        end
+        if not StzIsTrue(this.Exists())
+            StzRaise("Zip file does not exist: " + @tZipFileName)
+        end
+
+        vNames = this.ListContents()
+        nNames = ring_len(vNames)
+        for i = 1 to nNames
+            tWhy = _ZipEntryNameProblem(vNames[i])
+            if tWhy != ""
+                StzRaise("Unsafe entry name in the archive (" + tWhy + "), nothing extracted: " + _ZipShowName(vNames[i]))
+            end
+        end
+
+        if StzEngineZipExtractAll(@tZipFileName, xTargetDir) < 0
+            StzRaise("Entry was not extracted (" + StzEngineZipLastError() + "): " + @tZipFileName)
+        end
+
+        tBase = StzReplace(xTargetDir, "\", "/")
+        for i = 1 to nNames
+            if vNames[i][ring_len(vNames[i])] != "/"
+                if not StzIsTrue(StzFileExists(tBase + "/" + vNames[i]))
+                    StzRaise("Entry was not extracted: " + _ZipShowName(vNames[i]))
+                end
+            end
+        end
+        return xTargetDir
+    end
+        def ExtractToQ(tTargetDir)
+            this.ExtractTo(tTargetDir)
+            return this
+        end
+    # Extracts the archive into the folder that holds it.
+    #
+    #   returns    the folder path, . when the archive path has none
+    #   warning    raises Zip file does not exist for a missing archive; an unsafe entry name refuses
+    #              the extraction, as ExtractTo explains
+    #   see        ExtractTo, ExtractToNewFolder
+    def ExtractHere
+        tDirPath = _DirOfPath(@tZipFileName)
+        return this.ExtractTo(tDirPath)
+    end
+        def ExtractHereQ
+            this.ExtractHere()
+            return this
+        end
+    # Extracts the archive into a new folder beside it, named like the archive without its extension.
+    #
+    #   returns    the folder path, such as here/nf for here/nf.zip
+    #   warning    raises Zip file does not exist for a missing archive; an unsafe entry name refuses
+    #              the extraction, as ExtractTo explains
+    #   see        ExtractTo, ExtractHere
+    def ExtractToNewFolder
+        tBaseName = _BaseNameOfPath(@tZipFileName)
+        tDirPath = _DirOfPath(@tZipFileName)
+        tTargetDir = tDirPath + "/" + tBaseName
+        
+        return this.ExtractTo(tTargetDir)
+    end
+        def ExtractToNewFolderQ
+            this.ExtractToNewFolder()
+            return this
+        end
+    # Returns the names of the entries, exactly as stored, in the order they were added.
+    #
+    #   returns    a list of text
+    #   note       a name appears once: adding it again replaces the entry
+    #   warning    raises Zip file does not exist for a missing archive
+    #   see        FileCount, Contains
+    #@ aka  INSPECTION OPERATIONS
+    def ListContents
+        # List all files in zip
+        if not StzIsTrue(this.Exists())
+            StzRaise("Zip file does not exist: " + @tZipFileName)
+        end
+        
+        tNames = StzEngineZipNames(@tZipFileName)
+        if StzIsNullValue(tNames) and StzEngineZipLastError() != ""
+            StzRaise("Cannot open zip file (" + StzEngineZipLastError() + "): " + @tZipFileName)
+        end
+        if StzIsNullValue(tNames)
+            return []
+        end
+        return Str2List(tNames)
+    end
+        def ListContentsQ
+            this.ListContents()
+            return this
+        end
+    # Returns how many entries the archive holds, 0 for a missing or unreadable archive.
+    #
+    #   returns    a number
+    #   see        ListContents, IsEmpty
+    def FileCount
+        # Return number of files in zip
+        if not StzIsTrue(this.Exists())
+            return 0
+        end
+        
+        tNames = StzEngineZipNames(@tZipFileName)
+        if StzIsNullValue(tNames)
+            return 0
+        end
+        return Len(Str2List(tNames))
+    end
+    # TRUE if an entry has exactly this name, as stored: a file added by absolute path matches only by that path.
+    #
+    #   xFileName   the entry name
+    #   returns     1 or 0, numbers
+    #   warning     raises Zip file does not exist for a missing archive
+    #   see         ListContents
+    def Contains(xFileName)
+        # Check if zip contains specific file
+        xContents = this.ListContents()
+        nLen = Len(xContents)
+        for i = 1 to nLen
+            if xContents[i] = xFileName
+                return 1
+            end
+        end
+        return 0
+    end
+    # TRUE if the archive holds no entry, which is also true when it does not exist.
+    #
+    #   returns    1 or 0, numbers
+    #   see        FileCount, Exists
+    def IsEmpty
+        # Check if zip is empty
+        return (not StzIsTrue(this.FileCount()))
+    end
+    # Returns the size of the archive file in bytes, 0 when the archive does not exist.
+    #
+    #   returns    a number; the byte count of the file, which is what len(read(path)) gives
+    #   note       0 also means the archive does not exist
+    #   see        FileName, Exists
+    def Size
+        if not StzIsTrue(this.Exists())
+            return 0
+        end
+        return StzFileSize(@tZipFileName)
+    end
+    # Returns the archive path given at birth, or the new path after a MoveTo.
+    #
+    #   returns    a text
+    #   see        MoveTo, Exists
+    #@ aka  UTILITY OPERATIONS
+    def FileName
+        return @tZipFileName
+    end
+    # TRUE if the archive file exists on disk.
+    #
+    #   returns    1 or 0, numbers
+    #   see        FileName, Delete
+    def Exists
+        return FExists(@tZipFileName)
+    end
+    # Removes the archive file; an archive that is already gone is not an error.
+    #
+    #   returns    nothing
+    #   see        Exists, MoveTo
+    def Delete
+        return Remove(@tZipFileName)
+    end
+        def DeleteQ
+            this.Delete()
+            return this
+        end
+    # Copies the archive file to another path and tells whether the copy is there.
+    #
+    #   tDestination   the path of the copy
+    #   returns        1 or 0, numbers
+    #   warning        raises Can't create/open the file (R35) when the archive does not exist
+    #   see            MoveTo
+    def CopyTo(tDestination)
+        tData = Read(@tZipFileName)
+        Write(tDestination, tData)
+        return FExists(tDestination)
+    end
+        def CopyToQ(tDestination)
+            this.CopyTo(tDestination)
+            return this
+        end
+    # Copies the archive to another path, removes the original and makes the object point at the new path.
+    #
+    #   xDestination   the new path
+    #   returns        1 if the copy exists, else 0
+    #   warning        raises Can't create/open the file (R35) when the archive does not exist
+    #   see            CopyTo, FileName
+    def MoveTo(xDestination)
+        tData = Read(@tZipFileName)
+        Write(xDestination, tData)
+        if StzIsTrue(FExists(xDestination))
+            Remove(@tZipFileName)
+            @tZipFileName = xDestination
+            return 1
+        end
+        return 0
+    end
+        def MoveToQ(xDestination)
+            this.MoveTo(xDestination)
+            return this
+        end
+end

@@ -29,7 +29,7 @@
 | ggml in the engine | `stz_neural` (`neural_embed.zig`, `neural_gen.zig`, `neural_backbone.zig`) | BERT and llama graphs run; GGUF loads by tensor name; the ctor-independent patches hold |
 | the operators PP-OCR needs | `vendor/ggml/include/ggml.h` | `conv_2d`, `conv_2d_dw`, `conv_transpose_2d_p0`, `pool_2d`, `interpolate`, `hardsigmoid`, `hardswish`, `sigmoid`, `gelu_erf`, `norm`, `mul_mat`, `soft_max`: **all present** |
 | a GGUF writer | `base/test/neural/tools/gen_tiny_bert.py` (`write_gguf`, struct + numpy, no package) | reusable by the ONNX-to-GGUF converter |
-| the faculty contract | `base/faculty/` (`stzFaculty`, `stzModelRegistry`, `stzParcel`, `stzRequirement`), payload type `image` in the closed vocabulary | the `:letterhead` faculty in `base/file/stzPdfLetterhead.ring` is the shape to copy |
+| the faculty contract | `base/faculty/` (`stzFaculty`, `stzModelRegistry`, `stzParcel`, `stzRequirement`), payload type `image` in the closed vocabulary | the `:letterhead` faculty in `base/file/stzPdfLetterhead.haro` is the shape to copy |
 | a golden checker fit for OCR | `StzGoldenAgrees("contains", got, expected)`: the expected text found inside the answer, case-folded | one golden = (page image, one key sentence); the faculty's score = the share found, which IS the reader memo's `text` measure |
 | the platform OCR | `Windows.Media.Ocr` through WinRT; packs here `fr-FR`, `ar-SA`; max image side 10 000 | measured once in the Docling memo (section 2); today measured on whole documents, below |
 | a page rasteriser | none in the engine; `pypdfium2` in the Docling scratch environment | the oracle renderer for the golden set, as Docling is the oracle reader (0.05-0.11 s a page at 200 dpi) |

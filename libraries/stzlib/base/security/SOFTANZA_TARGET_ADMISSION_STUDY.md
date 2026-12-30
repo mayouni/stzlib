@@ -60,7 +60,7 @@ checks each rehearsed operation's executor posture, the reviewer, then `stzCommi
 (687). It covers file, environment and spawn operations made in the workbench. An operation carries its actor and
 intent (52-57) and no origin for its parameters.
 
-**The other sinks have no gate.** `StzFileWrite` (`stzFile.ring:62`), `stzSystemCall.Run` (`stzSystemCall.ring:305`),
+**The other sinks have no gate.** `StzFileWrite` (`stzFile.haro:62`), `stzSystemCall.Run` (`stzSystemCall.ring:305`),
 `stzReactorHttpClient.Request` (`stzHttpPort.ring:499`), a mail port's `Send(to, ...)` (`stzMailPort.ring:97`) and
 `StzBrokerRequest` are called directly. The credential broker binds a credential to its one host in the engine
 (`cred_broker.zig` 336-345): a check on WHICH host, by grant, not on where the URL came from. The payout desk judges
