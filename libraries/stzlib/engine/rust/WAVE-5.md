@@ -30,7 +30,7 @@ now on, this desk builds the ten after any change to a file one of them borrows.
 
 ## The build, for the Haro desk
 
-    python engine/build_engine.py --staging --build --rust=<waves 1 to 4>,stz_sound,stz_audiodev,stz_voice,stz_window,stz_gui,stz_a11y
+    python engine/build_engine.py --staging --build --rust=<waves 1 to 4>,stz_sound,stz_audiodev,stz_voice,stz_window,stz_gui,stz_a11y,stz_camera,stz_locale,stz_resilience,stz_timeline
 
 The earlier waves' groups stay in the list.
 
@@ -187,5 +187,5 @@ the shared folder yet.
   Rust and from the rehearsal of 2026-12-20, so the listener's change of 2026-12-27 moved no spoken sound.
 
 **What is left before the switch:** with a person at the machine, window_guard, a11y_guard with Narrator on, scenes 4 to 7 of
-audiodev_guard, and the 26 programs that play, speak, record or open a window; then the staging, the guards there, and the
+audiodev_guard, and the 25 programs that play, speak, record or open a window; then the staging, the guards there, and the
 copy. None of these was run at night without a word.
