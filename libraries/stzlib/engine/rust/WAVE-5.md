@@ -266,3 +266,18 @@ only.
 **The verdict.** Cleared for the copy: stz_neural, stz_matrix, stz_http, stz_camera, stz_locale, stz_resilience and
 stz_timeline. **Held together, for one short run with a person on the staged bytes**: stz_sound, stz_audiodev, stz_voice,
 stz_window, stz_gui and stz_a11y.
+
+## The last six are cleared (2026-12-30)
+
+The Principal ran the live checks on the staged files themselves, haro v0.97.4, in an ordinary PowerShell window: window_guard
+89 of 89, "All three"; a11y_guard 55 of 55; audiodev_guard 113 of 113, the tones "Same", the beeps "Whole, lines with them",
+the ten notes "Once, low to high". Narrator was off in this run; stz_a11y is byte for byte the file it was heard on before.
+
+**The 25 device programs, on the staged files**: 24 give the results of the night before. gui/gui_scene stops, on the shared
+Zig engine too, and the engine is not the cause: the test defines a `Near` of four values, and `StzPlainNumber`
+(list/stzListFunc.haro) calls Haro's built-in `Near` with three, so it reaches the test's. haro v0.97.3 hid this for a
+library kept by `haro prefix`; v0.97.4 does not. With the test's helper renamed it gives last night's results. Any program
+that defines a `Near` of its own meets this: reported to the desk that moves the library to Haro.
+
+**Cleared for the copy, together**: stz_sound, stz_audiodev, stz_voice, stz_window, stz_gui and stz_a11y.
+The seven of the first list are in the shared engine, compared the same day: the staged bytes.
