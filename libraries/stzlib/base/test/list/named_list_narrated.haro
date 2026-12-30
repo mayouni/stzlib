@@ -1,0 +1,195 @@
+# STZLIST BY NAME -- each argument is named at the call, and the older form still answers (HARO-SYMBOL-RETIRE-01).
+#
+# The older form is written here as a program compiled from .ring gives it: a list of a word and a value.
+# The older tests of the class stay as they were. Expected values are worked out by hand.
+#
+#   cd libraries/stzlib/base/test/list
+#   haro named_list_narrated.haro      (STZ_ENGINE_DIR names the engine root)
+
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+func Letters
+	return [ "a", "b", "c", "b", "e" ]
+end
+
+Scenario("1. finding, and an occurrence by its rank")
+
+oL = new stzList(Letters())
+Given("the list a b c b e")
+Then("the second b, by name", oL.FindNthOccurrence(2, Of: "b"), 4)
+Then("the second b, older form", oL.FindNthOccurrence(2, [ "of", "b" ]), 4)
+Then("the second b, by place", oL.FindNthOccurrence(2, "b"), 4)
+Then("the first b, by a choice", oL.FindNthOccurrence(StzPlace.First, Of: "b"), 2)
+Then("the last b, by a choice", oL.FindNthOccurrence(StzPlace.Last, Of: "b"), 4)
+Then("the last b, older word", oL.FindNthOccurrence("last", "b"), 4)
+Then("all of them", @@(oL.FindAllOccurrences(Of: "b")), "[ 2, 4 ]")
+Then("the case may be ignored, by name", @@(oL.FindAllOccurrencesCS(Of: "B", CaseSensitive: 0)), "[ 2, 4 ]")
+Then("how many", oL.NumberOfOccurrence(Of: "b"), 2)
+Then("the one before position 5", oL.FindNthPreviousOccurrence(1, Of: "b", StartingAt: 5), 4)
+
+Scenario("2. a word that names nothing for a method is an item, not a name")
+
+oP = new stzList([ "x", [ "for", 3 ], [ "with", 7 ] ])
+Given("a list that holds the pairs [ for, 3 ] and [ with, 7 ]")
+Then("the first pair is found as an item", @@(oP.Find([ "for", 3 ])), "[ 2 ]")
+Then("and the second", @@(oP.Find([ "with", 7 ])), "[ 3 ]")
+
+Scenario("3. replacing")
+
+oL = new stzList(Letters())
+oL.ReplaceNthOccurrence(2, Of: "b", With: "Z")
+Then("the second b, by name", @@(oL.Content()), '[ "a", "b", "c", "Z", "e" ]')
+oL = new stzList(Letters())
+oL.ReplaceNthOccurrence(2, [ "of", "b" ], [ "by", "Z" ])
+Then("older form", @@(oL.Content()), '[ "a", "b", "c", "Z", "e" ]')
+oL.ReplaceAt(1, With: "A")
+Then("one position", @@(oL.Content()), '[ "A", "b", "c", "Z", "e" ]')
+oL.ReplaceAllItems(With: 0)
+Then("every item", @@(oL.Content()), "[ 0, 0, 0, 0, 0 ]")
+oL = new stzList(Letters())
+oL.ReplacePreviousNthOccurrence(1, Of: "b", With: "Z", StartingAt: 5)
+Then("the one before position 5", @@(oL.Content()), '[ "a", "b", "c", "Z", "e" ]')
+oL = new stzList(Letters())
+oL.ReplacePreviousNthOccurrence(1, [ "of", "b" ], [ "by", "Z" ], [ "startingat", 5 ])
+Then("older form", @@(oL.Content()), '[ "a", "b", "c", "Z", "e" ]')
+oL = new stzList([ "a", "", "c" ])
+oL.ReplaceEmptyStrings(With: "-")
+Then("the empty texts", @@(oL.Content()), '[ "a", "-", "c" ]')
+oL = new stzList([ 1, [ 2, 1 ] ])
+oL.DeepReplace(1, With: 9)
+Then("at any depth", @@(oL.Content()), "[ 9, [ 2, 9 ] ]")
+
+Scenario("4. a section, and first and last")
+
+oL = new stzList(Letters())
+Then("from and to, by name", @@(oL.Section(From: 2, To: 4)), '[ "b", "c", "b" ]')
+Then("older form", @@(oL.Section([ "from", 2 ], [ "to", 4 ])), '[ "b", "c", "b" ]')
+Then("up to the last, by a choice", @@(oL.Section(From: 4, To: StzPlace.Last)), '[ "b", "e" ]')
+Then("up to the last, older word in capitals", @@(oL.Section(4, "LastItem")), '[ "b", "e" ]')
+Then("the partner's position", @@(oL.Section(3, "@")), '[ "c" ]')
+Then("a range from the first", @@(oL.Range(StzPlace.First, 2)), '[ "a", "b" ]')
+Then("a range, by name", @@(oL.Range(Start: 2, Range: 3)), '[ "b", "c", "b" ]')
+oL.RemoveNthItem(StzPlace.Last)
+oL.RemoveItemAtPosition("first")
+Then("the last and the first removed", @@(oL.Content()), '[ "b", "c", "b" ]')
+oL.RemoveSection(StzPlace.First, 2)
+Then("a section removed from the first", @@(oL.Content()), '[ "b" ]')
+
+oL = new stzList(Letters())
+oL.RemoveRange(StzPlace.First, 2)
+Then("a run removed from the first", @@(oL.Content()), '[ "c", "b", "e" ]')
+
+Scenario("5. two lists, two items")
+
+oL = new stzList(Letters())
+Then("larger", StzIsTrue(oL.IsLarger(Than: [ 1, 2 ])), true)
+Then("larger, older form", StzIsTrue(oL.IsLarger([ "than", [ 1, 2 ] ])), true)
+Then("smaller", StzIsTrue(oL.IsSmaller(Than: [ 1, 2 ])), false)
+Then("the same content", StzIsTrue(oL.HasSameContent(As: [ "e", "b", "b", "a", "c" ])), true)
+Then("neither", StzIsTrue(oL.IsNeither(EqualTo: [ 1 ], Nor: [ 2 ])), true)
+Then("one of the two but not both", StzIsTrue(oL.ContainsEither("a", Or: "z")), true)
+Then("both are there, so not either", StzIsTrue(oL.ContainsEither("a", Or: "b")), false)
+Then("both at any depth", StzIsTrue(oL.DeepContainsBoth("a", And: "e")), true)
+Then("sections between", @@(oL.SectionsBetween("a", And: "b")), '[ [ "a", "b" ], [ "a", "b", "c", "b" ] ]')
+
+Scenario("6. adding and extending")
+
+oL = new stzList([ 1, 2 ])
+oL.Append(With: 3)
+oL.InsertAt(Position: 1, Item: 0)
+Then("appended and inserted", @@(oL.Content()), "[ 0, 1, 2, 3 ]")
+oL.Update(With: [ 1, 2 ])
+oL.ExtendXT(To: 4, With: 9)
+Then("extended to 4 with 9", @@(oL.Content()), "[ 1, 2, 9, 9 ]")
+oL.Update([ 1, 2 ])
+oL.ExtendXT([ "toposition", 4 ], [ "with", 9 ])
+Then("older form", @@(oL.Content()), "[ 1, 2, 9, 9 ]")
+oL.Update([ 1, 2 ])
+oL.ExtendXT(To: 5, ByItemsRepeated: true)
+Then("going round its own items", @@(oL.Content()), "[ 1, 2, 1, 2, 1 ]")
+oL.Update([ 1, 2 ])
+oL.ExtendXT([ "toposition", 5 ], "ByItemsRepeated")
+Then("older form", @@(oL.Content()), "[ 1, 2, 1, 2, 1 ]")
+Then("repeated", @@(oL.Repeated(Times: 2)), "[ [ 1, 2, 1, 2, 1 ], [ 1, 2, 1, 2, 1 ] ]")
+
+Scenario("7. walking, and what the walk gives back")
+
+oW = new stzList([ "a", "b", "c", "d", "e" ])
+Given("five letters walked two at a time: positions 1, 3 and 5")
+Then("the positions", @@(oW.WalkNItemsForwardXT(2, Return: StzWalked.Positions)), "[ 1, 3, 5 ]")
+Then("the items", @@(oW.WalkNItemsForwardXT(2, Return: StzWalked.Items)), '[ "a", "c", "e" ]')
+Then("the items, older form", @@(oW.WalkNItemsForwardXT(2, [ "return", "walkeditems" ])), '[ "a", "c", "e" ]')
+Then("the last position", oW.WalkNItemsForwardXT(2, Return: StzWalked.LastPosition), 5)
+Then("the last item is the one AT the last position", oW.WalkNItemsForwardXT(2, Return: StzWalked.LastItem), "e")
+Then("older form", oW.WalkNItemsForwardXT(2, "LastWalkedItem"), "e")
+Then("backwards it is the first letter", oW.WalkNItemsBackwardXT(2, Return: StzWalked.LastItem), "a")
+Then("between two positions", @@(oW.WalkBetweenIB(2, 4, Return: StzWalked.Items)), '[ "b", "c", "d" ]')
+Then("there and back", @@(oW.WalkForthAndBack()), "[ 1, 2, 3, 4, 5, 4, 3, 2, 1 ]")
+
+When("a zigzag is asked for a word it does not know")
+bRefused = false
+try
+	oW.WalkNItemsForwardNItemsBackwardXT(2, 1, "sideways")
+catch
+	bRefused = true
+end
+Then("it refuses", bRefused, true)
+
+oW.AddWalker(Named: "w1", StartingAt: 1, EndingAt: 5, NStep: 2)
+oW.AddWalker([ "named", "w2" ], [ "startingat", 1 ], [ "endingat", 5 ], [ "nstep", 2 ])
+oW.AddWalker(Named: "w3", StartingAt: 1, EndingAt: 5, NEqualMoves: 3)
+oW.AddWalker("w4", 2, 4, 1)
+Then("a walker, by name", @@(oW.WalkedPositions(By: "w1")), "[ 1, 3, 5 ]")
+Then("older form", @@(oW.WalkedPositions([ "by", "w2" ])), "[ 1, 3, 5 ]")
+Then("three equal moves", @@(oW.WalkedPositions(By: "w3")), "[ 1, 3, 5 ]")
+Then("by place", @@(oW.WalkedPositions("w4")), "[ 2, 3, 4 ]")
+
+Scenario("8. moving, exchanging, and what lies outside a section")
+
+oL = new stzList(Letters())
+oL.Move(From: 1, To: 3)
+Then("the first item moved to the third place", @@(oL.Content()), '[ "b", "c", "a", "b", "e" ]')
+oL = new stzList(Letters())
+oL.Swap(1, And: 3)
+Then("two positions exchanged", @@(oL.Content()), '[ "c", "b", "a", "b", "e" ]')
+oL.Swap("c", And: "e")
+Then("two items exchanged", @@(oL.Content()), '[ "e", "b", "a", "b", "c" ]')
+oL = new stzList(Letters())
+Then("outside the section 2 to 3", @@(oL.FindAntiSections(Of: [ [ 2, 3 ] ])), "[ [ 1, 1 ], [ 4, 5 ] ]")
+Then("older form", @@(oL.FindAntiSections([ "of", [ [ 2, 3 ] ] ])), "[ [ 1, 1 ], [ 4, 5 ] ]")
+Then("the items in common", @@(oL.CommonItems(With: [ "b", "z", "a" ])), '[ "a", "b" ]')
+Then("inserted after, on a copy", @@(oL.InsertAfter(Position: 2, Item: "X")), '[ "a", "b", "X", "c", "b", "e" ]')
+Then("one item each side of the c", @@(oL.BoundsOf("c", UpTo: 1)), '[ [ [ "b" ], [ "b" ] ] ]')
+
+Scenario("9. the items before, a window, and either ... or")
+
+Then("two items before position 4", @@(oL.PreviousNItems(2, StartingAt: 4)), '[ "b", "c" ]')
+Then("older form", @@(oL.PreviousNItems(2, [ "startingat", 4 ])), '[ "b", "c" ]')
+Then("two items before the c", @@(oL.PreviousNItems("c", 2)), '[ "a", "b" ]')
+Then("the next b after position 2, older form", oL.FindNextOccurrence("b", [ "startingat", 2 ]), 4)
+Then("the first b after position 2", oL.FindNextNthOccurrence(1, "b", StartingAt: 2), 4)
+Then("the first b before the last place", oL.FindPreviousNthOccurrence(1, "b", StartingAt: StzPlace.Last), 4)
+Then("older form", oL.FindPreviousNthOccurrence(1, "b", [ "startingat", 5 ]), 4)
+Then("the second item after position 2", oL.NextNthItem(2, StartingAt: 2), "b")
+Then("older form", oL.NextNthItem(2, [ "startingat", 2 ]), "b")
+Then("the next b after position 2", oL.FindNext("b", StartingAt: 2), 4)
+Then("a window, by name", @@(oL.YieldXT("@item", FromPosition: 2, To: 4)), '[ "b", "c", "b" ]')
+Then("a window, older form", @@(oL.YieldXT("@item", [ "fromposition", 2 ], [ "to", 4 ])), '[ "b", "c", "b" ]')
+Then("up to an item, without it", @@(oL.YieldXT("@item", StartingAt: 2, Until: '@item = "c"')), '[ "b" ]')
+Then("and with it", @@(oL.YieldXT("@item", StartingAt: 2, UntilXT: '@item = "c"')), '[ "b", "c" ]')
+
+oNum = new stzList([ 2, 4, 7 ])
+Then("each is an even or a positive number", StzIsTrue(oNum.AllItemsAreEither("even", Or: "positive", Type: "number")), true)
+Then("older form", StzIsTrue(oNum.AllItemsAreEither("even", [ "or", "positive" ], "number")), true)
+Then("7 is neither even nor negative", StzIsTrue(oNum.AllItemsAreEither("even", Or: "negative", Type: "number")), false)
+Then("a short name says the same", StzIsTrue(oNum.ItemsAreEither("even", Or: "positive", Type: "number")), true)
+
+oT = new stzList([ "a b", "c d" ])
+Then("texts split", @@(oT.StringsSplitted(Using: " ")), '[ [ "a", "b" ], [ "c", "d" ] ]')
+Then("texts joined", oT.ConcatenateXT(Using: "-"), "a b-c d")
+oT = new stzList([ 0, 0, 5, 0 ])
+oT.ReplaceLeadingItems(With: 1)
+Then("the leading items replaced", @@(oT.Content()), "[ 1, 1, 5, 0 ]")
+
+Summary()

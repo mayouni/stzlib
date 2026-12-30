@@ -416,27 +416,25 @@ class stzList from stzObject
 		return xResult
 	end
 		def NFirstItemsQ(xN)
-			return NFirstItemsQRT(xN, :stzlist)
+			return NFirstItemsQRT(xN, "stzlist")
 		end
-		def NFirstItemsQRT(xN, pxReturnType)
-			if IsList(pxReturnType) and
-			   StzIsTrue(Q(pxReturnType).IsReturnedAsNamedParam())
-
-				pxReturnType = pxReturnType[2]
+		def NFirstItemsQRT(xN, pxReturnedAs)
+			if IsList(pxReturnedAs)
+				pxReturnedAs = StzUnworded(pxReturnedAs, [ "returnedas" ])
 			end
 
-			if not IsString(pxReturnType)
-				StzRaise("Incorrect param type! pcReturnType must be a string.")
+			if not IsString(pxReturnedAs)
+				StzRaise("Incorrect param type! ReturnedAs must be a string.")
 			end
 
-			switch pxReturnType
-			case :stzlist
+			switch Lower(pxReturnedAs)
+			case "stzlist"
 				return new stzList( this.NFirstItems(xN) )
 
-			case :stzlistofstrings
+			case "stzlistofstrings"
 				return new stzListOfStrings( this.NFirstItems(xN) )
 
-			case :stzlistofnumbers
+			case "stzlistofnumbers"
 				return new stzListOfNumbers( this.NFirstItems(xN) )
 
 			else
@@ -467,26 +465,25 @@ class stzList from stzObject
 		return xResult
 	end
 		def NLastItemsQ(xN)
-			return NLastItemsQRT(xN, :stzlist)
+			return NLastItemsQRT(xN, "stzlist")
 		end
-		def NLastItemsQRT(xN, pxReturnType)
-			if IsList(pxReturnType) and
-			   StzIsTrue(Q(pxReturnType).IsReturnedAsNamedParam())
-				pxReturnType = pxReturnType[2]
+		def NLastItemsQRT(xN, pxReturnedAs)
+			if IsList(pxReturnedAs)
+				pxReturnedAs = StzUnworded(pxReturnedAs, [ "returnedas" ])
 			end
 
-			if not IsString(pxReturnType)
-				StzRaise("Incorrect param type! pcReturnType must be a string.")
+			if not IsString(pxReturnedAs)
+				StzRaise("Incorrect param type! ReturnedAs must be a string.")
 			end
 
-			switch pxReturnType
-			case :stzlist
+			switch Lower(pxReturnedAs)
+			case "stzlist"
 				return new stzList( this.NLastItems(xN) )
 
-			case :stzlistofstrings
+			case "stzlistofstrings"
 				return new stzListOfStrings( this.NLastItems(xN) )
 
-			case :stzlistofnumbers
+			case "stzlistofnumbers"
 				return new stzListOfNumbers( this.NLastItems(xN) )
 
 			else
@@ -508,18 +505,11 @@ class stzList from stzObject
 			StzRaise("Incorrect param type! n must be a number.")
 		end
 
-		if IsList(pxStartingAt) and IsStartingAtOrStartingAtPositionNamedParamList(pxStartingAt)
-			pxStartingAt = pxStartingAt[2]
+		if IsList(pxStartingAt)
+			pxStartingAt = StzUnworded(pxStartingAt, [ "startingat", "startingatposition" ])
 		end
 
-		if IsString(pxStartingAt)
-			if pxStartingAt = :first or pxStartingAt = :firstitem
-				pxStartingAt = 1
-
-			elseif pxStartingAt = :last or pxStartingAt = :lastitem
-				pxStartingAt = this.NumberOfItems()
-			end
-		end
+		pxStartingAt = StzPlaceOf(pxStartingAt, this.NumberOfItems())
 
 		if not IsNumber(pxStartingAt)
 			StzRaise("Incorrect param type! pnStartingAt must be a number.")
@@ -556,25 +546,25 @@ class stzList from stzObject
 	#   returns    nothing; the list changes
 	#   see        UpdateWith
 	#@ aka  Replace the whole content with the given list (mutating; the enforcement guard sits at _SetContent, the single update point).
-	def Update(pxNewList)
+	def Update(pxWith)
 		if StzIsTrue(CheckingParams())
-			if IsList(pxNewList) and IsWithOrByOrUsingNamedParamList(pxNewList)
-				pxNewList = pxNewList[2]
+			if IsList(pxWith)
+				pxWith = StzUnworded(pxWith, [ "with", "by", "using" ])
 			end
 
-			if not IsList(pxNewList)
+			if not IsList(pxWith)
 				StzRaise("Incorrect param type! paNewList must be a list.")
 			end
 		end
 
-		this._SetContent(pxNewList)
+		this._SetContent(pxWith)
 
 		if $bInHistoryUpdate = false
 			@TraceObjectHistory(this)
 		end
 	end
-		def UpdateQ(pxNewList)
-			this.Update(pxNewList)
+		def UpdateQ(pxWith)
+			this.Update(pxWith)
 			return this
 		end
 		# Replaces the whole content by the given list, in place.
@@ -650,22 +640,22 @@ class stzList from stzObject
 			end
 		# Appends the item at the end of the list, in place, as Add does.
 		#
-		#   pxItem     the item to append
+		#   pxWith     the item to append
 		#   returns    nothing; the list changes. AppendQ returns the object for chaining
 		#   see        Add
 		#   example    o1.Append("e")
 		#              ? @@( o1.Content() )
 		#              #--> [ "a", "b", "c", "b", "e" ]
 		#@ aka  Same as AddItem: append the item at the end (mutating).
-		def Append(pxItem)
-			if IsList(pxItem) and IsWithOrUsingOrByNamedParamList(pxItem)
-				pxItem = pxItem[2]
+		def Append(pxWith)
+			if IsList(pxWith)
+				pxWith = StzUnworded(pxWith, [ "with", "by", "using" ])
 			end
 
-			this.AddItem(pxItem)
+			this.AddItem(pxWith)
 		end
-			def AppendQ(pxItem)
-				this.Append(pxItem)
+			def AppendQ(pxWith)
+				this.Append(pxWith)
 				return this
 			end
 	# Returns a copy with the item appended; the list is unchanged.
@@ -739,7 +729,7 @@ class stzList from stzObject
 			this.InsertAt(xN, pxItem)
 
 		else
-			this.ExtendToPositionXT(xN - 1, [:with, ""])
+			this.ExtendToPositionXT(xN - 1, "")
 			this.Add(pxItem)
 		end
 	end
@@ -1453,7 +1443,7 @@ class stzList from stzObject
 	#              #--> stzlist
 	#@ aka  The Softanza type symbol: :stzList.
 	def StzType
-		return :stzlist
+		return "stzlist"
 	end
 	  #=============================================#
 	 #  REPLACE DELEGATIONS (via stzListReplacer)  #
@@ -1476,9 +1466,9 @@ class stzList from stzObject
 	def Replace(pxItem, pxNewItem)
 		this.ReplaceCS(pxItem, pxNewItem, 1)
 	end
-	def ReplaceNthCS(xN, pxItem, pxNewItem, pxCaseSensitive)
+	def ReplaceNthCS(xN, pxOf, pxWith, pxCaseSensitive)
 		oRplN = new stzListReplacer(this)
-		oRplN.ReplaceNthOccurrenceCS(xN, pxItem, pxNewItem, pxCaseSensitive)
+		oRplN.ReplaceNthOccurrenceCS(xN, pxOf, pxWith, pxCaseSensitive)
 		this._SetContent(oRplN.Content())
 	end
 	# Replaces the nth occurrence of the item by a new item, in place.
@@ -1486,24 +1476,21 @@ class stzList from stzObject
 	#   _n_        which occurrence
 	#   returns    nothing; the list changes
 	#   see        ReplaceFirst
-	def ReplaceNth(xN, pxItem, pxNewItem)
-		this.ReplaceNthCS(xN, pxItem, pxNewItem, 1)
+	def ReplaceNth(xN, pxOf, pxWith)
+		this.ReplaceNthCS(xN, pxOf, pxWith, 1)
 	end
 	# Occurrence-replace delegation, accepting the named-param call
-	# form ReplaceNthOccurrence(n, :Of = item, :With = newItem).
+	# form ReplaceNthOccurrence(n, Of: item, With: newItem).
 
-	def ReplaceNthOccurrenceCS(xN, pxItem, pxNewItem, pxCaseSensitive)
-		if IsList(pxItem) and Len(pxItem) = 2 and IsString(pxItem[1]) and
-		   (pxItem[1] = :of or pxItem[1] = :of or pxItem[1] = :for or pxItem[1] = :for)
-			pxItem = pxItem[2]
+	def ReplaceNthOccurrenceCS(xN, pxOf, pxWith, pxCaseSensitive)
+		if IsList(pxOf)
+			pxOf = StzUnworded(pxOf, [ "of", "for" ])
 		end
-		if IsList(pxNewItem) and Len(pxNewItem) = 2 and IsString(pxNewItem[1]) and
-		   (pxNewItem[1] = :with or pxNewItem[1] = :with or pxNewItem[1] = :by or
-		    pxNewItem[1] = :by or pxNewItem[1] = :using or pxNewItem[1] = :using)
-			pxNewItem = pxNewItem[2]
+		if IsList(pxWith)
+			pxWith = StzUnworded(pxWith, [ "with", "by", "using" ])
 		end
 		oRplNO = new stzListReplacer(this)
-		oRplNO.ReplaceNthOccurrenceCS(xN, pxItem, pxNewItem, pxCaseSensitive)
+		oRplNO.ReplaceNthOccurrenceCS(xN, pxOf, pxWith, pxCaseSensitive)
 		this._SetContent(oRplNO.Content())
 	end
 	# Replaces the nth occurrence of the item by a new item, in place.
@@ -1511,56 +1498,50 @@ class stzList from stzObject
 	#   _n_        which occurrence
 	#   returns    nothing; the list changes
 	#   see        ReplaceNth
-	def ReplaceNthOccurrence(xN, pxItem, pxNewItem)
-		this.ReplaceNthOccurrenceCS(xN, pxItem, pxNewItem, 1)
+	def ReplaceNthOccurrence(xN, pxOf, pxWith)
+		this.ReplaceNthOccurrenceCS(xN, pxOf, pxWith, 1)
 	end
 	# Replace the nth occurrence of an item counting backward from a
 	# given position. Named form:
-	#   ReplacePreviousNthOccurrence(n, :Of=item, :By=new, :StartingAt=p)
+	#   ReplacePreviousNthOccurrence(n, Of: item, With: new, StartingAt: p)
 
-	def ReplacePreviousNthOccurrenceCS(xN, pxItem, pxNewItem, pxStartingAt, pxCaseSensitive)
-		if IsList(pxItem) and ring_len(pxItem) = 2 and IsString(pxItem[1]) and
-		   (pxItem[1] = :of or pxItem[1] = :of)
-			pxItem = pxItem[2]
+	def ReplacePreviousNthOccurrenceCS(xN, pxOf, pxWith, pxStartingAt, pxCaseSensitive)
+		if IsList(pxOf)
+			pxOf = StzUnworded(pxOf, [ "of" ])
 		end
-		if IsList(pxNewItem) and ring_len(pxNewItem) = 2 and IsString(pxNewItem[1]) and
-		   (pxNewItem[1] = :with or pxNewItem[1] = :with or pxNewItem[1] = :by or
-		    pxNewItem[1] = :by or pxNewItem[1] = :using or pxNewItem[1] = :using)
-			pxNewItem = pxNewItem[2]
+		if IsList(pxWith)
+			pxWith = StzUnworded(pxWith, [ "with", "by", "using" ])
 		end
-		if IsList(pxStartingAt) and ring_len(pxStartingAt) = 2 and IsString(pxStartingAt[1]) and
-		   (pxStartingAt[1] = :startingat or pxStartingAt[1] = :startingat)
-			pxStartingAt = pxStartingAt[2]
+		if IsList(pxStartingAt)
+			pxStartingAt = StzUnworded(pxStartingAt, [ "startingat" ])
 		end
 		oRpvSec = this.SectionQ(1, pxStartingAt)
-		viRpvPos = oRpvSec.FindAllCS(pxItem, pxCaseSensitive)
+		viRpvPos = oRpvSec.FindAllCS(pxOf, pxCaseSensitive)
 		nRpvPos = viRpvPos[ ring_len(viRpvPos) - xN + 1 ]
-		this.ReplaceAt(nRpvPos, pxNewItem)
+		this.ReplaceAt(nRpvPos, pxWith)
 	end
 	# Replaces the nth occurrence of the item before a given position by a new item, in place.
 	#
 	#   _n_        which occurrence, counted backwards
 	#   returns    nothing; the list changes
 	#   see        ReplaceNextNthOccurrence
-	def ReplacePreviousNthOccurrence(xN, pxItem, pxNewItem, pnStartingAt)
-		this.ReplacePreviousNthOccurrenceCS(xN, pxItem, pxNewItem, pnStartingAt, 1)
+	def ReplacePreviousNthOccurrence(xN, pxOf, pxWith, pxStartingAt)
+		this.ReplacePreviousNthOccurrenceCS(xN, pxOf, pxWith, pxStartingAt, 1)
 	end
 	# Plural "ST" forms: panList holds INDICES into the list of an
 	# item's previous/next occurrences (relative to :StartingAt). E.g.
 	# panList=[3,1] picks the 3rd and 1st previous occurrence. The
 	# rationale (from the monolith): anAllPos[panList[i]].
 
-	def FindPreviousNthOccurrencesCS(pviList, pxItem, pxStartingAt, pxCaseSensitive)
-		if IsList(pxItem) and ring_len(pxItem) = 2 and IsString(pxItem[1]) and
-		   (pxItem[1] = :of or pxItem[1] = :of)
-			pxItem = pxItem[2]
+	def FindPreviousNthOccurrencesCS(pviList, pxOf, pxStartingAt, pxCaseSensitive)
+		if IsList(pxOf)
+			pxOf = StzUnworded(pxOf, [ "of" ])
 		end
-		if IsList(pxStartingAt) and ring_len(pxStartingAt) = 2 and IsString(pxStartingAt[1]) and
-		   (pxStartingAt[1] = :startingat or pxStartingAt[1] = :startingat)
-			pxStartingAt = pxStartingAt[2]
+		if IsList(pxStartingAt)
+			pxStartingAt = StzUnworded(pxStartingAt, [ "startingat" ])
 		end
 		oFpnSec = this.SectionQ(1, pxStartingAt - 1)
-		viFpnAll = oFpnSec.FindAllCS(pxItem, pxCaseSensitive)
+		viFpnAll = oFpnSec.FindAllCS(pxOf, pxCaseSensitive)
 		viFpnRes = []
 		nFpnL = ring_len(pviList)
 		for iFpn = 1 to nFpnL
@@ -1573,17 +1554,15 @@ class stzList from stzObject
 	#   pviList    the ranks of the occurrences wanted
 	#   returns    a list of positions
 	#   see        FindNextNth
-	def FindNextNthOccurrencesCS(pviList, pxItem, pxStartingAt, pxCaseSensitive)
-		if IsList(pxItem) and ring_len(pxItem) = 2 and IsString(pxItem[1]) and
-		   (pxItem[1] = :of or pxItem[1] = :of)
-			pxItem = pxItem[2]
+	def FindNextNthOccurrencesCS(pviList, pxOf, pxStartingAt, pxCaseSensitive)
+		if IsList(pxOf)
+			pxOf = StzUnworded(pxOf, [ "of" ])
 		end
-		if IsList(pxStartingAt) and ring_len(pxStartingAt) = 2 and IsString(pxStartingAt[1]) and
-		   (pxStartingAt[1] = :startingat or pxStartingAt[1] = :startingat)
-			pxStartingAt = pxStartingAt[2]
+		if IsList(pxStartingAt)
+			pxStartingAt = StzUnworded(pxStartingAt, [ "startingat" ])
 		end
 		oFnnSec = this.SectionQ(pxStartingAt + 1, this.NumberOfItems())
-		viFnnRel = oFnnSec.FindAllCS(pxItem, pxCaseSensitive)
+		viFnnRel = oFnnSec.FindAllCS(pxOf, pxCaseSensitive)
 		viFnnAll = []
 		nFnnRel = ring_len(viFnnRel)
 		for iFnn = 1 to nFnnRel
@@ -1596,37 +1575,35 @@ class stzList from stzObject
 		end
 		return viFnnRes
 	end
-	def ReplacePreviousNthOccurrencesST(pviList, pxItem, pxNewItem, pnStartingAt)
-		if IsList(pxNewItem) and ring_len(pxNewItem) = 2 and IsString(pxNewItem[1]) and
-		   (pxNewItem[1] = :with or pxNewItem[1] = :with or pxNewItem[1] = :by or pxNewItem[1] = :by)
-			pxNewItem = pxNewItem[2]
+	def ReplacePreviousNthOccurrencesST(pviList, pxOf, pxWith, pxStartingAt)
+		if IsList(pxWith)
+			pxWith = StzUnworded(pxWith, [ "with", "by" ])
 		end
-		viRpnPos = this.FindPreviousNthOccurrencesCS(pviList, pxItem, pnStartingAt, 1)
-		this.ReplaceItemsAtPositions(viRpnPos, pxNewItem)
+		viRpnPos = this.FindPreviousNthOccurrencesCS(pviList, pxOf, pxStartingAt, 1)
+		this.ReplaceItemsAtPositions(viRpnPos, pxWith)
 	end
 		# Replaces the given ranks of occurrences of the item before a position by a new item, in place.
 		#
 		#   pviList    the ranks of the occurrences to replace
 		#   returns    nothing; the list changes
 		#   see        ReplacePreviousNthOccurrence
-		def ReplacePreviousNthOccurrences(pviList, pxItem, pxNewItem, pnStartingAt)
-			this.ReplacePreviousNthOccurrencesST(pviList, pxItem, pxNewItem, pnStartingAt)
+		def ReplacePreviousNthOccurrences(pviList, pxOf, pxWith, pxStartingAt)
+			this.ReplacePreviousNthOccurrencesST(pviList, pxOf, pxWith, pxStartingAt)
 		end
 	# Replaces the given ranks of occurrences of the item after a position by a new item, in place.
 	#
 	#   pviList    the ranks of the occurrences to replace
 	#   returns    nothing; the list changes
 	#   see        ReplaceNextNthOccurrence
-	def ReplaceNextNthOccurrences(pviList, pxItem, pxNewItem, pnStartingAt)
-		if IsList(pxNewItem) and ring_len(pxNewItem) = 2 and IsString(pxNewItem[1]) and
-		   (pxNewItem[1] = :with or pxNewItem[1] = :with or pxNewItem[1] = :by or pxNewItem[1] = :by)
-			pxNewItem = pxNewItem[2]
+	def ReplaceNextNthOccurrences(pviList, pxOf, pxWith, pxStartingAt)
+		if IsList(pxWith)
+			pxWith = StzUnworded(pxWith, [ "with", "by" ])
 		end
-		viRnnPos = this.FindNextNthOccurrencesCS(pviList, pxItem, pnStartingAt, 1)
-		this.ReplaceItemsAtPositions(viRnnPos, pxNewItem)
+		viRnnPos = this.FindNextNthOccurrencesCS(pviList, pxOf, pxStartingAt, 1)
+		this.ReplaceItemsAtPositions(viRnnPos, pxWith)
 	end
-		def ReplaceNextNthOccurrencesST(pviList, pxItem, pxNewItem, pnStartingAt)
-			this.ReplaceNextNthOccurrences(pviList, pxItem, pxNewItem, pnStartingAt)
+		def ReplaceNextNthOccurrencesST(pviList, pxOf, pxWith, pxStartingAt)
+			this.ReplaceNextNthOccurrences(pviList, pxOf, pxWith, pxStartingAt)
 		end
 	# Returns a copy with the given ranks of next occurrences of the item after a position replaced; the list is unchanged.
 	#
@@ -1634,9 +1611,9 @@ class stzList from stzObject
 	#   returns    a list of items
 	#   see        ReplaceNextNthOccurrences
 	#@ aka  Passive (non-mutating) forms: return a fresh content list.
-	def NextNthOccurrencesReplaced(pviList, pxItem, pxNewItem, pnStartingAt)
+	def NextNthOccurrencesReplaced(pviList, pxOf, pxWith, pxStartingAt)
 		oNnrCopy = this.Copy()
-		oNnrCopy.ReplaceNextNthOccurrences(pviList, pxItem, pxNewItem, pnStartingAt)
+		oNnrCopy.ReplaceNextNthOccurrences(pviList, pxOf, pxWith, pxStartingAt)
 		return oNnrCopy.Content()
 	end
 	# Returns a copy with the given ranks of previous occurrences of the item before a position replaced; the list is unchanged.
@@ -1644,28 +1621,27 @@ class stzList from stzObject
 	#   pviList    the ranks of the occurrences to replace
 	#   returns    a list of items
 	#   see        ReplacePreviousNthOccurrences
-	def PreviousNthOccurrencesReplaced(pviList, pxItem, pxNewItem, pnStartingAt)
+	def PreviousNthOccurrencesReplaced(pviList, pxOf, pxWith, pxStartingAt)
 		oPnrCopy = this.Copy()
-		oPnrCopy.ReplacePreviousNthOccurrencesST(pviList, pxItem, pxNewItem, pnStartingAt)
+		oPnrCopy.ReplacePreviousNthOccurrencesST(pviList, pxOf, pxWith, pxStartingAt)
 		return oPnrCopy.Content()
 	end
-	# Replaces every item by one new item, in place; :With = item is accepted.
+	# Replaces every item by one new item, in place; by name, With: item.
 	#
-	#   pxNewItem  the item that every position receives
+	#   pxWith  the item that every position receives
 	#   returns    nothing; the list changes
 	#   see        ReplaceAtPositions
-	#@ aka  Replace every item by a single new one: ReplaceAllItems(:With = newItem) or ReplaceAllItems(newItem).
-	def ReplaceAllItems(pxNewItem)
-		if IsList(pxNewItem) and Len(pxNewItem) = 2 and IsString(pxNewItem[1]) and
-		   (pxNewItem[1] = :with or pxNewItem[1] = :with or pxNewItem[1] = :by or pxNewItem[1] = :by)
-			pxNewItem = pxNewItem[2]
+	#@ aka  Replace every item by a single new one: ReplaceAllItems(With: newItem) or ReplaceAllItems(newItem).
+	def ReplaceAllItems(pxWith)
+		if IsList(pxWith)
+			pxWith = StzUnworded(pxWith, [ "with", "by" ])
 		end
 		oRplAI = new stzListReplacer(this)
-		oRplAI.ReplaceAllItems(pxNewItem)
+		oRplAI.ReplaceAllItems(pxWith)
 		this._SetContent(oRplAI.Content())
 	end
-		def ReplaceAllItemsQ(pxNewItem)
-			this.ReplaceAllItems(pxNewItem)
+		def ReplaceAllItemsQ(pxWith)
+			this.ReplaceAllItems(pxWith)
 			return this
 		end
 	def ReplaceFirstCS(pxItem, pxNewItem, pxCaseSensitive)
@@ -1751,18 +1727,16 @@ class stzList from stzObject
 	# Replaces the item at position n by the new item, in place.
 	#
 	#   _n_        the position, or a list of positions
-	#   pxNewItem  the item to put there; :With = item is accepted
+	#   pxWith  the item to put there; by name, With: item
 	#   returns    nothing; the list changes
 	#   see        Replace, ReplaceSection
 	#   example    o1.ReplaceAt(2, "X")
 	#              ? @@( o1.Content() )
 	#              #--> [ "a", "X", "c", "b" ]
 	#@ aka  Positional replace: swap whatever lives at position n with pNewItem. Mirrors AddItemAt / InsertAt / RemoveAt naming.
-	def ReplaceAt(xN, pxNewItem)
-		if IsList(pxNewItem) and Len(pxNewItem) = 2 and IsString(pxNewItem[1]) and
-		   (pxNewItem[1] = :by or pxNewItem[1] = :by or pxNewItem[1] = :with or
-		    pxNewItem[1] = :with or pxNewItem[1] = :using or pxNewItem[1] = :using)
-			pxNewItem = pxNewItem[2]
+	def ReplaceAt(xN, pxWith)
+		if IsList(pxWith)
+			pxWith = StzUnworded(pxWith, [ "with", "by", "using" ])
 		end
 		# A LIST of positions replaces each of those positions (ReplaceAnyAt).
 		if IsList(xN)
@@ -1770,18 +1744,18 @@ class stzList from stzObject
 			for iRa = 1 to nRaLen
 				if xN[iRa] >= 1 and xN[iRa] <= Len(@vContent)
 					this._InvalidateEngine()   # in-place @vContent mutation below
-					@vContent[ xN[iRa] ] = pxNewItem
+					@vContent[ xN[iRa] ] = pxWith
 				end
 			end
 			return
 		end
 		if xN >= 1 and xN <= Len(@vContent)
 			this._InvalidateEngine()   # in-place @vContent mutation below
-			@vContent[xN] = pxNewItem
+			@vContent[xN] = pxWith
 		end
 	end
-		def ReplaceAtQ(xN, pxNewItem)
-			this.ReplaceAt(xN, pxNewItem)
+		def ReplaceAtQ(xN, pxWith)
+			this.ReplaceAt(xN, pxWith)
 			return this
 		end
 		# Replaces the item at position n by a new item, in place.
@@ -1789,32 +1763,32 @@ class stzList from stzObject
 		#   _n_        the position
 		#   returns    nothing; the list changes
 		#   see        ReplaceItemAtPosition
-		def UpdateAt(xN, pxNewItem)
-			this.ReplaceAt(xN, pxNewItem)
+		def UpdateAt(xN, pxWith)
+			this.ReplaceAt(xN, pxWith)
 		end
 		# Replaces the item at position n by a new item, in place.
 		#
 		#   _n_        the position
 		#   returns    nothing; the list changes
 		#   see        ReplaceItemAtPosition
-		def SetItemAt(xN, pxNewItem)
-			this.ReplaceAt(xN, pxNewItem)
+		def SetItemAt(xN, pxWith)
+			this.ReplaceAt(xN, pxWith)
 		end
 		# Replaces the item at position n by a new item, in place.
 		#
 		#   _n_        the position
 		#   returns    nothing; the list changes
 		#   see        ReplaceItemAtPosition
-		def ReplaceAnyItemAt(xN, pxNewItem)
-			this.ReplaceAt(xN, pxNewItem)
+		def ReplaceAnyItemAt(xN, pxWith)
+			this.ReplaceAt(xN, pxWith)
 		end
 		# Replaces the item at position n by a new item, in place.
 		#
 		#   _n_        the position
 		#   returns    nothing; the list changes
 		#   see        ReplaceAnyItemAt
-		def ReplaceItemAtPosition(xN, pxNewItem)
-			this.ReplaceAt(xN, pxNewItem)
+		def ReplaceItemAtPosition(xN, pxWith)
+			this.ReplaceAt(xN, pxWith)
 		end
 	  #=============================================#
 	 #  POSITIONAL REPLACE DELEGATIONS (Replacer)  #
@@ -2006,21 +1980,24 @@ class stzList from stzObject
 	#   _n_        which occurrence, counted from the starting position
 	#   returns    nothing; the list changes
 	#   see        ReplaceNth
-	def ReplaceNextNthOccurrence(xN, pxItem, pxNewItem, pnStartingAt)
+	def ReplaceNextNthOccurrence(xN, pxItem, pxNewItem, pxStartingAt)
+		pxStartingAt = this._StartingAt(pxStartingAt)
 		oO = new stzListReplacer(this)
-		oO.ReplaceNextNthOccurrence(xN, pxItem, pxNewItem, pnStartingAt)
+		oO.ReplaceNextNthOccurrence(xN, pxItem, pxNewItem, pxStartingAt)
 		this._SetContent(oO.Content())
 	end
-		def ReplaceNextNthOccurrenceST(xN, pxItem, pxNewItem, pnStartingAt)
-			this.ReplaceNextNthOccurrence(xN, pxItem, pxNewItem, pnStartingAt)
+		def ReplaceNextNthOccurrenceST(xN, pxItem, pxNewItem, pxStartingAt)
+			pxStartingAt = this._StartingAt(pxStartingAt)
+			this.ReplaceNextNthOccurrence(xN, pxItem, pxNewItem, pxStartingAt)
 		end
 		# Replaces the nth occurrence of the item after a given position by a new item, in place.
 		#
 		#   _n_        which occurrence, counted from the starting position
 		#   returns    nothing; the list changes
 		#   see        ReplaceNextNthOccurrence
-		def ReplaceNthNextOccurrenceST(xN, pxItem, pxNewItem, pnStartingAt)
-			this.ReplaceNextNthOccurrence(xN, pxItem, pxNewItem, pnStartingAt)
+		def ReplaceNthNextOccurrenceST(xN, pxItem, pxNewItem, pxStartingAt)
+			pxStartingAt = this._StartingAt(pxStartingAt)
+			this.ReplaceNextNthOccurrence(xN, pxItem, pxNewItem, pxStartingAt)
 		end
 	  #=============================================#
 	 #  STRINGIFY DELEGATION (via stzListStringify) #
@@ -2233,21 +2210,21 @@ class stzList from stzObject
 		# TRUE if at least one of the two given items occurs.
 		#
 		#   pxItem1    the first item
-		#   pxItem2    the second item
+		#   pxOr    the second item
 		#   returns    TRUE or FALSE
 		#   see        ContainsBoth
-		def ContainsEither(pxItem1, pxItem2)
+		def ContainsEither(pxItem1, pxOr)
 			# XOR: TRUE when EXACTLY ONE of the two items is present
 			# (:or names the second). For "contains any of a list", use
 			# ContainsOneOfThese(paItems).
-			return this.ContainsEitherCS(pxItem1, pxItem2, 1)
+			return this.ContainsEitherCS(pxItem1, pxOr, 1)
 		end
-		def ContainsEitherCS(pxItem1, pxItem2, pxCaseSensitive)
-			if IsList(pxItem2) and IsOrNamedParamList(pxItem2)
-				pxItem2 = pxItem2[2]
+		def ContainsEitherCS(pxItem1, pxOr, pxCaseSensitive)
+			if IsList(pxOr)
+				pxOr = StzUnworded(pxOr, [ "or" ])
 			end
 			xB1 = this.ContainsCS(pxItem1, pxCaseSensitive)
-			xB2 = this.ContainsCS(pxItem2, pxCaseSensitive)
+			xB2 = this.ContainsCS(pxOr, pxCaseSensitive)
 			if StzIsTrue(xB1) != StzIsTrue(xB2)
 				return 1
 			else
@@ -2332,11 +2309,10 @@ class stzList from stzObject
 	#
 	#   returns    nothing; the list changes
 	#   see        RemoveEmptyStrings
-	def ReplaceEmptyStrings(pxNewItem)
+	def ReplaceEmptyStrings(pxWith)
 		if StzIsTrue(CheckParams())
-			if IsList(pxNewItem) and Len(pxNewItem) = 2 and
-			   IsString(pxNewItem[1]) and pxNewItem[1] = :with
-				pxNewItem = pxNewItem[2]
+			if IsList(pxWith)
+				pxWith = StzUnworded(pxWith, [ "with" ])
 			end
 		end
 
@@ -2344,7 +2320,7 @@ class stzList from stzObject
 		nResLen = Len(xResContent)
 		for iRes = 1 to nResLen
 			if IsString(xResContent[iRes]) and xResContent[iRes] = ""
-				xResContent[iRes] = pxNewItem
+				xResContent[iRes] = pxWith
 			end
 		end
 		this._SetContent(xResContent)
@@ -3156,8 +3132,9 @@ class stzList from stzObject
 		#   returns    the item
 		#   see        PreviousNthItem
 		#@ aka  The nth item after the given position.
-		def NextNthItem(xN, pnStartingAt)
-			nP = this.FindNextNthItem(xN, pnStartingAt)
+		def NextNthItem(xN, pxStartingAt)
+			pxStartingAt = this._StartingAt(pxStartingAt)
+			nP = this.FindNextNthItem(xN, pxStartingAt)
 			if nP = 0 return "" end
 			return this.Content()[nP]
 		end
@@ -3183,8 +3160,9 @@ class stzList from stzObject
 		#   returns    the item
 		#   see        NextNthItem
 		#@ aka  The nth item before the given position.
-		def PreviousNthItem(xN, pnStartingAt)
-			nP = this.FindPreviousNthItem(xN, pnStartingAt)
+		def PreviousNthItem(xN, pxStartingAt)
+			pxStartingAt = this._StartingAt(pxStartingAt)
+			nP = this.FindPreviousNthItem(xN, pxStartingAt)
 			if nP = 0 return "" end
 			return this.Content()[nP]
 		end
@@ -3801,7 +3779,7 @@ class stzList from stzObject
 	#              ? o1.IsSortedInAscending()
 	#              #--> TRUE
 	def IsSortedInAscending
-		return _ListSortingOrder(@vContent) = :ascending
+		return _ListSortingOrder(@vContent) = "ascending"
 	end
 	# TRUE if the items are in descending order.
 	#
@@ -3813,7 +3791,7 @@ class stzList from stzObject
 	#              ? o1.IsSortedInAscending()
 	#              #--> FALSE
 	def IsSortedInDescending
-		return _ListSortingOrder(@vContent) = :descending
+		return _ListSortingOrder(@vContent) = "descending"
 	end
 	# Returns the order the items are in: :Ascending, :Descending or unsorted.
 	#
@@ -4358,7 +4336,7 @@ class stzList from stzObject
 		end
 	  #-- Section: extract items between two positions
 
-	def SectionCS(xN1, xN2, pxCaseSensitive)
+	def SectionCS(pxFrom, pxTo, pxCaseSensitive)
 		if IsList(pxCaseSensitive) and StzIsTrue(IsCaseSensitiveNamedParamList(pxCaseSensitive))
 			pxCaseSensitive = pxCaseSensitive[2]
 		end
@@ -4366,48 +4344,50 @@ class stzList from stzObject
 		nLen = this.NumberOfItems()
 
 		if StzIsTrue(CheckingParams())
-			xN1 = this._SectionResolveBound(xN1, 1)
-			xN2 = this._SectionResolveBound(xN2, 0)
+			pxFrom = this._SectionResolveBound(pxFrom, 1)
+			pxTo = this._SectionResolveBound(pxTo, 0)
 
 			# :@ mirrors the partner index (Section(3,:@)==Section(3,3));
 			# :@ on both sides spans the whole list.
-			if xN1 = :@ and xN2 = :@
-				xN1 = 1
-				xN2 = nLen
-			elseif xN1 = :@ and IsNumber(xN2)
-				xN1 = xN2
-			elseif xN2 = :@ and IsNumber(xN1)
-				xN2 = xN1
+			bMirrorFrom = IsString(pxFrom) and pxFrom = "@"
+			bMirrorTo = IsString(pxTo) and pxTo = "@"
+			if bMirrorFrom and bMirrorTo
+				pxFrom = 1
+				pxTo = nLen
+			elseif bMirrorFrom and IsNumber(pxTo)
+				pxFrom = pxTo
+			elseif bMirrorTo and IsNumber(pxFrom)
+				pxTo = pxFrom
 			end
 
-			if not StzIsTrue(@BothAreNumbers(xN1, xN2))
+			if not StzIsTrue(@BothAreNumbers(pxFrom, pxTo))
 				StzRaise("Incorrect params! n1 and n2 must be numbers.")
 			end
 		end
 
-		if (xN1 < 1 or xN1 > nLen) or (xN2 < 1 or xN2 > nLen)
+		if (pxFrom < 1 or pxFrom > nLen) or (pxTo < 1 or pxTo > nLen)
 			StzRaise("Indexes out of range!")
 		end
 
-		if xN2 < xN1
-			nTemp = xN1
-			xN1 = xN2
-			xN2 = nTemp
+		if pxTo < pxFrom
+			nTemp = pxFrom
+			pxFrom = pxTo
+			pxTo = nTemp
 		end
 
 		xContent = this.Content()
 		xResult = []
-		for i = xN1 to xN2
+		for i = pxFrom to pxTo
 			xResult + xContent[i]
 		end
 
 		return xResult
 	end
-		def SectionCSQ(xN1, xN2, pxCaseSensitive)
-			return new stzList(this.SectionCS(xN1, xN2, pxCaseSensitive))
+		def SectionCSQ(pxFrom, pxTo, pxCaseSensitive)
+			return new stzList(this.SectionCS(pxFrom, pxTo, pxCaseSensitive))
 		end
 	# Resolve one Section() boundary to a numeric position. Accepts a number;
-	# the named anchors :First(Item)/:Last(Item)/:End/:EndOfList; a value present
+	# StzPlace.First or StzPlace.Last; the older words "first", "last", "end"; a value present
 	# in the list (a FROM bound -> its first occurrence, a TO bound -> its last);
 	# the named-param wrappers [:From,x]/[:To,x]; and [:NthToLast(Item),k] ->
 	# NumberOfItems()-k. The :@ mirror token is returned unchanged for the caller.
@@ -4416,11 +4396,12 @@ class stzList from stzObject
 		if IsNumber(xPx)
 			return xPx
 		elseif IsString(xPx)
-			if xPx = :first or xPx = :firstitem
+			tPx = Lower(xPx)
+			if tPx = "first" or tPx = "firstitem"
 				return 1
-			elseif xPx = :last or xPx = :lastitem or xPx = :end or xPx = :endoflist
+			elseif tPx = "last" or tPx = "lastitem" or tPx = "end" or tPx = "endoflist"
 				return nLen
-			elseif xPx = :@
+			elseif tPx = "@"
 				return xPx
 			else
 				if StzIsTrue(pxFrom)
@@ -4430,104 +4411,99 @@ class stzList from stzObject
 				end
 			end
 		elseif IsList(xPx) and Len(xPx) = 2 and IsString(xPx[1])
-			xK = xPx[1]
-			if xK = :from or xK = :to
+			tK = Lower(xPx[1])
+			if tK = "from" or tK = "to"
 				return this._SectionResolveBound(xPx[2], pxFrom)
-			elseif xK = :nthtolast or xK = :nthtolastitem
+			elseif tK = "nthtolast" or tK = "nthtolastitem"
 				return nLen - xPx[2]
-			elseif xK = :nth or xK = :nthitem or xK = :nthfirst or xK = :nthfirstitem
+			elseif tK = "nth" or tK = "nthitem" or tK = "nthfirst" or tK = "nthfirstitem"
 				return xPx[2]
 			end
 		end
-		return xPx
+		return StzPlaceOf(xPx, nLen)
 	end
 	# Returns the items from position n1 to position n2, both included.
 	#
-	#   _n1_       the first position
-	#   _n2_       the last position
+	#   pxFrom     the first position
+	#   pxTo       the last position
 	#   returns    a list of the items of that section
 	#   see        Range, RemoveSection, Sections
 	#   example    ? @@( o1.Section(2, 3) )
 	#              #--> [ "b", "c" ]
-	def Section(xN1, xN2)
-		return this.SectionCS(xN1, xN2, 1)
+	def Section(pxFrom, pxTo)
+		return this.SectionCS(pxFrom, pxTo, 1)
 	end
-		def SectionQ(xN1, xN2)
-			return new stzList(this.Section(xN1, xN2))
+		def SectionQ(pxFrom, pxTo)
+			return new stzList(this.Section(pxFrom, pxTo))
 		end
 	# Returns a number of items from a start position.
 	#
-	#   pnStart    the first position, or :First or :Last
+	#   pxStart    the first position, StzPlace.First or StzPlace.Last
 	#   pnRange    how many items to take
 	#   returns    a list of the items taken
 	#   see        Section
 	#   example    ? @@( o1.Range(2, 2) )
 	#              #--> [ "b", "c" ]
 	#@ aka  -- Range: extract items from a start position for a given count
-	def Range(pnStart, pnRange)
+	def Range(pxStart, pnRange)
 		if StzIsTrue(CheckingParams())
-			if IsString(pnStart)
-				if pnStart = :first or pnStart = :firstitem
-					pnStart = 1
-				elseif pnStart = :last or pnStart = :lastitem
-					pnStart = this.NumberOfItems()
-				end
-			end
+			pxStart = StzPlaceOf(pxStart, this.NumberOfItems())
 		end
 
-		if pnStart < 0
-			pnStart = this.NumberOfItems() + pnStart + 1
+		if pxStart < 0
+			pxStart = this.NumberOfItems() + pxStart + 1
 		end
 
-		if pnStart = 0 or pnRange = 0
+		if pxStart = 0 or pnRange = 0
 			return []
 		end
 
 		if pnRange > 0
-			return this.Section(pnStart, pnStart + pnRange - 1)
+			return this.Section(pxStart, pxStart + pnRange - 1)
 		else
-			xN1 = pnStart + pnRange + 1
+			xN1 = pxStart + pnRange + 1
 			if xN1 > 0
-				return this.Section(xN1, pnStart)
+				return this.Section(xN1, pxStart)
 			end
 			return []
 		end
 	end
-		def RangeQ(pnStart, pnRange)
-			return new stzList(this.Range(pnStart, pnRange))
+		def RangeQ(pxStart, pnRange)
+			return new stzList(this.Range(pxStart, pnRange))
 		end
 	  #-- RangeXT: like Range but the start may be negative (counts from the
 	  #-- end); delegates to SectionXT, which also normalizes negative bounds.
 
-	def RangeXT(pnStart, pnRange)
-		if not (IsNumber(pnStart) and IsNumber(pnRange))
-			StzRaise("Incorrect param types! pnStart and pnRange must be both numbers.")
+	def RangeXT(pxStart, pnRange)
+		pxStart = StzPlaceOf(pxStart, this.NumberOfItems())
+		if not (IsNumber(pxStart) and IsNumber(pnRange))
+			StzRaise("Incorrect param types! pxStart and pnRange must be both numbers.")
 		end
 		if pnRange < 0
 			StzRaise("Incorrect param value! pnRange must be positive.")
 		end
-		if pnStart < 0
-			pnStart = this.NumberOfItems() + pnStart + 1
+		if pxStart < 0
+			pxStart = this.NumberOfItems() + pxStart + 1
 		end
-		xRxSec = RangeToSection(pnStart, pnRange)
+		xRxSec = RangeToSection(pxStart, pnRange)
 		return this.SectionXT(xRxSec[1], xRxSec[2])
 	end
-		def RangeXTQ(pnStart, pnRange)
-			return new stzList(this.RangeXT(pnStart, pnRange))
+		def RangeXTQ(pxStart, pnRange)
+			return new stzList(this.RangeXT(pxStart, pnRange))
 		end
 	# Inserts the item before position n, in place.
 	#
-	#   _n_        the position to insert before
+	#   pxPosition the position to insert before
 	#   returns    nothing; the list changes
 	#   see        InsertBefore, AddItemAt
 	#@ aka  -- InsertAt: insert an item at a given position
-	def InsertAt(xN, pxItem)
-		if IsList(xN) and StzIsTrue(IsOneOfTheseNamedParamsList(xN, [ :position, :itemat, :itematposition ]))
-			xN = xN[2]
+	def InsertAt(pxPosition, pxItem)
+		if IsList(pxPosition)
+			pxPosition = StzUnworded(pxPosition, [ "position", "itemat", "itematposition" ])
 		end
 
 		xContent = @vContent
-		ring_insert(xContent, xN, pxItem)
+		ring_insert(xContent, pxPosition, pxItem)
 		this.UpdateWith(xContent)
 	end
 		# Inserts the item before position n, in place.
@@ -4553,13 +4529,7 @@ class stzList from stzObject
 	#   see        RemoveNthItem
 	#@ aka  -- RemoveItemAtPosition: remove item at a specific position
 	def RemoveItemAtPosition(xN)
-		if IsString(xN)
-			if StzFindFirst(xN, [:first, :firstposition, :firstitem]) > 0
-				xN = 1
-			elseif StzFindFirst(xN, [:last, :lastposition, :lastitem]) > 0
-				xN = this.NumberOfItems()
-			end
-		end
+		xN = StzPlaceOf(xN, this.NumberOfItems())
 
 		if not (IsNumber(xN) and xN != 0)
 			StzRaise("Incorrect param! n must be a number different from zero.")
@@ -4634,17 +4604,8 @@ class stzList from stzObject
 		nLen = this.NumberOfItems()
 
 		if StzIsTrue(CheckingParams())
-			if IsString(xN1)
-				if StzFindFirst(xN1, [:first, :firstposition, :firstitem]) > 0
-					xN1 = 1
-				end
-			end
-
-			if IsString(xN2)
-				if StzFindFirst(xN2, [:last, :lastposition, :lastitem]) > 0
-					xN2 = nLen
-				end
-			end
+			xN1 = StzPlaceOf(xN1, nLen)
+			xN2 = StzPlaceOf(xN2, nLen)
 
 			if not StzIsTrue(@BothAreNumbers(xN1, xN2))
 				StzRaise("Incorrect param type! n1 and n2 must be numbers.")
@@ -4811,18 +4772,19 @@ class stzList from stzObject
 		end
 	# Removes a run of items from a position, in place; a negative count runs backwards.
 	#
-	#   _nStart_   the position of the first item to remove
+	#   pxStart   the position of the first item to remove
 	#   nRange     how many items to remove
 	#   returns    nothing; the list changes
 	#   see        RemoveSection
 	#@ aka  -- RemoveRange: remove items from start for a count
-	def RemoveRange(nStart, nRange)
+	def RemoveRange(pxStart, nRange)
+		pxStart = StzPlaceOf(pxStart, this.NumberOfItems())
 		if nRange > 0
-			this.RemoveSection(nStart, nStart + nRange - 1)
+			this.RemoveSection(pxStart, pxStart + nRange - 1)
 		elseif nRange < 0
-			xN1 = nStart + nRange + 1
+			xN1 = pxStart + nRange + 1
 			if xN1 > 0
-				this.RemoveSection(xN1, nStart)
+				this.RemoveSection(xN1, pxStart)
 			end
 		end
 	end
@@ -4836,13 +4798,13 @@ class stzList from stzObject
 	end
 	  #-- FindAllOccurrencesCS: find all positions of an item
 
-	def FindAllOccurrencesCS(pxItem, pxCaseSensitive)
+	def FindAllOccurrencesCS(pxOf, pxCaseSensitive)
 		if IsList(pxCaseSensitive) and StzIsTrue(IsCaseSensitiveNamedParamList(pxCaseSensitive))
 			pxCaseSensitive = pxCaseSensitive[2]
 		end
 
-		if IsList(pxItem) and IsOfNamedParamList(pxItem)
-			pxItem = pxItem[2]
+		if IsList(pxOf)
+			pxOf = StzUnworded(pxOf, [ "of" ])
 		end
 
 		if Len(@vContent) = 0
@@ -4850,12 +4812,12 @@ class stzList from stzObject
 		end
 
 		# Engine path for string items
-		if IsString(pxItem)
+		if IsString(pxOf)
 			xFaoList = this._Engine()
 			if StzIsTrue(StzIsNullValue(xFaoList))
 				return []
 			end
-			xFaoResult = StzEngineListFindAllStringCS(xFaoList, pxItem, pxCaseSensitive)
+			xFaoResult = StzEngineListFindAllStringCS(xFaoList, pxOf, pxCaseSensitive)
 			if StzIsTrue(StzIsNullValue(xFaoResult))
 				return []
 			end
@@ -4868,21 +4830,21 @@ class stzList from stzObject
 		# global helper used by stzListFinder. The previous direct call
 		# to StzEngineListFindAllCS+StzEngineValueNewInt returned empty
 		# for all-number lists (bug found via M-S2 regression test).
-		if IsNumber(pxItem)
+		if IsNumber(pxOf)
 			# Integer needle: engine dense find (scans the i64 array directly;
 			# needle passed as a plain number so no cross-module value handle).
-			if StzNumbersAreEqual(Floor(pxItem), pxItem)
-				pxItem = StzPlainNumber(pxItem)
+			if StzNumbersAreEqual(Floor(pxOf), pxOf)
+				pxOf = StzPlainNumber(pxOf)
 				xFaiH = this._Engine()
 				if not StzIsTrue(StzIsNullValue(xFaiH))
-					viFai = StzEngineListFindAllInt(xFaiH, pxItem)
+					viFai = StzEngineListFindAllInt(xFaiH, pxOf)
 					if IsList(viFai)
 						return viFai
 					end
 				end
 			end
 			# Float needle (or fallback): the proven Ring helper.
-			viFaoNumResult = @FindAllCS_NbrOrStr( @vContent, pxItem, pxCaseSensitive )
+			viFaoNumResult = @FindAllCS_NbrOrStr( @vContent, pxOf, pxCaseSensitive )
 			if IsList(viFaoNumResult)
 				return viFaoNumResult
 			end
@@ -4895,10 +4857,10 @@ class stzList from stzObject
 		# (The old Ring stringify-and-compare fallback -- @@() on every item --
 		# was O(n) allocations and ~16s at a million items; it is retired now
 		# that the engine's native stzValue compare handles nested lists.)
-		if IsList(pxItem)
+		if IsList(pxOf)
 			xFaoHost = this._Engine()
 			if StzIsTrue(StzIsNullValue(xFaoHost)) return [] end
-			xFaoHolder = StzEngineMarshalList([ pxItem ])
+			xFaoHolder = StzEngineMarshalList([ pxOf ])
 			if StzIsTrue(StzIsNullValue(xFaoHolder))
 				return []
 			end
@@ -4913,10 +4875,10 @@ class stzList from stzObject
 		xFaoContent = this.Content()
 		nFaoLen = Len(xFaoContent)
 		tFaoItem = ""
-		if IsObject(pxItem) and StzIsTrue(@IsStzObject(pxItem)) and StzIsTrue(pxItem.IsNamed())
-			tFaoItem = pxItem.ObjectName()
+		if IsObject(pxOf) and StzIsTrue(@IsStzObject(pxOf)) and StzIsTrue(pxOf.IsNamed())
+			tFaoItem = pxOf.ObjectName()
 		else
-			tFaoItem = Q(pxItem).Stringified()
+			tFaoItem = Q(pxOf).Stringified()
 		end
 		viFaoResult = []
 		for iFao3 = 1 to nFaoLen
@@ -4952,9 +4914,8 @@ class stzList from stzObject
 		#              ? @@( o1.Find("z") )
 		#              #--> [ ]
 		def Find(pxItem)
-			if IsList(pxItem) and Len(pxItem) = 2 and IsString(pxItem[1]) and
-			   (pxItem[1] = :item or pxItem[1] = :item)
-				pxItem = pxItem[2]
+			if IsList(pxItem)
+				pxItem = StzUnworded(pxItem, [ "item" ])
 			end
 			return this.FindAllOccurrencesCS(pxItem, 1)
 		end
@@ -4975,8 +4936,8 @@ class stzList from stzObject
 		#
 		#   returns    a list of positions
 		#   see        FindItem
-		def FindAllOccurrences(pxItem)
-			return this.FindAllOccurrencesCS(pxItem, 1)
+		def FindAllOccurrences(pxOf)
+			return this.FindAllOccurrencesCS(pxOf, 1)
 		end
 	# LastNItemsQRT(n, pcType): the last n items wrapped per pcType.
 	# pcType examples: :stzList, :stzListOfStrings, :stzListOfNumbers.
@@ -5005,7 +4966,7 @@ class stzList from stzObject
 	#   returns    a list of items
 	#   see        FirstNItems
 	def LastNItems(xN)
-		xO = this.LastNItemsQRT(xN, :stzlist)
+		xO = this.LastNItemsQRT(xN, "stzlist")
 		if IsObject(xO) return xO.List() end
 		return xO
 	end
@@ -5123,18 +5084,18 @@ class stzList from stzObject
 	end
 	# Returns the items of the list that also occur in the given list, each once, in this list's order.
 	#
-	#   pxNamedWith  the other list, or :With = list
+	#   pxWith  the other list, by name, With: list
 	#   returns      a list
 	#   see          UnionWith
 	#   example      ? @@( o1.CommonItems([ "b", "z", "a" ]) )
 	#                #--> [ "a", "b" ]
-	#@ aka  CommonItems(:With = otherList): items present in both lists.
-	def CommonItems(pxNamedWith)
-		# Accept CommonItems(:With = list) or a direct list argument.
-		xOther = pxNamedWith
-		if IsList(pxNamedWith) and Len(pxNamedWith) = 2 and
-		   IsString(pxNamedWith[1]) and Lower(pxNamedWith[1]) = "with"
-			xOther = pxNamedWith[2]
+	#@ aka  CommonItems(With: otherList): items present in both lists.
+	def CommonItems(pxWith)
+		# Accept CommonItems(With: list) or a direct list argument.
+		xOther = pxWith
+		if IsList(pxWith) and Len(pxWith) = 2 and
+		   IsString(pxWith[1]) and Lower(pxWith[1]) = "with"
+			xOther = pxWith[2]
 		end
 		if not IsList(xOther) return [] end
 		# CommonItems is the SET intersection: This's items that also appear
@@ -5182,23 +5143,30 @@ class stzList from stzObject
 	end
 	# Returns the n items that come before the first occurrence of the anchor item.
 	#
-	#   ptAnchor   the item to count back from
-	#   _n_        how many items
+	#   pxAnchor      the item to count back from
+	#   pxN           how many items
+	#   pxStartingAt  the position to count back from, in place of an item
 	#   returns    a list of items
 	#   see        NextNItemsAfter
 	#@ aka  PreviousNItems: two shapes -- PreviousNItems(n, :StartingAt/:StartingAtPosition = p): the n items strictly BEFORE position p; PreviousNItems(pcAnchor, n): the n items before the anchor item.
-	def PreviousNItems(ptAnchor, xN)
+	def PreviousNItems(pxAnchor = "", pxN = "", pxStartingAt = "")
 		xL = this.List()
 		nL = Len(xL)
 		xPos = 0
-		if IsNumber(ptAnchor) and IsList(xN) and Len(xN) = 2 and
+		xN = pxN
+		if IsNumber(pxStartingAt)
+			xPos = pxStartingAt
+			if not IsNumber(xN)
+				xN = pxAnchor
+			end
+		elseif IsNumber(pxAnchor) and IsList(xN) and Len(xN) = 2 and
 		   IsString(xN[1]) and
 		   (Lower(xN[1]) = "startingat" or Lower(xN[1]) = "startingatposition")
 			xPos = xN[2]
-			xN = ptAnchor
+			xN = pxAnchor
 		else
 			for i = 1 to nL
-				if xL[i] = ptAnchor xPos = i exit end
+				if xL[i] = pxAnchor xPos = i exit end
 			end
 		end
 		if xPos <= 1 return [] end
@@ -5284,13 +5252,13 @@ class stzList from stzObject
 		end
 		return xSbkRes
 	end
-	def ConcatenateXT(xP1)
+	def ConcatenateXT(pxUsing)
 		xSep = ""
-		if IsString(xP1)
-			xSep = xP1
-		elseif IsList(xP1) and Len(xP1) = 2 and IsString(xP1[1]) and
-		   (Lower(xP1[1]) = "using" or Lower(xP1[1]) = "with" or Lower(xP1[1]) = "by")
-			xSep = xP1[2]
+		if IsString(pxUsing)
+			xSep = pxUsing
+		elseif IsList(pxUsing) and Len(pxUsing) = 2 and IsString(pxUsing[1]) and
+		   (Lower(pxUsing[1]) = "using" or Lower(pxUsing[1]) = "with" or Lower(pxUsing[1]) = "by")
+			xSep = pxUsing[2]
 		end
 		xL = this.List()
 		nL = Len(xL)
@@ -5772,16 +5740,16 @@ class stzList from stzObject
 	end
 	# Returns each string item split at the separator, as a list of lists.
 	#
-	#   pxNamedUsing  the separator, or :Using = separator
+	#   pxUsing  the separator, by name, Using: separator
 	#   returns       a list of lists
 	#   see           SplittedAt
-	def StringsSplitted(pxNamedUsing)
+	def StringsSplitted(pxUsing)
 		xSep = " "
-		if IsList(pxNamedUsing) and Len(pxNamedUsing) = 2 and IsString(pxNamedUsing[1]) and
-		   Lower(pxNamedUsing[1]) = "using"
-			xSep = pxNamedUsing[2]
-		elseif IsString(pxNamedUsing)
-			xSep = pxNamedUsing
+		if IsList(pxUsing) and Len(pxUsing) = 2 and IsString(pxUsing[1]) and
+		   Lower(pxUsing[1]) = "using"
+			xSep = pxUsing[2]
+		elseif IsString(pxUsing)
+			xSep = pxUsing
 		end
 		xL = this.List()
 		nL = Len(xL)
@@ -6042,14 +6010,14 @@ class stzList from stzObject
 	end
 	# Replaces the run of leading items equal to the first by a new item, in place.
 	#
-	#   xP1        the new item
+	#   pxWith        the new item
 	#   returns    nothing; the list changes
 	#   see        ReplaceTrailingItems
-	def ReplaceLeadingItems(xP1)
-		xNew = xP1
-		if IsList(xP1) and Len(xP1) = 2 and IsString(xP1[1]) and
-		   (Lower(xP1[1]) = "with" or Lower(xP1[1]) = "by")
-			xNew = xP1[2]
+	def ReplaceLeadingItems(pxWith)
+		xNew = pxWith
+		if IsList(pxWith) and Len(pxWith) = 2 and IsString(pxWith[1]) and
+		   (Lower(pxWith[1]) = "with" or Lower(pxWith[1]) = "by")
+			xNew = pxWith[2]
 		end
 		xL = this.List()
 		nL = Len(xL)
@@ -6062,14 +6030,14 @@ class stzList from stzObject
 	end
 	# Replaces the run of trailing items equal to the last by a new item, in place.
 	#
-	#   xP1        the new item
+	#   pxWith        the new item
 	#   returns    nothing; the list changes
 	#   see        ReplaceLeadingItems
-	def ReplaceTrailingItems(xP1)
-		xNew = xP1
-		if IsList(xP1) and Len(xP1) = 2 and IsString(xP1[1]) and
-		   (Lower(xP1[1]) = "with" or Lower(xP1[1]) = "by")
-			xNew = xP1[2]
+	def ReplaceTrailingItems(pxWith)
+		xNew = pxWith
+		if IsList(pxWith) and Len(pxWith) = 2 and IsString(pxWith[1]) and
+		   (Lower(pxWith[1]) = "with" or Lower(pxWith[1]) = "by")
+			xNew = pxWith[2]
 		end
 		xL = this.List()
 		nL = Len(xL)
@@ -6285,16 +6253,16 @@ class stzList from stzObject
 	end
 	# Returns the n items that follow the first occurrence of the anchor item.
 	#
-	#   ptAnchor   the item to count from
+	#   pxAnchor   the item to count from
 	#   _n_        how many items
 	#   returns    a list of items
 	#   see        NextNItems
-	def NextNItemsAfter(ptAnchor, xN)
+	def NextNItemsAfter(pxAnchor, xN)
 		xL = this.List()
 		nL = Len(xL)
 		nPos = 0
 		for i = 1 to nL
-			if xL[i] = ptAnchor nPos = i exit end
+			if xL[i] = pxAnchor nPos = i exit end
 		end
 		if nPos = 0 or nPos >= nL return [] end
 		xEnd = nPos + xN
@@ -6308,21 +6276,21 @@ class stzList from stzObject
 	  #-- NumberOfOccurrenceCS: count occurrences
 
 	# How many times the given item occurs in the list.
-	def NumberOfOccurrenceCS(pxItem, pxCaseSensitive)
-		return Len(this.FindAllOccurrencesCS(pxItem, pxCaseSensitive))
+	def NumberOfOccurrenceCS(pxOf, pxCaseSensitive)
+		return Len(this.FindAllOccurrencesCS(pxOf, pxCaseSensitive))
 	end
 		def NumberOfOccurrencesCS(pxItem, pxCaseSensitive)
 			return this.NumberOfOccurrenceCS(pxItem, pxCaseSensitive)
 		end
 		# Returns how many times the item occurs in the list.
 		#
-		#   pxItem     the item to count
+		#   pxOf     the item to count
 		#   returns    a number
 		#   see        Count
 		#   example    ? o1.NumberOfOccurrence("b")
 		#              #--> 2
-		def NumberOfOccurrence(pxItem)
-			return this.NumberOfOccurrenceCS(pxItem, 1)
+		def NumberOfOccurrence(pxOf)
+			return this.NumberOfOccurrenceCS(pxOf, 1)
 		end
 		# Returns how many times the item occurs in the list.
 		#
@@ -6351,18 +6319,10 @@ class stzList from stzObject
 		end
 	  #-- FindNthOccurrenceCS: find nth occurrence
 
-	def FindNthOccurrenceCS(xN, pxItem, pxCaseSensitive)
+	def FindNthOccurrenceCS(xN, pxOf, pxCaseSensitive)
 		if StzIsTrue(CheckingParams())
-			if IsString(xN)
-				if xN = :first or xN = :firstoccurrence
-					xN = 1
-				elseif xN = :last or xN = :lastoccurrence
-					xN = this.NumberOfOccurrenceCS(pxItem, pxCaseSensitive)
-				end
-			end
-
-			if IsList(pxItem) and IsOfNamedParamList(pxItem)
-				pxItem = pxItem[2]
+			if IsList(pxOf)
+				pxOf = StzUnworded(pxOf, [ "of" ])
 			end
 
 			if IsList(pxCaseSensitive) and StzIsTrue(IsCaseSensitiveNamedParamList(pxCaseSensitive))
@@ -6370,8 +6330,11 @@ class stzList from stzObject
 			end
 		end
 
-		viPositions = this.FindAllOccurrencesCS(pxItem, pxCaseSensitive)
+		viPositions = this.FindAllOccurrencesCS(pxOf, pxCaseSensitive)
 		nLen = Len(viPositions)
+		if StzIsTrue(CheckingParams())
+			xN = StzPlaceOf(xN, nLen)
+		end
 
 		if xN < 1 or xN > nLen
 			return 0
@@ -6379,16 +6342,16 @@ class stzList from stzObject
 
 		return viPositions[xN]
 	end
-		def FindNthCS(xN, pxItem, pxCaseSensitive)
-			return this.FindNthOccurrenceCS(xN, pxItem, pxCaseSensitive)
+		def FindNthCS(xN, pxOf, pxCaseSensitive)
+			return this.FindNthOccurrenceCS(xN, pxOf, pxCaseSensitive)
 		end
-		def NthOccurrenceCS(xN, pxItem, pxCaseSensitive)
-			return this.FindNthOccurrenceCS(xN, pxItem, pxCaseSensitive)
+		def NthOccurrenceCS(xN, pxOf, pxCaseSensitive)
+			return this.FindNthOccurrenceCS(xN, pxOf, pxCaseSensitive)
 		end
 	# Returns the position of the nth occurrence of the item.
 	#
 	#   _n_        which occurrence, counting from 1
-	#   pxItem     the item to look for
+	#   pxOf     the item to look for
 	#   returns    a number; 0 when there are fewer than n occurrences
 	#   see        Find, FindFirst, FindLast
 	#   example    ? o1.FindNth(2, "b")
@@ -6396,19 +6359,19 @@ class stzList from stzObject
 	#              ? o1.FindNth(3, "b")
 	#              #--> 0
 	#@ aka  Case-insensitive word-order aliases used by narrative tests. (Cannot live inside FindNthOccurrenceCS as nested defs because they take a different arity -- top-level methods instead.)
-	def FindNth(xN, pxItem)
-		return this.FindNthOccurrenceCS(xN, pxItem, 1)
+	def FindNth(xN, pxOf)
+		return this.FindNthOccurrenceCS(xN, pxOf, 1)
 	end
 		# Returns the position of the nth occurrence of the item, as FindNth does.
 		#
 		#   _n_        which occurrence, counting from 1
-		#   pxItem     the item to look for
+		#   pxOf     the item to look for
 		#   returns    a number; 0 when there are fewer than n
 		#   see        FindNth
 		#   example    ? o1.FindNthOccurrence(2, "b")
 		#              #--> 4
-		def FindNthOccurrence(xN, pxItem)
-			return this.FindNthOccurrenceCS(xN, pxItem, 1)
+		def FindNthOccurrence(xN, pxOf)
+			return this.FindNthOccurrenceCS(xN, pxOf, 1)
 		end
 	# Returns each run of consecutive number items as a [ start, end ] pair.
 	#
@@ -6444,8 +6407,8 @@ class stzList from stzObject
 	  #-- FindFirstOccurrenceCS / FindLastOccurrenceCS
 
 	# The position of the FIRST occurrence of the item (0 if none).
-	def FindFirstOccurrenceCS(pxItem, pxCaseSensitive)
-		return this.FindNthOccurrenceCS(1, pxItem, pxCaseSensitive)
+	def FindFirstOccurrenceCS(pxOf, pxCaseSensitive)
+		return this.FindNthOccurrenceCS(1, pxOf, pxCaseSensitive)
 	end
 		def FindFirstCS(pxItem, pxCaseSensitive)
 			return this.FindFirstOccurrenceCS(pxItem, pxCaseSensitive)
@@ -6466,8 +6429,8 @@ class stzList from stzObject
 	#
 	#   returns    a number
 	#   see        FindFirstOccurrence
-	def FindLastOccurrenceCS(pxItem, pxCaseSensitive)
-		viAll = this.FindAllOccurrencesCS(pxItem, pxCaseSensitive)
+	def FindLastOccurrenceCS(pxOf, pxCaseSensitive)
+		viAll = this.FindAllOccurrencesCS(pxOf, pxCaseSensitive)
 		nLen = Len(viAll)
 		if nLen = 0
 			return 0
@@ -6574,41 +6537,41 @@ class stzList from stzObject
 		end
 	  #-- RemoveAllCS: remove all occurrences of an item
 
-	def RemoveAllCS(pxItem, pxCaseSensitive)
-		if IsList(pxItem) and IsOfNamedParamList(pxItem)
-			pxItem = pxItem[2]
+	def RemoveAllCS(pxOf, pxCaseSensitive)
+		if IsList(pxOf)
+			pxOf = StzUnworded(pxOf, [ "of" ])
 		end
 
-		viPos = this.FindAllOccurrencesCS(pxItem, pxCaseSensitive)
+		viPos = this.FindAllOccurrencesCS(pxOf, pxCaseSensitive)
 		nLenPos = Len(viPos)
 
 		for i = nLenPos to 1 step -1
 			this.RemoveItemAtPosition(viPos[i])
 		end
 	end
-		def RemoveAllCSQ(pxItem, pxCaseSensitive)
-			this.RemoveAllCS(pxItem, pxCaseSensitive)
+		def RemoveAllCSQ(pxOf, pxCaseSensitive)
+			this.RemoveAllCS(pxOf, pxCaseSensitive)
 			return this
 		end
 		# Removes every occurrence of the item, in place.
 		#
-		#   pxItem     the item to remove
+		#   pxOf     the item to remove
 		#   returns    nothing; the list changes
 		#   see        Remove, RemoveAt
 		#   example    o1.RemoveAll("b")
 		#              ? @@( o1.Content() )
 		#              #--> [ "a", "c" ]
-		def RemoveAll(pxItem)
-			this.RemoveAllCS(pxItem, 1)
+		def RemoveAll(pxOf)
+			this.RemoveAllCS(pxOf, 1)
 		end
 	  #-- FindW: find items matching a condition (eval-based)
 
-	def FindAllItemsWCS(pxCondition, pxCaseSensitive)
+	def FindAllItemsWCS(pxWhere, pxCaseSensitive)
 		if IsList(pxCaseSensitive) and StzIsTrue(IsCaseSensitiveNamedParamList(pxCaseSensitive))
 			pxCaseSensitive = pxCaseSensitive[2]
 		end
 
-		return this.FindAllItemsW(pxCondition)
+		return this.FindAllItemsW(pxWhere)
 	end
 		def FindWCS(ptCondition, pxCaseSensitive)
 			return this.FindAllItemsWCS(ptCondition, pxCaseSensitive)
@@ -6620,7 +6583,7 @@ class stzList from stzObject
 	#
 	#   returns    a list of positions
 	#   see        FindW, CheckW
-	def FindAllItemsW(pxCondition)
+	def FindAllItemsW(pxWhere)
 		#-- W is the single performant + expressive engine DSL (no eval).
 		#-- It accepts the basic keywords (@item, @string, @i, This[@i+1]/
 		#-- This[@i-1]) AND the expressive navigation keywords (@NextItem,
@@ -6632,8 +6595,8 @@ class stzList from stzObject
 		#-- family (FindWF/ItemsWF/CheckWF/...), not a textual condition.
 
 		#-- Accept the :Where = '...' named-param form as well as a bare string.
-		if IsList(pxCondition) and IsWhereNamedParamList(pxCondition)
-			pxCondition = pxCondition[2]
+		if IsList(pxWhere)
+			pxWhere = StzUnworded(pxWhere, [ "where" ])
 		end
 
 		nLen = this.NumberOfItems()
@@ -6645,18 +6608,18 @@ class stzList from stzObject
 		#-- bounding below (so neighbour access never steps out of range);
 		#-- raw This[@i+k] index math stays unbounded (you own the bounds).
 		bNavKeyword = false
-		if ring_len( StzFindCS("@Next", pxCondition, 1) ) > 0 or
-		   ring_len( StzFindCS("@Previous", pxCondition, 1) ) > 0
-			pxCondition = StzCCodeQ(pxCondition).Transpiled()
+		if ring_len( StzFindCS("@Next", pxWhere, 1) ) > 0 or
+		   ring_len( StzFindCS("@Previous", pxWhere, 1) ) > 0
+			pxWhere = StzCCodeQ(pxWhere).Transpiled()
 			bNavKeyword = true
 		end
 
-		pxCondition = _StzStripBraces(pxCondition)
+		pxWhere = _StzStripBraces(pxWhere)
 
 		#-- Lower any Softanza Q(EXPR).Method(...) predicate to engine DSL so
 		#-- conditions like Q(This[@i+1]).IsDoubleOf(This[@i-1]) evaluate.
-		if ring_len( StzFindCS("Q(", pxCondition, 1) ) > 0
-			pxCondition = _StzLowerWPredicates(pxCondition)
+		if ring_len( StzFindCS("Q(", pxWhere, 1) ) > 0
+			pxWhere = _StzLowerWPredicates(pxWhere)
 		end
 
 		#-- Executable-section bounds: keep neighbour indices in range (e.g. a
@@ -6664,8 +6627,8 @@ class stzList from stzObject
 		#-- Applied only when an expressive navigation keyword was used.
 		nStart = 1
 		nEnd = nLen
-		if bNavKeyword and ring_len( StzFindCS("@i", pxCondition, 1) ) > 0
-			viSec = StzCCodeQ("{ " + pxCondition + " }").ExecutableSection()
+		if bNavKeyword and ring_len( StzFindCS("@i", pxWhere, 1) ) > 0
+			viSec = StzCCodeQ("{ " + pxWhere + " }").ExecutableSection()
 			nStart = viSec[1]
 			nEnd   = viSec[2]
 
@@ -6684,7 +6647,7 @@ class stzList from stzObject
 		xList = this._Engine()
 		if StzIsTrue(StzIsNullValue(xList)) return [] end
 		# Engine returns a ready list of 1-based positions (built Zig-side).
-		viAll = StzEngineListFindAllW(xList, pxCondition)
+		viAll = StzEngineListFindAllW(xList, pxWhere)
 
 		#-- Fast path: no bounding needed.
 		if nStart = 1 and nEnd = nLen
@@ -6707,8 +6670,8 @@ class stzList from stzObject
 		def FindAllW(ptCondition)
 			return this.FindAllItemsW(ptCondition)
 		end
-		def FindAllItemsWhere(pxCondition)
-			return this.FindAllItemsW(pxCondition)
+		def FindAllItemsWhere(pxWhere)
+			return this.FindAllItemsW(pxWhere)
 		end
 		def FindWhere(ptCondition)
 			return this.FindAllItemsW(ptCondition)
@@ -6918,8 +6881,8 @@ class stzList from stzObject
 	  #-- ExtendToPositionXT: extend list to a given position
 
 	def ExtendToPositionXT(xN, pxWith)
-		if IsList(pxWith) and IsWithOrByOrUsingNamedParamList(pxWith)
-			pxWith = pxWith[2]
+		if IsList(pxWith)
+			pxWith = StzUnworded(pxWith, [ "with", "by", "using" ])
 		end
 
 		nLen = this.NumberOfItems()
@@ -6949,7 +6912,7 @@ class stzList from stzObject
 	#@ aka  Sugar aliases over ExtendToPositionXT: the same operation but using the more natural "ExtendTo" / "Extend" naming. Default filler is the empty string.
 	def ExtendTo(xN)
 		# Type-aware padding: 0 for an all-number list, "" otherwise
-		# (ExtendToPosition decides). Use ExtendToXT(n, :With=v) to choose.
+		# (ExtendToPosition decides). Use ExtendToXT(n, With: v) to choose.
 		this.ExtendToPosition(xN)
 	end
 		def ExtendToQ(xN)
@@ -7090,42 +7053,38 @@ class stzList from stzObject
 		def KeepFirst(xN)
 			this.ShrinkTo(xN)
 		end
-	# ExtendXT: named-param Extend DSL used by narrative tests.
-	# Supported forms:
-	#   ExtendXT( :List, :With = [...] )           -- append items
-	#   ExtendXT( :List, :ToPosition = n )         -- pad to length n
-	#   ExtendXT( :ToPosition = n, :With = x )     -- pad to n with x
-	#   ExtendXT( :ToPosition = n, :WithItemsIn = [...] ) -- cycle items
-	#   ExtendXT( :To = n, :WithItemsIn = [...] )  -- :To alias
-	#   ExtendXT( :ToPosition = n, :ByItemsRepeated )    -- cycle self
-	def ExtendXT(xP1, xP2)
-		nTo = 0
-		xWith = ""
-		xWithItemsIn = ""
-		bRepeat = false
+	# Extends the list by name: ExtendXT(With: v), ExtendXT(To: 9, With: x), ExtendXT(To: 9, WithItemsIn: v)
+	# or ExtendXT(To: 9, ByItemsRepeated: true), which goes round the list itself.
+	# The first two places read the older form, in either order: [ :With, v ], [ :ToPosition, n ] or
+	# [ :To, n ], [ :WithItemsIn, v ], and the word "byitemsrepeated".
+	def ExtendXT(xP1 = "", xP2 = "", pnTo = 0, pxWith = "", pxWithItemsIn = "", pbByItemsRepeated = false)
+		nTo = pnTo
+		xWith = pxWith
+		xWithItemsIn = pxWithItemsIn
+		bRepeat = pbByItemsRepeated
 
 		xArgs = [ xP1, xP2 ]
 		for i = 1 to 2
 			xA = xArgs[i]
-			if IsList(xA) and Len(xA) = 2 and IsString(xA[1])
-				xK = xA[1]
-				if xK = :withitemsin
+			if StzIsWorded(xA)
+				tK = Lower(xA[1])
+				if tK = "withitemsin"
 					xWithItemsIn = xA[2]
-				elseif xK = :with
+				elseif tK = "with"
 					xWith = xA[2]
-				elseif xK = :toposition or xK = :to
+				elseif tK = "toposition" or tK = "to"
 					nTo = xA[2]
 				end
-			elseif xA = :byitemsrepeated
+			elseif IsString(xA) and Lower(xA) = "byitemsrepeated"
 				bRepeat = true
 			end
 		end
 
 		if nTo > 0
-			if xWithItemsIn != ""
+			if not StzIsEmptyText(xWithItemsIn)
 				# distribute/cycle the supplied pool into the new slots
 				return this.ExtendToWithItemsIn(nTo, xWithItemsIn)
-			elseif xWith != ""
+			elseif not StzIsEmptyText(xWith)
 				return this.ExtendToWith(nTo, xWith)
 			elseif bRepeat
 				xSrc = this.Copy().Content()
@@ -7139,12 +7098,12 @@ class stzList from stzObject
 			else
 				return this.ExtendTo(nTo)
 			end
-		elseif xWith != ""
+		elseif not StzIsEmptyText(xWith)
 			return this.Extend(xWith)
 		end
 	end
-		def ExtendXTQ(xP1, xP2)
-			this.ExtendXT(xP1, xP2)
+		def ExtendXTQ(xP1 = "", xP2 = "", pnTo = 0, pxWith = "", pxWithItemsIn = "", pbByItemsRepeated = false)
+			this.ExtendXT(xP1, xP2, pnTo, pxWith, pxWithItemsIn, pbByItemsRepeated)
 			return this
 		end
 	# Appends an item, or every item of a list, at the end of the list, in place.
@@ -7449,46 +7408,46 @@ class stzList from stzObject
 	end
 	# Turns the content into n copies of the whole list, nested, in place.
 	#
-	#   _n_        how many copies
+	#   pxTimes    how many copies
 	#   returns    nothing; the list changes
 	#   see        ExtendToWithItemsRepeated
 	#@ aka  -- Repeat (engine-backed)
-	def Repeat(xN)
+	def Repeat(pxTimes)
 		if StzIsTrue(CheckParams())
-			if IsList(xN) and Len(xN) = 2 and
-			   IsNumber(xN[1]) and IsString(xN[2]) and
-			   (xN[2] = :ntimes or xN[2] = :times)
+			if IsList(pxTimes) and Len(pxTimes) = 2 and
+			   IsNumber(pxTimes[1]) and IsString(pxTimes[2]) and
+			   (Lower(pxTimes[2]) = "ntimes" or Lower(pxTimes[2]) = "times")
 
-				xN = xN[1]
+				pxTimes = pxTimes[1]
 			end
 		end
 
 		# Mutating, nesting (in place): [1,2].Repeat(3) -> [ [1,2], [1,2], [1,2] ].
 		xRptContent = this.Content()
 		xRptRes = []
-		for iRpt = 1 to xN
+		for iRpt = 1 to pxTimes
 			xRptRes + xRptContent
 		end
 		this._SetContent(xRptRes)
 	end
-		def RepeatQ(xN)
-			this.Repeat(xN)
+		def RepeatQ(pxTimes)
+			this.Repeat(pxTimes)
 			return this
 		end
 	# Returns a list that holds this list n times, nested.
 	#
-	#   _n_        how many times; n or n :Times is accepted
+	#   pxTimes    how many times; by name, Times: n
 	#   returns    a list of n copies of the list
 	#   note       it nests: for the flat repetition use MultiplyBy
 	#   example    ? @@( o1.Repeated(2) )
 	#              #--> [ [ "a", "b", "c", "b" ], [ "a", "b", "c", "b" ] ]
-	def Repeated(xN)
+	def Repeated(pxTimes)
 		if StzIsTrue(CheckParams())
-			if IsList(xN) and Len(xN) = 2 and
-			   IsNumber(xN[1]) and IsString(xN[2]) and
-			   xN[2] = :times
+			if IsList(pxTimes) and Len(pxTimes) = 2 and
+			   IsNumber(pxTimes[1]) and IsString(pxTimes[2]) and
+			   Lower(pxTimes[2]) = "times"
 
-				xN = xN[1]
+				pxTimes = pxTimes[1]
 			end
 		end
 
@@ -7497,7 +7456,7 @@ class stzList from stzObject
 		# is the (*) operator's job: o1 * 3 -> [1,2,1,2,1,2].)
 		xRpdContent = this.Content()
 		xRpdOut = []
-		for iRpd = 1 to xN
+		for iRpd = 1 to pxTimes
 			xRpdOut + xRpdContent
 		end
 		return xRpdOut
@@ -7747,9 +7706,14 @@ class stzList from stzObject
 	def FindAllExceptLast(pxItem)
 		return this.FindAllExceptLastCS(pxItem, 1)
 	end
-	def FindNextNthOccurrenceCS(xN, pxItem, pnStartingAt, pxCaseSensitive)
+	# The position a search starts at: a number, StzPlace.First or StzPlace.Last, or the older pair [ :StartingAt, n ].
+	def _StartingAt(pxStartingAt)
+		return StzPlaceOf(StzUnworded(pxStartingAt, [ "startingat", "startingatposition" ]), this.NumberOfItems())
+	end
+	def FindNextNthOccurrenceCS(xN, pxItem, pxStartingAt, pxCaseSensitive)
+		pxStartingAt = this._StartingAt(pxStartingAt)
 		oFnnoFinder = new stzListFinder(this)
-		return oFnnoFinder.FindNextNthOccurrenceCS(xN, pxItem, pnStartingAt, pxCaseSensitive)
+		return oFnnoFinder.FindNextNthOccurrenceCS(xN, pxItem, pxStartingAt, pxCaseSensitive)
 	end
 	# Returns the position of the nth occurrence of the item after a given position; 0 when there is none.
 	#
@@ -7757,32 +7721,35 @@ class stzList from stzObject
 	#   returns    a number
 	#   see        FindNextNth
 	#@ aka  The position of the nth occurrence of the item AFTER the given position (0 when there is none).
-	def FindNextNthOccurrence(xN, pxItem, pnStartingAt)
-		return this.FindNextNthOccurrenceCS(xN, pxItem, pnStartingAt, 1)
+	def FindNextNthOccurrence(xN, pxItem, pxStartingAt)
+		pxStartingAt = this._StartingAt(pxStartingAt)
+		return this.FindNextNthOccurrenceCS(xN, pxItem, pxStartingAt, 1)
 	end
-	def FindNextOccurrenceCS(pxItem, pnStartingAt, pxCaseSensitive)
+	def FindNextOccurrenceCS(pxItem, pxStartingAt, pxCaseSensitive)
+		pxStartingAt = this._StartingAt(pxStartingAt)
 		oFnoFinder2 = new stzListFinder(this)
-		return oFnoFinder2.FindNextOccurrenceCS(pxItem, pnStartingAt, pxCaseSensitive)
+		return oFnoFinder2.FindNextOccurrenceCS(pxItem, pxStartingAt, pxCaseSensitive)
 	end
 	# Returns the position of the next occurrence of the item after a given position; 0 when there is none.
 	#
 	#   returns    a number
 	#   see        FindPreviousOccurrence
 	#@ aka  The position of the next occurrence of the item after the given position (0 when there is none).
-	def FindNextOccurrence(pxItem, pnStartingAt)
-		return this.FindNextOccurrenceCS(pxItem, pnStartingAt, 1)
+	def FindNextOccurrence(pxItem, pxStartingAt)
+		pxStartingAt = this._StartingAt(pxStartingAt)
+		return this.FindNextOccurrenceCS(pxItem, pxStartingAt, 1)
 	end
 	# Returns the position of the next occurrence of the item after the given position.
 	#
 	#   pxItem         the item to look for
-	#   pxStartingAt   the position to start after; :StartingAt = n is accepted
+	#   pxStartingAt   the position to start after; by name, StartingAt: n
 	#   returns        a number; 0 when there is none
 	#   see            FindPrevious, FindNth
 	#   example        ? o1.FindNext("b", 2)
 	#                  #--> 4
 	#                  ? o1.FindNext("b", 4)
 	#                  #--> 0
-	#@ aka  FindNext: convenience wrapper used by narrative tests. Accepts either FindNext(item, n) or FindNext(item, :StartingAt = n).
+	#@ aka  FindNext: convenience wrapper used by narrative tests. Accepts either FindNext(item, n) or FindNext(item, StartingAt: n).
 	def FindNext(pxItem, pxStartingAt)
 		if IsList(pxStartingAt) and Len(pxStartingAt) = 2
 			pxStartingAt = pxStartingAt[2]
@@ -7798,7 +7765,7 @@ class stzList from stzObject
 	# Returns the position of the nearest occurrence of the item before the given position.
 	#
 	#   pxItem         the item to look for
-	#   pxStartingAt   the position to look before; :StartingAt = n is accepted
+	#   pxStartingAt   the position to look before; by name, StartingAt: n
 	#   returns        a number; 0 when there is none
 	#   see            FindNext
 	#   example        ? o1.FindPrevious("b", 4)
@@ -7860,9 +7827,10 @@ class stzList from stzObject
 			end
 			return this.FindNextNthOccurrenceCS(xN, pxItem, pxStartingAt, pxCaseSensitive)
 		end
-	def FindPreviousNthOccurrenceCS(xN, pxItem, pnStartingAt, pxCaseSensitive)
+	def FindPreviousNthOccurrenceCS(xN, pxItem, pxStartingAt, pxCaseSensitive)
+		pxStartingAt = this._StartingAt(pxStartingAt)
 		oFpnoFinder = new stzListFinder(this)
-		return oFpnoFinder.FindPreviousNthOccurrenceCS(xN, pxItem, pnStartingAt, pxCaseSensitive)
+		return oFpnoFinder.FindPreviousNthOccurrenceCS(xN, pxItem, pxStartingAt, pxCaseSensitive)
 	end
 	# Returns the position of the nth occurrence of the item before a given position; 0 when there is none.
 	#
@@ -7870,20 +7838,23 @@ class stzList from stzObject
 	#   returns    a number
 	#   see        FindPreviousNth
 	#@ aka  The position of the nth occurrence of the item BEFORE the given position (0 when there is none).
-	def FindPreviousNthOccurrence(xN, pxItem, pnStartingAt)
-		return this.FindPreviousNthOccurrenceCS(xN, pxItem, pnStartingAt, 1)
+	def FindPreviousNthOccurrence(xN, pxItem, pxStartingAt)
+		pxStartingAt = this._StartingAt(pxStartingAt)
+		return this.FindPreviousNthOccurrenceCS(xN, pxItem, pxStartingAt, 1)
 	end
-	def FindPreviousOccurrenceCS(pxItem, pnStartingAt, pxCaseSensitive)
+	def FindPreviousOccurrenceCS(pxItem, pxStartingAt, pxCaseSensitive)
+		pxStartingAt = this._StartingAt(pxStartingAt)
 		oFpoFinder = new stzListFinder(this)
-		return oFpoFinder.FindPreviousOccurrenceCS(pxItem, pnStartingAt, pxCaseSensitive)
+		return oFpoFinder.FindPreviousOccurrenceCS(pxItem, pxStartingAt, pxCaseSensitive)
 	end
 	# Returns the position of the nearest occurrence of the item before a given position; 0 when there is none.
 	#
 	#   returns    a number
 	#   see        FindNextOccurrence
 	#@ aka  The position of the nearest occurrence of the item before the given position (0 when there is none).
-	def FindPreviousOccurrence(pxItem, pnStartingAt)
-		return this.FindPreviousOccurrenceCS(pxItem, pnStartingAt, 1)
+	def FindPreviousOccurrence(pxItem, pxStartingAt)
+		pxStartingAt = this._StartingAt(pxStartingAt)
+		return this.FindPreviousOccurrenceCS(pxItem, pxStartingAt, 1)
 	end
 	# Returns the position of the nth occurrence of the item after a given position; 0 when there is none.
 	#
@@ -7891,9 +7862,10 @@ class stzList from stzObject
 	#   returns    a number
 	#   see        FindNextNth
 	#@ aka  -- Missing name-variants for the next/previous occurrence family -- (delegating to stzListFinder; strictly-after / strictly-before).
-	def FindNthNextOccurrence(xN, pxItem, pnStartingAt)
+	def FindNthNextOccurrence(xN, pxItem, pxStartingAt)
+		pxStartingAt = this._StartingAt(pxStartingAt)
 		oFnx = new stzListFinder(this)
-		return oFnx.FindNthNextOccurrence(xN, pxItem, pnStartingAt)
+		return oFnx.FindNthNextOccurrence(xN, pxItem, pxStartingAt)
 	end
 	# Returns the position of the nth occurrence of the item after a given position; 0 when there is none.
 	#
@@ -7901,69 +7873,78 @@ class stzList from stzObject
 	#   returns    a number
 	#   see        FindPreviousNth, FindNthNext
 	#@ aka  The position of the nth occurrence of the item after the given position.
-	def FindNextNth(xN, pxItem, pnStartingAt)
+	def FindNextNth(xN, pxItem, pxStartingAt)
+		pxStartingAt = this._StartingAt(pxStartingAt)
 		oFnx = new stzListFinder(this)
-		return oFnx.FindNextNth(xN, pxItem, pnStartingAt)
+		return oFnx.FindNextNth(xN, pxItem, pxStartingAt)
 	end
 	# Returns the positions of every occurrence of the item after a given position.
 	#
 	#   returns    a list of positions
 	#   see        FindNextNth
 	#@ aka  The positions of ALL the occurrences after the given position.
-	def FindNextOccurrences(pxItem, pnStartingAt)
+	def FindNextOccurrences(pxItem, pxStartingAt)
+		pxStartingAt = this._StartingAt(pxStartingAt)
 		oFnx = new stzListFinder(this)
-		return oFnx.FindNextOccurrences(pxItem, pnStartingAt)
+		return oFnx.FindNextOccurrences(pxItem, pxStartingAt)
 	end
-		def FindNextOccurrencesST(pxItem, pnStartingAt)
-			return this.FindNextOccurrences(pxItem, pnStartingAt)
+		def FindNextOccurrencesST(pxItem, pxStartingAt)
+			pxStartingAt = this._StartingAt(pxStartingAt)
+			return this.FindNextOccurrences(pxItem, pxStartingAt)
 		end
 	# Returns the positions of the nth next occurrence of the item, for each of the given ranks.
 	#
 	#   pviN       the ranks of the occurrences wanted
 	#   returns    a list of positions
 	#   see        FindNextNth
-	def FindNextNthOccurrencesST(pviN, pxItem, pnStartingAt)
+	def FindNextNthOccurrencesST(pviN, pxItem, pxStartingAt)
+		pxStartingAt = this._StartingAt(pxStartingAt)
 		oFnx = new stzListFinder(this)
-		return oFnx.FindNextNthOccurrencesST(pviN, pxItem, pnStartingAt)
+		return oFnx.FindNextNthOccurrencesST(pviN, pxItem, pxStartingAt)
 	end
 	# Returns the positions of every occurrence of the item before a given position.
 	#
 	#   returns    a list of positions
 	#   see        FindPreviousOccurrence
 	#@ aka  The positions of ALL the occurrences before the given position.
-	def FindPreviousOccurrences(pxItem, pnStartingAt)
+	def FindPreviousOccurrences(pxItem, pxStartingAt)
+		pxStartingAt = this._StartingAt(pxStartingAt)
 		oFnx = new stzListFinder(this)
-		return oFnx.FindPreviousOccurrences(pxItem, pnStartingAt)
+		return oFnx.FindPreviousOccurrences(pxItem, pxStartingAt)
 	end
-		def FindPreviousOccurrencesST(pxItem, pnStartingAt)
-			return this.FindPreviousOccurrences(pxItem, pnStartingAt)
+		def FindPreviousOccurrencesST(pxItem, pxStartingAt)
+			pxStartingAt = this._StartingAt(pxStartingAt)
+			return this.FindPreviousOccurrences(pxItem, pxStartingAt)
 		end
 	# Returns the positions of the given ranks of previous occurrences of the item before a given position.
 	#
 	#   pviN       the ranks of the occurrences wanted
 	#   returns    a list of positions
 	#   see        FindPreviousNth
-	def FindPreviousNthOccurrences(pviN, pxItem, pnStartingAt)
+	def FindPreviousNthOccurrences(pviN, pxItem, pxStartingAt)
+		pxStartingAt = this._StartingAt(pxStartingAt)
 		oFnx = new stzListFinder(this)
-		return oFnx.FindPreviousNthOccurrences(pviN, pxItem, pnStartingAt)
+		return oFnx.FindPreviousNthOccurrences(pviN, pxItem, pxStartingAt)
 	end
 	# Returns the position of the first occurrence of the item after a given position.
 	#
 	#   returns    a number; 0 when none
 	#   see        FindNextOccurrence
 	#@ aka  The position of the first occurrence after the given position.
-	def FindFirstNext(pxItem, pnStartingAt)
+	def FindFirstNext(pxItem, pxStartingAt)
+		pxStartingAt = this._StartingAt(pxStartingAt)
 		oFnx = new stzListFinder(this)
-		return oFnx.FindFirstNext(pxItem, pnStartingAt)
+		return oFnx.FindFirstNext(pxItem, pxStartingAt)
 	end
 	# Returns the position of the first occurrence of the item before a given position, scanning backwards.
 	#
 	#   returns    a number; 0 when none
 	#   see        FindPreviousOccurrence
 	#@ aka  The position of the first occurrence before the given position (scanning backward).
-	def FindFirstPrevious(pxItem, pnStartingAt)
+	def FindFirstPrevious(pxItem, pxStartingAt)
+		pxStartingAt = this._StartingAt(pxStartingAt)
 		oFnx = new stzListFinder(this)
-		return oFnx.FindFirstPrevious(pxItem, pnStartingAt)
+		return oFnx.FindFirstPrevious(pxItem, pxStartingAt)
 	end
 	# Returns the positions of every occurrence of the item.
 	#
@@ -7981,9 +7962,10 @@ class stzList from stzObject
 	#   returns    a number
 	#   see        FindNextNth
 	#@ aka  The position of the nth occurrence before the given position.
-	def FindPreviousNth(xN, pxItem, pnStartingAt)
+	def FindPreviousNth(xN, pxItem, pxStartingAt)
+		pxStartingAt = this._StartingAt(pxStartingAt)
 		oFnx = new stzListFinder(this)
-		return oFnx.FindPreviousNth(xN, pxItem, pnStartingAt)
+		return oFnx.FindPreviousNth(xN, pxItem, pxStartingAt)
 	end
 	# Returns the position of the nth occurrence of the item after a given position; 0 when there is none.
 	#
@@ -7991,9 +7973,10 @@ class stzList from stzObject
 	#   returns    a number
 	#   see        FindNextNth
 	#@ aka  The position of the nth occurrence after the given position.
-	def NthNextOccurrence(xN, pxItem, pnStartingAt)
+	def NthNextOccurrence(xN, pxItem, pxStartingAt)
+		pxStartingAt = this._StartingAt(pxStartingAt)
 		oFnx = new stzListFinder(this)
-		return oFnx.NthNextOccurrence(xN, pxItem, pnStartingAt)
+		return oFnx.NthNextOccurrence(xN, pxItem, pxStartingAt)
 	end
 	# Returns the position of the nth occurrence of the item after a given position; 0 when there is none.
 	#
@@ -8001,9 +7984,10 @@ class stzList from stzObject
 	#   returns    a number
 	#   see        FindNextNth
 	#@ aka  The position of the nth occurrence after the given position.
-	def NextNthOccurrence(xN, pxItem, pnStartingAt)
+	def NextNthOccurrence(xN, pxItem, pxStartingAt)
+		pxStartingAt = this._StartingAt(pxStartingAt)
 		oFnx = new stzListFinder(this)
-		return oFnx.NextNthOccurrence(xN, pxItem, pnStartingAt)
+		return oFnx.NextNthOccurrence(xN, pxItem, pxStartingAt)
 	end
 	  #=========================================================#
 	 #  SMALLEST/LARGEST POSITIONS, ITEMS-WITH-POSITIONS, etc. #
@@ -8236,8 +8220,8 @@ class stzList from stzObject
 	#   returns    a number; 0 when absent
 	#   see        FindItem
 	#@ aka  -- first position type-sensitively equal to pItem ("2" != 2 != [2])
-	def FindFirstOccurrence(pxItem)
-		return _StzFindFirstTyped(this.Content(), pxItem)
+	def FindFirstOccurrence(pxOf)
+		return _StzFindFirstTyped(this.Content(), pxOf)
 	end
 	#-- positions of items NOT in paItems
 	def FindAllExcept(pxItems)
@@ -8354,8 +8338,9 @@ class stzList from stzObject
 	#   returns    nothing; the list changes
 	#   see        RemovePreviousNthOccurrence
 	#@ aka  -- occurrence removal relative to a position (Next strictly after, -- Previous strictly before; the Nth index is forward into that run)
-	def RemoveNextNthOccurrence(xN, pxItem, pnStartingAt)
-		xP = this.FindNthNextOccurrence(xN, pxItem, pnStartingAt)
+	def RemoveNextNthOccurrence(xN, pxItem, pxStartingAt)
+		pxStartingAt = this._StartingAt(pxStartingAt)
+		xP = this.FindNthNextOccurrence(xN, pxItem, pxStartingAt)
 		if xP > 0
 			this._SetContent(_StzRemoveAtPositions(this.Content(), [ xP ]))
 		end
@@ -8365,8 +8350,9 @@ class stzList from stzObject
 	#   pviN       the ranks of the occurrences to remove
 	#   returns    nothing; the list changes
 	#   see        RemoveNextNthOccurrence
-	def RemoveNextNthOccurrences(pviN, pxItem, pnStartingAt)
-		xPs = this.FindNextNthOccurrencesST(pviN, pxItem, pnStartingAt)
+	def RemoveNextNthOccurrences(pviN, pxItem, pxStartingAt)
+		pxStartingAt = this._StartingAt(pxStartingAt)
+		xPs = this.FindNextNthOccurrencesST(pviN, pxItem, pxStartingAt)
 		this._SetContent(_StzRemoveAtPositions(this.Content(), xPs))
 	end
 		# Returns a copy without the given ranks of next occurrences of the item after a position; the list is unchanged.
@@ -8374,8 +8360,9 @@ class stzList from stzObject
 		#   pviN       the ranks of the occurrences to remove
 		#   returns    a list of items
 		#   see        RemoveNextNthOccurrences
-		def NextNthOccurrencesRemoved(pviN, pxItem, pnStartingAt)
-			xPs = this.FindNextNthOccurrencesST(pviN, pxItem, pnStartingAt)
+		def NextNthOccurrencesRemoved(pviN, pxItem, pxStartingAt)
+			pxStartingAt = this._StartingAt(pxStartingAt)
+			xPs = this.FindNextNthOccurrencesST(pviN, pxItem, pxStartingAt)
 			return _StzRemoveAtPositions(this.Content(), xPs)
 		end
 	# Removes the nth occurrence of the item before a given position, in place.
@@ -8383,8 +8370,9 @@ class stzList from stzObject
 	#   _n_        which occurrence, counted backwards
 	#   returns    nothing; the list changes
 	#   see        RemoveNextNthOccurrence
-	def RemovePreviousNthOccurrence(xN, pxItem, pnStartingAt)
-		xPs = this.FindPreviousNthOccurrences([ xN ], pxItem, pnStartingAt)
+	def RemovePreviousNthOccurrence(xN, pxItem, pxStartingAt)
+		pxStartingAt = this._StartingAt(pxStartingAt)
+		xPs = this.FindPreviousNthOccurrences([ xN ], pxItem, pxStartingAt)
 		if ring_len(xPs) > 0
 			this._SetContent(_StzRemoveAtPositions(this.Content(), [ xPs[1] ]))
 		end
@@ -8394,8 +8382,9 @@ class stzList from stzObject
 	#   pviN       the ranks of the occurrences to remove
 	#   returns    nothing; the list changes
 	#   see        RemovePreviousNthOccurrence
-	def RemovePreviousNthOccurrences(pviN, pxItem, pnStartingAt)
-		xPs = this.FindPreviousNthOccurrences(pviN, pxItem, pnStartingAt)
+	def RemovePreviousNthOccurrences(pviN, pxItem, pxStartingAt)
+		pxStartingAt = this._StartingAt(pxStartingAt)
+		xPs = this.FindPreviousNthOccurrences(pviN, pxItem, pxStartingAt)
 		this._SetContent(_StzRemoveAtPositions(this.Content(), xPs))
 	end
 		# Returns a copy without the given ranks of previous occurrences of the item before a position; the list is unchanged.
@@ -8403,8 +8392,9 @@ class stzList from stzObject
 		#   pviN       the ranks of the occurrences to remove
 		#   returns    a list of items
 		#   see        RemovePreviousNthOccurrences
-		def PreviousNthOccurrencesRemoved(pviN, pxItem, pnStartingAt)
-			xPs = this.FindPreviousNthOccurrences(pviN, pxItem, pnStartingAt)
+		def PreviousNthOccurrencesRemoved(pviN, pxItem, pxStartingAt)
+			pxStartingAt = this._StartingAt(pxStartingAt)
+			xPs = this.FindPreviousNthOccurrences(pviN, pxItem, pxStartingAt)
 			return _StzRemoveAtPositions(this.Content(), xPs)
 		end
 	# Removes the first occurrence of the item, in place.
@@ -8431,20 +8421,13 @@ class stzList from stzObject
 			this._SetContent(_StzRemoveAtPositions(this.Content(), [ xPos[1] ]))
 		end
 	end
-	# Removes the item at position n, in place; :First and :Last are accepted.
+	# Removes the item at position n, in place; StzPlace.First and StzPlace.Last are accepted.
 	#
 	#   _n_        the position to remove
 	#   returns    nothing; the list changes
 	#   see        RemoveItemAtPosition
-	#@ aka  -- remove the item at position n; accepts :First / :Last
+	#@ aka  -- remove the item at position n; accepts StzPlace.First and StzPlace.Last
 	def RemoveNthItem(xN)
-		if IsString(xN)
-			if xN = :last or xN = :lastitem
-				xN = this.NumberOfItems()
-			elseif xN = :first or xN = :firstitem
-				xN = 1
-			end
-		end
 		this.RemoveItemAtPosition(xN)
 	end
 	  #=========================================================#
@@ -9269,16 +9252,16 @@ class stzList from stzObject
 	end
 	# Removes a run of items from a position and returns them.
 	#
-	#   pnStart    the position of the first item
+	#   pxStart    the position of the first item
 	#   pnRange    how many items
 	#   returns    a list of the removed items
 	#   see        ExtractSection
 	#@ aka  Remove nRange items starting at nStart and return them.
-	def ExtractRange(pnStart, pnRange)
+	def ExtractRange(pxStart, pnRange)
 		# Capture the range BEFORE removing it (same as ExtractSection).
-		xErRange = this.Range(pnStart, pnRange)
+		xErRange = this.Range(pxStart, pnRange)
 		oErExt = new stzListExtractor(this)
-		oErExt.ExtractRange(pnStart, pnRange)
+		oErExt.ExtractRange(pxStart, pnRange)
 		this.UpdateWith(oErExt.Content())
 		return xErRange
 	end
@@ -9861,47 +9844,71 @@ class stzList from stzObject
 	#   returns    nothing; the walker is stored
 	#   see        Walk
 	#@ aka  -- AddWalker: register a NAMED walker over this list. The 4 args may be -- given positionally (name, start, end, step) OR as named pairs / -- function-style helpers in any order: -- AddWalker(:Named=:W, :StartingAt=1, :EndingAt=10, :NStep=2) -- AddWalker(Named(:W), StartingAt(1), EndingAt(10), NStepsATime(2)) -- AddWalker(:W, 6, 10, [:NStepsATime, 3]) -- AddWalker(Named(:W), StartingAt(1), EndingA
-	def AddWalker(xP1, xP2, xP3, xP4)
-		tAwName = ""
-		nAwStart = 1
-		nAwEnd = this.NumberOfItems()
-		nAwStep = 1
-		nAwMoves = 0
-		tAwMode = :step
+	def AddWalker(pxNamed, pxStartingAt = "", pxEndingAt = "", pxNStep = "", pxNEqualMoves = "")
+		xAwName = ""
+		xAwStart = ""
+		xAwEnd = ""
+		xAwStep = ""
+		xAwMoves = ""
 
-		xAwArgs = [ xP1, xP2, xP3, xP4 ]
-		nAwPos = 0
+		# The older form: [ :Named, x ], [ :EndingAt, n ] and so on, in any order. A plain value takes the
+		# next place, whatever stands around it.
+		xAwArgs = [ pxNamed, pxStartingAt, pxEndingAt, pxNStep ]
+		bAwWorded = false
 		for iAw = 1 to 4
-			xA = xAwArgs[iAw]
-			if IsList(xA) and Len(xA) = 2 and IsString(xA[1])
-				tK = Lower(xA[1])
-				xV = xA[2]
-				if tK = "named" or tK = "name"
-					tAwName = xV
-				elseif tK = "startingat"
-					nAwStart = xV
-				elseif tK = "endingat"
-					nAwEnd = xV
-				elseif tK = "nstep" or tK = "nstepsatime"
-					nAwStep = xV tAwMode = :step
-				elseif tK = "nequalmoves"
-					nAwMoves = xV tAwMode = :equalmoves
-				end
-			elseif IsString(xA) or IsNumber(xA)
-				nAwPos++
-				if nAwPos = 1
-					tAwName = xA
-				elseif nAwPos = 2
-					nAwStart = xA
-				elseif nAwPos = 3
-					nAwEnd = xA
-				elseif nAwPos = 4
-					nAwStep = xA
-				end
+			if StzIsWorded(xAwArgs[iAw])
+				bAwWorded = true
 			end
 		end
 
-		@xWalkers + [ tAwName, [ nAwStart, nAwEnd, nAwStep, tAwMode, nAwMoves ] ]
+		if bAwWorded
+			nAwPos = 0
+			for iAw = 1 to 4
+				xA = xAwArgs[iAw]
+				if StzIsWorded(xA)
+					tK = Lower(xA[1])
+					if tK = "named" or tK = "name"
+						xAwName = xA[2]
+					elseif tK = "startingat"
+						xAwStart = xA[2]
+					elseif tK = "endingat"
+						xAwEnd = xA[2]
+					elseif tK = "nstep" or tK = "nstepsatime"
+						xAwStep = xA[2]
+					elseif tK = "nequalmoves"
+						xAwMoves = xA[2]
+					end
+				elseif IsNumber(xA) or (IsString(xA) and xA != "")
+					nAwPos++
+					if nAwPos = 1
+						xAwName = xA
+					elseif nAwPos = 2
+						xAwStart = xA
+					elseif nAwPos = 3
+						xAwEnd = xA
+					elseif nAwPos = 4
+						xAwStep = xA
+					end
+				end
+			end
+		else
+			xAwName = pxNamed
+			xAwStart = pxStartingAt
+			xAwEnd = pxEndingAt
+			xAwStep = pxNStep
+			xAwMoves = pxNEqualMoves
+		end
+
+		nAwStart = StzNumberOr(xAwStart, 1)
+		nAwEnd = StzNumberOr(xAwEnd, this.NumberOfItems())
+		nAwStep = StzNumberOr(xAwStep, 1)
+		nAwMoves = StzNumberOr(xAwMoves, 0)
+		tAwMode = "step"
+		if IsNumber(xAwMoves)
+			tAwMode = "equalmoves"
+		end
+
+		@xWalkers + [ xAwName, [ nAwStart, nAwEnd, nAwStep, tAwMode, nAwMoves ] ]
 	end
 	# Returns the named walkers attached to the list.
 	#
@@ -9936,7 +9943,7 @@ class stzList from stzObject
 	#@ aka  The positions visited by the given walker.
 	def WalkedPositions(pxBy)
 		xWp = this._WalkerDef(pxBy)
-		if xWp = "" return [] end
+		if StzIsEmptyText(xWp) return [] end
 		nStart = xWp[1]
 		nEnd   = xWp[2]
 		nStep  = xWp[3]
@@ -9947,7 +9954,7 @@ class stzList from stzObject
 		if nStart < 1 nStart = 1 end
 
 		viRes = []
-		if tMode = :equalmoves and nMoves > 1
+		if tMode = "equalmoves" and nMoves > 1
 			for iEm = 0 to nMoves - 1
 				xP = nStart + Floor(StzQuotient(iEm * (nEnd - nStart), nMoves - 1))
 				viRes + xP
@@ -10038,19 +10045,34 @@ class stzList from stzObject
 		oWnbWk = new stzListWalker(this)
 		return oWnbWk.WalkNBackward(xN)
 	end
+	# What a walk gives back, from the positions it visited: the positions, the items there, the last
+	# position reached or the item at it. A walk of no step ends at position 0 and at the empty text.
+	def _Walked(pviPos, pxReturn)
+		kWanted = StzWalkedOf(pxReturn)
+		if kWanted = StzWalked.Positions
+			return pviPos
+		end
+		if kWanted = StzWalked.Items
+			return this.ItemsAtPositions(pviPos)
+		end
+		nLast = 0
+		if Len(pviPos) > 0
+			nLast = pviPos[Len(pviPos)]
+		end
+		if kWanted = StzWalked.LastPosition
+			return nLast
+		end
+		if nLast = 0
+			return ""
+		end
+		return this.ItemAt(nLast)
+	end
 	# Walk the inclusive range n1..n2 (descending if n1 > n2). The IB
-	# form takes a return type (:WalkedPositions default / :WalkedItems).
+	# form takes what to give back: StzWalked.Positions or StzWalked.Items.
 
 	def WalkBetweenIB(xN1, xN2, pxReturn)
 		viWbPos = xN1 : xN2
-		tWbRet = pxReturn
-		if IsList(pxReturn) and ring_len(pxReturn) = 2 and IsString(pxReturn[1])
-			tWbRet = pxReturn[2]
-		end
-		if tWbRet = :walkeditems or tWbRet = :items
-			return this.ItemsAtPositions(viWbPos)
-		end
-		return viWbPos
+		return this._Walked(viWbPos, pxReturn)
 	end
 	# Returns the positions from one position to another, as a walk.
 	#
@@ -10059,7 +10081,7 @@ class stzList from stzObject
 	#   returns    a list of positions
 	#   see        Walk
 	def WalkBetween(xN1, xN2)
-		return this.WalkBetweenIB(xN1, xN2, :walkedpositions)
+		return this.WalkBetweenIB(xN1, xN2, StzWalked.Positions)
 	end
 	# Walk forward 1..n then back n-1..1.
 
@@ -10072,21 +10094,14 @@ class stzList from stzObject
 		for iWf = nWfLen - 1 to 1 step -1
 			viWfPos + iWf
 		end
-		tWfRet = pxReturn
-		if IsList(pxReturn) and ring_len(pxReturn) = 2 and IsString(pxReturn[1])
-			tWfRet = pxReturn[2]
-		end
-		if tWfRet = :walkeditems or tWfRet = :items
-			return this.ItemsAtPositions(viWfPos)
-		end
-		return viWfPos
+		return this._Walked(viWfPos, pxReturn)
 	end
 	# Returns the positions walked from the first to the last and back to the first.
 	#
 	#   returns    a list of positions
 	#   see        WalkBackAndForth
 	def WalkForthAndBack
-		return this.WalkForthAndBackXT(:walkedpositions)
+		return this.WalkForthAndBackXT(StzWalked.Positions)
 	end
 	# Returns the positions walked from the first up to and including the first occurrence of the item.
 	#
@@ -10216,19 +10231,19 @@ class stzList from stzObject
 	#   _n2_       the position to put it at
 	#   returns    nothing; the list changes
 	#   see        SwapItems
-	#@ aka  Move / Swap accept the named-param spellings Move(:ItemFromPosition = a, :To = b), Swap(:Positions = a, :And = b), and the value form Swap(item1, :And = item2).
-	def Move(xN1, xN2)
-		if IsList(xN1) and Len(xN1) = 2 and IsString(xN1[1]) and
-		   (Lower(xN1[1]) = "itemfromposition" or Lower(xN1[1]) = "fromposition" or
-		    Lower(xN1[1]) = "from") and IsNumber(xN1[2])
-			xN1 = xN1[2]
+	#@ aka  Move / Swap accept the named-param spellings Move(From: a, To: b), Swap(a, And: b), and the value form Swap(item1, And: item2).
+	def Move(pxFrom, pxTo)
+		if IsList(pxFrom) and Len(pxFrom) = 2 and IsString(pxFrom[1]) and
+		   (Lower(pxFrom[1]) = "itemfromposition" or Lower(pxFrom[1]) = "fromposition" or
+		    Lower(pxFrom[1]) = "from") and IsNumber(pxFrom[2])
+			pxFrom = pxFrom[2]
 		end
-		if IsList(xN2) and Len(xN2) = 2 and IsString(xN2[1]) and
-		   (Lower(xN2[1]) = "to" or Lower(xN2[1]) = "toposition") and IsNumber(xN2[2])
-			xN2 = xN2[2]
+		if IsList(pxTo) and Len(pxTo) = 2 and IsString(pxTo[1]) and
+		   (Lower(pxTo[1]) = "to" or Lower(pxTo[1]) = "toposition") and IsNumber(pxTo[2])
+			pxTo = pxTo[2]
 		end
 		oMvMvr = new stzListMover(this)
-		oMvMvr.Move(xN1, xN2)
+		oMvMvr.Move(pxFrom, pxTo)
 		this.UpdateWith(oMvMvr.Content())
 	end
 	# Exchanges the items at the two given positions, in place.
@@ -10241,7 +10256,7 @@ class stzList from stzObject
 	#              #--> [ "c", "b", "a", "b" ]
 	#@ aka  exchange, swap positions, interchange two items
 	#@ aka  Exchange the items at the two given positions (mutating).
-	def Swap(xN1, xN2)
+	def Swap(xN1, pxAnd)
 		# THE NAME OF THE PAIR DOES NOT DECIDE ANYTHING -- the VALUE does.
 		#
 		# This recognised exactly :Positions/:Position on the left and :And on
@@ -10257,20 +10272,20 @@ class stzList from stzObject
 		if IsList(xN1) and Len(xN1) = 2 and IsString(xN1[1])
 			xN1 = xN1[2]
 		end
-		if IsList(xN2) and Len(xN2) = 2 and IsString(xN2[1])
-			xN2 = xN2[2]
+		if IsList(pxAnd) and Len(pxAnd) = 2 and IsString(pxAnd[1])
+			pxAnd = pxAnd[2]
 		end
 
 		# Values, not positions: find where each one sits.
-		if not IsNumber(xN1) or not IsNumber(xN2)
+		if not IsNumber(xN1) or not IsNumber(pxAnd)
 			nSw1 = this.FindFirst(xN1)
-			nSw2 = this.FindFirst(xN2)
+			nSw2 = this.FindFirst(pxAnd)
 			if nSw1 < 1 or nSw2 < 1 return end
 			xN1 = nSw1
-			xN2 = nSw2
+			pxAnd = nSw2
 		end
 		oSwMvr = new stzListMover(this)
-		oSwMvr.Swap(xN1, xN2)
+		oSwMvr.Swap(xN1, pxAnd)
 		this.UpdateWith(oSwMvr.Content())
 	end
 	# Moves the item at position n to the start, in place.
@@ -10447,16 +10462,16 @@ class stzList from stzObject
 	#   returns    a list of [ start, end ] pairs
 	#   see        AntiSections
 	#@ aka  The [start, end] sections OUTSIDE the given sections.
-	def FindAntiSections(pxSections)
-		if IsList(pxSections) and StzLen(pxSections) = 2 and
-		   IsString(pxSections[1]) and StzCaseFold(pxSections[1]) = "of"
-			pxSections = pxSections[2]
+	def FindAntiSections(pxOf)
+		if IsList(pxOf) and StzLen(pxOf) = 2 and
+		   IsString(pxOf[1]) and StzCaseFold(pxOf[1]) = "of"
+			pxOf = pxOf[2]
 		end
 
 		# Adjust sections from 1-based to 0-based for engine
 		xFasAdj = []
-		for iFas = 1 to StzLen(pxSections)
-			xFasPair = pxSections[iFas]
+		for iFas = 1 to StzLen(pxOf)
+			xFasPair = pxOf[iFas]
 			nFasS = xFasPair[1] - 1
 			nFasE = xFasPair[2] - 1
 			@AddItem(xFasAdj, [ nFasS, nFasE ])
@@ -10485,13 +10500,13 @@ class stzList from stzObject
 	#   returns    a list of lists, one per stretch between the sections
 	#   see        FindAntiSections, Sections
 	#@ aka  The items lying outside the given sections.
-	def AntiSections(pxSections)
-		if IsList(pxSections) and StzLen(pxSections) = 2 and
-		   IsString(pxSections[1]) and StzCaseFold(pxSections[1]) = "of"
-			pxSections = pxSections[2]
+	def AntiSections(pxOf)
+		if IsList(pxOf) and StzLen(pxOf) = 2 and
+		   IsString(pxOf[1]) and StzCaseFold(pxOf[1]) = "of"
+			pxOf = pxOf[2]
 		end
 
-		xAsSections = this.FindAntiSections(pxSections)
+		xAsSections = this.FindAntiSections(pxOf)
 		xAsResult = []
 		for iAs = 1 to StzLen(xAsSections)
 			xAsPair = xAsSections[iAs]
@@ -10500,10 +10515,10 @@ class stzList from stzObject
 		return xAsResult
 	end
 	# The sections outside the given ones, bounds INCLUDED (IB).
-	def FindAntiSectionsIB(pxSections)
-		if IsList(pxSections) and StzLen(pxSections) = 2 and
-		   IsString(pxSections[1]) and StzCaseFold(pxSections[1]) = "of"
-			pxSections = pxSections[2]
+	def FindAntiSectionsIB(pxOf)
+		if IsList(pxOf) and StzLen(pxOf) = 2 and
+		   IsString(pxOf[1]) and StzCaseFold(pxOf[1]) = "of"
+			pxOf = pxOf[2]
 		end
 
 		# IB = Including Bounds: anti-section boundaries overlap with
@@ -10514,8 +10529,8 @@ class stzList from stzObject
 
 		# Sort sections for correct boundary computation
 		xFasibSorted = []
-		for iFasibS = 1 to StzLen(pxSections)
-			@AddItem(xFasibSorted, pxSections[iFasibS])
+		for iFasibS = 1 to StzLen(pxOf)
+			@AddItem(xFasibSorted, pxOf[iFasibS])
 		end
 
 		nFasibLen = StzLen(xFasibSorted)
@@ -10541,13 +10556,13 @@ class stzList from stzObject
 		return xFasibResult
 	end
 	# The items outside the given sections, bounds included (IB).
-	def AntiSectionsIB(pxSections)
-		if IsList(pxSections) and StzLen(pxSections) = 2 and
-		   IsString(pxSections[1]) and StzCaseFold(pxSections[1]) = "of"
-			pxSections = pxSections[2]
+	def AntiSectionsIB(pxOf)
+		if IsList(pxOf) and StzLen(pxOf) = 2 and
+		   IsString(pxOf[1]) and StzCaseFold(pxOf[1]) = "of"
+			pxOf = pxOf[2]
 		end
 
-		xAsibSections = this.FindAntiSectionsIB(pxSections)
+		xAsibSections = this.FindAntiSectionsIB(pxOf)
 		xAsibResult = []
 		for iAsib = 1 to StzLen(xAsibSections)
 			xAsibPair = xAsibSections[iAsib]
@@ -11119,12 +11134,29 @@ class stzList from stzObject
 	#--   :StartingAt = a, :Until = c  -> from a onward, stop BEFORE the first
 	#--                                    item satisfying the W-condition c.
 	#--   :StartingAt = a, :UntilXT = c-> same, but INCLUDE that stop item.
-	def YieldXT(ptYielder, xP2, xP3)
+	#-- By name: YieldXT("@item", FromPosition: 2, To: 4), YieldXT("@item", StartingAt: 2, Until: "...").
+	def YieldXT(ptYielder, xP2 = "", xP3 = "", pxFromPosition = "", pxTo = "", pxStartingAt = "", pxUntil = "", pxUntilXT = "")
 		nLen = this.NumberOfItems()
 		xC = this.Content()
 
 		nFrom = 0 nTo = 0 bRange = false
 		nStart = 0 tUntil = "" bUntil = false bInc = false
+
+		if IsNumber(pxFromPosition)
+			nFrom = pxFromPosition bRange = true
+		end
+		if IsNumber(pxTo)
+			nTo = pxTo bRange = true
+		end
+		if IsNumber(pxStartingAt)
+			nStart = pxStartingAt
+		end
+		if IsString(pxUntil) and pxUntil != ""
+			tUntil = pxUntil bUntil = true
+		end
+		if IsString(pxUntilXT) and pxUntilXT != ""
+			tUntil = pxUntilXT bUntil = true bInc = true
+		end
 
 		xOpts = [ xP2, xP3 ]
 		for iYo = 1 to 2
@@ -11366,11 +11398,10 @@ class stzList from stzObject
 	#-------------------------------#
 
 	# AreBoundsOfXT(pcSub, :In = host): TRUE if This (as [open,close])
-	# bounds pcSub somewhere in host.
-	def AreBoundsOfXT(ptSub, pxNamedIn)
-		if not (IsString(ptSub) and IsList(pxNamedIn) and Len(pxNamedIn) = 2 and
-		        IsString(pxNamedIn[1]) and Lower(pxNamedIn[1]) = "in" and
-		        IsString(pxNamedIn[2]))
+	# bounds pcSub somewhere in host. By name: AreBoundsOfXT("x", In: tHost).
+	def AreBoundsOfXT(ptSub, pxIn)
+		xHost = StzUnworded(pxIn, [ "in" ])
+		if not (IsString(ptSub) and IsString(xHost))
 			return 0
 		end
 		xL = this.List()
@@ -11378,13 +11409,13 @@ class stzList from stzObject
 			return 0
 		end
 		tOpen = xL[1]; tClose = xL[2]
-		oO = new stzString(pxNamedIn[2])
+		oO = new stzString(xHost)
 		xSec = oO.FindBoundedByAsSections([ tOpen, tClose ])
 		nL = Len(xSec)
 		for i = 1 to nL
 			xS = xSec[i]
 			if IsList(xS) and Len(xS) = 2
-				tMid = oO._EngineSlice(pxNamedIn[2], xS[1], xS[2] - xS[1] + 1)
+				tMid = oO._EngineSlice(xHost, xS[1], xS[2] - xS[1] + 1)
 				if StzFindFirst(ptSub, tMid) > 0 return 1 end
 			end
 		end
@@ -11585,12 +11616,22 @@ class stzList from stzObject
 	#
 	#   xP1        the first predicate, or a list of predicates
 	#   xP2        [ :Or, second predicate ], or the second description
-	#   xP3        the type the items must have, such as :Number
+	#   xP3        the type the items must have, such as "number"
+	#   pxOr       the second description, by name
+	#   ptType     the type of both sides, by name
 	#   returns    TRUE or FALSE
 	#@ aka  -- AllItemsAreEither / EachItemIsEither[A/An]: a symbol-DSL predicate that returns TRUE iff every item satisfies the LEFT side OR the RIGHT side. Accepted argument forms:
-	def AllItemsAreEither(xP1, xP2, xP3)
-		xEieSpec = this._EieResolve(xP1, xP2, xP3)
-		if xEieSpec = ""
+	def AllItemsAreEither(xP1, xP2 = "", xP3 = "", pxOr = "", ptType = "")
+		# By name: AllItemsAreEither("even", Or: "positive", Type: "number"), or with a type on each side,
+		# AllItemsAreEither([ "even", "number" ], Or: [ "uppercase", "string" ]).
+		if StzIsEmptyText(pxOr)
+			xEieSpec = this._EieResolve(xP1, xP2, xP3)
+		elseif ptType != ""
+			xEieSpec = this._EieResolve(xP1, [ "or", pxOr ], ptType)
+		else
+			xEieSpec = this._EieResolve(xP1, "or", pxOr)
+		end
+		if StzIsEmptyText(xEieSpec)
 			return 0
 		end
 		tEieLT = xEieSpec[1]
@@ -11607,23 +11648,23 @@ class stzList from stzObject
 		end
 		return 1
 	end
-		def EachItemIsEither(xP1, xP2, xP3)
-			return this.AllItemsAreEither(xP1, xP2, xP3)
+		def EachItemIsEither(xP1, xP2 = "", xP3 = "", pxOr = "", ptType = "")
+			return this.AllItemsAreEither(xP1, xP2, xP3, pxOr, ptType)
 		end
-		def EachItemIsEitherA(xP1, xP2, xP3)
-			return this.AllItemsAreEither(xP1, xP2, xP3)
+		def EachItemIsEitherA(xP1, xP2 = "", xP3 = "", pxOr = "", ptType = "")
+			return this.AllItemsAreEither(xP1, xP2, xP3, pxOr, ptType)
 		end
-		def EachItemIsEitherAn(xP1, xP2, xP3)
-			return this.AllItemsAreEither(xP1, xP2, xP3)
+		def EachItemIsEitherAn(xP1, xP2 = "", xP3 = "", pxOr = "", ptType = "")
+			return this.AllItemsAreEither(xP1, xP2, xP3, pxOr, ptType)
 		end
-		def ItemsAreEither(xP1, xP2, xP3)
-			return this.AllItemsAreEither(xP1, xP2, xP3)
+		def ItemsAreEither(xP1, xP2 = "", xP3 = "", pxOr = "", ptType = "")
+			return this.AllItemsAreEither(xP1, xP2, xP3, pxOr, ptType)
 		end
-		def AllItemsHaveEither(xP1, xP2, xP3)
-			return this.AllItemsAreEither(xP1, xP2, xP3)
+		def AllItemsHaveEither(xP1, xP2 = "", xP3 = "", pxOr = "", ptType = "")
+			return this.AllItemsAreEither(xP1, xP2, xP3, pxOr, ptType)
 		end
-		def ItemsHaveEither(xP1, xP2, xP3)
-			return this.AllItemsAreEither(xP1, xP2, xP3)
+		def ItemsHaveEither(xP1, xP2 = "", xP3 = "", pxOr = "", ptType = "")
+			return this.AllItemsAreEither(xP1, xP2, xP3, pxOr, ptType)
 		end
 	#-- Internal: parse the three params into (leftType, leftPreds,
 	#   rightType, rightPreds). Returns NULL on malformed input.
@@ -11661,11 +11702,11 @@ class stzList from stzObject
 
 		# Resolve each side
 		xL = this._EieResolveSide(xP1)
-		if xL = "" return "" end
+		if StzIsEmptyText(xL) return "" end
 		tLT = xL[1]  xLP = xL[2]
 
 		xR = this._EieResolveSide(xP3)
-		if xR = "" return "" end
+		if StzIsEmptyText(xR) return "" end
 		tRT = xR[1]  xRp = xR[2]
 
 		# Borrow type if one side is predicate-only
@@ -11859,32 +11900,31 @@ class stzList from stzObject
 	# enters every list sublist; non-list items are compared with
 	# Ring's = (deep-equal for lists, value-equal for scalars).
 
-	def DeepReplaceCS(pxOld, pxNew, pxCaseSensitive)
-		if IsList(pxNew) and ring_len(pxNew) = 2 and IsString(pxNew[1]) and
-		   (pxNew[1] = :by or pxNew[1] = :by or pxNew[1] = :with or pxNew[1] = :with)
-			pxNew = pxNew[2]
+	def DeepReplaceCS(pxOld, pxWith, pxCaseSensitive)
+		if IsList(pxWith)
+			pxWith = StzUnworded(pxWith, [ "with", "by" ])
 		end
-		this._SetContent(this._DeepReplaceCS(@vContent, pxOld, pxNew, pxCaseSensitive))
+		this._SetContent(this._DeepReplaceCS(@vContent, pxOld, pxWith, pxCaseSensitive))
 	end
-		def DeepReplaceCSQ(pxOld, pxNew, pxCaseSensitive)
-			this.DeepReplaceCS(pxOld, pxNew, pxCaseSensitive)
+		def DeepReplaceCSQ(pxOld, pxWith, pxCaseSensitive)
+			this.DeepReplaceCS(pxOld, pxWith, pxCaseSensitive)
 			return this
 		end
 	# Replaces every occurrence of the item, at any depth of nested lists, in place.
 	#
 	#   pxOld      the item to replace
-	#   pxNew      the item to put instead; :By = item is accepted
+	#   pxWith      the item to put instead; by name, With: item
 	#   returns    nothing; the list changes
 	#   see        DeepFind, Replace
 	#   example    o1 = new stzList([ "a", [ "b", "a" ] ])
-	#              o1.DeepReplace("a", :By = "X")
+	#              o1.DeepReplace("a", With: "X")
 	#              ? @@( o1.Content() )
 	#              #--> [ "X", [ "b", "X" ] ]
-	def DeepReplace(pxOld, pxNew)
-		this.DeepReplaceCS(pxOld, pxNew, 1)
+	def DeepReplace(pxOld, pxWith)
+		this.DeepReplaceCS(pxOld, pxWith, 1)
 	end
-		def DeepReplaceQ(pxOld, pxNew)
-			this.DeepReplace(pxOld, pxNew)
+		def DeepReplaceQ(pxOld, pxWith)
+			this.DeepReplace(pxOld, pxWith)
 			return this
 		end
 		# Replaces the item by a new one at any depth of a nested list, in place.
@@ -12313,24 +12353,24 @@ class stzList from stzObject
 	# Swaps the items at two positions, in place.
 	#
 	#   xP1        the first position
-	#   xP2        the second position
+	#   pxAnd        the second position
 	#   returns    the list itself
 	#   see        Move
-	#@ aka  -- Swap two items by position (mutating). Accepts SwapItems(n1, n2) -- or the named form SwapItems(:AtPositions = n1, :And = n2).
-	def SwapItems(xP1, xP2)
+	#@ aka  -- Swap two items by position (mutating). Accepts SwapItems(n1, n2) -- or the named form SwapItems(n1, And: n2).
+	def SwapItems(xP1, pxAnd)
 		xN1 = xP1
-		xN2 = xP2
+		xN2 = pxAnd
 		if IsList(xP1) and ring_len(xP1) = 2
 			xN1 = xP1[2]
 		end
-		if IsList(xP2) and ring_len(xP2) = 2
-			xN2 = xP2[2]
+		if IsList(pxAnd) and ring_len(pxAnd) = 2
+			xN2 = pxAnd[2]
 		end
 		this.Swap(xN1, xN2)
 		return this
 	end
-		def SwapItemsQ(xP1, xP2)
-			this.SwapItems(xP1, xP2)
+		def SwapItemsQ(xP1, pxAnd)
+			this.SwapItems(xP1, pxAnd)
 			return this
 		end
 	# TRUE if the list holds two items and both are numbers.
@@ -12533,18 +12573,18 @@ class stzList from stzObject
 	# Bounds of an item: for each occurrence of pItem, the up-to-N
 	# items immediately before and after it. pUpTo is a number (same
 	# count both sides) or a [before, after] pair. Accepts the named
-	# form BoundsOf(item, :UpToNItems = n). (Bounds() no-arg already
+	# form BoundsOf(item, UpTo: n). (Bounds() no-arg already
 	# exists, so the parametered form lives under BoundsCS/BoundsOf.)
 
-	def BoundsCS(pxItem, pxUpTo, pxCaseSensitive)
-		if IsList(pxItem) and Len(pxItem) = 2 and IsString(pxItem[1]) and StzLower(pxItem[1]) = "of"
-			pxItem = pxItem[2]
+	def BoundsCS(pxOf, pxUpTo, pxCaseSensitive)
+		if IsList(pxOf) and Len(pxOf) = 2 and IsString(pxOf[1]) and StzLower(pxOf[1]) = "of"
+			pxOf = pxOf[2]
 		end
 		if IsList(pxUpTo) and Len(pxUpTo) = 2 and IsString(pxUpTo[1])
 			pxUpTo = pxUpTo[2]
 		end
 		nLenList = ring_len(@vContent)
-		viPos = this.FindCS(pxItem, pxCaseSensitive)
+		viPos = this.FindCS(pxOf, pxCaseSensitive)
 		nLenPos = ring_len(viPos)
 		if IsNumber(pxUpTo)
 			nLenBound1 = pxUpTo
@@ -12572,7 +12612,7 @@ class stzList from stzObject
 	end
 	# Returns, for each occurrence of the item, the n items before it and the n after it, as [ before, after ].
 	#
-	#   pxItem     the item to look around
+	#   pxOf     the item to look around
 	#   pxUpTo     how many items on each side; :UpToNItems = n is accepted
 	#   returns    a list of [ before, after ] pairs, one per occurrence; a side without room for n
 	#              items comes out empty
@@ -12580,8 +12620,8 @@ class stzList from stzObject
 	#   example    o1 = new stzList([ "*", "a", "b", "c", "*", "d", "e" ])
 	#              ? @@( o1.BoundsOf("*", 2) )
 	#              #--> [ [ [ ], [ "a", "b" ] ], [ [ "b", "c" ], [ "d", "e" ] ] ]
-	def BoundsOf(pxItem, pxUpTo)
-		return this.BoundsCS(pxItem, pxUpTo, 1)
+	def BoundsOf(pxOf, pxUpTo)
+		return this.BoundsCS(pxOf, pxUpTo, 1)
 	end
 		# Returns, for each occurrence of the item, the items found on its two sides, up to n of them.
 		#
@@ -12595,8 +12635,8 @@ class stzList from stzObject
 	def DupOrigins
 		return this.Duplicates()
 	end
-	def FindItemsW(pxCondition)
-		return this.FindAllItemsW(pxCondition)
+	def FindItemsW(pxWhere)
+		return this.FindAllItemsW(pxWhere)
 	end
 	# The first n items, in the requested return type (QRT).
 	def FirstNItemsQRT(xN, ptReturnType)
@@ -12670,15 +12710,14 @@ class stzList from stzObject
 			return this.ContainsW(ptCondition)
 		end
 	#-- Every section that starts at an occurrence of pItem1 and ends at
-	#-- a later occurrence of pItem2. Accepts SectionsBetween(a, :And = b).
+	#-- a later occurrence of pItem2. Accepts SectionsBetween(a, And: b).
 
-	def SectionsBetweenCS(pxItem1, pxItem2, pxCaseSensitive)
-		if IsList(pxItem2) and ring_len(pxItem2) = 2 and IsString(pxItem2[1]) and
-		   (pxItem2[1] = :and or pxItem2[1] = :and)
-			pxItem2 = pxItem2[2]
+	def SectionsBetweenCS(pxItem1, pxAnd, pxCaseSensitive)
+		if IsList(pxAnd)
+			pxAnd = StzUnworded(pxAnd, [ "and" ])
 		end
 		viSbPos1 = this.FindAllCS(pxItem1, pxCaseSensitive)
-		viSbPos2 = this.FindAllCS(pxItem2, pxCaseSensitive)
+		viSbPos2 = this.FindAllCS(pxAnd, pxCaseSensitive)
 		viSbPairs = []
 		nSb1 = ring_len(viSbPos1)
 		nSb2 = ring_len(viSbPos2)
@@ -12694,11 +12733,11 @@ class stzList from stzObject
 	# Returns the runs of items that lie between the two given items.
 	#
 	#   pxItem1    the item that opens a run
-	#   pxItem2    the item that closes a run
+	#   pxAnd    the item that closes a run
 	#   returns    a list of lists
 	#   see        Sections
-	def SectionsBetween(pxItem1, pxItem2)
-		return this.SectionsBetweenCS(pxItem1, pxItem2, 1)
+	def SectionsBetween(pxItem1, pxAnd)
+		return this.SectionsBetweenCS(pxItem1, pxAnd, 1)
 	end
 		def SectionsBetweenItems(pxItem1, pxItem2)
 			return this.SectionsBetween(pxItem1, pxItem2)
@@ -12706,21 +12745,19 @@ class stzList from stzObject
 	#-- Distribute this list's items over a list of "beneficiaries",
 	#-- returning [beneficiary, [its items]] pairs. The plain form splits
 	#-- as evenly as possible (remainder to the first ones); the XT form
-	#-- takes an explicit per-beneficiary share via :Using = [n1, n2, ...].
+	#-- takes an explicit per-beneficiary share by name, Using: [n1, n2, ...].
 
-	def DistributeOverXT(vtBeneficiaryItems, viShareOfEachItem)
-		if IsList(viShareOfEachItem) and ring_len(viShareOfEachItem) = 2 and
-		   IsString(viShareOfEachItem[1]) and
-		   (viShareOfEachItem[1] = :using or viShareOfEachItem[1] = :using)
-			viShareOfEachItem = viShareOfEachItem[2]
+	def DistributeOverXT(vtBeneficiaryItems, pxUsing)
+		if IsList(pxUsing)
+			pxUsing = StzUnworded(pxUsing, [ "using" ])
 		end
 		if not ( IsList(vtBeneficiaryItems) and ring_len(vtBeneficiaryItems) > 0 )
 			StzRaise("Can't distribute the items of the main list over the items of the provided list!")
 		end
 		nDoSum = 0
-		nDoSL = ring_len(viShareOfEachItem)
+		nDoSL = ring_len(pxUsing)
 		for kDo = 1 to nDoSL
-			nDoSum += viShareOfEachItem[kDo]
+			nDoSum += pxUsing[kDo]
 		end
 		if not nDoSum = this.NumberOfItems()
 			StzRaise("Can't distribute the items of the main list over the items of the provided list!")
@@ -12730,7 +12767,7 @@ class stzList from stzObject
 		nDo1 = 1
 		for iDo = 1 to nDoLen
 			tDoBenef = vtBeneficiaryItems[iDo]
-			nDoRange = viShareOfEachItem[iDo]
+			nDoRange = pxUsing[iDo]
 			nDo2 = nDo1 + nDoRange - 1
 			xDoShare = []
 			for iJDo = nDo1 to nDo2
@@ -12905,7 +12942,7 @@ class stzList from stzObject
 	#   see        IntersectWith, DiffWith
 	#@ aka  The items shared with the given list.
 	def CommonItemsWith(pxOtherList)
-		return this.CommonItems([ :with, pxOtherList ])
+		return this.CommonItems([ "with", pxOtherList ])
 	end
 		# Returns the items present in both lists.
 		#
@@ -12913,7 +12950,7 @@ class stzList from stzObject
 		#   see        IntersectWith, CommonItemsWith
 		#@ aka  The items shared with the given list (pairwise intersection).
 		def IntersectionWith(pxOtherList)
-			return this.CommonItems([ :with, pxOtherList ])
+			return this.CommonItems([ "with", pxOtherList ])
 		end
 		def Common(pxOtherList)
 			return this.CommonItemsWith(pxOtherList)
@@ -13814,54 +13851,52 @@ class stzList from stzObject
 	#
 	#   returns    TRUE or FALSE
 	#   see        HasLessNumberOfItems
-	#@ aka  -- Size comparison with another list. Accept the named form -- IsLarger(:Than = otherList) or the raw list.
-	def HasMoreNumberOfItems(pxOtherList)
-		if IsList(pxOtherList) and ring_len(pxOtherList) = 2 and IsString(pxOtherList[1]) and
-		   (pxOtherList[1] = :than or pxOtherList[1] = :than)
-			pxOtherList = pxOtherList[2]
+	#@ aka  -- Size comparison with another list. Accept the named form -- IsLarger(Than: otherList) or the raw list.
+	def HasMoreNumberOfItems(pxThan)
+		if IsList(pxThan)
+			pxThan = StzUnworded(pxThan, [ "than" ])
 		end
-		if this.NumberOfItems() > ring_len(pxOtherList)
+		if this.NumberOfItems() > ring_len(pxThan)
 			return 1
 		else
 			return 0
 		end
 	end
-		def IsLarger(pxOtherList)
-			return this.HasMoreNumberOfItems(pxOtherList)
+		def IsLarger(pxThan)
+			return this.HasMoreNumberOfItems(pxThan)
 		end
-		def IsLargerThan(pxOtherList)
-			return this.HasMoreNumberOfItems(pxOtherList)
+		def IsLargerThan(pxThan)
+			return this.HasMoreNumberOfItems(pxThan)
 		end
-		def HasMoreItems(pxOtherList)
-			return this.HasMoreNumberOfItems(pxOtherList)
+		def HasMoreItems(pxThan)
+			return this.HasMoreNumberOfItems(pxThan)
 		end
 	# TRUE if the list has fewer items than the other list.
 	#
 	#   returns    TRUE or FALSE
 	#   see        HasMoreNumberOfItems
 	#@ aka  TRUE if this list has fewer items than the given one.
-	def HasLessNumberOfItems(pxOtherList)
-		if IsList(pxOtherList) and ring_len(pxOtherList) = 2 and IsString(pxOtherList[1]) and
-		   (pxOtherList[1] = :than or pxOtherList[1] = :than)
-			pxOtherList = pxOtherList[2]
+	def HasLessNumberOfItems(pxThan)
+		if IsList(pxThan)
+			pxThan = StzUnworded(pxThan, [ "than" ])
 		end
-		if this.NumberOfItems() < ring_len(pxOtherList)
+		if this.NumberOfItems() < ring_len(pxThan)
 			return 1
 		else
 			return 0
 		end
 	end
-		def IsSmaller(pxOtherList)
-			return this.HasLessNumberOfItems(pxOtherList)
+		def IsSmaller(pxThan)
+			return this.HasLessNumberOfItems(pxThan)
 		end
-		def IsSmallerThan(pxOtherList)
-			return this.HasLessNumberOfItems(pxOtherList)
+		def IsSmallerThan(pxThan)
+			return this.HasLessNumberOfItems(pxThan)
 		end
-		def HasLessItems(pxOtherList)
-			return this.HasLessNumberOfItems(pxOtherList)
+		def HasLessItems(pxThan)
+			return this.HasLessNumberOfItems(pxThan)
 		end
-		def HasFewerItems(pxOtherList)
-			return this.HasLessNumberOfItems(pxOtherList)
+		def HasFewerItems(pxThan)
+			return this.HasLessNumberOfItems(pxThan)
 		end
 	# TRUE if every item is an empty list.
 	#
@@ -15058,15 +15093,17 @@ class stzList from stzObject
 		return this.ExtractNthOccurrenceCS(nLast, pxItem, pxCaseSensitive)
 	end
 
-	def FindNextSTCS(pxItem, nStart, pxCaseSensitive)
-		return this.FindNextOccurrenceCS(pxItem, nStart, pxCaseSensitive)
+	def FindNextSTCS(pxItem, pxStartingAt, pxCaseSensitive)
+		pxStartingAt = this._StartingAt(pxStartingAt)
+		return this.FindNextOccurrenceCS(pxItem, pxStartingAt, pxCaseSensitive)
 	end
-	def FindPreviousSTCS(pxItem, pnStartingAt, pxCaseSensitive)
-		return this.FindPreviousOccurrenceCS(pxItem, pnStartingAt, pxCaseSensitive)
+	def FindPreviousSTCS(pxItem, pxStartingAt, pxCaseSensitive)
+		pxStartingAt = this._StartingAt(pxStartingAt)
+		return this.FindPreviousOccurrenceCS(pxItem, pxStartingAt, pxCaseSensitive)
 	end
 	def ExtractNextSTCS(pxItem, pxStartingAt, pxCaseSensitive)
-		if IsList(pxStartingAt) and IsStartingAtNamedParamList(pxStartingAt)
-			pxStartingAt = pxStartingAt[2]
+		if IsList(pxStartingAt)
+			pxStartingAt = StzUnworded(pxStartingAt, [ "startingat" ])
 		end
 		nPos = this.FindNextSTCS(pxItem, pxStartingAt, pxCaseSensitive)
 		if nPos = 0
@@ -15075,18 +15112,18 @@ class stzList from stzObject
 		this.RemoveItemAtPosition(nPos)
 		return pxItem
 	end
-	def ExtractNextST(xItem, pnStartingAt)
-		return this.ExtractNextSTCS(xItem, pnStartingAt, 1)
+	def ExtractNextST(xItem, pxStartingAt)
+		return this.ExtractNextSTCS(xItem, pxStartingAt, 1)
 	end
-	def ExtractNext(pxItem, pnStartingAt)
-		return this.ExtractNextST(pxItem, pnStartingAt)
+	def ExtractNext(pxItem, pxStartingAt)
+		return this.ExtractNextST(pxItem, pxStartingAt)
 	end
-	def ExtractNextCS(pxItem, pnStartingAt, pxCaseSensitive)
-		return this.ExtractNextSTCS(pxItem, pnStartingAt, pxCaseSensitive)
+	def ExtractNextCS(pxItem, pxStartingAt, pxCaseSensitive)
+		return this.ExtractNextSTCS(pxItem, pxStartingAt, pxCaseSensitive)
 	end
 	def ExtractPreviousSTCS(pxItem, pxStartingAt, pxCaseSensitive)
-		if IsList(pxStartingAt) and IsStartingAtNamedParamList(pxStartingAt)
-			pxStartingAt = pxStartingAt[2]
+		if IsList(pxStartingAt)
+			pxStartingAt = StzUnworded(pxStartingAt, [ "startingat" ])
 		end
 		nPos = this.FindPreviousSTCS(pxItem, pxStartingAt, pxCaseSensitive)
 		if nPos = 0
@@ -15095,14 +15132,14 @@ class stzList from stzObject
 		this.RemoveItemAtPosition(nPos)
 		return pxItem
 	end
-	def ExtractPreviousST(xItem, pnStartingAt)
-		return this.ExtractPreviousSTCS(xItem, pnStartingAt, 1)
+	def ExtractPreviousST(xItem, pxStartingAt)
+		return this.ExtractPreviousSTCS(xItem, pxStartingAt, 1)
 	end
-	def ExtractPrevious(pxItem, pnStartingAt)
-		return this.ExtractPreviousST(pxItem, pnStartingAt)
+	def ExtractPrevious(pxItem, pxStartingAt)
+		return this.ExtractPreviousST(pxItem, pxStartingAt)
 	end
-	def ExtractPreviousCS(pxItem, pnStartingAt, pxCaseSensitive)
-		return this.ExtractPreviousSTCS(pxItem, pnStartingAt, pxCaseSensitive)
+	def ExtractPreviousCS(pxItem, pxStartingAt, pxCaseSensitive)
+		return this.ExtractPreviousSTCS(pxItem, pxStartingAt, pxCaseSensitive)
 	end
 	#========================================================#
 	#  BATCH-3 RESTORE: IsNeither, HasSameContent,           #
@@ -15112,23 +15149,23 @@ class stzList from stzObject
 
 	# TRUE if the list equals neither of the two given lists.
 	#
-	#   pxList1    the first list
-	#   pxList2    the second list
+	#   pxEqualTo    the first list
+	#   pxNor    the second list
 	#   returns    TRUE or FALSE
 	#   see        IsEither
-	def IsNeither(pxList1, pxList2)
-		return this.IsNeitherCS(pxList1, pxList2, 1)
+	def IsNeither(pxEqualTo, pxNor)
+		return this.IsNeitherCS(pxEqualTo, pxNor, 1)
 	end
-	def IsNeitherCS(pxList1, pxList2, pxCaseSensitive)
-		if IsList(pxList1) and IsEqualToNamedParamList(pxList1)
-			pxList1 = pxList1[2]
+	def IsNeitherCS(pxEqualTo, pxNor, pxCaseSensitive)
+		if IsList(pxEqualTo)
+			pxEqualTo = StzUnworded(pxEqualTo, [ "equalto" ])
 		end
-		if IsList(pxList2) and IsNorNamedParamList(pxList2)
-			pxList2 = pxList2[2]
+		if IsList(pxNor)
+			pxNor = StzUnworded(pxNor, [ "nor" ])
 		end
 
-		bEqualToList1 = StzIsTrue(this.IsEqualToCS(pxList1, pxCaseSensitive))
-		bEqualToList2 = StzIsTrue(this.IsEqualToCS(pxList2, pxCaseSensitive))
+		bEqualToList1 = StzIsTrue(this.IsEqualToCS(pxEqualTo, pxCaseSensitive))
+		bEqualToList2 = StzIsTrue(this.IsEqualToCS(pxNor, pxCaseSensitive))
 
 		if not bEqualToList1 and not bEqualToList2
 			return 1
@@ -15141,28 +15178,28 @@ class stzList from stzObject
 	#   returns    TRUE or FALSE
 	#   see        HasSameContentAs
 	#@ aka  -- HasSameContent: order-INsensitive content equality (a multiset -- comparison). Same items, any order, optionally case-folded.
-	def HasSameContent(pxOtherList)
-		return this.HasSameContentCS(pxOtherList, 1)
+	def HasSameContent(pxAs)
+		return this.HasSameContentCS(pxAs, 1)
 	end
-	def HasSameContentCS(pxOtherList, pxCaseSensitive)
-		if IsList(pxOtherList) and IsAsNamedParamList(pxOtherList)
-			pxOtherList = pxOtherList[2]
+	def HasSameContentCS(pxAs, pxCaseSensitive)
+		if IsList(pxAs)
+			pxAs = StzUnworded(pxAs, [ "as" ])
 		end
 		if IsList(pxCaseSensitive) and Len(pxCaseSensitive) = 2 and IsString(pxCaseSensitive[1])
 			pxCaseSensitive = pxCaseSensitive[2]
 		end
-		if not IsList(pxOtherList)
+		if not IsList(pxAs)
 			return 0
 		end
 
 		if StzIsTrue(pxCaseSensitive)
-			return this.HasSameContentAs(pxOtherList)
+			return this.HasSameContentAs(pxAs)
 		end
 
 		# Case-insensitive: compare lowercased, stringified multisets.
 		xThis = this.Content()
 		nN1 = Len(xThis)
-		nN2 = Len(pxOtherList)
+		nN2 = Len(pxAs)
 		if nN1 != nN2
 			return 0
 		end
@@ -15172,7 +15209,7 @@ class stzList from stzObject
 		end
 		xAc2 = []
 		for i = 1 to nN2
-			xAc2 + StzLower(StzValueText(pxOtherList[i]))
+			xAc2 + StzLower(StzValueText(pxAs[i]))
 		end
 		xAc1 = ring_sort(xAc1)
 		xAc2 = ring_sort(xAc2)
@@ -15470,43 +15507,37 @@ class stzList from stzObject
 	end
 	#-- Nth previous occurrence (scanning backward from a start position).
 
-	def FindNthPreviousOccurrenceCS(xN, pxItem, pxStart, pxCaseSensitive)
-		if IsList(pxItem) and IsOfNamedParamList(pxItem)
-			pxItem = pxItem[2]
+	def FindNthPreviousOccurrenceCS(xN, pxOf, pxStartingAt, pxCaseSensitive)
+		if IsList(pxOf)
+			pxOf = StzUnworded(pxOf, [ "of" ])
 		end
-		if IsList(pxStart) and IsStartingAtNamedParamList(pxStart)
-			pxStart = pxStart[2]
+		if IsList(pxStartingAt)
+			pxStartingAt = StzUnworded(pxStartingAt, [ "startingat" ])
 		end
-		if IsString(pxStart) and ( pxStart = :last or pxStart = :lastitem )
-			pxStart = this.NumberOfItems()
-		end
-		if IsString(xN)
-			if xN = :first or xN = :firstoccurrence
-				xN = 1
-			elseif xN = :last or xN = :lastoccurrence
-				xN = this.SectionQ(1, pxStart).NumberOfOccurrenceCS(pxItem, pxCaseSensitive)
-			end
+		pxStartingAt = StzPlaceOf(pxStartingAt, this.NumberOfItems())
+		if not IsNumber(xN)
+			xN = StzPlaceOf(xN, this.SectionQ(1, pxStartingAt).NumberOfOccurrenceCS(pxOf, pxCaseSensitive))
 		end
 
 		nLen = this.NumberOfItems()
 
-		if pxStart = 1
+		if pxStartingAt = 1
 			return 0
 		end
-		if pxStart < 0 or pxStart > nLen
+		if pxStartingAt < 0 or pxStartingAt > nLen
 			return 0
 		end
-		if not StzIsTrue(this.ContainsCS(pxItem, pxCaseSensitive))
+		if not StzIsTrue(this.ContainsCS(pxOf, pxCaseSensitive))
 			return 0
 		end
-		if this.SectionQ(1, pxStart - 1).NumberOfOccurrenceCS(pxItem, pxCaseSensitive) < xN
+		if this.SectionQ(1, pxStartingAt - 1).NumberOfOccurrenceCS(pxOf, pxCaseSensitive) < xN
 			return 0
 		end
 
 		bCase = StzIsTrue(CaseSensitive(pxCaseSensitive))
 		# Current FindPreviousCS is exclusive (strictly before nPos), so we
 		# seed nPos with nStart itself to count the occurrence at nStart-1.
-		nPos = pxStart
+		nPos = pxStartingAt
 		nFound = 0
 		nI = 0
 
@@ -15515,7 +15546,7 @@ class stzList from stzObject
 			if nI > nLen
 				exit
 			end
-			nPos = this.FindPreviousCS(pxItem, nPos, bCase)
+			nPos = this.FindPreviousCS(pxOf, nPos, bCase)
 			if nPos = 0
 				exit
 			else
@@ -15534,14 +15565,14 @@ class stzList from stzObject
 	#   _nStart_   the position to count back from
 	#   returns    a number
 	#   see        FindPreviousNth
-	def FindNthPreviousOccurrence(xN, pxItem, nStart)
-		return this.FindNthPreviousOccurrenceCS(xN, pxItem, nStart, 1)
+	def FindNthPreviousOccurrence(xN, pxOf, pxStartingAt)
+		return this.FindNthPreviousOccurrenceCS(xN, pxOf, pxStartingAt, 1)
 	end
-	def PreviousNthOccurrenceCS(xN, pxItem, nStart, pxCaseSensitive)
-		return this.FindNthPreviousOccurrenceCS(xN, pxItem, nStart, pxCaseSensitive)
+	def PreviousNthOccurrenceCS(xN, pxOf, pxStartingAt, pxCaseSensitive)
+		return this.FindNthPreviousOccurrenceCS(xN, pxOf, pxStartingAt, pxCaseSensitive)
 	end
-	def PreviousNthOccurrence(xN, pxItem, nStart)
-		return this.FindNthPreviousOccurrence(xN, pxItem, nStart)
+	def PreviousNthOccurrence(xN, pxOf, pxStartingAt)
+		return this.FindNthPreviousOccurrence(xN, pxOf, pxStartingAt)
 	end
 	#-- Remove a matching opening/closing bound pair (e.g. "{" ... "}").
 	#-- TheseBoundsRemoved returns a fresh list; RemoveTheseBounds mutates.
@@ -15657,8 +15688,8 @@ class stzList from stzObject
 	#   pxPos      the position
 	#   returns    nothing; the list changes
 	#   see        ReplaceAnyItemAt
-	def ReplaceAnyAt(pxPos, pxNewItem)
-		this.ReplaceAt(pxPos, pxNewItem)
+	def ReplaceAnyAt(pxPos, pxWith)
+		this.ReplaceAt(pxPos, pxWith)
 	end
 	# Returns the positions of the items that are stzString objects.
 	#
@@ -15701,7 +15732,7 @@ class stzList from stzObject
 	end
 	# Returns a copy of the list with the item inserted after position n; the list is unchanged.
 	#
-	#   pxPos      the position to insert after; :ItemAtPosition = n is accepted
+	#   pxPosition      the position to insert after; by name, Position: n
 	#   pxItem     the item to insert
 	#   returns    a list
 	#   see        InsertBefore
@@ -15709,13 +15740,13 @@ class stzList from stzObject
 	#              #--> [ "a", "X", "b", "c", "b" ]
 	#              ? @@( o1.Content() )
 	#              #--> [ "a", "b", "c", "b" ]
-	#@ aka  -- InsertAfter(:ItemAtPosition = n, item): NON-mutating -- returns the -- would-be list with item inserted after position n, leaving This as-is -- (use InsertAfterPosition for the mutating form).
-	def InsertAfter(pxPos, pxItem)
-		if IsList(pxPos) and Len(pxPos) = 2 and IsString(pxPos[1])
-			pxPos = pxPos[2]
+	#@ aka  -- InsertAfter(Position: n, Item: item): NON-mutating -- returns the -- would-be list with item inserted after position n, leaving This as-is -- (use InsertAfterPosition for the mutating form).
+	def InsertAfter(pxPosition, pxItem)
+		if IsList(pxPosition) and Len(pxPosition) = 2 and IsString(pxPosition[1])
+			pxPosition = pxPosition[2]
 		end
 		oIaCopy = this.Copy()
-		oIaCopy.InsertAfterPosition(pxPos, pxItem)
+		oIaCopy.InsertAfterPosition(pxPosition, pxItem)
 		return oIaCopy.Content()
 	end
 	# Puts every text item in uppercase, in place, and returns the object so the call can chain.
@@ -15938,14 +15969,14 @@ class stzList from stzObject
 	#   returns    TRUE or FALSE
 	#   see        IsEqualTo
 	#@ aka  -- IsQuietEqualTo: approximate equality. Exact-equal (engine-backed -- IsEqualTo) OR the length-difference ratio is below the tunable -- QuietEqualityRatio (default 0.09; SetQuietEqualityRatio to change). -- No element loop here -- the content compare is the engine's job.
-	def IsQuietEqualTo(pxOtherList)
-		if IsList(pxOtherList) and IsToNamedParamList(pxOtherList)
-			pxOtherList = pxOtherList[2]
+	def IsQuietEqualTo(pxTo)
+		if IsList(pxTo)
+			pxTo = StzUnworded(pxTo, [ "to" ])
 		end
-		if StzIsTrue(this.IsEqualTo(pxOtherList))
+		if StzIsTrue(this.IsEqualTo(pxTo))
 			return 1
 		end
-		nDif = Abs(this.NumberOfItems() - Len(pxOtherList))
+		nDif = Abs(this.NumberOfItems() - Len(pxTo))
 		xN = StzQuotient(nDif, this.NumberOfItems())
 		if xN < QuietEqualityRatio()
 			return 1
@@ -15975,20 +16006,20 @@ class stzList from stzObject
 		def DeepContainsThese(pxItems)
 			return this.DeepContainsManyCS(pxItems, 1)
 		end
-	def DeepContainsBothCS(pxItem1, pxItem2, pxCaseSensitive)
-		if IsList(pxItem2) and IsAndNamedParamList(pxItem2)
-			pxItem2 = pxItem2[2]
+	def DeepContainsBothCS(pxItem1, pxAnd, pxCaseSensitive)
+		if IsList(pxAnd)
+			pxAnd = StzUnworded(pxAnd, [ "and", "and@" ])
 		end
-		return this.DeepContainsManyCS([ pxItem1, pxItem2 ], pxCaseSensitive)
+		return this.DeepContainsManyCS([ pxItem1, pxAnd ], pxCaseSensitive)
 	end
 	# TRUE if both items occur at any depth of a nested list.
 	#
 	#   pxItem1    the first item
-	#   pxItem2    the second item
+	#   pxAnd    the second item
 	#   returns    TRUE or FALSE
 	#   see        DeepContains
-	def DeepContainsBoth(pxItem1, pxItem2)
-		return this.DeepContainsBothCS(pxItem1, pxItem2, 1)
+	def DeepContainsBoth(pxItem1, pxAnd)
+		return this.DeepContainsBothCS(pxItem1, pxAnd, 1)
 	end
 	def DeepContainsOneOfTheseCS(pxItems, pxCaseSensitive)
 		nLen = Len(pxItems)
@@ -16145,11 +16176,11 @@ class stzList from stzObject
 	#   returns    nothing; the list changes
 	#   see        ReplaceLeadingItems
 	#@ aka  -- Replace the run of repeated LEADING items with a given value -- (:with names it). Delegates to ReplaceLeadingItems.
-	def ReplaceRepeatedLeadingItem(pxItem)
-		if IsList(pxItem) and IsWithNamedParamList(pxItem)
-			pxItem = pxItem[2]
+	def ReplaceRepeatedLeadingItem(pxWith)
+		if IsList(pxWith)
+			pxWith = StzUnworded(pxWith, [ "with", "with@" ])
 		end
-		this.ReplaceLeadingItems(pxItem)
+		this.ReplaceLeadingItems(pxWith)
 	end
 	#========================================================#
 	#  WALK family (split-dropped): back-and-forth + N-step  #
@@ -16162,28 +16193,15 @@ class stzList from stzObject
 	#   returns    a list of positions
 	#   see        WalkForthAndBack
 	def WalkBackAndForth
-		return this.WalkBackAndForthXT([:return, :walkedpositions])
+		return this.WalkBackAndForthXT(StzWalked.Positions)
 	end
 	def WalkBackAndForthXT(pxReturn)
-		if IsList(pxReturn) and StzIsTrue(IsOneOfTheseNamedParamsList(pxReturn, [ :return, :andreturn ]))
-			pxReturn = pxReturn[2]
-		end
 		nLen = this.NumberOfItems()
 		viPos = nLen : 1
 		for i = 2 to nLen
 			viPos + i
 		end
-		if pxReturn = :walkeditems
-			return this.ItemsAt(viPos)
-		elseif pxReturn = :walkedpositions
-			return viPos
-		elseif pxReturn = :lastitem or pxReturn = :lastwalkeditem
-			return this.ItemAt(Len(viPos))
-		elseif pxReturn = :lastposition or pxReturn = :lastwalkedposition
-			return viPos[Len(viPos)]
-		else
-			return viPos
-		end
+		return this._Walked(viPos, pxReturn)
 	end
 	# Returns the positions walked n at a time forwards, in the form the second argument asks for.
 	#
@@ -16193,25 +16211,12 @@ class stzList from stzObject
 	#   see        WalkNForward
 	#@ aka  -- N-step (every nth item)
 	def WalkNItemsForwardXT(xN, pxReturn)
-		if IsList(pxReturn) and StzIsTrue(IsOneOfTheseNamedParamsList(pxReturn, [ :return, :andreturn ]))
-			pxReturn = pxReturn[2]
-		end
 		viPos = []
 		nLen = this.NumberOfItems()
 		for i = 1 to nLen step xN
 			viPos + i
 		end
-		if pxReturn = :walkeditems
-			return this.ItemsAt(viPos)
-		elseif pxReturn = :walkedpositions
-			return viPos
-		elseif pxReturn = :lastitem or pxReturn = :lastwalkeditem
-			return this.ItemAt(Len(viPos))
-		elseif pxReturn = :lastposition or pxReturn = :lastwalkedposition
-			return viPos[Len(viPos)]
-		else
-			return viPos
-		end
+		return this._Walked(viPos, pxReturn)
 	end
 	# Returns the positions walked n at a time backwards, in the form the second argument asks for.
 	#
@@ -16220,24 +16225,11 @@ class stzList from stzObject
 	#   returns    a list of positions
 	#   see        WalkNBackward
 	def WalkNItemsBackwardXT(xN, pxReturn)
-		if IsList(pxReturn) and StzIsTrue(IsOneOfTheseNamedParamsList(pxReturn, [ :return, :andreturn ]))
-			pxReturn = pxReturn[2]
-		end
 		viPos = []
 		for i = this.NumberOfItems() to 1 step -xN
 			viPos + i
 		end
-		if pxReturn = :walkeditems
-			return this.ItemsAt(viPos)
-		elseif pxReturn = :walkedpositions
-			return viPos
-		elseif pxReturn = :lastitem or pxReturn = :lastwalkeditem
-			return this.ItemAt(Len(viPos))
-		elseif pxReturn = :lastposition or pxReturn = :lastwalkedposition
-			return viPos[Len(viPos)]
-		else
-			return viPos
-		end
+		return this._Walked(viPos, pxReturn)
 	end
 	def WalkNForwardXT(xN, pxReturn)
 		return this.WalkNItemsForwardXT(xN, pxReturn)
@@ -16248,9 +16240,6 @@ class stzList from stzObject
 	#-- Progressive N-step (gap grows by n each step)
 
 	def WalkNProgressiveItemsForwardXT(xN, pxReturn)
-		if IsList(pxReturn) and StzIsTrue(IsOneOfTheseNamedParamsList(pxReturn, [ :return, :andreturn ]))
-			pxReturn = pxReturn[2]
-		end
 		nLen = this.NumberOfItems()
 		viPos = []
 		if xN < 0
@@ -16269,22 +16258,9 @@ class stzList from stzObject
 				end
 			end
 		end
-		if pxReturn = :walkeditems
-			return this.ItemsAt(viPos)
-		elseif pxReturn = :walkedpositions
-			return viPos
-		elseif pxReturn = :lastitem or pxReturn = :lastwalkeditem
-			return this.ItemAt(Len(viPos))
-		elseif pxReturn = :lastposition or pxReturn = :lastwalkedposition
-			return viPos[Len(viPos)]
-		else
-			return viPos
-		end
+		return this._Walked(viPos, pxReturn)
 	end
 	def WalkNProgressiveItemsBackwardXT(xN, pxReturn)
-		if IsList(pxReturn) and StzIsTrue(IsOneOfTheseNamedParamsList(pxReturn, [ :return, :andreturn ]))
-			pxReturn = pxReturn[2]
-		end
 		nLen = this.NumberOfItems()
 		viPos = []
 		if xN < 0
@@ -16303,17 +16279,7 @@ class stzList from stzObject
 				end
 			end
 		end
-		if pxReturn = :walkeditems
-			return this.ItemsAt(viPos)
-		elseif pxReturn = :walkedpositions
-			return viPos
-		elseif pxReturn = :lastitem or pxReturn = :lastwalkeditem
-			return this.ItemAt(Len(viPos))
-		elseif pxReturn = :lastposition or pxReturn = :lastwalkedposition
-			return viPos[Len(viPos)]
-		else
-			return viPos
-		end
+		return this._Walked(viPos, pxReturn)
 	end
 	# Returns the positions walked forwards with a growing step.
 	#
@@ -16321,7 +16287,7 @@ class stzList from stzObject
 	#   returns    a list of positions
 	#   see        WalkNProgressiveItemsBackward
 	def WalkNProgressiveItemsForward(xN)
-		return this.WalkNProgressiveItemsForwardXT(xN, [:return, :walkedpositions])
+		return this.WalkNProgressiveItemsForwardXT(xN, StzWalked.Positions)
 	end
 	# Returns the positions walked backwards with a growing step.
 	#
@@ -16329,7 +16295,7 @@ class stzList from stzObject
 	#   returns    a list of positions
 	#   see        WalkNProgressiveItemsForward
 	def WalkNProgressiveItemsBackward(xN)
-		return this.WalkNProgressiveItemsBackwardXT(xN, [:return, :walkedpositions])
+		return this.WalkNProgressiveItemsBackwardXT(xN, StzWalked.Positions)
 	end
 	def WalkNMoreForward(xN)
 		return this.WalkNProgressiveItemsForward(xN)
@@ -16355,27 +16321,8 @@ class stzList from stzObject
 			StzRaise("Incorrect param type! Both pnForward and pnBackward must be numbers.")
 		end
 
-		if IsList(pxReturn) and
-		   IsOneOfTheseNamedParamsList(pxReturn, [ :return, :andreturn ])
-
-			pxReturn = pxReturn[2]
-		end
-
-		if not ( IsString(pxReturn) and
-
-			 StzFindFirst(pxReturn, [
-				:walkedpositions, :walkeditems,
-				:lastposition, :lastwalkedposition,
-				:lastitem, :lastwalkeditem,
-				:default
-			]) > 0 )
-
-			StzRaise("Incorrect param! pReturn must be a string. Allowed values are " +
-				 ":WalkedPositions, :WalkedItems, :LastWalkedPosition, :LastWalkedItem, and :Default." )
-		end
-
-		if pxReturn = :default
-			pxReturn = :walkedpositions
+		if not StzIsWalked(pxReturn)
+			StzRaise("Incorrect param! Return must be StzWalked.Positions, StzWalked.Items, StzWalked.LastPosition or StzWalked.LastItem.")
 		end
 
 		# Doing the job
@@ -16407,21 +16354,7 @@ class stzList from stzObject
 
 		end
 
-		if pxReturn = :walkeditems
-			return this.ItemsAt(viPos)
-
-		elseif pxReturn = :walkedpositions
-			return viPos
-
-		elseif pxReturn = :lastitem or pxReturn = :lastwalkeditem
-			return this.ItemAt(Len(viPos))
-
-		elseif pxReturn = :lastposition or pxReturn = :lastwalkedposition
-			return viPos[Len(viPos)]
-
-		else
-			return viPos
-		end
+		return this._Walked(viPos, pxReturn)
 	end
 	# Returns the positions walked n items forwards, then n items backwards.
 	#
@@ -16431,7 +16364,7 @@ class stzList from stzObject
 	#   see          WalkNItemsBackwardNItemsForward
 		#< @FunctionAlternativeForm
 	def WalkNItemsForwardNItemsBackward(pnForward, pnBackward)
-		return this.WalkNItemsForwardNItemsBackwardXT(pnForward, pnBackward, [:return, :walkedpositions])
+		return this.WalkNItemsForwardNItemsBackwardXT(pnForward, pnBackward, StzWalked.Positions)
 	end
 		#< @FunctionAlternativeForm
 
@@ -16444,27 +16377,8 @@ class stzList from stzObject
 			StzRaise("Incorrect param type! Both pnForward and pnBackward must be numbers.")
 		end
 
-		if IsList(pxReturn) and
-		   IsOneOfTheseNamedParamsList(pxReturn, [ :return, :andreturn ])
-
-			pxReturn = pxReturn[2]
-		end
-
-		if not ( IsString(pxReturn) and
-
-			 StzFindFirst(pxReturn, [
-				:walkedpositions, :walkeditems,
-				:lastposition, :lastwalkedposition,
-				:lastitem, :lastwalkeditem,
-				:default
-			]) > 0 )
-
-			StzRaise("Incorrect param! pReturn must be a string. Allowed values are " +
-				 ":WalkedPositions, :WalkedItems, :LastWalkedPosition, :LastWalkedItem, and :Default." )
-		end
-
-		if pxReturn = :default
-			pxReturn = :walkedpositions
+		if not StzIsWalked(pxReturn)
+			StzRaise("Incorrect param! Return must be StzWalked.Positions, StzWalked.Items, StzWalked.LastPosition or StzWalked.LastItem.")
 		end
 
 		# Doing the job
@@ -16496,21 +16410,7 @@ class stzList from stzObject
 
 		end
 
-		if pxReturn = :walkeditems
-			return this.ItemsAt(viPos)
-
-		elseif pxReturn = :walkedpositions
-			return viPos
-
-		elseif pxReturn = :lastitem or pxReturn = :lastwalkeditem
-			return this.ItemAt(Len(viPos))
-
-		elseif pxReturn = :lastposition or pxReturn = :lastwalkedposition
-			return viPos[Len(viPos)]
-
-		else
-			return viPos
-		end
+		return this._Walked(viPos, pxReturn)
 	end
 	# Returns the positions walked n items backwards, then n items forwards.
 	#
@@ -16520,7 +16420,7 @@ class stzList from stzObject
 	#   see          WalkNItemsForwardNItemsBackward
 		#< @FunctionAlternativeForm
 	def WalkNItemsBackwardNItemsForward(pnBackward, pnForward)
-		return this.WalkNItemsBackwardNItemsForwardXT(pnBackward, pnForward, [:return, :walkedpositions])
+		return this.WalkNItemsBackwardNItemsForwardXT(pnBackward, pnForward, StzWalked.Positions)
 	end
 		#< @FunctionAlternativeForm
 
@@ -16533,27 +16433,8 @@ class stzList from stzObject
 			StzRaise("Incorrect param type! Both pnFromStart and pnFromEnd must be numbers.")
 		end
 
-		if IsList(pxReturn) and
-		   IsOneOfTheseNamedParamsList(pxReturn, [ :return, :andreturn ])
-
-			pxReturn = pxReturn[2]
-		end
-
-		if not ( IsString(pxReturn) and
-
-			 StzFindFirst(pxReturn, [
-				:walkedpositions, :walkeditems,
-				:lastposition, :lastwalkedposition,
-				:lastitem, :lastwalkeditem,
-				:default
-			]) > 0 )
-
-			StzRaise("Incorrect param! pReturn must be a string. Allowed values are " +
-				 ":WalkedPositions, :WalkedItems, :LastWalkedPosition, :LastWalkedItem, and :Default." )
-		end
-
-		if pxReturn = :default
-			pxReturn = :walkedpositions
+		if not StzIsWalked(pxReturn)
+			StzRaise("Incorrect param! Return must be StzWalked.Positions, StzWalked.Items, StzWalked.LastPosition or StzWalked.LastItem.")
 		end
 
 		# Doing the job
@@ -16575,21 +16456,7 @@ class stzList from stzObject
 			end
 		end
 
-		if pxReturn = :walkeditems
-			return this.ItemsAt(viPos)
-
-		elseif pxReturn = :walkedpositions
-			return viPos
-
-		elseif pxReturn = :lastitem or pxReturn = :lastwalkeditem
-			return this.ItemAt(Len(viPos))
-
-		elseif pxReturn = :lastposition or pxReturn = :lastwalkedposition
-			return viPos[Len(viPos)]
-
-		else
-			return viPos
-		end
+		return this._Walked(viPos, pxReturn)
 	end
 	# Returns the positions walked from the start and from the end, the given number of items each way.
 	#
@@ -16599,7 +16466,7 @@ class stzList from stzObject
 	#   see          WalkNItemsFromEndNItemsFromStart
 		#< @FunctionAlternativeForm
 	def WalkNItemsFromStartNItemsFromEnd(nFromStart, nFromEnd)
-		return this.WalkNItemsFromStartNItemsFromEndXT(nFromStart, nFromEnd, [:return, :walkedpositions])
+		return this.WalkNItemsFromStartNItemsFromEndXT(nFromStart, nFromEnd, StzWalked.Positions)
 	end
 		#< @FunctionAlternativeForm
 
@@ -16612,27 +16479,8 @@ class stzList from stzObject
 			StzRaise("Incorrect param type! Both pnFromStart and pnFromEnd must be numbers.")
 		end
 
-		if IsList(pxReturn) and
-		   IsOneOfTheseNamedParamsList(pxReturn, [ :return, :andreturn ])
-
-			pxReturn = pxReturn[2]
-		end
-
-		if not ( IsString(pxReturn) and
-
-			 StzFindFirst(pxReturn, [
-				:walkedpositions, :walkeditems,
-				:lastposition, :lastwalkedposition,
-				:lastitem, :lastwalkeditem,
-				:default
-			]) > 0 )
-
-			StzRaise("Incorrect param! pReturn must be a string. Allowed values are " +
-				 ":WalkedPositions, :WalkedItems, :LastWalkedPosition, :LastWalkedItem, and :Default." )
-		end
-
-		if pxReturn = :default
-			pxReturn = :walkedpositions
+		if not StzIsWalked(pxReturn)
+			StzRaise("Incorrect param! Return must be StzWalked.Positions, StzWalked.Items, StzWalked.LastPosition or StzWalked.LastItem.")
 		end
 
 		# Doing the job
@@ -16656,21 +16504,7 @@ class stzList from stzObject
 			end
 		end
 
-		if pxReturn = :walkeditems
-			return this.ItemsAt(viPos)
-
-		elseif pxReturn = :walkedpositions
-			return viPos
-
-		elseif pxReturn = :lastitem or pxReturn = :lastwalkeditem
-			return this.ItemAt(Len(viPos))
-
-		elseif pxReturn = :lastposition or pxReturn = :lastwalkedposition
-			return viPos[Len(viPos)]
-
-		else
-			return viPos
-		end
+		return this._Walked(viPos, pxReturn)
 	end
 	# Returns the positions walked from the end and from the start, the given number of items each way.
 	#
@@ -16680,7 +16514,7 @@ class stzList from stzObject
 	#   see           WalkNItemsFromStartNItemsFromEnd
 		#< @FunctionAlternativeForm
 	def WalkNItemsFromEndNItemsFromStart(pnFromEnd, pnFromStart)
-		return this.WalkNItemsFromEndNItemsFromStartXT(pnFromEnd, pnFromStart, [:return, :walkedpositions])
+		return this.WalkNItemsFromEndNItemsFromStartXT(pnFromEnd, pnFromStart, StzWalked.Positions)
 	end
 		#< @FunctionAlternativeForm
 
