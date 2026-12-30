@@ -5662,7 +5662,9 @@ func StzPlainNumber(pxN)
 	if not (Abs(fPn) < 1000000000000000.0f)
 		return pxN
 	end
-	if Near(fPn % 1.0f, 0.0f, 0.0f)
+	# plain comparisons, not the built-in Near: a program may define a Near of its own
+	fRest = fPn % 1.0f
+	if fRest >= 0.0f and fRest <= 0.0f
 		return Integer(pxN)
 	end
 	# a decimal holds 18 digits, so a larger number keeps fewer of them after the point
@@ -5694,12 +5696,14 @@ func StzExactOf(pxN)
 	if not (Abs(fEx) < 9000000000000000000.0f)
 		return pxN
 	end
-	if Near(fEx % 1.0f, 0.0f, 0.0f)
+	fRest = fEx % 1.0f
+	if fRest >= 0.0f and fRest <= 0.0f
 		return Integer(pxN)
 	end
 	try
 		nEx = Decimal(String(pxN))
-		if Near(Float(nEx), fEx, 0.0f)
+		fBack = Float(nEx)
+		if fBack >= fEx and fBack <= fEx
 			return nEx
 		end
 	catch

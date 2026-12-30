@@ -1,0 +1,24 @@
+# A PROGRAM MAY DEFINE A FUNCTION NAMED Near. Run from inside test/number on haro.exe:
+#   STZ_ENGINE_DIR=<engine> haro caller_defines_near_narrated.haro
+#
+# Near is a built-in, and a program that defines its own replaces it everywhere, inside the library too. Until 2026-12-30 the
+# library called it in five places, so such a program stopped inside the library. The stzlib-rust desk found it.
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+func Near(tWhat, xGot, xWant, xTol)
+	return "mine"
+end
+
+Scenario("the program's own Near answers the program, and the library does without it")
+	Then("the program calls its own", Near("a", 1, 2, 3), "mine")
+	Then("a whole float is read as a count", StzPlainNumber(3.0f), 3)
+	Then("a float that is not whole is read as a decimal", StzPlainNumber(2.5f), 2.5)
+	Then("a float is given as the exact number", @@([ StzExactOf(3.0f), StzExactOf(13.5f) ]), @@([ 3, 13.5 ]))
+	oNum = new stzNumber(0.1f)
+	Then("a number is written", oNum.Content(), "0.10")
+	Then("two lists of numbers are compared", ListsDeepEqual([ 1.5f, 2 ], [ 1.5, 2 ]), true)
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)

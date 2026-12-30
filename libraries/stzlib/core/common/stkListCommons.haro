@@ -30,7 +30,9 @@ func ListsDeepEqual(pxA, pxB)
 		try
 			return pxA = pxB
 		catch
-			return Near(Float(pxA), Float(pxB), 0.0f)
+			# not the built-in Near: a program may define a Near of its own
+			fGap = Float(pxA) - Float(pxB)
+			return fGap >= 0.0f and fGap <= 0.0f
 		end
 	end
 	# a number and a text are equal when they read the same

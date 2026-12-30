@@ -2053,7 +2053,9 @@ func _StzNumberContentWithoutLoss(pnNumber)
 		         "zero by zero -- the place to fix it is there, not here.")
 	end
 	tPlain = StzRoundText(pnNumber)
-	if Near(Float(StzValueOf(tPlain)), Float(pnNumber), 0.0f)
+	fPlain = Float(StzValueOf(tPlain))
+	fGiven = Float(pnNumber)
+	if fPlain >= fGiven and fPlain <= fGiven
 		return tPlain                 # nothing lost -- leave it alone
 	end
 	# through its text: a decimal of 17 digits can turn into the float beside the one its digits say
