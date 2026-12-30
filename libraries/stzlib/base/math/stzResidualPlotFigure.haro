@@ -240,7 +240,7 @@ func StzResidualPlotFigureFromXT(poFont, pxSpec)
 				elseif xR < nFlo - 1.5f * nS or xR > nFhi + 1.5f * nS
 					nB = 2
 				end
-			elseif xR < 0.0f or xR > 0.0f
+			elseif not (xR >= 0.0f and xR <= 0.0f)
 				# a zero spread: the fences sit on the hinge and any residual is past them
 				nB = 3
 			end

@@ -1,0 +1,1388 @@
+#=====================================================================#
+#  STZFUNCTIONFIGURE -- M1a: y = f(x) is a FIGURE, declared,           #
+#  computed, then solved                                               #
+#=====================================================================#
+/*
+	THE FIRST VISUAL DOOR of the mathematics plane (base/math/CHARTER.md,
+	law 4). A function plot is not a drawing command here: it is a
+	DECLARATION -- an expression, a range, what to mark -- that the engine
+	COMPUTES into samples, zeros and extrema, and that the diagram solver
+	then SOLVES: every label finds a place off the curve, off the axes and
+	off its neighbours, and the picture is judged by the one gate like
+	every other mathematical diagram.
+
+	WHY "COMPUTED" STANDS BETWEEN "DECLARED" AND "SOLVED": the solver
+	holds 256 tape variables (engine/src/autodiff.zig:38), and a curve of
+	four hundred samples is not four hundred unknowns. The curve is DATA,
+	the way the dots, timeline and choropleth domains mint no unknowns;
+	only what has a choice -- where a name stands -- is a variable.
+
+	WHAT A FUNCTION FIGURE IS HERE:
+
+	    DOMAIN     Frame, the paper's window onto the plane; Axis, the two
+	               axes; Tick, a named position on an axis; Curve, one
+	               unbroken piece of the graph; Mark, a point of interest
+	               on the curve -- Zero, Extremum, or Given by the author;
+	               Note, the name of a mark (a constructor over Mark, so
+	               a rule binds the two); Tangent, the line at a point;
+	               Pole, a place the function is not finite.
+
+	    SUBSTANCE  built from a declaration:
+	                 [ :f = "sin(x) / x", :on = [ -12, 12 ] ]          explicit
+	                 [ :x = "cos(t)", :y = "sin(2*t)", :t = [ 0, 6.3 ] ] parametric
+	                 [ :r = "1 + cos(t)", :t = [ 0, 6.3 ] ]              polar
+	               with :samples (400), :mark ([ :zeros, :extrema ] or
+	               numbers), :label, :tangent (an x), :y (a fixed
+	               [ymin, ymax] window, explicit form only) and :font.
+	               Every sample is a datum in pixels; a mark carries its
+	               place in the author's units AND the two neighbouring
+	               samples that bracket it, so a rule can check the claim
+	               without trusting the search that made it.
+
+	    STYLE      the frame as a faint rect; an axis as a line with an
+	               arrow; a tick as a cross-mark with its number; a piece
+	               of the curve as ONE polyline (a spline of its samples
+	               with no interpolation, so <g id="c1"> is the curve to
+	               a consumer); a mark as a dot -- hollow for a zero,
+	               filled for an extremum, in the info colour for a point
+	               the author named; a note SOLVED near its mark and off
+	               the curve's local chords, the axes, the tick numbers
+	               and the other notes; a tangent as a line; a pole as a
+	               faint vertical in the colour of a fault.
+
+	WHAT THE DOMAIN OWES THE GATE -- claims a drawing cannot show false:
+
+	    zero_brackets_a_sign_change   a mark named a zero stands between
+	                                  two samples of opposite sign
+	    extremum_brackets_a_turn      a mark named an extremum stands
+	                                  between two samples of opposite slope
+	    note_reads_near_its_mark      a note is within reach of its mark
+	                                  (picture: solved, not placed)
+
+	WHAT IS SAID PLAINLY: the function is evaluated by the engine's tape
+	(stzMathFunction), never by Ring; a root is refined by bisection on
+	that tape between two samples; a function that is not finite somewhere
+	on its range is not refused -- the curve breaks there and a Pole says
+	so; a y-window given by the author breaks the curve where it leaves
+	the window, and the piece says it was Clipped. No arc primitive exists
+	on the canvas, so a curve is its samples joined; four hundred of them
+	over a range is a line the eye cannot break.
+*/
+
+StzRegisterMathRuleSet("function", StzFunctionRuleSet())
+
+#---------------------------------------------------------------------#
+#  THE DOMAIN                                                          #
+#---------------------------------------------------------------------#
+
+func StzFunctionDomain
+	return StzFunctionDomainXT([])
+end
+# WITH THE PIECE SIZES: a spline shape takes its point count as a number,
+# never as a datum, so a piece of n samples is drawn by a rule written
+# for n -- and the rule finds its pieces through a predicate the domain
+# declares for each size that occurs. The domain is otherwise the same.
+func StzFunctionDomainXT(pviSizes)
+	oO = new stzMathDomain("function")
+	oO.AddType("Frame")
+	oO.AddType("Axis")
+	oO.AddType("Tick")
+	oO.AddType("Curve")
+	oO.AddType("Mark")
+	oO.AddType("Note")
+	oO.AddType("Tangent")
+	oO.AddType("Pole")
+	oO.AddConstructor("Note", [ "Mark" ])
+	oO.AddPredicate("Zero", [ "Mark" ])
+	oO.AddPredicate("Extremum", [ "Mark" ])
+	oO.AddPredicate("Given", [ "Mark" ])
+	oO.AddPredicate("OnY", [ "Tick" ])
+	oO.AddPredicate("Clipped", [ "Curve" ])
+	nN = Len(pviSizes)
+	for i = 1 to nN
+		oO.AddPredicate("Pts" + String(pviSizes[i]), [ "Curve" ])
+	end
+	return oO
+end
+# THE HOUSE TYPE SIZE, and every paired dimension with it (the timeline's
+# lesson: a builder that spaces at one size while the style draws at
+# another overlaps every name by the difference)
+func StzFunctionFigureWidth
+	return 900
+end
+func StzFunctionFigureHeight
+	return 600
+end
+func StzFunctionFigureLeft
+	return 78
+end
+func StzFunctionFigureRight
+	return 44
+end
+func StzFunctionFigureTop
+	return 48
+end
+func StzFunctionFigureBottom
+	return 56
+end
+func StzFunctionFigureTypeSize
+	return 15
+end
+func StzFunctionFigureTitleSize
+	return 20
+end
+func StzFunctionFigureDefaultSamples
+	return 400
+end
+# how far a note's centre may stand from its mark, past half its own width
+func StzFunctionFigureLeash
+	return 40
+end
+#---------------------------------------------------------------------#
+#  THE SUBSTANCE, FROM A DECLARATION                                   #
+#---------------------------------------------------------------------#
+
+func StzFunctionFigureFrom(pxSpec)
+	return StzFunctionFigureFromXT("", pxSpec)
+end
+# the whole picture in one call: substance, a style written for the
+# piece sizes that occurred, the diagram with its font
+func StzFunctionFigureBuildXT(poFont, pxSpec)
+	oS = StzFunctionFigureFromXT(poFont, pxSpec)
+	oO = new stzMathDiagram(oS.DomainQ(), oS, StzFunctionStyleXT(StzFunctionPieceSizesOf(oS)))
+	if IsObject(poFont)  oO.SetFont(poFont, StzFunctionFigureTypeSize())  end
+	oO.SetVariation("function")
+	return oO
+end
+func StzFunctionFigure(poFont, pxSpec)
+	return StzFunctionFigureBuildXT(poFont, pxSpec)
+end
+# the sizes of the pieces a substance holds, distinct, ascending
+func StzFunctionPieceSizesOf(poSubstance)
+	vA = []
+	xAc = poSubstance.ObjectsOfType("Curve")
+	nN = Len(xAc)
+	for i = 1 to nN
+		xK = poSubstance.DataOf(xAc[i], "n")
+		if not _FfIn(vA, xK)  vA + xK  end
+	end
+	return Sort(vA)
+end
+func StzFunctionFigureFromXT(poFont, pxSpec)
+	xD = _FfDeclaration(pxSpec)
+
+	# THE COMPUTED HALF: the samples, from the engine's tape
+	oF = ""  oG = ""
+	vT = []  vX = []  vY = []
+	nN = xD[:samples]
+	nA = xD[:range][1]
+	nB = xD[:range][2]
+	if xD[:form] = "explicit"
+		oF = _FfCompile(xD[:f], "x")
+		for i = 0 to nN - 1
+			xX = nA + (nB - nA) * Float(i) / Float(nN - 1)
+			vT + xX
+			vX + xX
+			vY + Float(oF.ValueAt([ xX ]))
+		end
+	elseif xD[:form] = "parametric"
+		oF = _FfCompile(xD[:x], "t")
+		oG = _FfCompile(xD[:y], "t")
+		for i = 0 to nN - 1
+			xT = nA + (nB - nA) * Float(i) / Float(nN - 1)
+			vT + xT
+			vX + Float(oF.ValueAt([ xT ]))
+			vY + Float(oG.ValueAt([ xT ]))
+		end
+	else
+		oF = _FfCompile(xD[:r], "t")
+		for i = 0 to nN - 1
+			xT = nA + (nB - nA) * Float(i) / Float(nN - 1)
+			xR = Float(oF.ValueAt([ xT ]))
+			vT + xT
+			vX + (xR * Cos(xT))
+			vY + (xR * Sin(xT))
+		end
+	end
+
+	# THE WINDOW: the author's, or the finite samples' with air around them
+	# THE NUMBERS ARE FLOATS: the declaration gives the range, the window and the marks as floats, the samples are
+	# floats, and every constant of the layout is written as one, in the order the old arithmetic used
+	nXmin = 0.0f  nXmax = 0.0f  nYmin = 0.0f  nYmax = 0.0f
+	bAny = false
+	for i = 1 to nN
+		if not (_FfFinite(vX[i]) and _FfFinite(vY[i]))  loop  end
+		if not bAny
+			nXmin = vX[i]  nXmax = vX[i]
+			nYmin = vY[i]  nYmax = vY[i]
+			bAny = true
+		end
+		if vX[i] < nXmin  nXmin = vX[i]  end
+		if vX[i] > nXmax  nXmax = vX[i]  end
+		if vY[i] < nYmin  nYmin = vY[i]  end
+		if vY[i] > nYmax  nYmax = vY[i]  end
+	end
+	if not bAny
+		StzRaise("StzFunctionFigure: '" + xD[:text] + "' is finite nowhere on " +
+			"[" + _FfNum(nA, 6) + ", " + _FfNum(nB, 6) + "] -- there is no curve to draw.")
+	end
+	if xD[:form] = "explicit"
+		nXmin = nA  nXmax = nB
+	end
+	bWindow = (Len(xD[:window]) = 2)
+	if bWindow
+		nYmin = xD[:window][1]
+		nYmax = xD[:window][2]
+	else
+		if nYmax - nYmin < 0.000000001f
+			nYmin = nYmin - 1.0f
+			nYmax = nYmax + 1.0f
+		end
+		# at least 52 px of air above and below the samples -- a note under
+		# a minimum needs 37 -- and never less than eight per cent
+		nPh0 = StzFunctionFigureHeight() - StzFunctionFigureTop() - StzFunctionFigureBottom() - 40
+		nPad = (nYmax - nYmin) * 0.08f
+		nAir = (nYmax - nYmin) * 52.0f / Float(nPh0 - 104)
+		if nAir > nPad  nPad = nAir  end
+		nYmin = nYmin - nPad
+		nYmax = nYmax + nPad
+		if xD[:form] != "explicit"
+			if nXmax - nXmin < 0.000000001f
+				nXmin = nXmin - 1.0f
+				nXmax = nXmax + 1.0f
+			end
+			nPad = (nXmax - nXmin) * 0.08f
+			nXmin = nXmin - nPad
+			nXmax = nXmax + nPad
+		end
+	end
+
+	# PIXELS: the window onto the paper. y grows upward in mathematics
+	# and downward on a canvas, so the map flips it.
+	nL = Float(StzFunctionFigureLeft())
+	nT = Float(StzFunctionFigureTop())
+	vTb = _FfTitleBox(poFont, xD[:label], StzFunctionFigureTitleSize())
+	vTb = [ Float(vTb[1]), Float(vTb[2]) ]
+	if vTb[1] + vTb[2] + 18.0f > nT  nT = vTb[1] + vTb[2] + 18.0f  end
+	nPw = Float(StzFunctionFigureWidth()) - nL - Float(StzFunctionFigureRight())
+	nPh = Float(StzFunctionFigureHeight()) - nT - Float(StzFunctionFigureBottom())
+	nKx = nPw / (nXmax - nXmin)
+	nKy = nPh / (nYmax - nYmin)
+
+	# THE PIECES: the curve breaks where a sample is not finite or leaves
+	# the author's window; a break of the first kind is a pole
+	vPieces = []      # [ [ i0, i1 ], ... ] sample index ranges
+	vPoles = []      # sample indices that are not finite
+	bClipped = false
+	xI0 = 0
+	for i = 1 to nN
+		bIn = _FfFinite(vX[i]) and _FfFinite(vY[i])
+		if bIn and not (_FfFinite(vX[i]) and _FfFinite(vY[i]))  bIn = false  end
+		if bIn and bWindow and (vY[i] < nYmin or vY[i] > nYmax)
+			bIn = false
+			bClipped = true
+		elseif not bIn
+			vPoles + i
+		end
+		if bIn
+			if xI0 = 0  xI0 = i  end
+		else
+			if xI0 > 0  vPieces + [ xI0, i - 1 ]  end
+			xI0 = 0
+		end
+	end
+	if xI0 > 0  vPieces + [ xI0, nN ]  end
+	# a piece of one sample is a point, not a curve; it is dropped and the
+	# frame counts it
+	vKeep = []
+	nDropped = 0
+	for i = 1 to Len(vPieces)
+		if vPieces[i][2] - vPieces[i][1] >= 1
+			vKeep + vPieces[i]
+		else
+			nDropped++
+		end
+	end
+	vPieces = vKeep
+	if Len(vPieces) = 0
+		StzRaise("StzFunctionFigure: '" + xD[:text] + "' leaves no two consecutive " +
+			"samples to join on its range -- nothing to draw.")
+	end
+	# RUNS: a spline holds at most 64 controls (stzMathDiagram._MintShape),
+	# so a piece longer than that is drawn as consecutive runs that share
+	# an endpoint -- one polyline to the eye, several elements to a consumer
+	vRuns = []        # [ [ i0, i1, piece ] ]
+	for i = 1 to Len(vPieces)
+		xS = vPieces[i][1]
+		while xS < vPieces[i][2]
+			xE = xS + 63
+			if xE > vPieces[i][2]  xE = vPieces[i][2]  end
+			vRuns + [ xS, xE, i ]
+			xS = xE
+		end
+	end
+	vSizes = []
+	for i = 1 to Len(vRuns)
+		xK = vRuns[i][2] - vRuns[i][1] + 1
+		if not _FfIn(vSizes, xK)  vSizes + xK  end
+	end
+
+	# THE MARKS: zeros and extrema found between samples and refined on
+	# the tape; points the author named; the tangent's foot
+	vMarks = []       # [ [ kind, x, y, i, yl, yr ] ]
+	if xD[:form] = "explicit"
+		if xD[:zeros]
+			for i = 1 to nN - 1
+				if not (_FfFinite(vY[i]) and _FfFinite(vY[i + 1]))  loop  end
+				if _FfIsZero(vY[i])
+					vMarks + [ "zero", vX[i], 0.0f, i, _FfNeighbour(vY, i, -1), _FfNeighbour(vY, i, 1) ]
+				elseif (vY[i] < 0.0f) != (vY[i + 1] < 0.0f)
+					xX = _FfBisect(oF, vX[i], vX[i + 1], vY[i], vY[i + 1], false)
+					xY = Float(oF.ValueAt([ xX ]))
+					# tan crosses from +197 to -57 at pi/2 and the search lands ON
+					# the pole: a zero is where the value is small, not merely
+					# where the sign turns
+					if _FfFinite(xY) and Abs(xY) <= 0.000001f * (1.0f + _FfMin2(Abs(vY[i]), Abs(vY[i + 1])))
+						vMarks + [ "zero", xX, xY, i, vY[i], vY[i + 1] ]
+					end
+				end
+			end
+		end
+		if xD[:extrema]
+			vD = []
+			for i = 1 to nN
+				if _FfFinite(vY[i])
+					vD + Float(oF.GradientAt([ vX[i] ])[1])
+				else
+					vD + 0.0f
+				end
+			end
+			for i = 1 to nN - 1
+				if not (_FfFinite(vY[i]) and _FfFinite(vY[i + 1]))  loop  end
+				if (vD[i] < 0.0f) != (vD[i + 1] < 0.0f) and not _FfIsZero(vD[i])
+					xX = _FfBisect(oF, vX[i], vX[i + 1], vD[i], vD[i + 1], true)
+					xY = Float(oF.ValueAt([ xX ]))
+					xG = Float(oF.GradientAt([ xX ])[1])
+					xK = "min"
+					if vD[i] > 0.0f  xK = "max"  end
+					if _FfFinite(xY) and _FfFinite(xG) and
+					   Abs(xG) <= 0.000001f * (1.0f + _FfMin2(Abs(vD[i]), Abs(vD[i + 1])))
+						vMarks + [ xK, xX, xY, i, vD[i], vD[i + 1] ]
+					end
+				end
+			end
+		end
+		xAg = xD[:given]
+		for i = 1 to Len(xAg)
+			xX = xAg[i]
+			if xX < nA or xX > nB
+				StzRaise("StzFunctionFigure: the point x = " + _FfNum(xX, 6) + " to mark is " +
+					"not on the range [" + _FfNum(nA, 6) + ", " + _FfNum(nB, 6) + "].")
+			end
+			xY = Float(oF.ValueAt([ xX ]))
+			if not _FfFinite(xY)
+				StzRaise("StzFunctionFigure: '" + xD[:text] + "' is not finite at x = " +
+					_FfNum(xX, 6) + ", so there is no point there to mark.")
+			end
+			if bWindow and (xY < nYmin or xY > nYmax)
+				StzRaise("StzFunctionFigure: the point (" + _FfNum(xX, 4) + ", " + _FfNum(xY, 4) +
+					") to mark lies outside the window [" + _FfNum(nYmin, 4) + ", " + _FfNum(nYmax, 4) + "].")
+			end
+			vMarks + [ "given", xX, xY, _FfIndexNear(vX, xX), 0.0f, 0.0f ]
+		end
+	else
+		xAg = xD[:given]
+		for i = 1 to Len(xAg)
+			xT = xAg[i]
+			if xT < nA or xT > nB
+				StzRaise("StzFunctionFigure: the parameter t = " + _FfNum(xT, 6) + " to mark is " +
+					"not on the range [" + _FfNum(nA, 6) + ", " + _FfNum(nB, 6) + "].")
+			end
+			if xD[:form] = "parametric"
+				xX = Float(oF.ValueAt([ xT ]))
+				xY = Float(oG.ValueAt([ xT ]))
+			else
+				xR = Float(oF.ValueAt([ xT ]))
+				xX = xR * Cos(xT)
+				xY = xR * Sin(xT)
+			end
+			vMarks + [ "given", xX, xY, _FfIndexNear(vT, xT), 0.0f, 0.0f ]
+		end
+	end
+	# THE CAP: a family of sines over a long range has more zeros than a
+	# picture has room for names; the first ones in x stay and the frame
+	# says how many were left out
+	# a computed mark outside the window has no place on the paper
+	vKeep = []
+	for i = 1 to Len(vMarks)
+		xM = vMarks[i]
+		if xM[2] < nXmin or xM[2] > nXmax or xM[3] < nYmin or xM[3] > nYmax  loop  end
+		vKeep + xM
+	end
+	vMarks = vKeep
+	nMax = xD[:maxmarks]
+	nLeft = 0
+	vMarks = _FfSortMarks(vMarks, (nA + nB) / 2.0f)
+	if Len(vMarks) > nMax  nLeft = Len(vMarks) - nMax  end
+
+	# THE DOMAIN, with the sizes that occurred, and the substance
+	oDom = StzFunctionDomainXT(vSizes)
+	oS = new stzMathSubstance(oDom)
+
+	# the frame: the window in both units, what was computed, the title
+	nX0 = nL
+	nY0 = nT
+	nX1 = nL + nPw
+	nY1 = nT + nPh
+	oS.Declare("Frame", "fr")
+	oS.Label("fr", xD[:label])
+	oS.SetData("fr", "x0", nX0)  oS.SetData("fr", "y0", nY0)
+	oS.SetData("fr", "x1", nX1)  oS.SetData("fr", "y1", nY1)
+	oS.SetData("fr", "xmin", nXmin)  oS.SetData("fr", "xmax", nXmax)
+	oS.SetData("fr", "ymin", nYmin)  oS.SetData("fr", "ymax", nYmax)
+	oS.SetData("fr", "samples", nN)
+	oS.SetData("fr", "pieces", Len(vPieces))
+	oS.SetData("fr", "runs", Len(vRuns))
+	oS.SetData("fr", "marks", Len(vMarks))
+	oS.SetData("fr", "marksleft", nLeft)
+	oS.SetData("fr", "poles", Len(vPoles))
+	oS.SetData("fr", "dropped", nDropped)
+	oS.SetData("fr", "clipped", bClipped)
+	oS.SetData("fr", "tx", nX0 + Float(_FfTextWidth(poFont, xD[:label], StzFunctionFigureTitleSize())) / 2.0f)
+	oS.SetData("fr", "ty", vTb[1] + 6.0f)
+
+	# the axes: through the origin when the window holds it, on the
+	# window's edge when it does not
+	nAxY = nY1
+	if nYmin < 0.0f and nYmax > 0.0f  nAxY = nY0 + (nYmax - 0.0f) * nKy  end
+	nAxX = nX0
+	if nXmin < 0.0f and nXmax > 0.0f  nAxX = nX0 + (0.0f - nXmin) * nKx  end
+	oS.Declare("Axis", "ax")
+	oS.Label("ax", xD[:xname])
+	oS.SetData("ax", "x0", nX0)  oS.SetData("ax", "y0", nAxY)
+	oS.SetData("ax", "x1", nX1 + 14.0f)  oS.SetData("ax", "y1", nAxY)
+	oS.SetData("ax", "lx", nX1 + 22.0f + Float(_FfTextWidth(poFont, xD[:xname], StzFunctionFigureTypeSize() + 2)) / 2.0f)
+	oS.SetData("ax", "ly", nAxY)
+	oS.Declare("Axis", "ay")
+	oS.Label("ay", xD[:yname])
+	oS.SetData("ay", "x0", nAxX)  oS.SetData("ay", "y0", nY1)
+	# THE Y AXIS ENDS AT THE FRAME'S TOP and its name stands just inside:
+	# above the frame is the title's band, and a stacked title met the
+	# arrow and the name there
+	oS.SetData("ay", "x1", nAxX)  oS.SetData("ay", "y1", nY0 - 2.0f)
+	oS.SetData("ay", "lx", nAxX + 12.0f + Float(_FfTextWidth(poFont, xD[:yname], StzFunctionFigureTypeSize() + 2)) / 2.0f)
+	oS.SetData("ay", "ly", nY0 + 17.0f)
+
+	# the ticks: a nice step giving six to eight, on every multiple in the window
+	nStep = Float(_FfNiceStep(nXmax - nXmin, 7))
+	nK = 0
+	for j = Ceil(nXmin / nStep) to Floor(nXmax / nStep)
+		xV = Float(j) * nStep
+		nK++
+		oS.Declare("Tick", "tx" + String(nK))
+		oS.Label("tx" + String(nK), _FfNum(xV, 6))
+		oS.SetData("tx" + String(nK), "v", xV)
+		oS.SetData("tx" + String(nK), "x", nX0 + (xV - nXmin) * nKx)
+		oS.SetData("tx" + String(nK), "y", nY1 + 3.0f)
+		oS.SetData("tx" + String(nK), "dx", 0)  oS.SetData("tx" + String(nK), "dy", 3)
+		oS.SetData("tx" + String(nK), "lx", nX0 + (xV - nXmin) * nKx)
+		oS.SetData("tx" + String(nK), "ly", nY1 + 19.0f)
+	end
+	nStep = Float(_FfNiceStep(nYmax - nYmin, 6))
+	nK = 0
+	for j = Ceil(nYmin / nStep) to Floor(nYmax / nStep)
+		xV = Float(j) * nStep
+		nK++
+		xC = _FfNum(xV, 6)
+		oS.Declare("Tick", "ty" + String(nK))
+		oS.Assert("OnY", [ "ty" + String(nK) ])
+		oS.Label("ty" + String(nK), xC)
+		oS.SetData("ty" + String(nK), "v", xV)
+		oS.SetData("ty" + String(nK), "x", nX0 - 3.0f)
+		oS.SetData("ty" + String(nK), "y", nY0 + (nYmax - xV) * nKy)
+		oS.SetData("ty" + String(nK), "dx", 3)  oS.SetData("ty" + String(nK), "dy", 0)
+		oS.SetData("ty" + String(nK), "lx", nX0 - 13.0f - Float(_FfTextWidth(poFont, xC, StzFunctionFigureTypeSize())) / 2.0f)
+		oS.SetData("ty" + String(nK), "ly", nY0 + (nYmax - xV) * nKy)
+	end
+
+	# the pieces: every sample a datum in pixels, the count a datum too --
+	# unless a motion draws the curve, in which case no run is minted
+	oS.SetData("fr", "live", (xD[:curve] = "live"))
+	if xD[:curve] = "live"
+		vRuns = []
+		oS.SetData("fr", "runs", 0)
+	end
+	for p = 1 to Len(vRuns)
+		tC = "c" + String(p)
+		xI0 = vRuns[p][1]
+		xI1 = vRuns[p][2]
+		xQ = vRuns[p][3]
+		oS.Declare("Curve", tC)
+		oS.Label(tC, "")
+		oS.SetData(tC, "n", xI1 - xI0 + 1)
+		oS.SetData(tC, "piece", xQ)
+		oS.SetData(tC, "from", xI0)
+		oS.SetData(tC, "to", xI1)
+		oS.Assert("Pts" + String(xI1 - xI0 + 1), [ tC ])
+		if bClipped and (vPieces[xQ][1] > 1 or vPieces[xQ][2] < nN)  oS.Assert("Clipped", [ tC ])  end
+		xV = 0
+		for i = xI0 to xI1
+			xV++
+			oS.SetData(tC, "x" + String(xV), nX0 + (vX[i] - nXmin) * nKx)
+			oS.SetData(tC, "y" + String(xV), nY0 + (nYmax - vY[i]) * nKy)
+		end
+	end
+
+	# the poles: one vertical per run of samples that are not finite
+	nP = 0
+	nPrev = -9
+	for i = 1 to Len(vPoles)
+		xK = vPoles[i]
+		if xK = nPrev + 1
+			nPrev = xK
+			loop
+		end
+		nPrev = xK
+		if bWindow and _FfFinite(vY[xK])  loop  end
+		nP++
+		xX = vT[xK]
+		if xD[:form] != "explicit"  loop  end
+		oS.Declare("Pole", "p" + String(nP))
+		oS.Label("p" + String(nP), "")
+		oS.SetData("p" + String(nP), "at", xX)
+		oS.SetData("p" + String(nP), "x", nX0 + (xX - nXmin) * nKx)
+		oS.SetData("p" + String(nP), "y0", nY0)
+		oS.SetData("p" + String(nP), "y1", nY1)
+	end
+
+	# the tangent: the line through (x0, f(x0)) with the tape's own slope
+	if xD[:form] = "explicit" and IsNumber(xD[:tangent])
+		xX = xD[:tangent]
+		if xX < nA or xX > nB
+			StzRaise("StzFunctionFigure: the tangent's foot x = " + _FfNum(xX, 6) + " is not on " +
+				"the range [" + _FfNum(nA, 6) + ", " + _FfNum(nB, 6) + "].")
+		end
+		xY = Float(oF.ValueAt([ xX ]))
+		xM = Float(oF.GradientAt([ xX ])[1])
+		if not (_FfFinite(xY) and _FfFinite(xM))
+			StzRaise("StzFunctionFigure: '" + xD[:text] + "' has no tangent at x = " +
+				_FfNum(xX, 6) + " -- the function or its slope is not finite there.")
+		end
+		if bWindow and (xY < nYmin or xY > nYmax)
+			StzRaise("StzFunctionFigure: the tangent's foot (" + _FfNum(xX, 4) + ", " + _FfNum(xY, 4) +
+				") lies outside the window.")
+		end
+		# a sixth of the range each way, then CLIPPED to the window: a
+		# tangent that runs off the paper is a picture the gate refuses
+		nH = (nB - nA) / 6.0f
+		vSeg = _FfClipToBox(xX - nH, xY - xM * nH, xX + nH, xY + xM * nH,
+			nXmin, nYmin, nXmax, nYmax)
+		oS.Declare("Tangent", "tg")
+		oS.Label("tg", "")
+		oS.SetData("tg", "at", xX)
+		oS.SetData("tg", "slope", xM)
+		oS.SetData("tg", "x1", nX0 + (vSeg[1] - nXmin) * nKx)
+		oS.SetData("tg", "y1", nY0 + (nYmax - vSeg[2]) * nKy)
+		oS.SetData("tg", "x2", nX0 + (vSeg[3] - nXmin) * nKx)
+		oS.SetData("tg", "y2", nY0 + (nYmax - vSeg[4]) * nKy)
+		vMarks + [ "given", xX, xY, _FfIndexNear(vX, xX), 0.0f, 0.0f ]
+	end
+
+	# THE COARSE CHORDS of the curve: one per five samples, in pixels,
+	# from which each mark takes the twelve nearest -- a note is kept off
+	# the curve where the curve actually is, within the reach its leash
+	# allows, and a constraint against every one of four hundred segments
+	# would be four hundred terms per name
+	vChords = []      # [ x1, y1, x2, y2, midx, midy ]
+	for p = 1 to Len(vPieces)
+		xI0 = vPieces[p][1]
+		xI1 = vPieces[p][2]
+		xS = xI0
+		while xS < xI1
+			xE = xS + 5
+			if xE > xI1  xE = xI1  end
+			xX1 = nX0 + (vX[xS] - nXmin) * nKx
+			xY1 = nY0 + (nYmax - vY[xS]) * nKy
+			xX2 = nX0 + (vX[xE] - nXmin) * nKx
+			xY2 = nY0 + (nYmax - vY[xE]) * nKy
+			vChords + [ xX1, xY1, xX2, xY2, (xX1 + xX2) / 2.0f, (xY1 + xY2) / 2.0f ]
+			xS = xE
+		end
+	end
+
+	# the marks and their notes: a mark carries its place in both units,
+	# the two samples that bracket it, and its twelve nearest chords
+	for xK = 1 to Len(vMarks)
+		xM = vMarks[xK]
+		tM = "m" + String(xK)
+		oS.Declare("Mark", tM)
+		oS.Label(tM, "")
+		oS.SetData(tM, "x", xM[2])
+		oS.SetData(tM, "y", xM[3])
+		oS.SetData(tM, "px", nX0 + (xM[2] - nXmin) * nKx)
+		oS.SetData(tM, "py", nY0 + (nYmax - xM[3]) * nKy)
+		oS.SetData(tM, "yl", xM[5])
+		oS.SetData(tM, "yr", xM[6])
+		# THE FREE SIDE: a note starts below a minimum and above anything
+		# else, because above a minimum is the inside of its bell
+		nSide = -1
+		if xM[1] = "min"  nSide = 1  end
+		oS.SetData(tM, "side", nSide)
+		if xM[1] = "zero"
+			oS.Assert("Zero", [ tM ])
+			tText = "x = " + _FfNum(xM[2], 4)
+		elseif xM[1] = "max" or xM[1] = "min"
+			oS.Assert("Extremum", [ tM ])
+			tText = xM[1] + " (" + _FfNum(xM[2], 2) + ", " + _FfNum(xM[3], 2) + ")"
+		else
+			oS.Assert("Given", [ tM ])
+			tText = "(" + _FfNum(xM[2], 3) + ", " + _FfNum(xM[3], 3) + ")"
+		end
+		vNear = _FfNearestChords(vChords, nX0 + (xM[2] - nXmin) * nKx,
+			nY0 + (nYmax - xM[3]) * nKy, StzFunctionFigureChordsPerMark())
+		for xQ = 1 to StzFunctionFigureChordsPerMark()
+			xCh = vNear[xQ]
+			tKq = "k" + String(xQ)
+			oS.SetData(tM, tKq + "x1", xCh[1])
+			oS.SetData(tM, tKq + "y1", xCh[2])
+			oS.SetData(tM, tKq + "x2", xCh[3])
+			oS.SetData(tM, tKq + "y2", xCh[4])
+		end
+		if xK <= nMax
+			oS.Define("n" + String(xK), "Note", [ tM ])
+			oS.Label("n" + String(xK), tText)
+		end
+	end
+
+	if IsObject(oF)  oF.Free()  end
+	if IsObject(oG)  oG.Free()  end
+	return oS
+end
+#-- the declaration, read and refused by name -------------------------
+
+# the keys a declaration may carry, and what they mean, so a refusal
+# can say what is allowed
+func StzFunctionFigureKeys
+	return [ "f", "x", "y", "r", "t", "on", "samples", "mark", "label",
+	         "tangent", "window", "maxmarks", "xname", "yname", "curve", "livesamples" ]
+end
+func _FfDeclaration(pxSpec)
+	if not IsList(pxSpec) or Len(pxSpec) = 0
+		StzRaise("StzFunctionFigure: a figure is declared as keys, like " +
+			"[ :f = 'sin(x)', :on = [ -6, 6 ] ].")
+	end
+	vtKeys = StzFunctionFigureKeys()
+	for i = 1 to Len(pxSpec)
+		xE = pxSpec[i]
+		if not IsList(xE) or Len(xE) != 2 or not IsString(xE[1])
+			StzRaise("StzFunctionFigure: entry " + String(i) + " of the declaration is not a " +
+				"key and a value.")
+		end
+		if not _FfIn(vtKeys, StzLower(xE[1]))
+			StzRaise("StzFunctionFigure: ':" + xE[1] + "' is not a key of a function " +
+				"figure -- the keys are " + @@(vtKeys) + ".")
+		end
+	end
+	vD = [ [:form, ""], [:f, ""], [:x, ""], [:y, ""], [:r, ""], [:text, ""],
+	        [:range, []], [:samples, StzFunctionFigureDefaultSamples()],
+	        [:zeros, false], [:extrema, false], [:given, []], [:label, ""],
+	        [:tangent, ""], [:window, []], [:maxmarks, 9], [:xname, "x"], [:yname, "y"], [:curve, "drawn"] ]
+	tF = _FfGet(pxSpec, "f", "")
+	tX = _FfGet(pxSpec, "x", "")
+	tY = _FfGet(pxSpec, "y", "")
+	tR = _FfGet(pxSpec, "r", "")
+	if IsString(tF) and tF != ""
+		vD[:form] = "explicit"
+		vD[:f] = tF
+		vD[:text] = "y = " + tF
+		vD[:range] = _FfGet(pxSpec, "on", [])
+		if Len(vD[:range]) = 0
+			StzRaise("StzFunctionFigure: y = " + tF + " needs its range, :on = [ a, b ].")
+		end
+	elseif IsString(tX) and tX != "" and IsString(tY) and tY != ""
+		vD[:form] = "parametric"
+		vD[:x] = tX  vD[:y] = tY
+		vD[:text] = "x = " + tX + ", y = " + tY
+		vD[:range] = _FfGet(pxSpec, "t", [])
+		if Len(vD[:range]) = 0
+			StzRaise("StzFunctionFigure: a parametric curve needs its parameter's range, :t = [ a, b ].")
+		end
+	elseif IsString(tR) and tR != ""
+		vD[:form] = "polar"
+		vD[:r] = tR
+		vD[:text] = "r = " + tR
+		vD[:range] = _FfGet(pxSpec, "t", [])
+		if Len(vD[:range]) = 0
+			StzRaise("StzFunctionFigure: a polar curve needs its angle's range, :t = [ a, b ].")
+		end
+	else
+		StzRaise("StzFunctionFigure: say what to draw -- :f = 'sin(x)' for y = f(x), " +
+			":x and :y for a parametric curve, or :r for a polar one.")
+	end
+	if vD[:form] != "explicit" and IsString(tF) and tF != ""
+		StzRaise("StzFunctionFigure: :f and :x/:y/:r cannot both be given -- one curve per figure.")
+	end
+	vR = vD[:range]
+	if not IsList(vR) or Len(vR) != 2 or not IsNumber(vR[1]) or not IsNumber(vR[2])
+		StzRaise("StzFunctionFigure: a range is two numbers, [ a, b ].")
+	end
+	vR = [ Float(vR[1]), Float(vR[2]) ]
+	vD[:range] = vR
+	if vR[2] <= vR[1]
+		StzRaise("StzFunctionFigure: the range [ " + _FfNum(vR[1], 6) + ", " + _FfNum(vR[2], 6) +
+			" ] runs backwards -- a range is [ a, b ] with a < b.")
+	end
+	xS = _FfGet(pxSpec, "samples", StzFunctionFigureDefaultSamples())
+	if not IsNumber(xS) or not _FfIsWhole(xS) or Float(xS) < 8.0f or Float(xS) > 4000.0f
+		StzRaise("StzFunctionFigure: :samples is a whole number from 8 to 4000.")
+	end
+	vD[:samples] = Integer(Float(xS))
+	vM = _FfGet(pxSpec, "mark", [])
+	if IsString(vM) or IsNumber(vM)  vM = [ vM ]  end
+	if not IsList(vM)
+		StzRaise("StzFunctionFigure: :mark is a list -- :zeros, :extrema, or numbers to mark.")
+	end
+	for i = 1 to Len(vM)
+		xE = vM[i]
+		if IsString(xE)
+			xC = StzLower(ring_trim(xE))
+			if xC = "zeros"
+				vD[:zeros] = true
+			elseif xC = "extrema"
+				vD[:extrema] = true
+			else
+				StzRaise("StzFunctionFigure: ':" + xE + "' is not a mark -- :zeros, :extrema, or a number.")
+			end
+		elseif IsNumber(xE)
+			vD[:given] + Float(xE)
+		else
+			StzRaise("StzFunctionFigure: a mark is :zeros, :extrema, or a number.")
+		end
+	end
+	if vD[:form] != "explicit" and (vD[:zeros] or vD[:extrema])
+		StzRaise("StzFunctionFigure: :zeros and :extrema are marks of y = f(x); a parametric " +
+			"or polar curve marks values of t.")
+	end
+	tL = _FfGet(pxSpec, "label", "")
+	if not IsString(tL)
+		StzRaise("StzFunctionFigure: :label is text.")
+	end
+	vD[:label] = tL
+	xT = _FfGet(pxSpec, "tangent", "")
+	if IsNumber(xT)
+		if vD[:form] != "explicit"
+			StzRaise("StzFunctionFigure: :tangent is a tangent of y = f(x) at an x.")
+		end
+		vD[:tangent] = Float(xT)
+	elseif not (IsString(xT) and xT = "")
+		StzRaise("StzFunctionFigure: :tangent is the x where the tangent touches.")
+	end
+	xW = _FfGet(pxSpec, "window", [])
+	if IsList(xW) and Len(xW) > 0
+		if vD[:form] != "explicit"
+			StzRaise("StzFunctionFigure: :window is the y-window of y = f(x).")
+		end
+		if Len(xW) != 2 or not IsNumber(xW[1]) or not IsNumber(xW[2]) or Float(xW[2]) <= Float(xW[1])
+			StzRaise("StzFunctionFigure: :window is [ ymin, ymax ] with ymin < ymax.")
+		end
+		vD[:window] = [ Float(xW[1]), Float(xW[2]) ]
+	end
+	xMm = _FfGet(pxSpec, "maxmarks", 9)
+	if not IsNumber(xMm) or Float(xMm) < 1.0f or not _FfIsWhole(xMm)
+		StzRaise("StzFunctionFigure: :maxmarks is a whole number, at least 1.")
+	end
+	vD[:maxmarks] = Integer(Float(xMm))
+	tN = _FfGet(pxSpec, "xname", "x")
+	if IsString(tN) and tN != ""  vD[:xname] = tN  end
+	tN = _FfGet(pxSpec, "yname", "y")
+	if IsString(tN) and tN != ""  vD[:yname] = tN  end
+	# :curve = :live -- a MOTION draws the curve where its parameters are
+	# now; the figure computes everything and draws all but the curve
+	xCv = _FfGet(pxSpec, "curve", "drawn")
+	if not IsString(xCv)  xCv = StzTextOf(xCv)  end
+	tC = StzLower(ring_trim(xCv))
+	if tC != "drawn" and tC != "live"
+		StzRaise("StzFunctionFigure: :curve is :drawn (the figure draws it) or :live (a motion does).")
+	end
+	vD[:curve] = tC
+	return vD
+end
+# membership, plainly: StzFind answers a list of positions, not a number
+func _FfIn(pxList, pxItem)
+	nN = Len(pxList)
+	for i = 1 to nN
+		if pxList[i] = pxItem  return true  end
+	end
+	return false
+end
+func _FfGet(pxSpec, ptKey, pxDefault)
+	xK = StzLower("" + ptKey)
+	nN = Len(pxSpec)
+	for i = 1 to nN
+		if IsList(pxSpec[i]) and Len(pxSpec[i]) = 2 and IsString(pxSpec[i][1]) and
+		   StzLower(pxSpec[i][1]) = xK
+			return pxSpec[i][2]
+		end
+	end
+	return pxDefault
+end
+# the tape, with the reason when the expression cannot be read
+func _FfCompile(ptExpr, ptVar)
+	if not IsString(ptExpr) or ring_trim(ptExpr) = ""
+		StzRaise("StzFunctionFigure: an expression in " + ptVar + " is needed.")
+	end
+	return new stzMathFunction(ptExpr, [ ptVar ])
+end
+func _FfFinite(xPn)
+	if not IsNumber(xPn)  return false  end
+	xF = Float(xPn)
+	# a nan answers false to every comparison: Haro compares floats by IEEE (measured 2026-12-30, every one of
+	# <, >, <= and >= false for a nan); x = x, the old test, is refused on floats in a .haro file
+	if not (xF < 0.0f or xF >= 0.0f)  return false  end
+	if xF > 1.0e300f or xF < -1.0e300f  return false  end
+	return true
+end
+# bisection on the tape between two samples of opposite sign, of the
+# value or of the slope; eighty halvings is far past the double's floor
+func _FfBisect(poF, pnA, pnB, pnFa, pnFb, pbSlope)
+	xA = Float(pnA)  xB = Float(pnB)  xFa = Float(pnFa)
+	for i = 1 to 80
+		xM = (xA + xB) / 2.0f
+		if pbSlope
+			xFm = Float(poF.GradientAt([ xM ])[1])
+		else
+			xFm = Float(poF.ValueAt([ xM ]))
+		end
+		if _FfIsZero(xFm)  return xM  end
+		if (xFa < 0.0f) = (xFm < 0.0f)
+			xA = xM  xFa = xFm
+		else
+			xB = xM
+		end
+		if Abs(xB - xA) <= 0.000000000001f * (1.0f + Abs(xM))  exit  end
+	end
+	return (xA + xB) / 2.0f
+end
+# a segment cut to a box, parametrically: each edge shortens the part of
+# [0, 1] that is inside, and what is left is the segment inside
+func _FfClipToBox(pnX1, pnY1, pnX2, pnY2, pnL, pnB, pnR, pnT)
+	xT0 = 0.0f  xT1 = 1.0f
+	xDx = pnX2 - pnX1  xDy = pnY2 - pnY1
+	vP = [ -xDx, xDx, -xDy, xDy ]
+	vQ = [ pnX1 - pnL, pnR - pnX1, pnY1 - pnB, pnT - pnY1 ]
+	for k = 1 to 4
+		if _FfIsZero(vP[k])
+			if vQ[k] < 0.0f  return [ pnX1, pnY1, pnX1, pnY1 ]  end
+		else
+			xR = vQ[k] / vP[k]
+			if vP[k] < 0.0f
+				if xR > xT0  xT0 = xR  end
+			else
+				if xR < xT1  xT1 = xR  end
+			end
+		end
+	end
+	if xT0 > xT1  return [ pnX1, pnY1, pnX1, pnY1 ]  end
+	return [ pnX1 + xT0 * xDx, pnY1 + xT0 * xDy, pnX1 + xT1 * xDx, pnY1 + xT1 * xDy ]
+end
+# how many chords of the curve each mark keeps its note off
+# TRUE for a float that is zero, as x = 0 said on a .ring file: false for a nan, which answers false to every
+# comparison -- "neither below nor above zero" is true for a nan, and lost the maximum of sin(x)/x at 0 (the search
+# landed on 0/0 and stopped there)
+func _FfIsZero(pnX)
+	return pnX >= 0.0f and pnX <= 0.0f
+end
+# the smaller of two floats: stzlib's Min takes one list, Haro's builtin two
+func _FfMin2(pnA, pnB)
+	if pnA < pnB  return pnA  end
+	return pnB
+end
+# TRUE when a number of any kind has nothing after its point
+func _FfIsWhole(pnX)
+	xF = Float(pnX)
+	xW = Float(Floor(xF))
+	return not (xF < xW or xF > xW)
+end
+func StzFunctionFigureChordsPerMark
+	return 12
+end
+# the pnCount chords nearest a point, by their midpoints; a curve with
+# fewer chords repeats its last one, so the count is always met
+func _FfNearestChords(pxChords, pnX, pnY, pnCount)
+	xA = []
+	nN = Len(pxChords)
+	for i = 1 to nN
+		xA + [ Pow(pxChords[i][5] - pnX, 2.0f) + Pow(pxChords[i][6] - pnY, 2.0f), i ]
+	end
+	xA = Sort(xA, 1)
+	vOut = []
+	for i = 1 to pnCount
+		xJ = i
+		if xJ > nN  xJ = nN  end
+		vOut + pxChords[xA[xJ][2]]
+	end
+	return vOut
+end
+func _FfNeighbour(pxY, pnI, pnDir)
+	xJ = pnI + pnDir
+	if xJ < 1 or xJ > Len(pxY)  return 0.0f  end
+	return pxY[xJ]
+end
+func _FfIndexNear(pxT, pnV)
+	nN = Len(pxT)
+	nBest = 1
+	for i = 2 to nN
+		if Abs(pxT[i] - pnV) < Abs(pxT[nBest] - pnV)  nBest = i  end
+	end
+	return nBest
+end
+# an index inside the samples, moved off a sample that is not finite
+func _FfClampIndex(pnI, pnN, pxX, pxY)
+	xI = pnI
+	if xI < 1  xI = 1  end
+	if xI > pnN  xI = pnN  end
+	nK = 0
+	while not (_FfFinite(pxX[xI]) and _FfFinite(pxY[xI])) and nK < pnN
+		xI++
+		if xI > pnN  xI = 1  end
+		nK++
+	end
+	return xI
+end
+# nearest the middle of the range first, so a symmetric picture keeps its
+# symmetric names when the cap bites.
+#
+# A TIE IS DECIDED HERE, not by the sort: two marks equally far from the
+# middle go LEFT first, in reading order. sort() left the tie to the
+# interpreter: Ring 1.27's sort put +1.41 before -1.41 for x^2 - 2 yet
+# -1.57 before 1.57 for sin, and rnxc's keeps the input order, so Zeros()
+# changed with the runtime and the math course's promises with it
+# (2026-11-06). Distances that differ only in their last bits are a tie
+# too: the zeros are found numerically.
+func _FfSortMarks(pxMarks, pnMid)
+	nN = Len(pxMarks)
+	vAd = []
+	nMax = 1.0f
+	for i = 1 to nN
+		vAd + Abs(Float(pxMarks[i][2]) - Float(pnMid))
+		if vAd[i] > nMax  nMax = vAd[i]  end
+	end
+	nTol = nMax * 0.000000001f
+	vAi = []
+	for i = 1 to nN  vAi + i  end
+	# insertion sort: a handful of marks, and stable by construction
+	for i = 2 to nN
+		xK = vAi[i]
+		xJ = i - 1
+		while xJ >= 1
+			if not _FfMarkBefore(pxMarks, vAd, xK, vAi[xJ], nTol)  exit  end
+			vAi[xJ + 1] = vAi[xJ]
+			xJ--
+		end
+		vAi[xJ + 1] = xK
+	end
+	vOut = []
+	for i = 1 to nN  vOut + pxMarks[vAi[i]]  end
+	return vOut
+end
+# mark pnA goes before mark pnB: nearer the middle, or as near and further left
+func _FfMarkBefore(pxMarks, pxDist, pnA, pnB, pnTol)
+	# a condition takes a boolean: this answers true or false
+	if pxDist[pnA] < pxDist[pnB] - pnTol  return true  end
+	if pxDist[pnA] > pxDist[pnB] + pnTol  return false  end
+	return Float(pxMarks[pnA][2]) < Float(pxMarks[pnB][2])
+end
+# a nice step: 1, 2, 2.5 or 5 times a power of ten, giving at most pnTicks
+func _FfNiceStep(pnRange, pnTicks)
+	# a range of any kind of number; the step is a float
+	xRange = Float(pnRange)
+	if xRange <= 0.0f  return 1.0f  end
+	xRaw = xRange / Float(pnTicks)
+	nP = Pow(10.0f, Float(Floor(Log10(xRaw))))
+	xF = xRaw / nP
+	if xF <= 1.0f
+		nS = 1.0f
+	elseif xF <= 2.0f
+		nS = 2.0f
+	elseif xF <= 2.5f
+		nS = 2.5f
+	elseif xF <= 5.0f
+		nS = 5.0f
+	else
+		nS = 10.0f
+	end
+	return nS * nP
+end
+# a number as a label: up to pnDec decimals, trailing zeros gone, no "-0"
+func _FfNum(pxN, pnDec)
+	if not IsNumber(pxN)
+		if IsString(pxN)  return pxN  end
+		return StzTextOf(pxN)
+	end
+	if Abs(Float(pxN)) < 0.0000000001f  return "0"  end
+	xC = _FfFixed(pxN, pnDec)
+	if StzFindFirst(".", xC) > 0
+		while StzRight(xC, 1) = "0"
+			xC = StzStringSection(xC, 1, Len(xC) - 1)
+		end
+		if StzRight(xC, 1) = "."
+			xC = StzStringSection(xC, 1, Len(xC) - 1)
+		end
+	end
+	if xC = "-0"  xC = "0"  end
+	return xC
+end
+# THE TEXT OF A FLOAT WITH A FIXED NUMBER OF PLACES, AS C'S PRINTF WRITES IT: the float's exact binary value, written
+# out digit by digit, rounded half to even at the place asked -- what a .ring file's decimals() gave. Haro's
+# Text(x, i) is out of reach under stzlib (its one-argument Text takes the name), and Decimal(x, i) rounds the float's
+# shortest text half up (2.675 to 2.68, where printf writes 2.67). Measured equal to the .ring formatting on 20,000
+# values, exact binary ties among them.
+func _FfFixed(pnX, piPlaces)
+	xF = Float(pnX)
+	# NaN and the infinities are written as String writes them
+	if not (xF < 0.0f or xF >= 0.0f)  return String(xF)  end
+	if xF > 1.7976931348623157e308f or xF < -1.7976931348623157e308f  return String(xF)  end
+	tB = Double2Bytes(xF)
+	nB8 = Ascii(tB[8])
+	nB7 = Ascii(tB[7])
+	bNeg = (nB8 >= 128)
+	nExp = (nB8 % 128) * 16 + (nB7 - nB7 % 16) / 16
+	nExp = Integer(nExp)
+	# the 52 bits below the exponent, little endian
+	nM = nB7 % 16
+	for i = 6 to 1 step -1
+		nM = nM * 256 + Ascii(tB[i])
+	end
+	nE = -1074
+	if nExp > 0
+		nM = nM + 4503599627370496
+		nE = nExp - 1075
+	end
+	# the digits of the mantissa, the least significant first
+	vD = []
+	if nM = 0  vD + 0  end
+	while nM > 0
+		vD + (nM % 10)
+		nM = Integer((nM - nM % 10) / 10)
+	end
+	# times two for each positive power, times five for each negative one (the point then moves left)
+	nK = 0
+	nMul = 2
+	nTimes = nE
+	if nE < 0
+		nMul = 5
+		nTimes = -nE
+		nK = -nE
+	end
+	for t = 1 to nTimes
+		nCarry = 0
+		for i = 1 to Len(vD)
+			nV = vD[i] * nMul + nCarry
+			vD[i] = nV % 10
+			nCarry = Integer((nV - nV % 10) / 10)
+		end
+		while nCarry > 0
+			vD + (nCarry % 10)
+			nCarry = Integer((nCarry - nCarry % 10) / 10)
+		end
+	end
+	# nK digits are after the point; keep piPlaces of them, rounded half to even
+	if nK < piPlaces
+		vZ = []
+		for i = 1 to piPlaces - nK  vZ + 0  end
+		for i = 1 to Len(vD)  vZ + vD[i]  end
+		vD = vZ
+		nK = piPlaces
+	end
+	# the leading zeros a small value lacks, up to one whole digit
+	while Len(vD) < nK + 1  vD + 0  end
+	nDrop = nK - piPlaces
+	bUp = false
+	if nDrop > 0
+		while Len(vD) < nDrop + 1  vD + 0  end
+		nFirst = vD[nDrop]
+		bRest = false
+		for i = 1 to nDrop - 1
+			if vD[i] != 0  bRest = true  end
+		end
+		if nFirst > 5 or (nFirst = 5 and bRest) or (nFirst = 5 and not bRest and vD[nDrop + 1] % 2 = 1)
+			bUp = true
+		end
+		vK = []
+		for i = nDrop + 1 to Len(vD)  vK + vD[i]  end
+		vD = vK
+	end
+	if bUp
+		nI = 1
+		bGo = true
+		while bGo
+			if nI > Len(vD)
+				vD + 1
+				bGo = false
+			else
+				vD[nI] = vD[nI] + 1
+				if vD[nI] = 10
+					vD[nI] = 0
+					nI++
+				else
+					bGo = false
+				end
+			end
+		end
+	end
+	# written out: the whole part (at least one digit), then the places
+	tW = ""
+	for i = Len(vD) to piPlaces + 1 step -1
+		tW += String(vD[i])
+	end
+	# the whole part without its leading zeros
+	while Len(tW) > 1 and tW[1] = "0"
+		tW = Right(tW, Len(tW) - 1)
+	end
+	if tW = ""  tW = "0"  end
+	tC = tW
+	if piPlaces > 0
+		tC += "."
+		for i = piPlaces to 1 step -1
+			tC += String(vD[i])
+		end
+	end
+	if bNeg  tC = "-" + tC  end
+	return tC
+end
+# A TITLE'S BOX -- [ ascent, descent ] in px -- measured through the
+# notation reader when the title carries notation (a stacked fraction is
+# twice as tall as its type), estimated from the size when it does not.
+# Every figure grows its top margin to hold it: at a fixed margin a
+# stacked title ran 9 px off the canvas.
+func _FfTitleBox(poFont, ptText, pnSize)
+	if IsObject(poFont) and StzHasNotation("" + ptText)
+		xA = StzNotationRuns("" + ptText, pnSize, poFont)
+		return [ xA[3], xA[4] ]
+	end
+	return [ Float(pnSize) * 0.78f, Float(pnSize) * 0.24f ]
+end
+# a label's width as it will be drawn, or seven pixels a character
+func _FfTextWidth(poFont, ptText, pnSize)
+	if IsObject(poFont)  return poFont.WidthOf(ptText, pnSize)  end
+	return Float(StzLen(ptText)) * Float(pnSize) * 0.5f
+end
+#---------------------------------------------------------------------#
+#  THE STYLE -- data for everything that has no choice, a solve for    #
+#  every name that has one                                             #
+#---------------------------------------------------------------------#
+
+func StzFunctionStyle
+	return StzFunctionStyleXT([ StzFunctionFigureDefaultSamples() ])
+end
+func StzFunctionStyleXT(pviSizes)
+	oO = new stzMathStyle()
+	oO.SetCanvas(StzFunctionFigureWidth(), StzFunctionFigureHeight())
+	oO.SetMargin(6)
+	nT = StzFunctionFigureTypeSize()
+	# THE FRAME: a faint field, and the title centred over it
+	oO.ForAll("Frame f", [
+		[ :shape, "f.box", :rect, [ [:cx, "(f.x0 + f.x1) / 2"], [:cy, "(f.y0 + f.y1) / 2"],
+		                            [:w, "f.x1 - f.x0"], [:h, "f.y1 - f.y0"],
+		                            [:fill, [ :alpha, "primary", 0.05 ]], [:stroke, "muted"], [:strokeWidth, 1] ] ],
+		[ :shape, "f.text", :text, [ [:cx, "f.tx"], [:cy, "f.ty"], [:size, StzFunctionFigureTitleSize()],
+		                             [:fill, [ :on, "paper" ]] ] ] ])
+	# AN AXIS is one line with an arrow, its name past the arrow
+	oO.ForAll("Axis a", [
+		[ :shape, "a.icon", :line, [ [:x1, "a.x0"], [:y1, "a.y0"], [:x2, "a.x1"], [:y2, "a.y1"],
+		                             [:stroke, "neutral"], [:strokeWidth, 1.5], [:arrow, "end"] ] ],
+		[ :shape, "a.text", :text, [ [:cx, "a.lx"], [:cy, "a.ly"], [:size, nT + 2], [:fill, "neutral"] ] ] ])
+	# A TICK is a cross-mark with its number: beneath it on the x axis, to
+	# its left on the y axis -- the builder chose the place, the style draws
+	oO.ForAll("Tick k", [
+		[ :shape, "k.icon", :line, [ [:x1, "k.x - k.dx"], [:y1, "k.y - k.dy"], [:x2, "k.x + k.dx"], [:y2, "k.y + k.dy"],
+		                             [:stroke, "neutral"], [:strokeWidth, 1] ] ],
+		[ :shape, "k.text", :text, [ [:cx, "k.lx"], [:cy, "k.ly"], [:size, nT], [:fill, "neutral"] ] ] ])
+	# A PIECE OF THE CURVE is one polyline of its samples: a spline whose
+	# controls are the samples and whose spans carry no interpolated point
+	nN = Len(pviSizes)
+	for i = 1 to nN
+		xK = pviSizes[i]
+		vP = [ [:n, xK], [:samples, 1], [:stroke, "primary"], [:strokeWidth, 2.5] ]
+		for v = 1 to xK
+			vP + [ "x" + String(v), "c.x" + String(v) ]
+			vP + [ "y" + String(v), "c.y" + String(v) ]
+		end
+		oO.ForAllWhere("Curve c", "Pts" + String(xK) + "(c)", [
+			[ :shape, "c.icon", :spline, vP ] ])
+	end
+	# A TANGENT is a line in the info colour, under the marks
+	oO.ForAll("Tangent t", [
+		[ :shape, "t.icon", :line, [ [:x1, "t.x1"], [:y1, "t.y1"], [:x2, "t.x2"], [:y2, "t.y2"],
+		                             [:stroke, "info"], [:strokeWidth, 2] ] ] ])
+	# A POLE is a faint vertical in the colour of a fault: the function is
+	# not finite here, and the picture says so rather than joining across
+	oO.ForAll("Pole p", [
+		[ :shape, "p.icon", :line, [ [:x1, "p.x"], [:y1, "p.y0"], [:x2, "p.x"], [:y2, "p.y1"],
+		                             [:stroke, [ :alpha, "danger", 0.55 ]], [:strokeWidth, 1.5] ] ] ])
+	# A MARK is a dot on the curve, and four hidden chords of the curve
+	# around it that its note must stay off
+	vRows = [
+		[ :shape, "m.icon", :circle, [ [:cx, "m.px"], [:cy, "m.py"], [:r, 5],
+		                               [:fill, "primary"], [:stroke, "background"], [:strokeWidth, 1.5] ] ] ]
+	for q = 1 to StzFunctionFigureChordsPerMark()
+		tKq = "m.k" + String(q)
+		vRows + [ :shape, tKq, :line, [ [:x1, tKq + "x1"], [:y1, tKq + "y1"],
+		                                          [:x2, tKq + "x2"], [:y2, tKq + "y2"], [:hidden, 1] ] ]
+	end
+	oO.ForAll("Mark m", vRows)
+	# a zero is hollow; a point the author named is in the info colour
+	oO.ForAllWhere("Mark m", "Zero(m)", [
+		[ :delete, "m.icon" ],
+		[ :shape, "m.icon", :circle, [ [:cx, "m.px"], [:cy, "m.py"], [:r, 5],
+		                               [:fill, "background"], [:stroke, "primary"], [:strokeWidth, 2] ] ] ])
+	oO.ForAllWhere("Mark m", "Given(m)", [
+		[ :delete, "m.icon" ],
+		[ :shape, "m.icon", :circle, [ [:cx, "m.px"], [:cy, "m.py"], [:r, 5],
+		                               [:fill, "info"], [:stroke, "background"], [:strokeWidth, 1.5] ] ] ])
+	# A NOTE IS SOLVED: near its mark, off the mark, off the curve's local
+	# chords -- everything else it must avoid is bound in the rules below
+	# A NOTE STARTS WHERE IT CAN END: its place is an OFFSET from its own
+	# mark, two unknowns started in a band on the mark's free side (the
+	# builder's datum: below a minimum, above anything else), so every
+	# note begins inside its leash and relaxes from there. Started at
+	# random on the paper, the same rules ran thirty-five penalty rounds
+	# and stuck; started above a minimum, inside its bell, they stuck too.
+	vRows = [
+		[ :unknown, "n.ox", -70, 70 ],
+		[ :unknown, "n.oy", 16, 44 ],
+		[ :shape, "n.text", :text, [ [:cx, "m.px + n.ox"], [:cy, "m.py + m.side * n.oy"],
+		                             [:size, nT], [:fill, [ :on, "paper" ]] ] ],
+		[ :encourage, "near", [ "n.text", "m.icon", 26 ] ],
+		[ :ensure, "lessThan", [ "dist(n.text, m.icon)", String(StzFunctionFigureLeash()) + " + n.text.w / 2" ] ],
+		[ :ensure, "disjoint", [ "n.text", "m.icon", 5 ] ],
+		[ :layer, "n.text", :above, "m.icon" ] ]
+	for q = 1 to StzFunctionFigureChordsPerMark()
+		vRows + [ :ensure, "disjoint", [ "n.text", "m.k" + String(q), 6 ] ]
+	end
+	oO.ForAllWhere("Note n; Mark m", "n := Note(m)", vRows)
+	oO.ForAll("Note n; Axis a", [
+		[ :ensure, "disjoint", [ "n.text", "a.icon", 6 ] ],
+		[ :ensure, "disjoint", [ "n.text", "a.text", 4 ] ] ])
+	oO.ForAll("Note n; Tick k", [
+		[ :ensure, "disjoint", [ "n.text", "k.text", 4 ] ] ])
+	oO.ForAll("Note n; Note p", [
+		[ :ensure, "disjoint", [ "n.text", "p.text", 4 ] ] ])
+	# a note stays INSIDE the frame, clear of its stroke, and off the title
+	oO.ForAll("Note n; Frame f", [
+		[ :ensure, "contains", [ "f.box", "n.text", 5 ] ],
+		[ :ensure, "disjoint", [ "n.text", "f.text", 6 ] ] ])
+	oO.ForAll("Note n; Tangent t", [
+		[ :ensure, "disjoint", [ "n.text", "t.icon", 8 ] ] ])
+	# and a note off every OTHER mark's dot
+	oO.ForAll("Note n; Mark q", [
+		[ :ensure, "disjoint", [ "n.text", "q.icon", 4 ] ] ])
+	return oO
+end
+#---------------------------------------------------------------------#
+#  THE RULES, INTO THE ONE GATE -- claims a drawing cannot show false  #
+#---------------------------------------------------------------------#
+
+func _FfIsFunctionFigure(poDg)
+	if not IsObject(poDg)  return false  end
+	if StzLower(ClassName(poDg)) != "stzmathdiagram"  return false  end
+	return StzLower("" + poDg.Substance().DomainQ().Name_()) = "function"
+end
+# the marks that carry a claim, by predicate, prefixed for the gate
+func _FfScope(poDg, ptPredicate, ptPrefix)
+	vR = []
+	if not _FfIsFunctionFigure(poDg)  return vR  end
+	oS = poDg.Substance()
+	xAc = oS.ObjectsOfType("Mark")
+	for i = 1 to Len(xAc)
+		if oS.Holds(ptPredicate, [ xAc[i] ])  vR + (ptPrefix + xAc[i])  end
+	end
+	return vR
+end
+func _FfNoteScope(poDg, ptPrefix)
+	vR = []
+	if not _FfIsFunctionFigure(poDg)  return vR  end
+	xAc = poDg.Substance().ObjectsOfType("Note")
+	for i = 1 to Len(xAc)  vR + (ptPrefix + xAc[i])  end
+	return vR
+end
+func _FfCounter(poDg, ptPrefix)
+	vR = []
+	if not IsObject(poDg) or _FfIsFunctionFigure(poDg)  return vR  end
+	if StzLower(ClassName(poDg)) != "stzmathdiagram"  return vR  end
+	xAc = poDg.Substance().ObjectNames()
+	for i = 1 to Len(xAc)  vR + (ptPrefix + xAc[i])  end
+	return vR
+end
+func StzFunctionRuleSet
+	vAo = []
+
+	xO1 = StzPlasticRule("zero_brackets_a_sign_change")
+	xO1.SetClaim("a mark named a zero stands between two samples of opposite sign")
+	xO1.SetOrder(70)
+	xO1.SetReads([ "substance" ])
+	xO1.SetScope(func(oDg) { return _FfScope(oDg, "Zero", "zero:") })
+	xO1.SetCounter(func(oDg) { return _FfCounter(oDg, "zero:") })
+	xO1.SetClaimCheck(func(oDg, tSub) {
+		tM = StzStringSection(tSub, 6, Len(tSub))
+		oS = oDg.Substance()
+		# a datum a caller may have set from a .ring program is read as a float, whatever number it is
+		nL = Float(oS.DataOf(tM, "yl"))
+		nR = Float(oS.DataOf(tM, "yr"))
+		if nL * nR > 0.0f
+			return [ false, "the zero at x = " + _FfNum(oS.DataOf(tM, "x"), 4) +
+				" stands between samples of the same sign, " + _FfNum(nL, 4) + " and " + _FfNum(nR, 4) ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO1
+
+	xO2 = StzPlasticRule("extremum_brackets_a_turn")
+	xO2.SetClaim("a mark named an extremum stands between two samples of opposite slope")
+	xO2.SetOrder(71)
+	xO2.SetReads([ "substance" ])
+	xO2.SetScope(func(oDg) { return _FfScope(oDg, "Extremum", "extremum:") })
+	xO2.SetCounter(func(oDg) { return _FfCounter(oDg, "extremum:") })
+	xO2.SetClaimCheck(func(oDg, tSub) {
+		tM = StzStringSection(tSub, 10, Len(tSub))
+		oS = oDg.Substance()
+		nL = Float(oS.DataOf(tM, "yl"))
+		nR = Float(oS.DataOf(tM, "yr"))
+		if nL * nR >= 0.0f
+			return [ false, "the extremum at x = " + _FfNum(oS.DataOf(tM, "x"), 4) +
+				" stands between slopes that do not change sign, " + _FfNum(nL, 4) + " and " + _FfNum(nR, 4) ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO2
+
+	xO3 = StzPlasticRule("note_reads_near_its_mark")
+	xO3.SetClaim("a note stands within reach of the mark it names")
+	xO3.SetOrder(72)
+	xO3.SetReads([ "picture" ])
+	xO3.SetScope(func(oDg) { return _FfNoteScope(oDg, "note:") })
+	xO3.SetCounter(func(oDg) { return _FfCounter(oDg, "note:") })
+	xO3.SetClaimCheck(func(oDg, tSub) {
+		tN = StzStringSection(tSub, 6, Len(tSub))
+		oS = oDg.Substance()
+		vD = oS.Definitions()
+		tM = ""
+		for i = 1 to Len(vD)
+			if vD[i][1] = tN  tM = "" + vD[i][3][1]  end
+		end
+		if tM = ""  return [ true, "" ]  end
+		vT = oDg.ShapeOf(tN + ".text")
+		vM = oDg.ShapeOf(tM + ".icon")
+		if Len(vT) = 0 or Len(vM) = 0  return [ true, "" ]  end
+		nD = Sqrt(Pow(Float(vT[:cx]) - Float(vM[:cx]), 2.0f) + Pow(Float(vT[:cy]) - Float(vM[:cy]), 2.0f))
+		nR = Float(StzFunctionFigureLeash()) + Float(vT[:w]) / 2.0f + 1.0f
+		if nD > nR
+			return [ false, "the note '" + oS.LabelOf(tN) + "' stands " + _FfNum(nD, 1) +
+				" px from its mark, past its leash of " + _FfNum(nR, 1) ]
+		end
+		return [ true, "" ]
+	})
+	vAo + xO3
+
+	return vAo
+end

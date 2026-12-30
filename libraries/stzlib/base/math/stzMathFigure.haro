@@ -521,7 +521,8 @@ class stzMathFigure from stzObject
 		nStep = Float(@oDiagram.ValueOf(tT + ".cy")) - nCy
 		@oDiagram.@xValue[xPiy] = nOy
 		@oDiagram.Touch()
-		if not (nStep < 0.0f or nStep > 0.0f)
+		# zero exactly, as nStep = 0 said: false for a nan
+		if nStep >= 0.0f and nStep <= 0.0f
 			StzRaise("stzMathFigure.MoveNoteTo: '" + ptNote + "' does not answer to its offsets.")
 		end
 		@oDiagram.@xValue[xPix] = nOx + (Float(pnX) - nCx)

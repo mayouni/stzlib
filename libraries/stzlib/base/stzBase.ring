@@ -1084,7 +1084,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "math/stzOdeSolver.haro"     # a system of ODEs, Dormand-Prince 5(4) in the engine (M7 row 5, RUST-ODE-SEAM-01)
     load "math/stzEstimator.haro"     # a linear estimator that can say it is lost (RADAR-ESTIMATOR-01)
     load "math/stzMathNotation.haro"
-    load "math/stzFunctionFigure.ring"
+    load "math/stzFunctionFigure.haro"
     load "math/stzNumberLineFigure.haro"
     load "math/stzFractionFigure.haro"
     load "math/stzMatrixFigure.haro"
