@@ -206,3 +206,24 @@ The security desk's change (stzlib 7c03267f4, RADAR-AGENTDOOR-01 (d)) was read a
 - http_guard 283 of 283, http_h2 107 of 107, 28 unit tests, public_address_narrated 65 of 65.
 - **Outside this change:** stzWebSocket.Connect asks none of the checks stzHttpClient asks (the shut door, a found
   credential, a private address). Reported to the security desk.
+
+## Heard and seen on this build (2026-12-30)
+
+The Principal was at the machine and ran the live checks on the ten libraries of the table above; the words and the measures
+are in `guard/results/wave5-live-evidence.txt`.
+
+| check | instruments | the Principal |
+|---|---|---|
+| window_guard | 89 of 89 | "Yes, all three" windows |
+| a11y_guard, Narrator on | 55 of 55 | "Yes, both": the window and the button Save |
+| audiodev_guard, the two tones | 113 of 113, twice | "Same" pitch and length |
+| ...the three beeps | the same runs | "Three whole beeps" |
+| ...the lines printed with the beeps, and the ten notes | the same runs | **not perceived yet**: "I don't remember", after a second playing |
+
+**The 25 programs that play, speak, record or open a window** ran on the shared engine and on the same engine with the ten:
+every exit code is 0 and every line is the same, apart from numbers such as times. With the 44 silent ones, 69 programs.
+graphics/window_narrated took 47 s in its first run on the Rust against 18 s on the Zig; run again in turn, 8.9 and 7.4 s
+on the Zig, 6.6 and 11.4 s on the Rust, so the first figure was the first run's.
+
+Unit tests of the last three groups, same day: stz_gui 9 of 9; stz_window and stz_a11y have none of their own, as stz_audiodev and
+stz_voice have none: their guards are their tests. With the 30 above, 39.

@@ -1,0 +1,49 @@
+Wave 5, the live checks, 2026-12-30: the ten Rust libraries of WAVE-5.md, on haro v0.97.3, the Principal at the machine
+
+== live/window
+THIS GUARD OPENS WINDOWS: run it with a person at the machine, who answers the ASK lines.
+  ASK  Did a window titled 'stz window guard: one, renamed' show, about 640 by 400 pixels, for about two seconds?
+  ASK  Did two small windows, 'stz window guard: three' and 'four', open and close?
+window guard: 89 passed, 0 failed, 0 not run, of 89 assertions
+questions for the person: 2 (ASK lines above; not counted)
+ALL GREEN: 89 of 89
+
+== live/a11y
+THIS GUARD OPENS A WINDOW: run it with a person at the machine, who answers the ASK lines.
+  ASK  With Narrator running, did it announce the window 'stz a11y guard' and a button 'Save'?
+a11y guard: 55 passed, 0 failed, 0 not run, of 55 assertions
+questions for the person: 1 (ASK lines above; not counted)
+ALL GREEN: 55 of 55
+
+== live/audiodev
+P1 (speed). Scene 4 played two tones of 1.5 s, both the A above middle C (440 Hz): the first from a ring at 22050
+   octave or more above the second, is the double-speed defect.)   measured: 22050 Hz ring: 22021 frames/s; 48000 Hz ring: 48286 frames/s; 
+P2 (the ending). Scene 5 played three short beeps rising (A, C sharp, E); the third is the shortest and ends on the
+   cut-ending defect.)   measured: the last frame read at 56832 of 53760, the device asked for 77312 before closing
+P3 (the start). Scene 6 played ten notes rising over five seconds. Did they play ONCE, from the lowest to the
+   highest? (Starting near the top, or starting again, is the restart defect.)   measured: 80000 frames read in 4939 ms
+P4 (the console). During scene 5 the lines NOW 1, NOW 2, NOW 3 were printed. Did each appear together with its
+   beep, and not clearly before it?   measured: NOW 1 printed at frame 2048, 74 ms behind what was written; NOW 2 printed at frame 24064, 69 ms behind what was written; NOW 3 printed at frame 48640, 85 ms behind what was written; 
+audiodev guard: 113 passed, 0 failed, 0 not run, of 113 assertions
+ALL GREEN: 113 of 113 -- the four questions are the listener's
+
+== live2/audiodev
+P1 (speed). Scene 4 played two tones of 1.5 s, both the A above middle C (440 Hz): the first from a ring at 22050
+   octave or more above the second, is the double-speed defect.)   measured: 22050 Hz ring: 22225 frames/s; 48000 Hz ring: 47723 frames/s; 
+P2 (the ending). Scene 5 played three short beeps rising (A, C sharp, E); the third is the shortest and ends on the
+   cut-ending defect.)   measured: the last frame read at 54016 of 53760, the device asked for 74496 before closing
+P3 (the start). Scene 6 played ten notes rising over five seconds. Did they play ONCE, from the lowest to the
+   highest? (Starting near the top, or starting again, is the restart defect.)   measured: 80000 frames read in 4955 ms
+P4 (the console). During scene 5 the lines NOW 1, NOW 2, NOW 3 were printed. Did each appear together with its
+   beep, and not clearly before it?   measured: NOW 1 printed at frame 1536, 53 ms behind what was written; NOW 2 printed at frame 24064, 74 ms behind what was written; NOW 3 printed at frame 48640, 85 ms behind what was written; 
+audiodev guard: 113 passed, 0 failed, 0 not run, of 113 assertions
+ALL GREEN: 113 of 113 -- the four questions are the listener's
+
+== what the Principal answered, in this desk's chat
+windows:   "Yes, all three" (the renamed 640 x 400 window, and two small ones)
+Narrator:  "Yes, both" (the window 'stz a11y guard' and the button 'Save')
+P1 tones:  "Same" (same pitch, same length)
+P2 beeps:  "Three whole beeps"
+P3 notes:  not ticked the first time; after a second playing, "I don't remember"
+P4 lines:  not ticked the first time; after a second playing, "I don't remember"
+P3 and P4 are therefore UNPERCEIVED on this build. Their instruments are green in both runs.
