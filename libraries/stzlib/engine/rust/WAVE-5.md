@@ -281,3 +281,8 @@ that defines a `Near` of its own meets this: reported to the desk that moves the
 
 **Cleared for the copy, together**: stz_sound, stz_audiodev, stz_voice, stz_window, stz_gui and stz_a11y.
 The seven of the first list are in the shared engine, compared the same day: the staged bytes.
+
+## All thirteen are in the shared engine (2026-12-30, 19:11)
+
+The Haro desk copied the last six at 19:11:37. This desk compared all thirteen shared files with the staged ones: the same
+bytes. 93 of the 94 libraries there are built from Rust; the 94th is the old stz_softanzuter. The week of S5 runs from here.
