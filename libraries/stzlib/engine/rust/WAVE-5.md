@@ -227,3 +227,9 @@ on the Zig, 6.6 and 11.4 s on the Rust, so the first figure was the first run's.
 
 Unit tests of the last three groups, same day: stz_gui 9 of 9; stz_window and stz_a11y have none of their own, as stz_audiodev and
 stz_voice have none: their guards are their tests. With the 30 above, 39.
+
+**Later the same day**, each scene was played alone. The ten notes: "Once, low to high", confirmed. The printed lines: "All at
+the end", so the Principal saw them late. Timed with the volume at zero, the lines leave the program half a second apart, as
+the beeps do, on the Rust and on the Zig alike (0.44, 0.90, 1.41 s against 0.59, 1.05, 1.55 s). The port changed nothing there.
+The delay arises after the program, on the way to the screen; the app's terminal panel is suspected and not proven.
+**P4 is therefore not confirmed by a person.**
