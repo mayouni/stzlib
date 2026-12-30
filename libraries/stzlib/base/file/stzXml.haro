@@ -17,20 +17,20 @@
 # thing, so there is no stzXmlFile -- read the text and hand it over, exactly as
 # stzHtml, stzJson and stzCSV work. FromFile() exists as a convenience.
 #
-# The parsing is the ENGINE's (engine/src/xml.zig), shared with the XML-signature
+# The parsing is the ENGINE's (engine/rust/crypto/src/xml.rs), shared with the XML-signature
 # code -- so the strictness is the same in both places: a document carrying a
 # DOCTYPE or an ENTITY declaration is REFUSED, closing XXE by construction. See
 # stzXmlFuncs for the path language and the deliberate limits.
 
-func StzXmlQ(pcText)
-	return new stzXml(pcText)
-
-func StzXmlFromFileQ(pcPath)
-	return new stzXml( read("" + pcPath) )
-
-func StzXmlBuilderQ(pcRootName)
-	return new stzXmlBuilder(pcRootName)
-
+func StzXmlQ(ptText)
+	return new stzXml(ptText)
+end
+func StzXmlFromFileQ(ptPath)
+	return new stzXml( Read("" + ptPath) )
+end
+func StzXmlBuilderQ(ptRootName)
+	return new stzXmlBuilder(ptRootName)
+end
 
   #=========================================================#
  #  STZXML -- the document                                   #
@@ -41,9 +41,10 @@ func StzXmlBuilderQ(pcRootName)
 # Reach for it to read values out of an XML document without walking a tree: TextAt, NumberAt and
 # AttributeAt take a path such as library/book[2]/title (names joined by /, an optional [n] index
 # counted from 1, no namespace prefix). NodeQ returns a node that remembers a path, so reads can go
-# deeper step by step. The object keeps only the text and parses it again at each read. A document
-# with a DOCTYPE or an ENTITY declaration is refused on purpose, which closes XXE: IsValid answers 0
-# and every read answers the empty text. To build XML rather than read it, use stzXmlBuilder; its
+# deeper step by step. The engine reads the document once and holds it, so many questions cost one
+# reading, up to 1,000,000 elements. A document with a DOCTYPE or an ENTITY declaration is refused on
+# purpose, which closes XXE: IsValid answers FALSE, WhyRefused says why, and every read answers the
+# empty text. One refused for its size raises an error when it is read. To build XML rather than read it, use stzXmlBuilder; its
 # values are escaped.
 #
 #   receiver   o1 = new stzXml('<library><book
@@ -63,33 +64,35 @@ func StzXmlBuilderQ(pcRootName)
 class stzXml from stzObject
 
 	@tText = ""
+	@nHeld = 0		# the number its document is held under
 
-	# Builds a document object from XML text; the text is kept as given and parsed again at every read.
+	# Builds a document object from XML text; the text is kept as given, and the engine reads it once.
 	#
-	#   pcText     the XML document as text
+	#   pxText     the XML document as text
 	#   returns    nothing; the object is built
 	#   note       text that is not XML is accepted too: the object is built and IsValid answers 0
 	#   see        IsValid, Content, StzXmlQ
-	def init(pcText)
-		@tText = "" + pcText
-
+	def init(pxText)
+		@tText = String(pxText)
+		@nHeld = StzXmlHold(@tText)
+	end
 	# Returns the XML text the object was built from, unchanged.
 	#
 	#   returns    a text
 	#   see        Pretty, Size
 	#@ aka  -- what it is ------------------------------------------------------
-	def Content()
+	def Content
 		return @tText
-
+	end
 	# Returns the XML text the object was built from, unchanged.
 	#
 	#   returns    a text
 	#   note       it is the same text as Content, not the text inside the elements; use TextAt for
 	#              that
 	#   see        Content, Pretty
-	def Text()
+	def Text
 		return @tText
-
+	end
 	# Returns TRUE if the engine accepts the text as one well-formed XML document.
 	#
 	#   returns    TRUE or FALSE
@@ -97,184 +100,214 @@ class stzXml from stzObject
 	#              closes XXE), so it answers FALSE, as do an unclosed tag, plain text, a second
 	#              root, text outside the root, and an attribute given twice
 	#   see        Root, Pretty
-	def IsValid()
-		return StzXmlIsValid(@tText)
-
+	def IsValid
+		return this.WhyRefused() = ""
+	end
+	# Returns why the text is refused, in words; the empty text when it is not.
+	#
+	#   returns    a text
+	#   example    ? (new stzXml("<a><b></a>")).WhyRefused()
+	#              #--> It is not well-formed XML: a tag is left open or closes another, an attribute is given twice, or something stands outside the root.
+	#   note       a document refused for its size (64 MB of text, 1,000,000 elements, 2,000,000
+	#              attributes, 128 levels) also raises this reason as an error when it is read
+	#   see        IsValid
+	def WhyRefused
+		return StzXmlReason( StzEngineXmlDocWhy( this._Handle() ) )
+	end
+	# Returns how many elements the document holds, all levels together.
+	#
+	#   returns    a number; 0 when the document is refused
+	#   see        NumberOf, Size
+	def NumberOfElements
+		return StzEngineXmlDocSize( this._Handle() )
+	end
 	# Returns the name of the root element, or the empty text when the document is not valid.
 	#
 	#   returns    a text
 	#   see        RootQ, IsValid
-	def Root()
-		return StzXmlRoot(@tText)
-
-	def RootQ()
-		return This.NodeQ( This.Root() )
-
+	def Root
+		return StzEngineXmlDocName( this._Readable(), 1 )
+	end
+	def RootQ
+		return this.NodeQ( this.Root() )
+	end
 	# Returns the length of the XML text in bytes.
 	#
 	#   returns    a number
 	#   see        Content
-	def Size()
-		return len(@tText)
-
+	def Size
+		return Len(@tText)
+	end
 	# Returns the text of the element at a path; the empty text when there is no such element or it holds only child elements.
 	#
-	#   pcPath     a path of element names joined by /, with an optional [n] index counted from 1,
+	#   ptPath     a path of element names joined by /, with an optional [n] index counted from 1,
 	#              such as library/book[2]/title
 	#   returns    a text
 	#   note       without an index the first match is read; a namespace prefix is not written in a
 	#              path (use note, not ns:note); &amp; is read back as &
 	#   see        NumberAt, TextsAt, AttributeAt
 	#@ aka  -- reading ---------------------------------------------------------
-	def TextAt(pcPath)
-		return StzXmlGet(@tText, pcPath)
-
+	def TextAt(ptPath)
+		nDoc = this._Readable()
+		return StzEngineXmlDocText( nDoc, StzEngineXmlDocFind(nDoc, 0, ptPath) )
+	end
 	# Returns the text of the element at a path read as a number; 0 when there is no element or it is empty.
 	#
-	#   pcPath     a path, as for TextAt
+	#   ptPath     a path, as for TextAt
 	#   returns    a number
 	#   note       text that is not a number raises the error Invalid numeric string
 	#   see        TextAt, NumberOf
-	def NumberAt(pcPath)
-		return StzXmlGetInt(@tText, pcPath)
-
+	def NumberAt(ptPath)
+		return StzXmlNumber( this.TextAt(ptPath) )
+	end
 	# Returns the value of one attribute of the element at a path; the empty text when it is absent.
 	#
-	#   pcPath     a path, as for TextAt
-	#   pcName     the attribute name
+	#   ptPath     a path, as for TextAt
+	#   ptName     the attribute name
 	#   returns    a text
 	#   note       library/book reads the first book, library/book[2] the second
 	#   see        TextAt, NamespaceAt
-	def AttributeAt(pcPath, pcName)
-		return StzXmlAttr(@tText, pcPath, pcName)
-
+	def AttributeAt(ptPath, ptName)
+		nDoc = this._Readable()
+		return StzEngineXmlDocAttr( nDoc, StzEngineXmlDocFind(nDoc, 0, ptPath), ptName )
+	end
 	# Returns the namespace URI that applies to the element at a path; the empty text when there is none.
 	#
-	#   pcPath     a path, as for TextAt
+	#   ptPath     a path, as for TextAt
 	#   returns    a text
 	#   note       a path is written without the prefix: library/note finds an element written
 	#              ns:note and answers its URI
 	#   see        AttributeAt, TextAt
-	def NamespaceAt(pcPath)
-		return StzXmlNamespace(@tText, pcPath)
-
+	def NamespaceAt(ptPath)
+		nDoc = this._Readable()
+		return StzEngineXmlDocNamespace( nDoc, StzEngineXmlDocFind(nDoc, 0, ptPath) )
+	end
 	# Returns how many elements match a path.
 	#
-	#   pcPath     a path, as for TextAt
+	#   ptPath     a path, as for TextAt
 	#   returns    a number; 0 when none
 	#   note       library/book counts the books under library; library/book/title counts only the
 	#              titles of the first book
 	#   see        Has, TextsAt, NodesQ
-	def NumberOf(pcPath)
-		return StzXmlCount(@tText, pcPath)
-
+	def NumberOf(ptPath)
+		return Len( StzEngineXmlDocAll(this._Readable(), 0, ptPath) )
+	end
 	# Returns TRUE if at least one element matches the path.
 	#
-	#   pcPath     a path, as for TextAt
+	#   ptPath     a path, as for TextAt
 	#   returns    TRUE or FALSE
 	#   see        NumberOf, NodeQ
-	def Has(pcPath)
-		return StzXmlHas(@tText, pcPath)
-
+	def Has(ptPath)
+		return StzEngineXmlDocFind(this._Readable(), 0, ptPath) > 0
+	end
 	# Returns the names of the child elements of the element at a path, in document order, repeats included.
 	#
-	#   pcPath     a path, as for TextAt
+	#   ptPath     a path, as for TextAt
 	#   returns    a list of texts; empty when there is none
 	#   note       library with two books and a note gives ["book","book","note"]; a prefix is
 	#              dropped from the names
 	#   see        NodesQ, NumberOf
-	def ChildrenOf(pcPath)
-		return StzXmlChildren(@tText, pcPath)
-
+	def ChildrenOf(ptPath)
+		nDoc = this._Readable()
+		return StzXmlChildNames( nDoc, StzEngineXmlDocFind(nDoc, 0, ptPath) )
+	end
 	# Returns the text of each element matching a path, as a list.
 	#
-	#   pcPath     the path of a repeated element, without an index
+	#   ptPath     the path of a repeated element, without an index
 	#   returns    a list of texts
 	#   note       it indexes the LAST step, so library/book/title gives only the first book's
 	#              title; to read all titles walk NodesQ("library/book"); a path with [n] gives one
 	#              item; elements that hold only children give empty texts
 	#   see        TextAt, NumberOf
 	#@ aka  every text value of a repeated element -> a list.
-	def TextsAt(pcPath)
-		_out_ = []
-		_n_ = This.NumberOf(pcPath)
-		for _i_ = 1 to _n_
-			_out_ + This.TextAt( This._Indexed(pcPath, _i_) )
-		next
-		return _out_
-
+	def TextsAt(ptPath)
+		nDoc = this._Readable()
+		viAt = StzEngineXmlDocAll(nDoc, 0, ptPath)
+		vtOut = []
+		nMany = Len(viAt)
+		for i = 1 to nMany
+			vtOut + StzEngineXmlDocText(nDoc, viAt[i])
+		end
+		return vtOut
+	end
 	# Returns a node object for the element at a path, to read it and its descendants with shorter paths.
 	#
-	#   pcPath     a path, as for TextAt
+	#   ptPath     a path, as for TextAt
 	#   returns    a stzXmlNode
-	#   note       the node only remembers the document and the path, so it is also built for a path
+	#   note       the node remembers the document and which element it is, so it is also built for a path
 	#              that matches nothing (Exists answers 0)
 	#   see        NodesQ, RootQ
 	#@ aka  -- navigating (a node is a PATH into this document) -----------------
-	def NodeQ(pcPath)
-		return new stzXmlNode(@tText, pcPath)
-
+	def NodeQ(ptPath)
+		return new stzXmlNode( @tText, ptPath, @nHeld, StzEngineXmlDocFind(this._Readable(), 0, ptPath) )
+	end
 	# Returns one node object for each element matching a path, in document order.
 	#
-	#   pcPath     the path of a repeated element, without an index
+	#   ptPath     the path of a repeated element, without an index
 	#   returns    a list of stzXmlNode; empty when none
 	#   note       library/book gives nodes with paths library/book[1] and library/book[2]
 	#   see        NodeQ, NumberOf
-	def NodesQ(pcPath)
-		_out_ = []
-		_n_ = This.NumberOf(pcPath)
-		for _i_ = 1 to _n_
-			_out_ + new stzXmlNode(@tText, This._Indexed(pcPath, _i_))
-		next
-		return _out_
-
+	def NodesQ(ptPath)
+		viAt = StzEngineXmlDocAll(this._Readable(), 0, ptPath)
+		voOut = []
+		nMany = Len(viAt)
+		for i = 1 to nMany
+			voOut + new stzXmlNode( @tText, StzXmlIndexed(ptPath, i), @nHeld, viAt[i] )
+		end
+		return voOut
+	end
 	# Returns the document laid out with two spaces of indent per level and one element per line.
 	#
 	#   returns    a text; empty when the document is not valid
 	#   note       it ends with a line break; text and attributes are kept, and &amp; stays escaped
 	#   see        PrettyQ, Show
 	#@ aka  -- presenting ------------------------------------------------------
-	def Pretty()
-		return StzXmlPretty(@tText)
-
-	def PrettyQ()
-		return new stzXml( This.Pretty() )
-
+	def Pretty
+		return StzEngineXmlDocPretty( this._Readable() )
+	end
+	def PrettyQ
+		return new stzXml( this.Pretty() )
+	end
 	# Writes the XML text, as given, to a file and returns the object.
 	#
-	#   pcPath     the file to write, which is replaced if it exists
+	#   ptPath     the file to write, which is replaced if it exists
 	#   returns    the object itself
 	#   note       it writes the original text, not the pretty form; the folder must exist
 	#   see        Content, Pretty
-	def SaveTo(pcPath)
-		write("" + pcPath, @tText)
-		return This
-
+	def SaveTo(ptPath)
+		Write("" + ptPath, @tText)
+		return this
+	end
 	# Prints the document, laid out as Pretty does, to the console.
 	#
 	#   returns    nothing
 	#   see        Pretty
-	def Show()
-		? This.Pretty()
-
+	def Show
+		? this.Pretty()
+	end
 	# Returns the XML text as a stzString object, to use the string methods on it.
 	#
 	#   returns    a stzString
 	#   see        Content
-	def ToStzString()
+	def ToStzString
 		return new stzString(@tText)
-
+	end
 	  #-- internals -------------------------------------------------------
 
 	# turn "a/b" into "a/b[i]" -- and leave an already-indexed path alone.
-	def _Indexed(pcPath, pnIndex)
-		_p_ = "" + pcPath
-		if StzFindFirst("[", _p_) > 0
-			return _p_
-		ok
-		return _p_ + "[" + pnIndex + "]"
-
-
+	# The engine's handle of this document, reading the text again when it was let go.
+	def _Handle
+		nDoc = StzXmlHandle(@nHeld)
+		if nDoc = 0
+			@nHeld = StzXmlHold(@tText)
+			nDoc = StzXmlHandle(@nHeld)
+		end
+		return nDoc
+	end
+	def _Readable
+		return StzXmlSizeChecked( this._Handle() )
+	end
+end
   #=========================================================#
  #  STZXMLNODE -- one element, addressed by its path         #
 #=========================================================#
@@ -305,153 +338,187 @@ class stzXml from stzObject
 class stzXmlNode from stzObject
 
 	@tText = ""
-	@cPath = ""
+	@tPath = ""
+	@nHeld = 0		# the number its document is held under
+	@nAt = 0		# which element it is in the document, 0 when there is none
 
 	# Builds a node object bound to a document text and a path; nothing is checked at once.
 	#
-	#   pcText     the XML document as text
-	#   pcPath     the path of the element, such as library/book[2]
+	#   ptText     the XML document as text
+	#   ptPath     the path of the element, such as library/book[2]
+	#   pnHeld     the document already held by the engine; 0 reads the text once more
+	#   pnAt       the number of the element in that document; -1 finds it by the path
 	#   returns    nothing; the object is built
 	#   note       normally made by NodeQ or NodesQ of stzXml rather than by hand
 	#   see        Path, Exists, NodeQ
-	def init(pcText, pcPath)
-		@tText = "" + pcText
-		@cPath = "" + pcPath
-
+	def init(ptText, ptPath, pnHeld = 0, pnAt = -1)
+		@tText = ptText
+		@tPath = ptPath
+		@nHeld = pnHeld
+		@nAt = pnAt
+		if pnAt < 0
+			@nHeld = StzXmlHold(ptText)
+			@nAt = StzEngineXmlDocFind( this._Readable(), 0, ptPath )
+		end
+	end
 	# Returns the path this node was made with.
 	#
 	#   returns    a text
 	#   see        Name, Exists
-	def Path()
-		return @cPath
-
+	def Path
+		return @tPath
+	end
 	# Returns TRUE if an element exists at the node path.
 	#
 	#   returns    TRUE or FALSE
 	#   see        Name, Text
-	def Exists()
-		return StzXmlHas(@tText, @cPath)
-
+	def Exists
+		return @nAt > 0
+	end
 	# Returns the element name, which is the last step of the path without its [n] index.
 	#
 	#   returns    a text
 	#   note       it comes from the path alone, so a path matching nothing still has a name
 	#   see        Path
-	def Name()
-		_a_ = StzSplit(@cPath, "/")
-		if len(_a_) = 0
+	def Name
+		xA = StzSplit(@tPath, "/")
+		if Len(xA) = 0
 			return ""
-		ok
-		_last_ = _a_[len(_a_)]
-		_b_ = StzFindFirst("[", _last_)
-		if _b_ > 0
-			return StzLeft(_last_, _b_ - 1)
-		ok
-		return _last_
-
+		end
+		xLast = xA[Len(xA)]
+		xB = StzFindFirst("[", xLast)
+		if xB > 0
+			return StzLeft(xLast, xB - 1)
+		end
+		return xLast
+	end
 	# Returns the text of the element; the empty text when there is none or it holds only child elements.
 	#
 	#   returns    a text
 	#   note       &amp; is read back as &
 	#   see        Number, TextAt
-	def Text()
-		return StzXmlGet(@tText, @cPath)
-
+	def Text
+		return StzEngineXmlDocText( this._Readable(), @nAt )
+	end
 	# Returns the text of the element read as a number; 0 when it is empty or absent.
 	#
 	#   returns    a number
 	#   note       text that is not a number raises the error Invalid numeric string
 	#   see        Text
-	def Number()
-		return StzXmlGetInt(@tText, @cPath)
-
+	def Number
+		return StzXmlNumber( this.Text() )
+	end
 	# Returns the namespace URI that applies to the element; the empty text when there is none.
 	#
 	#   returns    a text
 	#   see        Attribute, Text
-	def Namespace()
-		return StzXmlNamespace(@tText, @cPath)
-
+	def Namespace
+		return StzEngineXmlDocNamespace( this._Readable(), @nAt )
+	end
 	# Returns the value of one attribute of the element; the empty text when it is absent.
 	#
-	#   pcName     the attribute name
+	#   ptName     the attribute name
 	#   returns    a text
 	#   see        AttributeAt, Text
-	def Attribute(pcName)
-		return StzXmlAttr(@tText, @cPath, pcName)
-
+	def Attribute(ptName)
+		return StzEngineXmlDocAttr( this._Readable(), @nAt, ptName )
+	end
 	# Returns the names of the child elements, in document order, repeats included.
 	#
 	#   returns    a list of texts
 	#   see        NodesQ, NumberOf
-	def ChildNames()
-		return StzXmlChildren(@tText, @cPath)
-
+	def ChildNames
+		return StzXmlChildNames( this._Readable(), @nAt )
+	end
 	# Returns the text of a descendant, found by a path read from this node.
 	#
-	#   pcRelative   the path below this node, such as title or author/name
+	#   ptRelative   the path below this node, such as title or author/name
 	#   returns      a text; empty when there is none
 	#   note         the relative path is added to the node path with a /, so it works for any depth
 	#   see          Text, AttributeAt
 	#@ aka  read a descendant relative to THIS node.
-	def TextAt(pcRelative)
-		return StzXmlGet(@tText, @cPath + "/" + pcRelative)
-
+	def TextAt(ptRelative)
+		return StzEngineXmlDocText( this._Readable(), this._Below(ptRelative) )
+	end
 	# Returns the value of an attribute of a descendant, found by a path read from this node.
 	#
-	#   pcRelative   the path below this node
-	#   pcName       the attribute name
+	#   ptRelative   the path below this node
+	#   ptName       the attribute name
 	#   returns      a text; empty when absent
 	#   see          Attribute, TextAt
-	def AttributeAt(pcRelative, pcName)
-		return StzXmlAttr(@tText, @cPath + "/" + pcRelative, pcName)
-
+	def AttributeAt(ptRelative, ptName)
+		return StzEngineXmlDocAttr( this._Readable(), this._Below(ptRelative), ptName )
+	end
 	# Returns how many descendants match a path read from this node.
 	#
-	#   pcRelative   the path below this node
+	#   ptRelative   the path below this node
 	#   returns      a number
 	#   see          NodesQ, ChildNames
-	def NumberOf(pcRelative)
-		return StzXmlCount(@tText, @cPath + "/" + pcRelative)
-
+	def NumberOf(ptRelative)
+		return Len( this._AllBelow(ptRelative) )
+	end
 	# Returns a node object for a descendant, so reads can go deeper step by step.
 	#
-	#   pcRelative   the path below this node
+	#   ptRelative   the path below this node
 	#   returns      a stzXmlNode
 	#   note         it is also built for a path that matches nothing
 	#   see          NodesQ, DocumentQ
-	def NodeQ(pcRelative)
-		return new stzXmlNode(@tText, @cPath + "/" + pcRelative)
-
+	def NodeQ(ptRelative)
+		return new stzXmlNode( @tText, @tPath + "/" + ptRelative, @nHeld, this._Below(ptRelative) )
+	end
 	# Returns one node object for each descendant matching a path, in document order.
 	#
-	#   pcRelative   the path below this node, without an index
+	#   ptRelative   the path below this node, without an index
 	#   returns      a list of stzXmlNode
 	#   note         the paths of the nodes get an index: library/book[1]/title[1]
 	#   see          NodeQ, NumberOf
-	def NodesQ(pcRelative)
-		_out_ = []
-		_n_ = This.NumberOf(pcRelative)
-		for _i_ = 1 to _n_
-			_out_ + new stzXmlNode(@tText, @cPath + "/" + pcRelative + "[" + _i_ + "]")
-		next
-		return _out_
-
+	def NodesQ(ptRelative)
+		viAt = this._AllBelow(ptRelative)
+		voOut = []
+		nMany = Len(viAt)
+		for i = 1 to nMany
+			voOut + new stzXmlNode( @tText, StzXmlIndexed(@tPath + "/" + ptRelative, i), @nHeld, viAt[i] )
+		end
+		return voOut
+	end
 	# Returns a document object for the whole text this node belongs to.
 	#
 	#   returns    a stzXml
 	#   see        NodeQ
-	def DocumentQ()
+	def DocumentQ
 		return new stzXml(@tText)
-
+	end
 	# Prints the node path and its text to the console.
 	#
 	#   returns    nothing
 	#   see        Text, Path
-	def Show()
-		? "stzXmlNode(" + @cPath + ") = " + This.Text()
-
-
+	def Show
+		? "stzXmlNode(" + @tPath + ") = " + this.Text()
+	end
+	# the element a path below this one leads to; 0 when either is not there
+	def _Below(ptRelative)
+		nDoc = this._Readable()
+		if @nAt = 0
+			return 0
+		end
+		return StzEngineXmlDocFind(nDoc, @nAt, ptRelative)
+	end
+	def _AllBelow(ptRelative)
+		nDoc = this._Readable()
+		if @nAt = 0
+			return []
+		end
+		return StzEngineXmlDocAll(nDoc, @nAt, ptRelative)
+	end
+	def _Readable
+		nDoc = StzXmlHandle(@nHeld)
+		if nDoc = 0
+			@nHeld = StzXmlHold(@tText)
+			nDoc = StzXmlHandle(@nHeld)
+		end
+		return StzXmlSizeChecked(nDoc)
+	end
+end
   #=========================================================#
  #  STZXMLBUILDER -- generating a document                   #
 #=========================================================#
@@ -478,120 +545,120 @@ class stzXmlNode from stzObject
 #   see        stzXml
 class stzXmlBuilder from stzObject
 
-	@cRoot = ""
-	@aAttrs = []      # root attributes: [ [ name, value ], ... ]
-	@cBody = ""
-	@aOpen = []       # the stack of still-open elements
+	@tRoot = ""
+	@vAttrs = []      # root attributes: [ [ name, value ], ... ]
+	@tBody = ""
+	@vtOpen = []       # the stack of still-open elements
 
 	# Starts a document with the given root element and nothing inside it; an empty name raises an error.
 	#
-	#   pcRootName   the name of the root element
+	#   ptRootName   the name of the root element
 	#   returns      nothing; the object is built
 	#   note         the name is trimmed; the error text is stzXmlBuilder: a root element name is
 	#                required.
 	#   see          Content, Open
-	def init(pcRootName)
-		@cRoot = ring_trim("" + pcRootName)
-		if @cRoot = ""
+	def init(ptRootName)
+		@tRoot = ring_trim(ptRootName)
+		if @tRoot = ""
 			StzRaise("stzXmlBuilder: a root element name is required.")
-		ok
-		@aAttrs = []
-		@aOpen = []
-		@cBody = ""
-
+		end
+		@vAttrs = []
+		@vtOpen = []
+		@tBody = ""
+	end
 	# Adds an attribute to the root element; the value is escaped.
 	#
-	#   pcName     the attribute name
-	#   pcValue    the attribute value, as text
+	#   ptName     the attribute name
+	#   pxValue    the attribute value, as text
 	#   returns    nothing; the root gains the attribute
 	#   note       it always lands on the root, whatever is open; a name used twice gives the
 	#              attribute twice
 	#   see        AddElement, Content
-	def SetAttribute(pcName, pcValue)
-		This.SetAttributeQ(pcName, pcValue)
-
-	def SetAttributeQ(pcName, pcValue)
-		@aAttrs + [ "" + pcName, "" + pcValue ]
-		return This
-
+	def SetAttribute(ptName, pxValue)
+		this.SetAttributeQ(ptName, pxValue)
+	end
+	def SetAttributeQ(ptName, pxValue)
+		@vAttrs + [ ptName, String(pxValue) ]
+		return this
+	end
 	# Adds a leaf element with a text inside the element now open; the text is escaped, so & becomes &amp; and < becomes &lt;.
 	#
-	#   pcName     the element name
-	#   pcValue    the text inside
+	#   ptName     the element name
+	#   pxValue    the text inside
 	#   returns    nothing; the document grows
 	#   note       the element name itself is written as given, not escaped
 	#   see        AddEmptyElement, Open
 	#@ aka  a leaf element with text.
-	def AddElement(pcName, pcValue)
-		This.AddElementQ(pcName, pcValue)
-
-	def AddElementQ(pcName, pcValue)
-		@cBody += "<" + pcName + ">" + StzXmlEscape(pcValue) + "</" + pcName + ">"
-		return This
-
-	def AddElementXT(pcName, pcValue, paAttrs)
-		@cBody += "<" + pcName + This._AttrText(paAttrs) + ">" +
-		          StzXmlEscape(pcValue) + "</" + pcName + ">"
-		return This
-
+	def AddElement(ptName, pxValue)
+		this.AddElementQ(ptName, pxValue)
+	end
+	def AddElementQ(ptName, pxValue)
+		@tBody += "<" + ptName + ">" + StzXmlEscape(pxValue) + "</" + ptName + ">"
+		return this
+	end
+	def AddElementXT(ptName, pxValue, pxAttrs)
+		@tBody += "<" + ptName + this._AttrText(pxAttrs) + ">" +
+		          StzXmlEscape(pxValue) + "</" + ptName + ">"
+		return this
+	end
 	# Adds an element with no content, written as <name/>, inside the element now open.
 	#
-	#   pcName     the element name
+	#   ptName     the element name
 	#   returns    nothing; the document grows
 	#   see        AddElement, Open
-	def AddEmptyElement(pcName)
-		This.AddEmptyElementQ(pcName)
-
-	def AddEmptyElementQ(pcName)
-		@cBody += "<" + pcName + "/>"
-		return This
-
+	def AddEmptyElement(ptName)
+		this.AddEmptyElementQ(ptName)
+	end
+	def AddEmptyElementQ(ptName)
+		@tBody += "<" + ptName + "/>"
+		return this
+	end
 	# Adds an opening tag; every element added until Close goes inside it.
 	#
-	#   pcName     the element name
+	#   ptName     the element name
 	#   returns    nothing; the document grows
 	#   note       Content raises an error while an element is still open
 	#   see        Close, NumberOfOpenElements
 	#@ aka  open a container; every Add... until Close goes inside it.
-	def Open(pcName)
-		This.OpenQ(pcName)
-
-	def OpenQ(pcName)
-		return This.OpenXTQ(pcName, [])
-
-	def OpenXTQ(pcName, paAttrs)
-		@cBody += "<" + pcName + This._AttrText(paAttrs) + ">"
-		@aOpen + ("" + pcName)
-		return This
-
+	def Open(ptName)
+		this.OpenQ(ptName)
+	end
+	def OpenQ(ptName)
+		return this.OpenXTQ(ptName, [])
+	end
+	def OpenXTQ(ptName, pxAttrs)
+		@tBody += "<" + ptName + this._AttrText(pxAttrs) + ">"
+		@vtOpen + ptName
+		return this
+	end
 	# Closes the element opened last.
 	#
 	#   returns    nothing; the document grows
 	#   note       with nothing open it raises the error stzXmlBuilder.Close: nothing is open.
 	#   see        Open, NumberOfOpenElements
-	def Close()
-		This.CloseQ()
-
-	def CloseQ()
-		if len(@aOpen) = 0
+	def Close
+		this.CloseQ()
+	end
+	def CloseQ
+		if Len(@vtOpen) = 0
 			StzRaise("stzXmlBuilder.Close: nothing is open.")
-		ok
-		@cBody += "</" + @aOpen[len(@aOpen)] + ">"
-		_aNew_ = []
-		_n_ = len(@aOpen)
-		for _i_ = 1 to _n_ - 1
-			_aNew_ + @aOpen[_i_]
-		next
-		@aOpen = _aNew_
-		return This
-
+		end
+		@tBody += "</" + @vtOpen[Len(@vtOpen)] + ">"
+		vtNew = []
+		nN = Len(@vtOpen)
+		for i = 1 to nN - 1
+			vtNew + @vtOpen[i]
+		end
+		@vtOpen = vtNew
+		return this
+	end
 	# Returns how many elements are open and not yet closed.
 	#
 	#   returns    a number
 	#   see        Open, Close
-	def NumberOfOpenElements()
-		return len(@aOpen)
-
+	def NumberOfOpenElements
+		return Len(@vtOpen)
+	end
 	# Returns the finished document: the root with its attributes and everything added.
 	#
 	#   returns    a text
@@ -599,36 +666,38 @@ class stzXmlBuilder from stzObject
 	#              while an element is open
 	#   see        XmlQ, Show
 	#@ aka  -- the result ------------------------------------------------------
-	def Content()
-		if len(@aOpen) > 0
-			StzRaise("stzXmlBuilder: " + len(@aOpen) + " element(s) still open -- Close them first.")
-		ok
-		return "<" + @cRoot + This._AttrText(@aAttrs) + ">" + @cBody + "</" + @cRoot + ">"
-
+	def Content
+		if Len(@vtOpen) > 0
+			StzRaise("stzXmlBuilder: " + String(Len(@vtOpen)) + " element(s) still open -- Close them first.")
+		end
+		return "<" + @tRoot + this._AttrText(@vAttrs) + ">" + @tBody + "</" + @tRoot + ">"
+	end
 	# Returns the finished document as a stzXml object, to be read or pretty-printed.
 	#
 	#   returns    a stzXml
 	#   note       it raises the same error as Content while an element is open
 	#   see        Content
-	def XmlQ()
-		return new stzXml( This.Content() )
-
+	def XmlQ
+		return new stzXml( this.Content() )
+	end
 	# Prints the finished document to the console on one line.
 	#
 	#   returns    nothing
 	#   note       it raises the same error as Content while an element is open
 	#   see        Content
-	def Show()
-		? This.Content()
-
+	def Show
+		? this.Content()
+	end
 	  #-- internals -------------------------------------------------------
 
-	def _AttrText(paAttrs)
-		_s_ = ""
-		_n_ = len(paAttrs)
-		for _i_ = 1 to _n_
-			if isList(paAttrs[_i_]) and len(paAttrs[_i_]) >= 2
-				_s_ += ' ' + paAttrs[_i_][1] + '="' + StzXmlEscape(paAttrs[_i_][2]) + '"'
-			ok
-		next
-		return _s_
+	def _AttrText(pxAttrs)
+		tS = ""
+		nN = Len(pxAttrs)
+		for i = 1 to nN
+			if IsList(pxAttrs[i]) and Len(pxAttrs[i]) >= 2
+				tS += ' ' + pxAttrs[i][1] + '="' + StzXmlEscape(pxAttrs[i][2]) + '"'
+			end
+		end
+		return tS
+	end
+end

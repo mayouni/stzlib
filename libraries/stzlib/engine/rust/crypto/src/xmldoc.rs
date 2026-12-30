@@ -13,7 +13,7 @@ use crate::xml::{Doc, Limits, XmlError, children_in, count_in, decoded, pretty_e
 /// The sizes of a held document, with stzlib-security. They bound what a text from outside can cost to read and to hold.
 /// Measured 2026-12-27: 1,000,000 elements with 1,999,998 attributes, 16 MB of text, read in 0.2 s, and the whole program
 /// peaked at 510 MB. The largest peak measured is 760 MB, by stzlib-security: 999,900 elements, every prefix different.
-/// A harness file of 5,000 wires is near 150,000 elements.
+/// A harness file of 5,000 wires is near 425,000 elements, at 85 a wire.
 const HELD: Limits = Limits {
     nodes: 1_000_000,
     attrs: 2_000_000,

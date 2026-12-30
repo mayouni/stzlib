@@ -1,0 +1,17 @@
+# Numbers and names as JSON text, for the writers of stzJsonFuncs.
+#
+# A number is written with all its digits: "" + 0.001 is "0.00", which is what ListToJson wrote until
+# 2026-12-29. JSON has no form for infinity nor for what is not a number, so both are written null.
+
+func _JsonNumberText(pnValue)
+	tText = String(pnValue)
+	if tText = "inf" or tText = "-inf" or tText = "nan" or tText = "-nan"
+		return "null"
+	end
+	return tText
+end
+
+# A name of an object, between its quotes and escaped as any other text.
+func _JsonNameText(pxName)
+	return StzJsonString(String(pxName))
+end

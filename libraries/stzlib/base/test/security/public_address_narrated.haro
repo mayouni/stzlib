@@ -12,6 +12,7 @@
 #   Scene 6  the batch, the reactive client and the reactor's client pass the same gate
 #   Scene 7  a setting cannot add another setting
 #   Scene 8  a whole agent, from its file
+#   Scene 9  a WebSocket and a TCP connection: the host, a credential, a shut door
 #
 # A redirect from a public site to a private address needs a public site: the crate's own test plays it with two ports
 # (client.rs, a_request_for_public_addresses_stays_out_of_this_machine). RUNS ON haro.exe with the library, on loopback;
@@ -121,6 +122,33 @@ $tGot = ""
 oA = StzAgentDeclarationQ(FetcherPia()).ToAgent()
 oA.Cycle()
 Then("allowed by code, it reads the page", $tGot, "200")
+
+Scenario("9. a WebSocket and a TCP connection")
+$nWs = StzWsLoopbackEcho(0)
+$tWs = "ws://127.0.0.1:" + String($nWs) + "/chat"
+StzDisallowTarget("host", "127.0.0.1")
+Then("application code opens a WebSocket as before", Socket($tWs, "salut"), "salut")
+Then("...and a TCP connection", Tcp("127.0.0.1", ""), "open")
+$tStzCaller = "reader"
+nHad = Refusals()
+Then("an acting agent opens no WebSocket to a host its code did not allow", Socket($tWs, "salut"), "refused")
+Then("...nor a TCP connection", Tcp("127.0.0.1", ""), "refused")
+Then("...both noted", Refusals() - nHad, 2)
+StzAllowTarget("host", "127.0.0.1")
+Then("allowed by code, the WebSocket answers", Socket($tWs, "salut"), "salut")
+Then("...and the TCP connection opens", Tcp("127.0.0.1", ""), "open")
+Then("an allowed host before an @ is no allowance", Socket("ws://127.0.0.1@localhost:" + String($nWs) + "/", "salut"), "refused")
+$tCred = "gh" + "p_" + StzEngineCryptoRandomHex(18)
+FoundNote("reader", "a page", $tCred)
+Then("a credential it came across leaves by no WebSocket message", Socket($tWs, $tCred), "credential")
+Then("...nor in the address of one", Socket($tWs + "?k=" + $tCred, "salut"), "credential")
+Then("...nor by a TCP connection", Tcp("127.0.0.1", $tCred), "credential")
+$tStzCaller = ""
+$aStzShutDoors + ["fetch", "127.0.0.1", "TEST-1", "a test"]
+Then("a shut door stops a WebSocket, in application code too", Socket($tWs, "salut"), "shut")
+Then("...and a TCP connection", Tcp("127.0.0.1", ""), "shut")
+StzForgetShutDoors()
+StzWsLoopbackEchoStop()
 
 StzEngineTestServerStop()
 ? ""
@@ -244,6 +272,54 @@ func Queued(tUrl)
         return "queued"
     end
     return "not queued"
+end
+
+# what came back, or which gate stopped it
+func Socket(tUrl, tText)
+    oS = new stzWebSocket()
+    tBack = ""
+    try
+        oS.Connect(tUrl)
+        if oS.IsOpen() = 0
+            return "closed: " + oS.LastError()
+        end
+        oS.SendText(tText)
+        oS.ReceiveWithTimeout(3000)
+        tBack = oS.LastMessage()
+    catch
+        tBack = Stopped(cCatchError)
+    end
+    oS.Close()
+    return tBack
+end
+
+func Tcp(tHost, tText)
+    oT = new stzTcpClient()
+    tBack = "open"
+    try
+        oT.Connect(tHost, $nPort)
+        if oT.IsConnected() = 0
+            return "closed: " + oT.LastError()
+        end
+        if tText != ""
+            oT.Send(tText)
+        end
+    catch
+        tBack = Stopped(cCatchError)
+    end
+    oT.Close()
+    return tBack
+end
+
+func Stopped(tE)
+    if Has("target-admission:", tE)
+        return "refused"
+    elseif Has("credential-found:", tE)
+        return "credential"
+    elseif Has(" is shut ", tE)
+        return "shut"
+    end
+    return "raised: " + tE
 end
 
 func ReactorClient(tUrl)

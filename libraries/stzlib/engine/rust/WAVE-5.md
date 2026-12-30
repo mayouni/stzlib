@@ -189,3 +189,50 @@ the shared folder yet.
 **What is left before the switch:** with a person at the machine, window_guard, a11y_guard with Narrator on, scenes 4 to 7 of
 audiodev_guard, and the 25 programs that play, speak, record or open a window; then the staging, the guards there, and the
 copy. None of these was run at night without a word.
+
+## stz_http refuses private addresses: reviewed (2026-12-30)
+
+The security desk's change (stzlib 7c03267f4, RADAR-AGENTDOOR-01 (d)) was read and built by this desk from 493376cca:
+
+| library | SHA-256 |
+|---|---|
+| stz_http | f81acaff8e90685192c27e21067083d5f808deaa0972af9233411b23b20c50bb |
+
+- One function makes every connection of the client, and it judges the address it connects to; a kept connection is judged
+  too, and a setting that cannot be read fails the request.
+- **The ranges were compared with IANA's two special-purpose registries, read the same day.** Every range they mark as not
+  globally reachable is refused, in IPv4 and in IPv6. A few small ones they mark reachable are refused too (192.0.0.9,
+  192.0.0.10, and parts of 2001::/23): services no web page lives on.
+- http_guard 283 of 283, http_h2 107 of 107, 28 unit tests, public_address_narrated 65 of 65.
+- **Outside this change:** stzWebSocket.Connect asks none of the checks stzHttpClient asks (the shut door, a found
+  credential, a private address). Reported to the security desk.
+
+## Heard and seen on this build (2026-12-30)
+
+The Principal was at the machine and ran the live checks on the ten libraries of the table above; the words and the measures
+are in `guard/results/wave5-live-evidence.txt`.
+
+| check | instruments | the Principal |
+|---|---|---|
+| window_guard | 89 of 89 | "Yes, all three" windows |
+| a11y_guard, Narrator on | 55 of 55 | "Yes, both": the window and the button Save |
+| audiodev_guard, the two tones | 113 of 113, twice | "Same" pitch and length |
+| ...the three beeps | the same runs | "Three whole beeps" |
+| ...the lines printed with the beeps, and the ten notes | the same runs | **not perceived yet**: "I don't remember", after a second playing |
+
+**The 25 programs that play, speak, record or open a window** ran on the shared engine and on the same engine with the ten:
+every exit code is 0 and every line is the same, apart from numbers such as times. With the 44 silent ones, 69 programs.
+graphics/window_narrated took 47 s in its first run on the Rust against 18 s on the Zig; run again in turn, 8.9 and 7.4 s
+on the Zig, 6.6 and 11.4 s on the Rust, so the first figure was the first run's.
+
+Unit tests of the last three groups, same day: stz_gui 9 of 9; stz_window and stz_a11y have none of their own, as stz_audiodev and
+stz_voice have none: their guards are their tests. With the 30 above, 39.
+
+**Later the same day**, each scene was played alone. The ten notes: "Once, low to high", confirmed. The printed lines: "All at
+the end", so the Principal saw them late. Timed with the volume at zero, the lines leave the program half a second apart, as
+the beeps do, on the Rust and on the Zig alike (0.44, 0.90, 1.41 s against 0.59, 1.05, 1.55 s). The port changed nothing there.
+The delay arises after the program, on the way to the screen; the app's terminal panel is suspected and not proven.
+**P4 is therefore not confirmed by a person.**
+
+**P4 confirmed, the same day**: in an ordinary PowerShell window the Principal saw each line "With the beeps". The lateness was
+seen only in the desktop app's terminal panel. Every question of wave 5 for a person is now answered, and each answer is right.

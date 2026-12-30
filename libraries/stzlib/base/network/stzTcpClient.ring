@@ -53,6 +53,8 @@ class stzTcpClient from stzNetwork
     #   see        Send, Receive, IsConnected
     #@ aka  stzNetwork.init takes no args; nothing more to wire up.
     def Connect(cHost, nPort)
+        # a shut door, or a host the acting agent's code did not allow (stzPublicAddress)
+        StzRequireConnection("stzTcpClient", "" + cHost, "" + cHost)
         @hClient = StzEngineTcpConnect(cHost, nPort)
         # The engine returns a null-pointer (not literal NULL) on
         # failure. Cross-check via LastError -- empty means success.
@@ -83,6 +85,7 @@ class stzTcpClient from stzNetwork
             @last_error = "Not connected"
             return This
         ok
+        StzRequireSendable("stzTcpClient", "" + cData)
         _nSent_ = StzEngineTcpSend(@hClient, cData)
         if _nSent_ < 0
             @last_error = StzEngineTcpLastError()

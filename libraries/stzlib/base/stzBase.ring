@@ -795,8 +795,9 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "file/stzFolder.ring"
 
     load "file/stzJson.ring"
-    load "file/stzXmlFuncs.ring"
-    load "file/stzXml.ring"
+    load "file/stzJsonText.haro"
+    load "file/stzXmlFuncs.haro"
+    load "file/stzXml.haro"
     load "file/stzCSV.haro"
     load "file/stzHtml.ring"     # Engine-backed HTML parser (Zig)
     load "file/stzPdf.ring"      # Engine-backed PDF text-layer reader (Zig)

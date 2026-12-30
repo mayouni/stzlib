@@ -1,0 +1,101 @@
+# STZXML, A DOCUMENT READ ONCE -- large documents, and refusals that say why (HARNESS-XMLSIZE-01).
+#
+# xml_narrated.ring holds what the class always did, unedited. This file holds
+# what changed. Expected values are worked out by hand from the documents made here.
+#
+#   cd libraries/stzlib/base/test/file
+#   haro xml_held_narrated.haro      (STZ_ENGINE_DIR names the engine root)
+
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+func Harness(nWires)
+	tOut = "<harness>"
+	for i = 1 to nWires
+		tOut += "<wire id='W" + String(i) + "'><length>" + String(i * 10) + "</length></wire>"
+	end
+	return tOut + "</harness>"
+end
+
+Scenario("1. a document past 4,096 elements, which used to answer nothing")
+
+Given("a harness of 5,000 wires, 10,001 elements")
+When("it is read")
+oBig = new stzXml(Harness(5000))
+Then("it is valid", oBig.IsValid(), true)
+Then("its elements are counted", oBig.NumberOfElements(), 10001)
+Then("its wires are counted", oBig.NumberOf("harness/wire"), 5000)
+Then("the last wire's length is read", oBig.TextAt("harness/wire[5000]/length"), "50000")
+Then("and its id", oBig.AttributeAt("harness/wire[5000]", "id"), "W5000")
+
+When("every wire is taken as a node, and its length read from the node")
+nT = Clock()
+voWires = oBig.NodesQ("harness/wire")
+nSum = 0
+nWires = Len(voWires)
+for i = 1 to nWires
+	nSum += voWires[i].NodeQ("length").Number()
+end
+nSpent = (Clock() - nT) / ClocksPerSecond()
+? "    5,000 nodes read in " + String(nSpent) + " s"
+Then("the lengths add up to 125,025,000", String(nSum), "125025000")
+Then("in under 10 seconds", nSpent < 10, true)
+Then("the flat function reads it too", StzXmlGet(Harness(5000), "harness/wire[4999]/length"), "49990")
+EndScenario()
+
+Scenario("2. a refusal says why")
+
+Given("texts that are refused for different reasons")
+When("each is asked why")
+Then("a tag left open", StzContains((new stzXml("<a><b></a>")).WhyRefused(), "not well-formed"), true)
+Then("a DOCTYPE", StzContains((new stzXml("<!DOCTYPE a><a/>")).WhyRefused(), "DOCTYPE"), true)
+Then("too deep", StzContains((new stzXml(Copy("<a>", 129) + Copy("</a>", 129))).WhyRefused(), "128 levels"), true)
+Then("a good document has no reason", (new stzXml("<a/>")).WhyRefused(), "")
+
+When("a document refused for its size is read")
+oDeep = new stzXml(Copy("<a>", 129) + Copy("</a>", 129))
+tSaid = ""
+try
+	oDeep.TextAt("a")
+catch oErr
+	tSaid = String(oErr)
+end
+Then("reading it raises the reason, and does not answer empty", StzContains(tSaid, "128 levels"), true)
+Then("text that is not XML still answers empty, as before", (new stzXml("hello")).TextAt("a"), "")
+EndScenario()
+
+Scenario("3. documents that are let go are read again")
+
+Given("twelve documents, more than the eight that are held")
+When("the first is asked again after the others were read")
+voDocs = []
+for i = 1 to 12
+	voDocs + new stzXml("<d><n>" + String(i) + "</n></d>")
+end
+oNode = voDocs[1].NodeQ("d/n")
+tAll = ""
+for i = 1 to 12
+	tAll += voDocs[i].TextAt("d/n") + " "
+end
+Then("every one still answers for itself", tAll, "1 2 3 4 5 6 7 8 9 10 11 12 ")
+Then("and so does a node taken before", oNode.Text(), "1")
+oCopy = voDocs[3]
+Then("a copy of a document answers too", oCopy.TextAt("d/n"), "3")
+EndScenario()
+
+Scenario("4. the parts that build and present")
+
+Given("a document built with values that are numbers and signs")
+When("it is written and read back")
+oMaker = new stzXmlBuilder("shop")
+oMaker.SetAttribute("year", 2026)
+oMaker.AddElement("name", "A & B")
+oMaker.OpenQ("items").AddElementXT("item", 7, [ [ "qty", 2 ] ])
+oMaker.Close()
+Then("the text", oMaker.Content(), '<shop year="2026"><name>A &amp; B</name><items><item qty="2">7</item></items></shop>')
+Then("read back", oMaker.XmlQ().TextAt("shop/name"), "A & B")
+Then("the names of its children", @@(oMaker.XmlQ().ChildrenOf("shop")), '[ "name", "items" ]')
+Then("any name, with *", oMaker.XmlQ().TextAt("shop/*[1]"), "A & B")
+EndScenario()
+
+Summary()

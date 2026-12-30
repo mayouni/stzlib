@@ -418,7 +418,7 @@ func _HashListToJsonString(aList)
             _cKey_ = aList[i][1]
             _vValue_ = aList[i][2]
             
-            _cResult_ += char(34) + _cKey_ + char(34) + ":"
+            _cResult_ += _JsonNameText(_cKey_) + ":"
             _cResult_ += _ValueToJsonString(_vValue_)
         next
     else
@@ -428,7 +428,7 @@ func _HashListToJsonString(aList)
                 _cResult_ += ","
             ok
             
-            _cResult_ += char(34) + aList[i] + char(34) + ":"
+            _cResult_ += _JsonNameText(aList[i]) + ":"
             _cResult_ += _ValueToJsonString(aList[i+1])
         next
     ok
@@ -445,7 +445,7 @@ func _ListToJsonHash(aList)
             _cResult_ += ","
         ok
         
-        _cResult_ += char(34) + aList[i] + char(34) + ":"
+        _cResult_ += _JsonNameText(aList[i]) + ":"
         _cResult_ += _ValueToJsonString(aList[i+1])
     next
     
@@ -470,7 +470,7 @@ func _ValueToJsonString(_vValue_)
     if isString(_vValue_)
         return char(34) + _EscapeJsonString(_vValue_) + char(34)
     but isNumber(_vValue_)
-        return "" + _vValue_
+        return _JsonNumberText(_vValue_)
     but isNULL(_vValue_)
         return "null"
     but _vValue_ = 1
@@ -491,7 +491,7 @@ func _ValueToJsonStringXT(_vValue_, nIndent)
     if isString(_vValue_)
         return char(34) + _EscapeJsonString(_vValue_) + char(34)
     but isNumber(_vValue_)
-        return "" + _vValue_
+        return _JsonNumberText(_vValue_)
     but isNULL(_vValue_)
         return "null"
     but _vValue_ = 1
@@ -524,7 +524,7 @@ func _HashListToJsonStringXT(aList, nIndent)
             _vValue_ = aList[i][2]
             
             _cResult_ += _GetIndent(nIndent + 1)
-            _cResult_ += char(34) + _cKey_ + char(34) + ": "
+            _cResult_ += _JsonNameText(_cKey_) + ": "
             _cResult_ += _ValueToJsonStringXT(_vValue_, nIndent + 1)
         next
     else
@@ -535,7 +535,7 @@ func _HashListToJsonStringXT(aList, nIndent)
             ok
             
             _cResult_ += _GetIndent(nIndent + 1)
-            _cResult_ += char(34) + aList[i] + char(34) + ": "
+            _cResult_ += _JsonNameText(aList[i]) + ": "
             _cResult_ += _ValueToJsonStringXT(aList[i+1], nIndent + 1)
         next
     ok
