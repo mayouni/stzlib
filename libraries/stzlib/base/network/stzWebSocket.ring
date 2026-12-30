@@ -130,6 +130,13 @@ class stzWebSocket from stzNetwork
 		if NOT isString(cUrl)
 			StzRaise("Incorrect param type! cUrl must be a string (a url is text).")
 		ok
+		# a shut door, a credential an acting agent came across, a host its code did not allow (stzPublicAddress)
+		_aPlace_ = StzHttpPlaceOf(cUrl)
+		_cHost_ = StzUrlHost(cUrl)
+		if len(_aPlace_) = 2  _cHost_ = _aPlace_[1]
+		but $tStzCaller != ""  _cHost_ = "?"
+		ok
+		StzRequireConnection("stzWebSocket", _cHost_, cUrl + char(10) + @extra_headers + char(10) + @subprotocols)
 		if @is_connected
 			This.Close()
 		ok
@@ -198,6 +205,7 @@ class stzWebSocket from stzNetwork
 			@last_error = "Not connected"
 			return This
 		ok
+		StzRequireSendable("stzWebSocket", cText)
 		if StzEngineWsSend(@hWs, 1, cText) = 1
 			ClearErrors()
 		else
@@ -232,6 +240,7 @@ class stzWebSocket from stzNetwork
 		but NOT isString(pData)
 			StzRaise("Incorrect param type! pData must be a string of bytes or a list of numbers.")
 		ok
+		StzRequireSendable("stzWebSocket", _cBytes_)
 		if StzEngineWsSend(@hWs, 2, _cBytes_) = 1
 			ClearErrors()
 		else
@@ -257,6 +266,7 @@ class stzWebSocket from stzNetwork
 			@last_error = "Not connected"
 			return This
 		ok
+		StzRequireSendable("stzWebSocket", "" + cData)
 		if StzEngineWsPing(@hWs, cData) = 1
 			ClearErrors()
 		else
@@ -361,6 +371,7 @@ class stzWebSocket from stzNetwork
 	#              #--> 4000
 	def CloseWith(nCode, cReason)
 		if @is_connected
+			StzRequireSendable("stzWebSocket", "" + cReason)
 			StzEngineWsClose(@hWs, nCode, cReason)
 			This._ReadCloseState()
 			@is_connected = 0

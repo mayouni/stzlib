@@ -10,14 +10,15 @@
 #
 # An engine library built before this rule ignores the option and says nothing. So the engine is tried once, on an
 # address it must refuse; when it does not, or when a proxy resolves the names, an acting agent reaches only a host the
-# code allowed, and no redirect is followed. The same holds for the reactor's client, which has no such option.
+# code allowed, and no redirect is followed. The same holds for the clients that have no such option: the reactor's, the
+# WebSocket's and the TCP one.
 #
 # WHAT IT DOES NOT SEE: a machine of the local network with a global IPv6 address; this machine's own public address;
-# sockets opened below the clients (StzEngineReactor*, a WebSocket, a TCP connection).
+# connections opened below those clients (stzReactor itself, the StzEngine* calls).
 
 $nStzPublicEngine = -1
 
-# The scheme, host and port of an http URL, read strictly: [] when it is not one, names a user, or holds a byte that two
+# The host and port of an http, https, ws or wss URL, read strictly: [] when it is not one, names a user, or holds a byte that two
 # readers could take differently. The host is in lower case, an IPv6 address without its brackets.
 func StzHttpPlaceOf(tUrl)
     tLow = Lower("" + tUrl)
@@ -29,6 +30,12 @@ func StzHttpPlaceOf(tUrl)
     elseif Left(tLow, 8) = "https://"
         nPort = 443
         nStart = 9
+    elseif Left(tLow, 5) = "ws://"
+        nPort = 80
+        nStart = 6
+    elseif Left(tLow, 6) = "wss://"
+        nPort = 443
+        nStart = 7
     else
         return []
     end
@@ -144,9 +151,36 @@ func StzRefuseHost(tDoor, tUrl, tWhy)
     if Len(vP) = 2
         tHost = vP[1]
     end
+    StzRefuseNamedHost(tDoor, tHost, tWhy)
+end
+
+func StzRefuseNamedHost(tDoor, tHost, tWhy)
     tAll = tDoor + ": the host '" + tHost + "' is not allowed by code, and " + tWhy
     StzNoteRefusal("target.refused", $tStzCaller, "host:" + tHost, tAll)
     StzRaise("target-admission: " + tAll)
+end
+
+# What opening a connection passes, for a client that is no web client: a door shut by stzExposureResponder, a credential
+# the agent came across, and a host its code allowed. tText is all that leaves with the opening.
+func StzRequireConnection(tDoor, tHost, tText)
+    StzDoorCheck("fetch", tHost, tDoor, 0)
+    if $tStzCaller = ""
+        return true
+    end
+    StzRequireNoFoundCredential(tDoor, tText)
+    if StzTargetAllowed("host", tHost)
+        return true
+    end
+    StzRefuseNamedHost(tDoor, tHost, "this client cannot judge an address")
+end
+
+# What leaves on an open connection, while an agent acts.
+func StzRequireSendable(tDoor, tText)
+    if $tStzCaller = ""
+        return true
+    end
+    StzRequireNoFoundCredential(tDoor, tText)
+    return true
 end
 
 # After a failed request: the ledger is told when an acting agent was kept from a private address.
