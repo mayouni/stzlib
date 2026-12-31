@@ -304,3 +304,6 @@ It takes the place of 1c1a1e92... in the shared engine. Built twice here, in two
 - Not run: cargo clippy and cargo fmt, absent from this toolchain.
 
 The voices themselves report some neighbours as one word ("3,14 et" in French, "100 1000000" in English), and no Arabic word.
+
+**On the staging folder, the same day**: the Haro desk's file has the published sum, voice_words 32 of 32 and voice_guard 143 of
+143, haro v0.97.6. It may be copied.
