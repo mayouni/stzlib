@@ -27,7 +27,7 @@ use crate::reactor::{Inner, Reactor, State, lock};
 use crate::{framing, poll, stzm, uv};
 use std::collections::{HashMap, VecDeque};
 use std::io::{Read, Write};
-use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -40,6 +40,8 @@ const SRV_SCRATCH: usize = 64 * 1024;
 const SRV_MAX_INBOX: usize = 8 * 1024 * 1024;
 /// What an event weighs beside its bytes, in the count of what a connection has waiting.
 const EVENT_WEIGHT: usize = 128;
+/// The most a server's connections have waiting together; past it none of them is read until the caller takes some.
+const SRV_MOST_WAITING: usize = 64 * 1024 * 1024;
 
 pub const ACCEPT: i32 = 1;
 pub const DATA: i32 = 2;
@@ -64,6 +66,8 @@ pub(crate) struct Event {
     kind: i32,
     conn: u64,
     data: Option<Vec<u8>>,
+    /// where an accepted connection comes from; none for a channel, and for a closed event
+    peer: Option<IpAddr>,
 }
 
 enum Op {
@@ -79,11 +83,27 @@ pub(crate) struct ConnShared {
     tls: OnceLock<Mutex<stz_tls::Session>>,
     /// bytes of its events nobody has taken yet; past SRV_MAX_INBOX the connection is not read, so the peer waits
     waiting: AtomicUsize,
+    /// the same over all the connections of its server
+    total: Arc<AtomicUsize>,
+    /// the address the operating system accepted it from; none for a connection this program dialed
+    peer: Option<IpAddr>,
 }
 
 impl ConnShared {
-    fn new() -> ConnShared {
-        ConnShared { closing: AtomicBool::new(false), stream: OnceLock::new(), tls: OnceLock::new(), waiting: AtomicUsize::new(0) }
+    fn new(peer: Option<IpAddr>, total: Arc<AtomicUsize>) -> ConnShared {
+        ConnShared {
+            closing: AtomicBool::new(false),
+            stream: OnceLock::new(),
+            tls: OnceLock::new(),
+            waiting: AtomicUsize::new(0),
+            total,
+            peer,
+        }
+    }
+
+    /// Whether so much waits, here or over the whole server, that this connection is not to be read now.
+    fn held(&self) -> bool {
+        self.waiting.load(Ordering::Acquire) > SRV_MAX_INBOX || self.total.load(Ordering::Acquire) > SRV_MOST_WAITING
     }
 }
 
@@ -106,6 +126,8 @@ pub(crate) struct Server {
     listener_closed: bool,
     /// listentls: the configuration each accepted connection's handshake runs from
     tls: Option<stz_tls::Config>,
+    /// bytes of the events nobody has taken yet, over all its connections
+    total: Arc<AtomicUsize>,
 }
 
 impl Server {
@@ -124,6 +146,7 @@ impl Server {
             // a channel has no listener: its half of the reap is done from birth
             listener_closed: is_client,
             tls: None,
+            total: Arc::new(AtomicUsize::new(0)),
         }
     }
 
@@ -219,8 +242,8 @@ fn accept_loop(inner: &Arc<Inner>, sid: u64, listener: TcpListener) {
                 continue;
             }
         }
-        let Ok((stream, _)) = listener.accept() else { continue };
-        attach(inner, sid, stream);
+        let Ok((stream, from)) = listener.accept() else { continue };
+        attach(inner, sid, stream, from.ip());
     }
     drop(listener);
     let mut st = lock(&inner.st);
@@ -233,8 +256,9 @@ fn accept_loop(inner: &Arc<Inner>, sid: u64, listener: TcpListener) {
 }
 
 /// onNewConnection: the connection numbered, mapped and announced (accept), then read and written by its threads.
-fn attach(inner: &Arc<Inner>, sid: u64, stream: TcpStream) {
-    let shared = Arc::new(ConnShared::new());
+fn attach(inner: &Arc<Inner>, sid: u64, stream: TcpStream, from: IpAddr) {
+    let Some(total) = lock(&inner.st).servers.get(&sid).map(|s| Arc::clone(&s.total)) else { return };
+    let shared = Arc::new(ConnShared::new(Some(from), total));
     let _ = shared.stream.set(stream);
     let (tx, rx) = mpsc::channel();
     let (cid, mode, tls) = {
@@ -245,7 +269,7 @@ fn attach(inner: &Arc<Inner>, sid: u64, stream: TcpStream) {
         }
         let cid = s.take_conn_id();
         s.conns.insert(cid, ConnRef { shared: Arc::clone(&shared), tx });
-        s.events.push_back(Event { kind: ACCEPT, conn: cid, data: None });
+        s.events.push_back(Event { kind: ACCEPT, conn: cid, data: None, peer: Some(from) });
         (cid, s.mode, s.tls.clone())
     };
     inner.notify();
@@ -322,7 +346,7 @@ fn read_loop(inner: &Arc<Inner>, sid: u64, cid: u64, mode: Mode, c: &Arc<ConnSha
             if c.closing.load(Ordering::Acquire) || inner.stopping() {
                 break;
             }
-            if c.waiting.load(Ordering::Acquire) > SRV_MAX_INBOX {
+            if c.held() {
                 std::thread::sleep(Duration::from_millis(2));
                 continue;
             }
@@ -346,7 +370,7 @@ fn read_loop(inner: &Arc<Inner>, sid: u64, cid: u64, mode: Mode, c: &Arc<ConnSha
             if c.closing.load(Ordering::Acquire) || inner.stopping() {
                 break;
             }
-            if c.waiting.load(Ordering::Acquire) > SRV_MAX_INBOX {
+            if c.held() {
                 std::thread::sleep(Duration::from_millis(2));
                 continue;
             }
@@ -377,7 +401,7 @@ fn finalize(inner: &Inner, sid: u64, cid: u64) {
     let mut st = lock(&inner.st);
     if let Some(s) = st.servers.get_mut(&sid) {
         if s.conns.remove(&cid).is_some() {
-            s.events.push_back(Event { kind: CLOSED, conn: cid, data: None });
+            s.events.push_back(Event { kind: CLOSED, conn: cid, data: None, peer: None });
         }
     }
     reap(&mut st, sid);
@@ -445,7 +469,9 @@ fn feed(inner: &Inner, sid: u64, cid: u64, mode: Mode, c: &ConnShared, held: &mu
 
 /// An event left the queue: its connection, if it is still there, has that much less waiting.
 fn taken(s: &Server, ev: &Event) {
-    if let (Some(d), Some(c)) = (&ev.data, s.conns.get(&ev.conn)) {
+    let Some(d) = &ev.data else { return };
+    s.total.fetch_sub(d.len() + EVENT_WEIGHT, Ordering::AcqRel);
+    if let Some(c) = s.conns.get(&ev.conn) {
         c.shared.waiting.fetch_sub(d.len() + EVENT_WEIGHT, Ordering::AcqRel);
     }
 }
@@ -477,7 +503,8 @@ fn push_data(inner: &Inner, sid: u64, cid: u64, c: &ConnShared, data: Vec<u8>) -
         }
     }
     c.waiting.fetch_add(data.len() + EVENT_WEIGHT, Ordering::AcqRel);
-    s.events.push_back(Event { kind: DATA, conn: cid, data: Some(data) });
+    c.total.fetch_add(data.len() + EVENT_WEIGHT, Ordering::AcqRel);
+    s.events.push_back(Event { kind: DATA, conn: cid, data: Some(data), peer: c.peer });
     s.n_data_events += 1;
     drop(st);
     inner.notify();
@@ -501,16 +528,16 @@ pub fn connect_with(r: Option<&Reactor>, host: &[u8], port: u16, mode: i32, tls:
     let ip = ipv4_of(host);
     // the name the TLS handshake sends and checks: the host as given (reactor.zig sets s.host)
     let tls_host = String::from_utf8_lossy(host).into_owned();
-    let shared = Arc::new(ConnShared::new());
     let (tx, rx) = mpsc::channel();
+    let mut s = Server::new(mode_of(mode), 0, true);
+    let shared = Arc::new(ConnShared::new(None, Arc::clone(&s.total)));
     let (sid, cid, m) = {
         let mut st = lock(&inner.st);
         let sid = st.take_id();
-        let mut s = Server::new(mode_of(mode), 0, true);
         let cid = match ip {
             // connectFailed: no connection exists, so the dialer is told with conn 0
             None => {
-                s.events.push_back(Event { kind: CLOSED, conn: 0, data: None });
+                s.events.push_back(Event { kind: CLOSED, conn: 0, data: None, peer: None });
                 0
             }
             Some(_) => {
@@ -583,7 +610,7 @@ fn dial(
     {
         let mut st = lock(&inner.st);
         if let Some(s) = st.servers.get_mut(&sid) {
-            s.events.push_back(Event { kind: ACCEPT, conn: cid, data: None });
+            s.events.push_back(Event { kind: ACCEPT, conn: cid, data: None, peer: None });
         }
     }
     inner.notify();
@@ -595,6 +622,7 @@ fn dial(
 
 static LAST_CONN: AtomicU64 = AtomicU64::new(0);
 static LAST_DATA: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+static LAST_PEER: Mutex<Option<IpAddr>> = Mutex::new(None);
 
 /// reactor_server_poll under the lock: 0 none, -2 no such server, else the event's kind, its conn and bytes kept.
 fn take_event(st: &mut State, sid: u64) -> i32 {
@@ -605,6 +633,7 @@ fn take_event(st: &mut State, sid: u64) -> i32 {
         s.n_data_events -= 1;
     }
     LAST_CONN.store(ev.conn, Ordering::Relaxed);
+    *lock(&LAST_PEER) = ev.peer;
     *lock(&LAST_DATA) = ev.data.unwrap_or_default();
     ev.kind
 }
@@ -632,6 +661,13 @@ pub fn last_conn() -> u64 {
 /// The bytes of the last event polled, whole ("" for an event without data).
 pub fn last_data() -> Vec<u8> {
     lock(&LAST_DATA).clone()
+}
+
+/// The address the last event polled came from, as the operating system gave it when it accepted the connection
+/// (RADAR-AGENTDOOR-01): "" for a closed event and for a channel this program dialed. It travels with the event, so it
+/// is there when the peer has already gone.
+pub fn last_peer() -> Vec<u8> {
+    lock(&LAST_PEER).map_or_else(Vec::new, |a| a.to_string().into_bytes())
 }
 
 pub fn port(r: Option<&Reactor>, sid: u64) -> i32 {
@@ -725,13 +761,16 @@ mod tests {
         let p = u16::try_from(port(r, sid)).unwrap_or(0);
         let job = u64::try_from(reactor::submit_tcp(r, b"127.0.0.1", p, b"hello")).unwrap_or(0);
         assert_eq!(await_event(r, sid, 3000), ACCEPT);
+        assert_eq!(last_peer(), b"127.0.0.1".to_vec());
         let c = last_conn();
         assert_eq!(await_event(r, sid, 3000), DATA);
         assert_eq!(last_data(), b"hello".to_vec());
+        assert_eq!(last_peer(), b"127.0.0.1".to_vec());
         assert_eq!(write(r, sid, c, b"world", 1), 0);
         assert_eq!(reactor::tcp_await(r, job, 3000), b"world".to_vec());
         assert_eq!(reactor::tcp_last_status(), 0);
         assert_eq!(await_event(r, sid, 3000), CLOSED);
+        assert!(last_peer().is_empty());
         assert_eq!(conns(r, sid), 0);
         assert!(listen(r, b"127.0.0.1", p, 0) < 0);
         assert_eq!(listen(r, b"not.an.ip", 0, 0), -1);
@@ -749,5 +788,74 @@ mod tests {
         assert_eq!(await_event(r, sid, 3000), CLOSED);
         assert_eq!((pending_data(r, sid), overflow(r, sid)), (0, 1));
         let _ = reactor::tcp_await(r, job, 3000);
+    }
+
+    #[test]
+    fn the_address_comes_with_the_event_of_a_caller_already_gone() {
+        let _serial = lock(&TEST_LOCK);
+        let r = reactor::create();
+        let r = r.as_ref();
+        let sid = u64::try_from(listen(r, b"127.0.0.1", 0, 0)).unwrap_or(0);
+        let p = u16::try_from(port(r, sid)).unwrap_or(0);
+        // the caller says where it dialed from, and leaves
+        let sent = TcpStream::connect(("127.0.0.1", p)).and_then(|mut s| {
+            let me = s.local_addr()?.ip().to_string();
+            s.write_all(me.as_bytes())
+        });
+        assert!(sent.is_ok());
+        for _ in 0..200 {
+            if conns(r, sid) == 0 && pending_data(r, sid) == 1 {
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(conns(r, sid), 0);
+        assert_eq!(await_event(r, sid, 3000), ACCEPT);
+        assert_eq!(await_event(r, sid, 3000), DATA);
+        assert_eq!(last_peer(), last_data());
+    }
+
+    #[test]
+    fn what_waits_is_counted_over_all_the_connections() {
+        let _serial = lock(&TEST_LOCK);
+        let r = reactor::create();
+        let r = r.as_ref();
+        let sid = u64::try_from(listen(r, b"127.0.0.1", 0, 0)).unwrap_or(0);
+        let p = u16::try_from(port(r, sid)).unwrap_or(0);
+        // twelve callers that would leave 8 MB each: 96 MB in all
+        const EACH: usize = 8 * 1024 * 1024;
+        let callers: Vec<_> = (0..12)
+            .map(|_| {
+                thread::spawn(move || {
+                    let Ok(mut s) = TcpStream::connect(("127.0.0.1", p)) else { return };
+                    let _ = s.write_all(&vec![7u8; EACH]);
+                })
+            })
+            .collect();
+        let waiting = || r.and_then(|r| lock(&r.inner.st).servers.get(&sid).map(|s| s.total.load(Ordering::Acquire))).unwrap_or(0);
+        let mut most = 0;
+        let mut same = 0;
+        while same < 40 {
+            thread::sleep(Duration::from_millis(25));
+            let now = waiting();
+            same = if now > most { 0 } else { same + 1 };
+            most = most.max(now);
+        }
+        // each reader may have had one read under way when the total was reached
+        assert!(most > SRV_MOST_WAITING && most <= SRV_MOST_WAITING + 12 * (SRV_SCRATCH + EVENT_WEIGHT), "{most}");
+        // and everything arrives once it is read
+        let mut got = 0;
+        while got < 12 * EACH {
+            match await_event(r, sid, 3000) {
+                0 => break,
+                DATA => got += last_data().len(),
+                _ => {}
+            }
+        }
+        assert_eq!(got, 12 * EACH);
+        assert_eq!(waiting(), 0);
+        for c in callers {
+            let _ = c.join();
+        }
     }
 }

@@ -18,7 +18,8 @@ so a limit changed there and not here fails that guard. RADAR-READBOUND-01, 2026
 | Web client of the pool: the whole request | 2 minutes | `engine/rust/pool/src/http.rs` | `const WHOLE_TIME: Duration = Duration::from_secs(120);` | http.rs `a_server_that_never_answers_is_left` |
 | Web server: the head of a request | 64 KB | `engine/rust/reactor/src/framing.rs` | `const MOST_HEAD: usize = 64 * 1024;` | reactor.rs `a_head_without_end_is_turned_away` |
 | Web server and cluster: a request or a frame, whole | 8 MB | `engine/rust/reactor/src/server.rs` | `const SRV_MAX_INBOX: usize = 8 * 1024 * 1024;` | reactor.rs `a_request_that_declares_too_much_is_turned_away_at_once`, `a_frame_that_declares_too_much_is_turned_away_at_once` |
-| Any listener or channel: events nobody has taken | about 8 MB a connection, then the sender waits | `engine/rust/reactor/src/server.rs` | `if c.waiting.load(Ordering::Acquire) > SRV_MAX_INBOX {` | reactor.rs `what_nobody_reads_is_not_taken_without_end` |
+| Any listener or channel: events nobody has taken | about 8 MB a connection, then the sender waits | `engine/rust/reactor/src/server.rs` | `self.waiting.load(Ordering::Acquire) > SRV_MAX_INBOX` | reactor.rs `what_nobody_reads_is_not_taken_without_end` |
+| The same, over all the connections of one listener | about 64 MB, then every sender waits | `engine/rust/reactor/src/server.rs` | `const SRV_MOST_WAITING: usize = 64 * 1024 * 1024;` | server.rs `what_waits_is_counted_over_all_the_connections` |
 | One request over TLS (TlsRequest) | 8 MB | `engine/rust/reactor/src/tls.rs` | `const MOST_ANSWER: usize = 8 * 1024 * 1024;` | read by eye |
 | One request over TCP (SubmitTcp) | 16 MB | `engine/rust/reactor/src/reactor.rs` | `const TCP_MOST: usize = 16 * 1024 * 1024;` | reactor.rs `an_answer_over_tcp_without_end_stops_at_the_limit` |
 | TCP client: one receive | 64 KB | `engine/rust/tcp/src/tcp.rs` | `const RECV_CAP: usize = 64 * 1024;` | tcp_guard.haro |
@@ -33,8 +34,8 @@ A web server also turns away a request whose length is unsure: Content-Length gi
 number, or a body in chunks, which it does not read. A proxy in front of it could count such a request otherwise, and one
 of them would take a body for the next request. `framing.rs` `next_waits_answers_or_refuses` and scene 3 of the guard.
 
-**What has no limit of its own:** the number of connections a listener accepts, the events waiting over all of them
-together (the 8 MB are for each connection), and the time a request may take to arrive. A WebSocket peer that reads very
+**What has no limit of its own:** the number of connections a listener accepts, the requests that have begun and not ended
+over all of them together (8 MB is for each connection), and the time a request may take to arrive. A WebSocket peer that reads very
 slowly, but reads, can hold a send longer than 30 seconds.
 A public server stands behind a proxy that sets both, or sets `ServerSetInbox` and closes what stays silent.
 

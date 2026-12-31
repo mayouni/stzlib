@@ -938,6 +938,11 @@ impl Core {
         }
     }
 
+    /// Whether a message can still go through: a send cut part way took the transport, before recv has said so.
+    fn open(&self) -> bool {
+        self.state == State::Open && self.tr.is_some()
+    }
+
     fn send_frame(&mut self, fin: bool, rsv1: bool, opcode: u8, payload: &[u8]) -> bool {
         let masked = !self.server_side;
         let mut mask = [0u8; 4];
@@ -1506,7 +1511,7 @@ pub fn close(c: Option<&Client>, code: u16, reason: &[u8]) -> i32 {
 }
 
 pub fn is_open(c: Option<&Client>) -> i32 {
-    with(c, 0, |k| i32::from(k.state == State::Open))
+    with(c, 0, |k| i32::from(k.open()))
 }
 
 pub fn close_code(c: Option<&Client>) -> i32 {
@@ -1693,5 +1698,21 @@ mod tests {
         let (r, d) = held_by(&LONG, 500, false, 0);
         assert_eq!(r, -1);
         assert!(d < Duration::from_millis(2500), "recv(0) kept the caller {d:?}");
+    }
+
+    #[test]
+    fn a_connection_whose_send_was_cut_is_not_open() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let peer = std::net::TcpStream::connect(l.local_addr().unwrap()).unwrap();
+        let (s, _) = l.accept().unwrap();
+        let mut c = super::Core::accepted(s, 1 << 20, 1000, 100, false);
+        c.state = super::State::Open;
+        c.server_side = true;
+        assert!(c.open());
+        // its peer reads nothing: 64 MB do not fit in what the two sides hold
+        assert!(!c.send(2, &vec![0; 64 << 20]));
+        assert!(!c.open());
+        assert!(c.state == super::State::Open, "recv has still to tell the end");
+        drop(peer);
     }
 }
