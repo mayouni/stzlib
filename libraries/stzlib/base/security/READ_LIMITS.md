@@ -25,7 +25,7 @@ so a limit changed there and not here fails that guard. RADAR-READBOUND-01, 2026
 | WebSocket: a message, its pieces together, once inflated | 16 MB, or what the program sets | `engine/rust/ws/src/ws.rs` | `pub const DEFAULT_MAX_MESSAGE: u64 = 16 * 1024 * 1024;` | ws_guard.haro |
 | WebSocket: the handshake | 16 KB | `engine/rust/ws/src/ws.rs` | `const MAX_HANDSHAKE: usize = 16 * 1024;` | ws_guard.haro |
 | WebSocket: a receive kept busy by frames that make no message | its own wait, 50 ms at least | `engine/rust/ws/src/ws.rs` | `const MOST_HOLD_MS: i64 = 50;` | ws.rs `pings_without_end_do_not_hold_the_caller`, `a_frame_that_trickles_does_not_hold_the_caller` |
-| WebSocket: a send to a peer that reads nothing | 30 seconds | `engine/rust/ws/src/ws.rs` | `const STALL: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 30 });` | ws.rs `a_peer_that_reads_nothing_is_let_go` |
+| WebSocket: a send to a peer that reads nothing | 30 seconds without progress | `engine/rust/ws/src/ws.rs` | `const STALL: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 30 });` | ws.rs `a_peer_that_reads_nothing_is_let_go` |
 | A picture file: the dots it declares | 200 million, the largest a telephone takes | `engine/rust/image/src/image.rs` | `pub(crate) const MOST_DOTS: u64 = 200_000_000;` | tests.rs `a_header_that_declares_too_many_dots_is_refused_at_once` |
 | A picture file: what its data opens into | 64 MB and 48 bytes a declared dot, for all the decoder's steps | `engine/rust/image/src/image.rs` | `Budget::of((64 << 20) + dots * 4 * 12` | tests.rs `a_picture_of_one_dot_does_not_open_into_400_mb` |
 
@@ -33,7 +33,9 @@ A web server also turns away a request whose length is unsure: Content-Length gi
 number, or a body in chunks, which it does not read. A proxy in front of it could count such a request otherwise, and one
 of them would take a body for the next request. `framing.rs` `next_waits_answers_or_refuses` and scene 3 of the guard.
 
-**What has no limit of its own:** the number of connections a listener accepts, and the time a request may take to arrive.
+**What has no limit of its own:** the number of connections a listener accepts, the events waiting over all of them
+together (the 8 MB are for each connection), and the time a request may take to arrive. A WebSocket peer that reads very
+slowly, but reads, can hold a send longer than 30 seconds.
 A public server stands behind a proxy that sets both, or sets `ServerSetInbox` and closes what stays silent.
 
 A picture of 200 million dots still asks 800 MB for its pixels, and more while it is decoded: a program that takes
