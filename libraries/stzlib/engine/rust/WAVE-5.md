@@ -307,3 +307,33 @@ The voices themselves report some neighbours as one word ("3,14 et" in French, "
 
 **On the staging folder, the same day**: the Haro desk's file has the published sum, voice_words 32 of 32 and voice_guard 143 of
 143, haro v0.97.6. It may be copied.
+
+It is in the shared engine since 16:53 the same day, the same bytes; sound_spoken_text_narrated passes there, 59 of 59.
+
+## Five libraries that refuse too much at once (2026-12-31, READBOUND-SHARE-01)
+
+The security desk gave each reader of outside bytes a limit (base/security/READ_LIMITS.md). Read here and **cleared at stzlib
+5e0e5c82c**:
+
+    abc56b98840650def202dc7f0faa171c1937cba09ce714a387ddeab20b097464  stz_http.dll  1,520,128 bytes
+    c6b8301601a1be864e9f85703a5a21230f6c2cbe7bc5b816bd9fc2a3ac940a8a  stz_pool.dll  1,305,600 bytes
+    3600658c7c5e59acfa030beefd6741a021b4e32434b89d884d16ae143243ab12  stz_reactor.dll  1,669,120 bytes
+    b63ab7d208e839b3bc60ef464e794de43ab29abd1fb59cdaa168d0bf7e20cbdf  stz_ws.dll  1,475,584 bytes
+    18b37f961d70de15608bb14716ab6f3ca537d0d6ec5e7cc2e4cede02a41d9e01  stz_image.dll  1,536,512 bytes
+
+Built twice, the second time under another path, with the same bytes.
+
+- Frozen guards: http 283, http_h2 107, pool 126, reactor 208, ws 258, image 558; 125 unit tests; read_bound_narrated 21 of
+  21, where the shared engine fails 13.
+- 733 pictures of this repository open to the same pixels. A web server answers eleven honest forms of request, 500 at once, a
+  body of almost 8 MB, one byte at a time and 400 requests of a node client as before. It turns away a length written "+5"
+  and a body in chunks, which the version before took for two requests.
+- 137 library programs that use the network or pictures: no difference but times, ports and identifiers. Twelve or so fail on
+  both engines alike, for reasons of their own or of the test copy, and show nothing.
+
+**What a program can notice**: a web request of the pool ends at 16 MB or two minutes, where it had no limit; the web server
+closes a request in chunks; a picture of more than 200 million dots is refused.
+
+The reactor crate had not built since 7c03267f4, which this desk had read and passed on 2026-12-30: it had built stz_http alone.
+A change to http/src is a change to stz_reactor, which compiles the same files. The textures of stz_gpu are still read
+without the two limits of a picture.
