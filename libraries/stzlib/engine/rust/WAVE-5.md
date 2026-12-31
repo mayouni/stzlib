@@ -286,3 +286,21 @@ The seven of the first list are in the shared engine, compared the same day: the
 
 The Haro desk copied the last six at 19:11:37. This desk compared all thirteen shared files with the staged ones: the same
 bytes. 93 of the 94 libraries there are built from Rust; the 94th is the old stz_softanzuter. The week of S5 runs from here.
+
+## stz_voice says where each word falls (2026-12-31, VOICE-WORDS-SHARE-01)
+
+One name more, stzenginevoicelastwords, written by the sound desk. **Cleared at stzlib dff53df75**:
+
+    f9296dcec1e5d0ac93d0132a27921cd7461a06e2c6218d2cfbd689561ba57b28  stz_voice.dll  379,904 bytes
+
+It takes the place of 1c1a1e92... in the shared engine. Built twice here, in two folders, with the same bytes.
+
+- The first version, 6d6ee5a6f, was not cleared: a date could give two rows, its year inside it. The sound desk repaired it
+  and put both orders of a date, a long number and a formula into the guard first.
+- voice_words 32 of 32, voice_guard 143 of 143, seven unit tests; the seam gate: 37 names in place and 1 added.
+- 28 sounds, 14 texts by the two voices of this machine: the same bytes as the library before. A text of 400 words takes as
+  long as before.
+- 42 written forms, 21 by each voice: no row begins inside another.
+- Not run: cargo clippy and cargo fmt, absent from this toolchain.
+
+The voices themselves report some neighbours as one word ("3,14 et" in French, "100 1000000" in English), and no Arabic word.
