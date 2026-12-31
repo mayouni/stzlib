@@ -237,3 +237,19 @@ stzenginecomplexlog                  complexfn::log(finite, finite)             
 stzenginecomplexexp                  complexfn::exp(finite, finite)                                      -> list?
 stzenginecomplexsqrt                 complexfn::sqrt(finite, finite)                                     -> list?
 stzenginecomplexpow                  complexfn::pow(finite, finite, finite, finite)                      -> list?
+
+# MATH-TRIG-CUT-01 -- calls the Zig never had (engine/rust/PORTING.md section 5), written by stzlib-math, the group's
+# owning desk: the complex trigonometric and hyperbolic functions and their inverses, under the branch-cut policy of C99
+# Annex G and Python's cmath (complexfn.rs). Going back to the kept Zig file loses these twelve names.
+stzenginecomplexsin                  complexfn::sin(finite, finite)                                      -> list?
+stzenginecomplexcos                  complexfn::cos(finite, finite)                                      -> list?
+stzenginecomplextan                  complexfn::tan(finite, finite)                                      -> list?
+stzenginecomplexsinh                 complexfn::sinh(finite, finite)                                     -> list?
+stzenginecomplexcosh                 complexfn::cosh(finite, finite)                                     -> list?
+stzenginecomplextanh                 complexfn::tanh(finite, finite)                                     -> list?
+stzenginecomplexasin                 complexfn::asin(finite, finite)                                     -> list?
+stzenginecomplexacos                 complexfn::acos(finite, finite)                                     -> list?
+stzenginecomplexatan                 complexfn::atan(finite, finite)                                     -> list?
+stzenginecomplexasinh                complexfn::asinh(finite, finite)                                    -> list?
+stzenginecomplexacosh                complexfn::acosh(finite, finite)                                    -> list?
+stzenginecomplexatanh                complexfn::atanh(finite, finite)                                    -> list?

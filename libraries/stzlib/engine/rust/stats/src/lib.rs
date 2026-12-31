@@ -17,7 +17,8 @@
 //! And one module the Zig never had (engine/rust/PORTING.md section 5): `ode`, a system of ordinary differential
 //! equations solved by Dormand-Prince 5(4) on part (c)'s tapes (8 names, RUST-ODE-SEAM-01, by stzlib-math).
 //! And `complexfn`, the complex logarithm, exponential, square root and power under a written branch-cut policy
-//! (4 names, MATH-BRANCH-CUT-01, by stzlib-math).
+//! (4 names, MATH-BRANCH-CUT-01, by stzlib-math), then the trigonometric and hyperbolic functions and their inverses
+//! under the same policy (12 names, MATH-TRIG-CUT-01, by stzlib-math).
 
 pub mod lanes;
 pub mod lists;
@@ -29,7 +30,8 @@ pub mod part_d;
 pub mod part_e;
 /// RUST-ODE-SEAM-01: a call the Zig never had, written by the group's owning desk (PORTING.md section 5).
 pub mod ode;
-/// MATH-BRANCH-CUT-01: calls the Zig never had, written by the group's owning desk (PORTING.md section 5).
+/// MATH-BRANCH-CUT-01 and MATH-TRIG-CUT-01: calls the Zig never had, written by the group's owning desk
+/// (PORTING.md section 5).
 pub mod complexfn;
 
 /// The natives and the table `NATIVES`, generated from seam.decl.
@@ -39,7 +41,7 @@ pub mod bridge {
 
 use std::ffi::c_int;
 
-/// What Haro calls when it loads the library: the 205 names registered, and the 8 of `ode` and 4 of `complexfn` the Zig never had.
+/// What Haro calls when it loads the library: the 205 names registered, and the 8 of `ode` and 16 of `complexfn` the Zig never had.
 ///
 /// # Safety
 /// `host` is the table Haro hands every engine library, valid for the life of the process.
