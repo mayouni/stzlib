@@ -29,6 +29,10 @@ so a limit changed there and not here fails that guard. RADAR-READBOUND-01, 2026
 | WebSocket: a send to a peer that reads nothing | 30 seconds without progress | `engine/rust/ws/src/ws.rs` | `const STALL: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 30 });` | ws.rs `a_peer_that_reads_nothing_is_let_go` |
 | A picture file: the dots it declares | 200 million, the largest a telephone takes | `engine/rust/image/src/image.rs` | `pub(crate) const MOST_DOTS: u64 = 200_000_000;` | tests.rs `a_header_that_declares_too_many_dots_is_refused_at_once` |
 | A picture file: what its data opens into | 64 MB and 48 bytes a declared dot, for all the decoder's steps | `engine/rust/image/src/image.rs` | `Budget::of((64 << 20) + dots * 4 * 12` | tests.rs `a_picture_of_one_dot_does_not_open_into_400_mb` |
+| A picture the graphics library reads: the dots it declares | 200 million | `engine/rust/gpu/src/render_cpu.rs` | `const MOST_DOTS: u64 = 200_000_000;` | render_cpu.rs `a_header_that_declares_too_many_dots_is_refused_at_once` |
+| A picture the graphics library reads: what its data opens into | 64 MB and 48 bytes a declared dot, for all the decoder's steps | `engine/rust/gpu/src/render_cpu.rs` | `Budget::of((64 << 20) + dots * 4 * 12` | render_cpu.rs `a_picture_of_one_dot_does_not_open_into_400_mb` |
+| A picture the text reader reads: the dots it declares | 200 million | `engine/rust/neural/src/part_f2/image.rs` | `const MOST_DOTS: u64 = 200_000_000;` | image.rs `a_header_that_declares_too_many_dots_is_refused_at_once` |
+| A picture the text reader reads: what its data opens into | 64 MB and 48 bytes a declared dot, for all the decoder's steps | `engine/rust/neural/src/part_f2/image.rs` | `Budget::of((64 << 20) + dots * 4 * 12` | image.rs `a_picture_of_one_dot_does_not_open_into_400_mb` |
 
 A web server also turns away a request whose length is unsure: Content-Length given twice with two values, or not a plain
 number, or a body in chunks, which it does not read. A proxy in front of it could count such a request otherwise, and one
@@ -40,5 +44,4 @@ slowly, but reads, can hold a send longer than 30 seconds.
 A public server stands behind a proxy that sets both, or sets `ServerSetInbox` and closes what stays silent.
 
 A picture of 200 million dots still asks 800 MB for its pixels, and more while it is decoded: a program that takes
-pictures from strangers on a small machine looks at the size of the file and of the picture first. The textures of the
-graphics library (`engine/rust/gpu`, `image_decode`) are read by a copy of the same decoder without these two limits.
+pictures from strangers on a small machine looks at the size of the file and of the picture first.
