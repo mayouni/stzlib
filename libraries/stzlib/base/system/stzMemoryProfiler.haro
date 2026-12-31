@@ -1,0 +1,302 @@
+#~~~~~~~~~~~~~~~~~~~~~~~~~~#
+#  PROFILING MEMORY SPACE  #
+#~~~~~~~~~~~~~~~~~~~~~~~~~~#
+
+func SizeInChars(xStr)
+	if not IsString(xStr)
+		StzRaise("Incorrect param type! str must be a string.")
+	end
+
+	# Count Unicode codepoints (not bytes) in a UTF-8 string
+	nCount = 0
+	nBytes = Len(xStr)
+	nI = 1
+	while nI <= nBytes
+		nC = Ascii(xStr[nI])
+		if nC < 128        # 1-byte (ASCII)
+			nI++
+		elseif nC >= 192 and nC < 224    # 2-byte
+			nI += 2
+		elseif nC >= 224 and nC < 240    # 3-byte
+			nI += 3
+		elseif nC >= 240 and nC < 248    # 4-byte
+			nI += 4
+		else
+			nI++                   # invalid byte, skip
+		end
+		nCount++
+	end
+	return nCount
+end
+	func @SizeInChars(xStr)
+		return SizeInChars(xStr)
+	end
+
+func ContentSizeInBytes(xItem)
+	if IsList(xItem) and Len(xItem) = 2 and IsString(xItem[1]) and xItem[1] = :of
+		xItem = xItem[2]
+	end
+
+	if IsNumber(xItem) or Type(xItem) = "BOOLEAN"
+		return $iRING_NUMBER_CONTENT_SIZE
+
+	elseif IsString(xItem)
+		return Len(xItem)
+
+	elseif IsList(xItem)
+		nResult = 0
+		nLen = Len(xItem)
+
+		for i = 1 to nLen
+			nResult += ContentSizeInBytes(xItem[i])
+		end
+
+		return nResult
+
+	elseif IsObject(xItem)
+		return ContentSizeInBytes( AttributesValues(xItem) )
+	end
+	return 0
+end
+	#< @FunctionAlternativeForms
+
+	func ContentSize(xItem)
+		return ContentSizeInBytes(xItem)
+	end
+	func CSize(xItem)
+		return ContentSizeInBytes(xItem)
+	end
+	#--
+
+	func @ContentSizeInBytes(xItem)
+		return ContentSizeInBytes(xItem)
+	end
+	func @ContentSize(xItem)
+		return ContentSizeInBytes(xItem)
+	end
+	func @CSize(xItem)
+		return ContentSizeInBytes(xItem)
+	end
+	#>
+
+
+#INFO #CREDIT
+# This function is made thanks to Mahmoud's explanation of the internal
+# memory management mode implemented in Ring (see the Google forum)
+
+func SizeInBytes(xP)
+	if Is64Bit()
+		return SizeInBytes64(xP)
+	else
+		return SizeInBytes32(xP)
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func @SizeInBytes(xP)
+		return SizeInBytes(xP)
+	end
+	func NumberOfBytes(xP)
+		if IsList(xP) and Len(xP) = 2 and IsString(xP[1]) and 
+		   (xP[1] = :in or xP[1] = :of)
+
+				xP = xP[2]
+		end
+
+		return SizeInBytes(xP)
+	end
+	func @NumberOfBytes(xP)
+		return NumberOfBytes(xP)
+	end
+	func CountBytes(xP)
+		return NumberOfBytes(xP)
+	end
+	func @CountBytes(xP)
+		return NumberOfBytes(xP)
+	end
+	#--
+
+	func Size(xP)
+		return SizeInBytes(xP)
+	end
+		func @Size(xP)
+			return SizeInBytes(xP)
+		end
+	func MSize(xP)
+		return SizeInBytes(xP)
+	end
+		func @MSize(xP)
+			return SizeInBytes(xP)
+		end
+	func MemorySize(xP)
+		return SizeInBytes(xP)
+	end
+		func @MemorySize(xP)
+			return SizeInBytes(xP)
+		end
+	func MemSize(xP)
+		return SizeInBytes(xP)
+	end
+		func @MemSize(xP)
+			return SizeInBytes(xP)
+		end
+	#==
+
+	func MemorySizeInBytes(xP)
+		return SizeInBytes(xP)
+	end
+	func @MemorySizeInBytes(xP)
+		return SizeInBytes(xP)
+	end
+	func NumberOfMemoryBytes(xP)
+		if IsList(xP) and Len(xP) = 2 and IsString(xP[1]) and 
+		   (xP[1] = :in or xP[1] = :of)
+				xP = xP[2]
+		end
+
+		return SizeInBytes(xP)
+	end
+	func @NumberOfMemoryBytes(xP)
+		return NumberOfBytes(xP)
+	end
+	func CountMemoryBytes(xP)
+		return NumberOfBytes(xP)
+	end
+	func @CountMemoryBytes(xP)
+		return NumberOfBytes(xP)
+	end
+	#==
+
+	func MemSizeInBytes(xP)
+		return SizeInBytes(xP)
+	end
+	func @MemSizeInBytes(xP)
+		return SizeInBytes(xP)
+	end
+	func NumberOfMemBytes(xP)
+		if IsList(xP) and Len(xP) = 2 and IsString(xP[1]) and
+		   (xP[1] = :in or xP[1] = :of)
+
+				xP = xP[2]
+		end
+
+		return SizeInBytes(xP)
+	end
+	func @NumberOfMemBytes(xP)
+		return SizeInBytes(xP)
+	end
+	func CountMemBytes(xP)
+		return SizeInBytes(xP)
+	end
+	func @CountMemBytes(xP)
+		return SizeInBytes(xP)
+	end
+	#>
+
+func SizeInBytesXT(xItem)
+	if Is64Bit()
+		return SizeInBytes64XT(xItem)
+	else
+		return SizeInBytes32XT(xItem)
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func @SizeInBytesXT(xP)
+		return SizeInBytesXT(xP)
+	end
+	func NumberOfBytesXT(xP)
+		if IsList(xP) and Len(xP) = 2 and IsString(xP[1]) and
+		   (xP[1] = :in or xP[1] = :of)
+
+				xP = xP[2]
+		end
+
+		return SizeInBytesXT(xP)
+	end
+	func @NumberOfBytesXT(xP)
+		return NumberOfBytesXT(xP)
+	end
+	func CountBytesXT(xP)
+		return NumberOfBytesXT(xP)
+	end
+	func @CountBytesXT(xP)
+		return NumberOfBytesXT(xP)
+	end
+	#--
+
+	func SizeXT(xP)
+		return SizeInBytesXT(xP)
+	end
+		func @SizeXT(xP)
+			return SizeInBytesXT(xP)
+		end
+	func MSizeXT(xP)
+		return SizeInBytesXT(xP)
+	end
+		func @MSizeXT(xP)
+			return SizeInBytesXT(xP)
+		end
+	func MemorySizeXT(xP)
+		return SizeInBytesXT(xP)
+	end
+		func @MemorySizeXT(xP)
+			return SizeInBytesXT(xP)
+		end
+	func MemSizeXT(xP)
+		return SizeInBytesXT(xP)
+	end
+		func @MemSizeXT(xP)
+			return SizeInBytesXT(xP)
+		end
+	#==
+
+	func MemorySizeInBytesXT(xP)
+		return SizeInBytesXT(xP)
+	end
+	func @MemorySizeInBytesXT(xP)
+		return SizeInBytesXT(xP)
+	end
+	func NumberOfMemoryBytesXT(xP)
+		if IsList(xP) and Len(xP) = 2 and IsString(xP[1]) and 
+		   (xP[1] = :in or xP[1] = :of)
+				xP = xP[2]
+		end
+
+		return SizeInBytesXT(xP)
+	end
+	func @NumberOfMemoryBytesXT(xP)
+		return NumberOfBytesXT(xP)
+	end
+	func CountMemoryBytesXT(xP)
+		return NumberOfBytesXT(xP)
+	end
+	func @CountMemoryBytesXT(xP)
+		return NumberOfBytesXT(xP)
+	end
+	#==
+
+	func MemSizeInBytesXT(xP)
+		return SizeInBytesXT(xP)
+	end
+	func @MemSizeInBytesXT(xP)
+		return SizeInBytesXT(xP)
+	end
+	func NumberOfMemBytesXT(xP)
+		if IsList(xP) and Len(xP) = 2 and IsString(xP[1]) and 
+		   (xP[1] = :in or xP[1] = :of)
+				xP = xP[2]
+		end
+
+		return SizeInBytesXT(xP)
+	end
+	func @NumberOfMemBytesXT(xP)
+		return SizeInBytesXT(xP)
+	end
+	func CountMemBytesXT(xP)
+		return SizeInBytesXT(xP)
+	end
+	func @CountMemBytesXT(xP)
+		return SizeInBytesXT(xP)
+	end
+	#>

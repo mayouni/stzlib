@@ -1,0 +1,903 @@
+#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~#
+#  CONVERTING BETWEEN BYTES, KILOBYTES, MEGABYTES, AND GIGABYTES  #
+#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~#
+
+func StzBytesToBits(xN)
+	return _StzMemoryIn(xN, :bytes, :bits)
+end
+	func BytesToBits(xN)
+		return StzBytesToBits(xN)
+	end
+func StzBitsToBytes(xN)
+	return _StzMemoryIn(xN, :bits, :bytes)
+end
+	func BitsToBytes(xN)
+		return StzBitsToBytes(xN)
+	end
+#--
+
+func StzKiloBytesToBytes(xN)
+	return _StzMemoryIn(xN, :kilobytes, :bytes)
+end
+	func KiloBytesToBytes(xN)
+		return StzKiloBytesToBytes(xN)
+	end
+func StzBytesToKiloBytes(xN)
+	return _StzMemoryIn(xN, :bytes, :kilobytes)
+end
+	func BytesToKiloBytes(xN)
+		return StzBytesToKiloBytes(xN)
+	end
+func StzKiloBytesToBits(xN)
+	return _StzMemoryIn(xN, :kilobytes, :bits)
+end
+	func KiloBytesToBits(xN)
+		return StzKiloBytesToBits(xN)
+	end
+func StzBitsToKiloBytes(xN)
+	return _StzMemoryIn(xN, :bits, :kilobytes)
+end
+	func BitsToKiloBytes(xN)
+		return StzBitsToKiloBytes(xN)
+	end
+#--
+
+func StzMegaBytesToKiloBytes(xN)
+	return _StzMemoryIn(xN, :megabytes, :kilobytes)
+end
+	func MegaBytesToKiloBytes(xN)
+		return StzMegaBytesToKiloBytes(xN)
+	end
+func StzKiloBytesToMegaBytes(xN)
+	return _StzMemoryIn(xN, :kilobytes, :megabytes)
+end
+	func KiloBytesToMegaBytes(xN)
+		return StzKiloBytesToMegaBytes(xN)
+	end
+func StzMegaBytesToBytes(xN)
+	return _StzMemoryIn(xN, :megabytes, :bytes)
+end
+	func MegaBytesToBytes(xN)
+		return StzMegaBytesToBytes(xN)
+	end
+func StzBytesToMegaBytes(xN)
+	return _StzMemoryIn(xN, :bytes, :megabytes)
+end
+	func BytesToMegaBytes(xN)
+		return StzBytesToMegaBytes(xN)
+	end
+func StzMegaBytesToBits(xN)
+	return _StzMemoryIn(xN, :megabytes, :bits)
+end
+	func MegaBytesToBits(xN)
+		return StzMegaBytesToBits(xN)
+	end
+func StzBitsToMegaBytes(xN)
+	return _StzMemoryIn(xN, :bits, :megabytes)
+end
+	func BitsToMegaBytes(xN)
+		return StzBitsToMegaBytes(xN)
+	end
+#--
+
+func StzGigaBytesToMegaBytes(xN)
+	return _StzMemoryIn(xN, :gigabytes, :megabytes)
+end
+	func GigaBytesToMegaBytes(xN)
+		return StzGigaBytesToMegaBytes(xN)
+	end
+func StzMegaBytesToGigaBytes(xN)
+	return _StzMemoryIn(xN, :megabytes, :gigabytes)
+end
+	func MegaBytesToGigaBytes(xN)
+		return StzMegaBytesToGigaBytes(xN)
+	end
+func StzGigaBytesToKiloBytes(xN)
+	return _StzMemoryIn(xN, :gigabytes, :kilobytes)
+end
+	func GigaBytesToKiloBytes(xN)
+		return StzGigaBytesToKiloBytes(xN)
+	end
+func StzKiloBytesToGigaBytes(xN)
+	return _StzMemoryIn(xN, :kilobytes, :gigabytes)
+end
+	func KiloBytesToGigaBytes(xN)
+		return StzKiloBytesToGigaBytes(xN)
+	end
+func StzGigaBytesToBytes(xN)
+	return _StzMemoryIn(xN, :gigabytes, :bytes)
+end
+	func GigaBytesToBytes(xN)
+		return StzGigaBytesToBytes(xN)
+	end
+func StzBytesToGigaBytes(xN)
+	return _StzMemoryIn(xN, :bytes, :gigabytes)
+end
+	func BytesToGigaBytes(xN)
+		return StzBytesToGigaBytes(xN)
+	end
+func StzGigaBytesToBits(xN)
+	return _StzMemoryIn(xN, :gigabytes, :bits)
+end
+	func GigaBytesToBits(xN)
+		return StzGigaBytesToBits(xN)
+	end
+func StzBitsToGigaBytes(xN)
+	return _StzMemoryIn(xN, :bits, :gigabytes)
+end
+	func BitsToGigaBytes(xN)
+		return StzBitsToGigaBytes(xN)
+	end
+#--
+
+func StzTeraBytesToGigaBytes(xN)
+	return _StzMemoryIn(xN, :terabytes, :gigabytes)
+end
+	func TeraBytesToGigaBytes(xN)
+		return StzTeraBytesToGigaBytes(xN)
+	end
+func StzGigaBytesToTeraBytes(xN)
+	return _StzMemoryIn(xN, :gigabytes, :terabytes)
+end
+	func GigaBytesToTeraBytes(xN)
+		return StzGigaBytesToTeraBytes(xN)
+	end
+func StzTeraBytesToMegaBytes(xN)
+	return _StzMemoryIn(xN, :terabytes, :megabytes)
+end
+	func TeraBytesToMegaBytes(xN)
+		return StzTeraBytesToMegaBytes(xN)
+	end
+func StzMegaBytesToTeraBytes(xN)
+	return _StzMemoryIn(xN, :megabytes, :terabytes)
+end
+	func MegaBytesToTeraBytes(xN)
+		return StzMegaBytesToTeraBytes(xN)
+	end
+func StzTeraBytesToKiloBytes(xN)
+	return _StzMemoryIn(xN, :terabytes, :kilobytes)
+end
+	func TeraBytesToKiloBytes(xN)
+		return StzTeraBytesToKiloBytes(xN)
+	end
+func StzKiloBytesToTeraBytes(xN)
+	return _StzMemoryIn(xN, :kilobytes, :terabytes)
+end
+	func KiloBytesToTeraBytes(xN)
+		return StzKiloBytesToTeraBytes(xN)
+	end
+func StzTeraBytesToBytes(xN)
+	return _StzMemoryIn(xN, :terabytes, :bytes)
+end
+	func TeraBytesToBytes(xN)
+		return StzTeraBytesToBytes(xN)
+	end
+func StzBytesToTeraBytes(xN)
+	return _StzMemoryIn(xN, :bytes, :terabytes)
+end
+	func BytesToTeraBytes(xN)
+		return StzBytesToTeraBytes(xN)
+	end
+func StzTeraBytesToBits(xN)
+	return _StzMemoryIn(xN, :terabytes, :bits)
+end
+	func TeraBytesToBits(xN)
+		return StzTeraBytesToBits(xN)
+	end
+func StzBitsToTeraBytes(xN)
+	return _StzMemoryIn(xN, :bits, :terabytes)
+end
+	func BitsToTeraBytes(xN)
+		return StzBitsToTeraBytes(xN)
+	end
+#--
+
+func StzPetaBytesToTeraBytes(xN)
+	return _StzMemoryIn(xN, :petabytes, :terabytes)
+end
+	func PetaBytesToTeraBytes(xN)
+		return StzPetaBytesToTeraBytes(xN)
+	end
+func StzTeraBytesToPetaBytes(xN)
+	return _StzMemoryIn(xN, :terabytes, :petabytes)
+end
+	func TeraBytesToPetaBytes(xN)
+		return StzTeraBytesToPetaBytes(xN)
+	end
+func StzPetaBytesToGigaBytes(xN)
+	return _StzMemoryIn(xN, :petabytes, :gigabytes)
+end
+	func PetaBytesToGigaBytes(xN)
+		return StzPetaBytesToGigaBytes(xN)
+	end
+func StzGigaBytesToPetaBytes(xN)
+	return _StzMemoryIn(xN, :gigabytes, :petabytes)
+end
+	func GigaBytesToPetaBytes(xN)
+		return StzGigaBytesToPetaBytes(xN)
+	end
+func StzPetaBytesToMegaBytes(xN)
+	return _StzMemoryIn(xN, :petabytes, :megabytes)
+end
+	func PetaBytesToMegaBytes(xN)
+		return StzPetaBytesToMegaBytes(xN)
+	end
+func StzMegaBytesToPetaBytes(xN)
+	return _StzMemoryIn(xN, :megabytes, :petabytes)
+end
+	func MegaBytesToPetaBytes(xN)
+		return StzMegaBytesToPetaBytes(xN)
+	end
+func StzPetaBytesToKiloBytes(xN)
+	return _StzMemoryIn(xN, :petabytes, :kilobytes)
+end
+	func PetaBytesToKiloBytes(xN)
+		return StzPetaBytesToKiloBytes(xN)
+	end
+func StzKiloBytesToPetaBytes(xN)
+	return _StzMemoryIn(xN, :kilobytes, :petabytes)
+end
+	func KiloBytesToPetaBytes(xN)
+		return StzKiloBytesToPetaBytes(xN)
+	end
+func StzPetaBytesToBytes(xN)
+	return _StzMemoryIn(xN, :petabytes, :bytes)
+end
+	func PetaBytesToBytes(xN)
+		return StzPetaBytesToBytes(xN)
+	end
+func StzBytesToPetaBytes(xN)
+	return _StzMemoryIn(xN, :bytes, :petabytes)
+end
+	func BytesToPetaBytes(xN)
+		return StzBytesToPetaBytes(xN)
+	end
+func StzPetaBytesToBits(xN)
+	return _StzMemoryIn(xN, :petabytes, :bits)
+end
+	func PetaBytesToBits(xN)
+		return StzPetaBytesToBits(xN)
+	end
+func StzBitsToPetaBytes(xN)
+	return _StzMemoryIn(xN, :bits, :petabytes)
+end
+	func BitsToPetaBytes(xN)
+		return StzBitsToPetaBytes(xN)
+	end
+#--
+
+func StzExaBytesToPetaBytes(xN)
+	return _StzMemoryIn(xN, :exabytes, :petabytes)
+end
+	func ExaBytesToPetaBytes(xN)
+		return StzExaBytesToPetaBytes(xN)
+	end
+func StzPetaBytesToExaBytes(xN)
+	return _StzMemoryIn(xN, :petabytes, :exabytes)
+end
+	func PetaBytesToExaBytes(xN)
+		return StzPetaBytesToExaBytes(xN)
+	end
+func StzExaBytesToTeraBytes(xN)
+	return _StzMemoryIn(xN, :exabytes, :terabytes)
+end
+	func ExaBytesToTeraBytes(xN)
+		return StzExaBytesToTeraBytes(xN)
+	end
+func StzTeraBytesToExaBytes(xN)
+	return _StzMemoryIn(xN, :terabytes, :exabytes)
+end
+	func TeraBytesToExaBytes(xN)
+		return StzTeraBytesToExaBytes(xN)
+	end
+func StzExaBytesToGigaBytes(xN)
+	return _StzMemoryIn(xN, :exabytes, :gigabytes)
+end
+	func ExaBytesToGigaBytes(xN)
+		return StzExaBytesToGigaBytes(xN)
+	end
+func StzGigaBytesToExaBytes(xN)
+	return _StzMemoryIn(xN, :gigabytes, :exabytes)
+end
+	func GigaBytesToExaBytes(xN)
+		return StzGigaBytesToExaBytes(xN)
+	end
+func StzExaBytesToMegaBytes(xN)
+	return _StzMemoryIn(xN, :exabytes, :megabytes)
+end
+	func ExaBytesToMegaBytes(xN)
+		return StzExaBytesToMegaBytes(xN)
+	end
+func StzMegaBytesToExaBytes(xN)
+	return _StzMemoryIn(xN, :megabytes, :exabytes)
+end
+	func MegaBytesToExaBytes(xN)
+		return StzMegaBytesToExaBytes(xN)
+	end
+func StzExaBytesToKiloBytes(xN)
+	return _StzMemoryIn(xN, :exabytes, :kilobytes)
+end
+	func ExaBytesToKiloBytes(xN)
+		return StzExaBytesToKiloBytes(xN)
+	end
+func StzKiloBytesToExaBytes(xN)
+	return _StzMemoryIn(xN, :kilobytes, :exabytes)
+end
+	func KiloBytesToExaBytes(xN)
+		return StzKiloBytesToExaBytes(xN)
+	end
+func StzExaBytesToBytes(xN)
+	return _StzMemoryIn(xN, :exabytes, :bytes)
+end
+	func ExaBytesToBytes(xN)
+		return StzExaBytesToBytes(xN)
+	end
+func StzBytesToExaBytes(xN)
+	return _StzMemoryIn(xN, :bytes, :exabytes)
+end
+	func BytesToExaBytes(xN)
+		return StzBytesToExaBytes(xN)
+	end
+func StzExaBytesToBits(xN)
+	return _StzMemoryIn(xN, :exabytes, :bits)
+end
+	func ExaBytesToBits(xN)
+		return StzExaBytesToBits(xN)
+	end
+func StzBitsToExaBytes(xN)
+	return _StzMemoryIn(xN, :bits, :exabytes)
+end
+	func BitsToExaBytes(xN)
+		return StzBitsToExaBytes(xN)
+	end
+#--
+
+func StzZettaBytesToExaBytes(xN)
+	return _StzMemoryIn(xN, :zettabytes, :exabytes)
+end
+	func ZettaBytesToExaBytes(xN)
+		return StzZettaBytesToExaBytes(xN)
+	end
+func StzExaBytesToZettaBytes(xN)
+	return _StzMemoryIn(xN, :exabytes, :zettabytes)
+end
+	func ExaBytesToZettaBytes(xN)
+		return StzExaBytesToZettaBytes(xN)
+	end
+func StzZettaBytesToPetaBytes(xN)
+	return _StzMemoryIn(xN, :zettabytes, :petabytes)
+end
+	func ZettaBytesToPetaBytes(xN)
+		return StzZettaBytesToPetaBytes(xN)
+	end
+func StzPetaBytesToZettaBytes(xN)
+	return _StzMemoryIn(xN, :petabytes, :zettabytes)
+end
+	func PetaBytesToZettaBytes(xN)
+		return StzPetaBytesToZettaBytes(xN)
+	end
+func StzZettaBytesToTeraBytes(xN)
+	return _StzMemoryIn(xN, :zettabytes, :terabytes)
+end
+	func ZettaBytesToTeraBytes(xN)
+		return StzZettaBytesToTeraBytes(xN)
+	end
+func StzTeraBytesToZettaBytes(xN)
+	return _StzMemoryIn(xN, :terabytes, :zettabytes)
+end
+	func TeraBytesToZettaBytes(xN)
+		return StzTeraBytesToZettaBytes(xN)
+	end
+func StzZettaBytesToGigaBytes(xN)
+	return _StzMemoryIn(xN, :zettabytes, :gigabytes)
+end
+	func ZettaBytesToGigaBytes(xN)
+		return StzZettaBytesToGigaBytes(xN)
+	end
+func StzGigaBytesToZettaBytes(xN)
+	return _StzMemoryIn(xN, :gigabytes, :zettabytes)
+end
+	func GigaBytesToZettaBytes(xN)
+		return StzGigaBytesToZettaBytes(xN)
+	end
+func StzZettaBytesToMegaBytes(xN)
+	return _StzMemoryIn(xN, :zettabytes, :megabytes)
+end
+	func ZettaBytesToMegaBytes(xN)
+		return StzZettaBytesToMegaBytes(xN)
+	end
+func StzMegaBytesToZettaBytes(xN)
+	return _StzMemoryIn(xN, :megabytes, :zettabytes)
+end
+	func MegaBytesToZettaBytes(xN)
+		return StzMegaBytesToZettaBytes(xN)
+	end
+func StzZettaBytesToKiloBytes(xN)
+	return _StzMemoryIn(xN, :zettabytes, :kilobytes)
+end
+	func ZettaBytesToKiloBytes(xN)
+		return StzZettaBytesToKiloBytes(xN)
+	end
+func StzKiloBytesToZettaBytes(xN)
+	return _StzMemoryIn(xN, :kilobytes, :zettabytes)
+end
+	func KiloBytesToZettaBytes(xN)
+		return StzKiloBytesToZettaBytes(xN)
+	end
+func StzZettaBytesToBytes(xN)
+	return _StzMemoryIn(xN, :zettabytes, :bytes)
+end
+	func ZettaBytesToBytes(xN)
+		return StzZettaBytesToBytes(xN)
+	end
+func StzBytesToZettaBytes(xN)
+	return _StzMemoryIn(xN, :bytes, :zettabytes)
+end
+	func BytesToZettaBytes(xN)
+		return StzBytesToZettaBytes(xN)
+	end
+func StzZettaBytesToBits(xN)
+	return _StzMemoryIn(xN, :zettabytes, :bits)
+end
+	func ZettaBytesToBits(xN)
+		return StzZettaBytesToBits(xN)
+	end
+func StzBitsToZettaBytes(xN)
+	return _StzMemoryIn(xN, :bits, :zettabytes)
+end
+	func BitsToZettaBytes(xN)
+		return StzBitsToZettaBytes(xN)
+	end
+#--
+
+func StzYottaBytesToZettaBytes(xN)
+	return _StzMemoryIn(xN, :yottabytes, :zettabytes)
+end
+	func YottaBytesToZettaBytes(xN)
+		return StzYottaBytesToZettaBytes(xN)
+	end
+func StzZettaBytesToYottaBytes(xN)
+	return _StzMemoryIn(xN, :zettabytes, :yottabytes)
+end
+	func ZettaBytesToYottaBytes(xN)
+		return StzZettaBytesToYottaBytes(xN)
+	end
+func StzYottaBytesToExaBytes(xN)
+	return _StzMemoryIn(xN, :yottabytes, :exabytes)
+end
+	func YottaBytesToExaBytes(xN)
+		return StzYottaBytesToExaBytes(xN)
+	end
+func StzExaBytesToYottaBytes(xN)
+	return _StzMemoryIn(xN, :exabytes, :yottabytes)
+end
+	func ExaBytesToYottaBytes(xN)
+		return StzExaBytesToYottaBytes(xN)
+	end
+func StzYottaBytesToPetaBytes(xN)
+	return _StzMemoryIn(xN, :yottabytes, :petabytes)
+end
+	func YottaBytesToPetaBytes(xN)
+		return StzYottaBytesToPetaBytes(xN)
+	end
+func StzPetaBytesToYottaBytes(xN)
+	return _StzMemoryIn(xN, :petabytes, :yottabytes)
+end
+	func PetaBytesToYottaBytes(xN)
+		return StzPetaBytesToYottaBytes(xN)
+	end
+func StzYottaBytesToTeraBytes(xN)
+	return _StzMemoryIn(xN, :yottabytes, :terabytes)
+end
+	func YottaBytesToTeraBytes(xN)
+		return StzYottaBytesToTeraBytes(xN)
+	end
+func StzTeraBytesToYottaBytes(xN)
+	return _StzMemoryIn(xN, :terabytes, :yottabytes)
+end
+	func TeraBytesToYottaBytes(xN)
+		return StzTeraBytesToYottaBytes(xN)
+	end
+func StzYottaBytesToGigaBytes(xN)
+	return _StzMemoryIn(xN, :yottabytes, :gigabytes)
+end
+	func YottaBytesToGigaBytes(xN)
+		return StzYottaBytesToGigaBytes(xN)
+	end
+func StzGigaBytesToYottaBytes(xN)
+	return _StzMemoryIn(xN, :gigabytes, :yottabytes)
+end
+	func GigaBytesToYottaBytes(xN)
+		return StzGigaBytesToYottaBytes(xN)
+	end
+func StzYottaBytesToMegaBytes(xN)
+	return _StzMemoryIn(xN, :yottabytes, :megabytes)
+end
+	func YottaBytesToMegaBytes(xN)
+		return StzYottaBytesToMegaBytes(xN)
+	end
+func StzMegaBytesToYottaBytes(xN)
+	return _StzMemoryIn(xN, :megabytes, :yottabytes)
+end
+	func MegaBytesToYottaBytes(xN)
+		return StzMegaBytesToYottaBytes(xN)
+	end
+func StzYottaBytesToKiloBytes(xN)
+	return _StzMemoryIn(xN, :yottabytes, :kilobytes)
+end
+	func YottaBytesToKiloBytes(xN)
+		return StzYottaBytesToKiloBytes(xN)
+	end
+func StzKiloBytesToYottaBytes(xN)
+	return _StzMemoryIn(xN, :kilobytes, :yottabytes)
+end
+	func KiloBytesToYottaBytes(xN)
+		return StzKiloBytesToYottaBytes(xN)
+	end
+func StzYottaBytesToBytes(xN)
+	return _StzMemoryIn(xN, :yottabytes, :bytes)
+end
+	func YottaBytesToBytes(xN)
+		return StzYottaBytesToBytes(xN)
+	end
+func StzBytesToYottaBytes(xN)
+	return _StzMemoryIn(xN, :bytes, :yottabytes)
+end
+	func BytesToYottaBytes(xN)
+		return StzBytesToYottaBytes(xN)
+	end
+func StzYottaBytesToBits(xN)
+	return _StzMemoryIn(xN, :yottabytes, :bits)
+end
+	func YottaBytesToBits(xN)
+		return StzYottaBytesToBits(xN)
+	end
+func StzBitsToYottaBytes(xN)
+	return _StzMemoryIn(xN, :bits, :yottabytes)
+end
+	func BitsToYottaBytes(xN)
+		return StzBitsToYottaBytes(xN)
+	end
+#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~#
+#  CONVERTING BETWEEN BYTES, KILOBYTES, MEGABYTES, AND GIGABYTES  #
+#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~#
+
+func StzSizeInKiloBytes(xItem)
+	return StzBytesToKiloBytes( SizeInBytes(xItem) )
+end
+	#< @FunctionAlternativeForms
+
+	func SizeInKiloBytes(xItem)
+		return StzSizeInKiloBytes(xItem)
+	end
+	func @SizeInKiloBytes(xP)
+		return StzSizeInKiloBytes(xP)
+	end
+	func StzNumberOfKiloBytes(xP)
+		if IsList(xP) and Len(xP) = 2 and IsString(xP[1]) and
+		   (xP[1] = :in or xP[1] = :of)
+				xP = xP[2]
+		end
+
+		return StzSizeInKiloBytes(xP)
+	end
+	func NumberOfKiloBytes(xP)
+		return StzNumberOfKiloBytes(xP)
+	end
+	func @NumberOfKiloBytes(xP)
+		return StzNumberOfKiloBytes(xP)
+	end
+	func StzCountKiloBytes(xP)
+		return StzNumberOfKiloBytes(xP)
+	end
+	func CountKiloBytes(xP)
+		return StzNumberOfKiloBytes(xP)
+	end
+	func @CountKiloBytes(xP)
+		return StzNumberOfKiloBytes(xP)
+	end
+	#>
+
+func StzSizeInMegaBytes(xItem)
+	return StzBytesToMegaBytes( SizeInBytes(xItem) )
+end
+	#< @FunctionAlternativeForms
+
+	func SizeInMegaBytes(xItem)
+		return StzSizeInMegaBytes(xItem)
+	end
+	func @SizeInMegaBytes(xP)
+		return StzSizeInMegaBytes(xP)
+	end
+	func StzNumberOfMegaBytes(xP)
+		if IsList(xP) and Len(xP) = 2 and IsString(xP[1]) and
+		   (xP[1] = :in or xP[1] = :of)
+				xP = xP[2]
+		end
+
+		return StzSizeInMegaBytes(xP)
+	end
+	func NumberOfMegaBytes(xP)
+		return StzNumberOfMegaBytes(xP)
+	end
+	func @NumberOfMegaBytes(xP)
+		return StzNumberOfMegaBytes(xP)
+	end
+	func StzCountMegaBytes(xP)
+		return StzNumberOfMegaBytes(xP)
+	end
+	func CountMegaBytes(xP)
+		return StzNumberOfMegaBytes(xP)
+	end
+	func @CountMegaBytes(xP)
+		return StzNumberOfMegaBytes(xP)
+	end
+	#>
+
+func StzSizeInGigaBytes(xItem)
+	return StzBytesToGigaBytes( SizeInBytes(xItem) )
+end
+	#< @FunctionAlternativeForms
+
+	func SizeInGigaBytes(xItem)
+		return StzSizeInGigaBytes(xItem)
+	end
+	func @SizeInGigaBytes(xP)
+		return StzSizeInGigaBytes(xP)
+	end
+	func StzNumberOfGigaBytes(xP)
+		if IsList(xP) and Len(xP) = 2 and IsString(xP[1]) and
+		   (xP[1] = :in or xP[1] = :of)
+
+			xP = xP[2]
+		end
+
+		return StzSizeInGigaBytes(xP)
+	end
+	func NumberOfGigaBytes(xP)
+		return StzNumberOfGigaBytes(xP)
+	end
+	func @NumberOfGigaBytes(xP)
+		return StzNumberOfGigaBytes(xP)
+	end
+	func StzCountGigaBytes(xP)
+		return StzNumberOfGigaBytes(xP)
+	end
+	func CountGigaBytes(xP)
+		return StzNumberOfGigaBytes(xP)
+	end
+	func @CountGigaBytes(xP)
+		return StzNumberOfGigaBytes(xP)
+	end
+	#>
+
+func StzSizeInTeraBytes(xItem)
+	return StzBytesToTeraBytes( SizeInBytes(xItem) )
+end
+	#< @FunctionAlternativeForms
+
+	func SizeInTeraBytes(xItem)
+		return StzSizeInTeraBytes(xItem)
+	end
+	func @SizeInTeraBytes(xP)
+		return StzSizeInTeraBytes(xP)
+	end
+	func StzNumberOfTeraBytes(xP)
+		if IsList(xP) and Len(xP) = 2 and IsString(xP[1]) and
+		   (xP[1] = :in or xP[1] = :of)
+
+				xP = xP[2]
+		end
+
+		return StzSizeInTeraBytes(xP)
+	end
+	func NumberOfTeraBytes(xP)
+		return StzNumberOfTeraBytes(xP)
+	end
+	func @NumberOfTeraBytes(xP)
+		return StzNumberOfTeraBytes(xP)
+	end
+	func StzCountTeraBytes(xP)
+		return StzNumberOfTeraBytes(xP)
+	end
+	func CountTeraBytes(xP)
+		return StzNumberOfTeraBytes(xP)
+	end
+	func @CountTeraBytes(xP)
+		return StzNumberOfTeraBytes(xP)
+	end
+	#>
+
+func StzSizeInPetaBytes(xItem)
+	return StzBytesToPetaBytes( SizeInBytes(xItem) )
+end
+	#< @FunctionAlternativeForms
+
+	func SizeInPetaBytes(xItem)
+		return StzSizeInPetaBytes(xItem)
+	end
+	func @SizeInPetaBytes(xP)
+		return StzSizeInPetaBytes(xP)
+	end
+	func StzNumberOfPetaBytes(xP)
+		if IsList(xP) and Len(xP) = 2 and IsString(xP[1]) and
+		   (xP[1] = :in or xP[1] = :of)
+
+			xP = xP[2]
+		end
+
+		return StzSizeInPetaBytes(xP)
+	end
+	func NumberOfPetaBytes(xP)
+		return StzNumberOfPetaBytes(xP)
+	end
+	func @NumberOfPetaBytes(xP)
+		return StzNumberOfPetaBytes(xP)
+	end
+	func StzCountPetaBytes(xP)
+		return StzNumberOfPetaBytes(xP)
+	end
+	func CountPetaBytes(xP)
+		return StzNumberOfPetaBytes(xP)
+	end
+	func @CountPetaBytes(xP)
+		return StzNumberOfPetaBytes(xP)
+	end
+	#>
+
+func StzSizeInExaBytes(xItem)
+	return StzBytesToExaBytes( SizeInBytes(xItem) )
+end
+	#< @FunctionAlternativeForms
+
+	func SizeInExaBytes(xItem)
+		return StzSizeInExaBytes(xItem)
+	end
+	func @SizeInExaBytes(xP)
+		return StzSizeInExaBytes(xP)
+	end
+	func StzNumberOfExaBytes(xP)
+		if IsList(xP) and Len(xP) = 2 and IsString(xP[1]) and
+		   (xP[1] = :in or xP[1] = :of)
+
+			xP = xP[2]
+		end
+
+		return StzSizeInExaBytes(xP)
+	end
+	func NumberOfExaBytes(xP)
+		return StzNumberOfExaBytes(xP)
+	end
+	func @NumberOfExaBytes(xP)
+		return StzNumberOfExaBytes(xP)
+	end
+	func StzCountExaBytes(xP)
+		return StzNumberOfExaBytes(xP)
+	end
+	func CountExaBytes(xP)
+		return StzNumberOfExaBytes(xP)
+	end
+	func @CountExaBytes(xP)
+		return StzNumberOfExaBytes(xP)
+	end
+	#>
+
+func StzSizeInZettaBytes(xItem)
+	return StzBytesToZettaBytes( SizeInBytes(xItem) )
+end
+	#< @FunctionAlternativeForms
+
+	func SizeInZettaBytes(xItem)
+		return StzSizeInZettaBytes(xItem)
+	end
+	func @SizeInZettaBytes(xP)
+		return StzSizeInZettaBytes(xP)
+	end
+	func StzNumberOfZettaBytes(xP)
+		if IsList(xP) and Len(xP) = 2 and IsString(xP[1]) and
+		   (xP[1] = :in or xP[1] = :of)
+
+			xP = xP[2]
+		end
+
+		return StzSizeInZettaBytes(xP)
+	end
+	func NumberOfZettaBytes(xP)
+		return StzNumberOfZettaBytes(xP)
+	end
+	func @NumberOfZettaBytes(xP)
+		return StzNumberOfZettaBytes(xP)
+	end
+	func StzCountZettaBytes(xP)
+		return StzNumberOfZettaBytes(xP)
+	end
+	func CountZettaBytes(xP)
+		return StzNumberOfZettaBytes(xP)
+	end
+	func @CountZettaBytes(xP)
+		return StzNumberOfZettaBytes(xP)
+	end
+	#>
+
+func StzSizeInYottaBytes(xItem)
+	return StzBytesToYottaBytes( SizeInBytes(xItem) )
+end
+	#< @FunctionAlternativeForms
+
+	func SizeInYottaBytes(xItem)
+		return StzSizeInYottaBytes(xItem)
+	end
+	func @SizeInYottaBytes(xP)
+		return StzSizeInYottaBytes(xP)
+	end
+	func StzNumberOfYottaBytes(xP)
+		if IsList(xP) and Len(xP) = 2 and IsString(xP[1]) and
+		   (xP[1] = :in or xP[1] = :of)
+
+			xP = xP[2]
+		end
+
+		return StzSizeInYottaBytes(xP)
+	end
+	func NumberOfYottaBytes(xP)
+		return StzNumberOfYottaBytes(xP)
+	end
+	func @NumberOfYottaBytes(xP)
+		return StzNumberOfYottaBytes(xP)
+	end
+	func StzCountYottaBytes(xP)
+		return StzNumberOfYottaBytes(xP)
+	end
+	func CountYottaBytes(xP)
+		return StzNumberOfYottaBytes(xP)
+	end
+	func @CountYottaBytes(xP)
+		return StzNumberOfYottaBytes(xP)
+	end
+	#>
+
+# Returns an amount of one unit of memory in another. Every pair of units is a power of two apart, so one rule serves them all.
+#
+#   xN         the amount
+#   ptFrom     the unit it is given in: bits, bytes, kilobytes ... yottabytes
+#   ptTo       the unit wanted
+#   returns    a whole number when the answer is one; a decimal of 17 digits when it is not; a float when the
+#              answer is past 2^53 or under a thousandth, where a decimal has no room for its digits
+func _StzMemoryIn(xN, ptFrom, ptTo)
+	if not IsNumber(xN)
+		StzRaise("Incorrect param type! n must be a number.")
+	end
+	nUp = _StzMemoryPower(ptFrom) - _StzMemoryPower(ptTo)
+	fR = Float(xN) * Pow(2.0f, Float(nUp))
+	fRest = fR % 1.0f
+	if fRest >= 0.0f and fRest <= 0.0f and Abs(fR) < 9007199254740992.0f
+		return Integer(fR)
+	end
+	if Abs(fR) >= 9007199254740992.0f or Abs(fR) < 0.001f
+		return fR
+	end
+	nPlaces = 17
+	fTop = 1.0f
+	while Abs(fR) >= fTop
+		nPlaces = nPlaces - 1
+		fTop = fTop * 10.0f
+	end
+	# a whole amount leaves exact digits; a fractional one carries the noise of a float in its last two
+	fPart = Float(xN) % 1.0f
+	if not (fPart >= 0.0f and fPart <= 0.0f)
+		nPlaces = nPlaces - 2
+	end
+	return Decimal(fR, nPlaces)
+end
+
+# the power of two of a unit of memory, counted in bits
+func _StzMemoryPower(ptUnit)
+	vtUnits = [ :bytes, :kilobytes, :megabytes, :gigabytes, :terabytes, :petabytes, :exabytes, :zettabytes, :yottabytes ]
+	nUnits = Len(vtUnits)
+	for i = 1 to nUnits
+		if vtUnits[i] = ptUnit
+			return 3 + (10 * (i - 1))
+		end
+	end
+	return 0   # a bit
+end

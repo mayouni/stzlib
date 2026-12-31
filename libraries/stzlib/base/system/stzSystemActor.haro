@@ -29,39 +29,39 @@
  #  FUNCTIONS  #
 #=============#
 
-func StzSystemActorQ()
+func StzSystemActorQ
 	return new stzSystemActor("", [])
-
-func SystemActor(pcName, paKinds)
-	return new stzSystemActor(pcName, paKinds)
-
+end
+func SystemActor(ptName, pxKinds)
+	return new stzSystemActor(ptName, pxKinds)
+end
 # Factory actors -- capability sets mirror stzAgentGraph exactly.
 
-func HumanActor(pcName)
-	_o_ = new stzSystemActor(pcName, [ "effectful", "compute", "sensing" ])
-	_o_.SetPosture("trusted")
-	return _o_
-
-func PIActor(pcName)
-	_o_ = new stzSystemActor(pcName, [ "effectful", "compute", "sensing" ])
-	_o_.SetPosture("trusted")
-	return _o_
-
-func GuardianActor(pcName)
-	_o_ = new stzSystemActor(pcName, [ "compute", "sensing" ])
-	_o_.SetPosture("external")
-	return _o_
-
-func LLMActor(pcName)
-	_o_ = new stzSystemActor(pcName, [ "inference" ])
-	_o_.SetPosture("sandboxed")
-	return _o_
-
-func ToolActor(pcName)
-	_o_ = new stzSystemActor(pcName, [ "compute" ])
-	_o_.SetPosture("external")
-	return _o_
-
+func HumanActor(ptName)
+	oO = new stzSystemActor(ptName, [ "effectful", "compute", "sensing" ])
+	oO.SetPosture("trusted")
+	return oO
+end
+func PIActor(ptName)
+	oO = new stzSystemActor(ptName, [ "effectful", "compute", "sensing" ])
+	oO.SetPosture("trusted")
+	return oO
+end
+func GuardianActor(ptName)
+	oO = new stzSystemActor(ptName, [ "compute", "sensing" ])
+	oO.SetPosture("external")
+	return oO
+end
+func LLMActor(ptName)
+	oO = new stzSystemActor(ptName, [ "inference" ])
+	oO.SetPosture("sandboxed")
+	return oO
+end
+func ToolActor(ptName)
+	oO = new stzSystemActor(ptName, [ "compute" ])
+	oO.SetPosture("external")
+	return oO
+end
 
   #==================#
  #  STZSYSTEMACTOR  #
@@ -90,114 +90,114 @@ func ToolActor(pcName)
 class stzSystemActor from stzObject
 
 	@tName = ""
-	@aKinds = []
-	@cPosture = "trusted"
+	@xKinds = []
+	@tPosture = "trusted"
 
 	# Creates an actor with a name and a set of capability kinds, trusted by default.
 	#
-	#   pcName     the actor's name
-	#   paKinds    the capability kinds to grant, from effectful, sensing, compute and inference
+	#   pxName     the actor's name
+	#   pxKinds    the capability kinds to grant, from effectful, sensing, compute and inference
 	#   returns    nothing; the object is built
 	#   warning    an unknown kind raises an error
 	#   see        GrantKind, Can
-	def init(pcName, paKinds)
-		@tName = "" + pcName
-		This.SetKinds(paKinds)
-
+	def init(pxName, pxKinds)
+		@tName = String(pxName)
+		this.SetKinds(pxKinds)
+	end
 	# Returns the actor's name.
 	#
 	#   returns    a text
 	#   see        SetName
-	def Name()
+	def Name
 		return @tName
-
+	end
 	# Changes the actor's name.
 	#
-	#   pcName     the new name
+	#   pxName     the new name
 	#   returns    the actor itself, so calls chain
 	#   see        Name
-	def SetName(pcName)
-		@tName = "" + pcName
-		return This
-
+	def SetName(pxName)
+		@tName = String(pxName)
+		return this
+	end
 	# Returns the four capability kinds the lattice knows: effectful, sensing, compute and inference.
 	#
 	#   returns    a list of texts
 	#   see        Kinds, GrantKind
 	#@ aka  The closed lattice -- the same kinds an operation is coloured with and a system capability is classified into.
-	def KnownKinds()
+	def KnownKinds
 		return [ "effectful", "sensing", "compute", "inference" ]
-
+	end
 	# Returns the capability kinds this actor holds, in the order granted.
 	#
 	#   returns    a list of texts
 	#   see        KnownKinds, NumberOfKinds
-	def Kinds()
-		return @aKinds
-
+	def Kinds
+		return @xKinds
+	end
 	# Replaces the actor's capability kinds with a list, granting them one by one.
 	#
-	#   paKinds    the capability kinds to hold, from effectful, sensing, compute and inference
+	#   pxKinds    the capability kinds to hold, from effectful, sensing, compute and inference
 	#   returns    the actor itself, so calls chain
 	#   warning    an unknown kind raises an error; a value that is not a list leaves the actor with
 	#              no kinds
 	#   see        GrantKind, Kinds
-	def SetKinds(paKinds)
-		@aKinds = []
-		if isList(paKinds)
-			_n_ = len(paKinds)
-			for _i_ = 1 to _n_
-				This.GrantKind(paKinds[_i_])
-			next
-		ok
-		return This
-
+	def SetKinds(pxKinds)
+		@xKinds = []
+		if IsList(pxKinds)
+			nN = Len(pxKinds)
+			for i = 1 to nN
+				this.GrantKind(pxKinds[i])
+			end
+		end
+		return this
+	end
 	# Adds a capability kind to the actor; granting one it already holds changes nothing.
 	#
-	#   pcKind     the kind to grant, matched without regard to case
+	#   ptKind     the kind to grant, matched without regard to case
 	#   returns    the actor itself, so calls chain
 	#   warning    an unknown kind raises an error naming the four known ones
 	#   see        RevokeKind, Can
-	def GrantKind(pcKind)
-		_c_ = This._Norm(pcKind)
-		if This._InList(_c_, This.KnownKinds()) = 0
-			StzRaise("Unknown capability kind: '" + _c_ +
+	def GrantKind(ptKind)
+		xC = this._Norm(ptKind)
+		if this._InList(xC, this.KnownKinds()) = 0
+			StzRaise("Unknown capability kind: '" + xC +
 				 "'. Known: effectful, sensing, compute, inference.")
-		ok
-		if This._InList(_c_, @aKinds) = 0
-			@aKinds + _c_
-		ok
-		return This
-
+		end
+		if this._InList(xC, @xKinds) = 0
+			@xKinds + xC
+		end
+		return this
+	end
 	# Removes a capability kind from the actor; a kind it does not hold changes nothing.
 	#
-	#   pcKind     the kind to remove, matched without regard to case
+	#   ptKind     the kind to remove, matched without regard to case
 	#   returns    the actor itself, so calls chain
 	#   see        GrantKind, Can
-	def RevokeKind(pcKind)
-		_c_ = This._Norm(pcKind)
-		_aNew_ = []
-		_n_ = len(@aKinds)
-		for _i_ = 1 to _n_
-			if @aKinds[_i_] != _c_
-				_aNew_ + @aKinds[_i_]
-			ok
-		next
-		@aKinds = _aNew_
-		return This
-
+	def RevokeKind(ptKind)
+		xC = this._Norm(ptKind)
+		xNew = []
+		nN = Len(@xKinds)
+		for i = 1 to nN
+			if @xKinds[i] != xC
+				xNew + @xKinds[i]
+			end
+		end
+		@xKinds = xNew
+		return this
+	end
 	# TRUE if the actor holds a capability kind.
 	#
-	#   pcKind     the kind to test, matched without regard to case
+	#   ptKind     the kind to test, matched without regard to case
 	#   returns    TRUE or FALSE
 	#   see        IsEffectful, GrantKind
 	#@ aka  Does the actor hold this capability kind?
-	def Can(pcKind)
-		return This._InList(This._Norm(pcKind), @aKinds) > 0
-
-		def Holds(pcKind)
-			return This.Can(pcKind)
-
+	def Can(ptKind)
+		return this._InList(this._Norm(ptKind), @xKinds) > 0
+	end
+		def Holds(pxKind)
+			return this.Can(pxKind)
+		end
 	# TRUE if the actor may change the outside world, that is holds the effectful kind.
 	#
 	#   returns    TRUE or FALSE
@@ -205,54 +205,56 @@ class stzSystemActor from stzObject
 	#              nothing
 	#   see        Can
 	#@ aka  The one that decides whether a plan may cross: can this actor cause effects at all?
-	def IsEffectful()
-		return This.Can("effectful")
-
+	def IsEffectful
+		return this.Can("effectful")
+	end
 	# Returns the actor's posture: trusted, external or sandboxed; trusted by default.
 	#
 	#   returns    a text
 	#   see        SetPosture
-	def Posture()
-		return @cPosture
-
+	def Posture
+		return @tPosture
+	end
 	# Sets the actor's posture.
 	#
-	#   pcPosture   trusted, external or sandboxed, matched without regard to case
+	#   ptPosture   trusted, external or sandboxed, matched without regard to case
 	#   returns     the actor itself, so calls chain
 	#   warning     any other word raises an error
 	#   see         Posture
-	def SetPosture(pcPosture)
-		_c_ = This._Norm(pcPosture)
-		if This._InList(_c_, [ "trusted", "external", "sandboxed" ]) = 0
+	def SetPosture(ptPosture)
+		xC = this._Norm(ptPosture)
+		if this._InList(xC, [ "trusted", "external", "sandboxed" ]) = 0
 			StzRaise("A posture is trusted, external, or sandboxed.")
-		ok
-		@cPosture = _c_
-		return This
-
+		end
+		@tPosture = xC
+		return this
+	end
 	# Returns how many capability kinds the actor holds.
 	#
 	#   returns    a number
 	#   see        Kinds
-	def NumberOfKinds()
-		return len(@aKinds)
-
-	def _Norm(pKind)
-		return StzLower(ring_trim("" + pKind))
-
-	def _InList(pItem, paList)
-		_n_ = len(paList)
-		for _i_ = 1 to _n_
-			if paList[_i_] = pItem
-				return _i_
-			ok
-		next
+	def NumberOfKinds
+		return Len(@xKinds)
+	end
+	def _Norm(pxKind)
+		return StzLower(ring_trim(StzRoundText(pxKind)))
+	end
+	def _InList(pxItem, pxList)
+		nN = Len(pxList)
+		for i = 1 to nN
+			if pxList[i] = pxItem
+				return i
+			end
+		end
 		return 0
-
+	end
 	# Prints three lines that describe the actor: its name and posture, its capabilities, and whether it can effect reality.
 	#
 	#   returns    nothing; it prints
 	#   see        Kinds, Posture
-	def Show()
-		? "Actor '" + @tName + "'  posture: " + @cPosture
-		? "  capabilities: " + _StzJoinComma(@aKinds)
-		? "  can effect reality: " + This.IsEffectful()
+	def Show
+		? "Actor '" + @tName + "'  posture: " + @tPosture
+		? "  capabilities: " + _StzJoinComma(@xKinds)
+		? "  can effect reality: " + String(this.IsEffectful())
+	end
+end

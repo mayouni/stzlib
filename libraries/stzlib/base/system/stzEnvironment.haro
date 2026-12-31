@@ -23,34 +23,34 @@
  #  FUNCTIONS  #
 #=============#
 
-func StzEnvironmentQ()
+func StzEnvironmentQ
 	return new stzEnvironment()
-
-	func Env()
+end
+	func Env
 		return new stzEnvironment()
-
+	end
 # Sugar over a default instance (Law 1: globals are sugar, not naked state).
 
-func EnvVar(pcName)
-	_oE_ = new stzEnvironment()
-	return _oE_.Var(pcName)
-
-func SetEnvVar(pcName, pcValue)
-	_oE_ = new stzEnvironment()
-	_oE_.SetVar(pcName, pcValue)
-
-func WorkingDirectory()
-	_oE_ = new stzEnvironment()
-	return _oE_.WorkingDirectory()
-
-func HostName()
-	_oE_ = new stzEnvironment()
-	return _oE_.HostName()
-
-func UserName()
-	_oE_ = new stzEnvironment()
-	return _oE_.UserName()
-
+func EnvVar(pxName)
+	oE = new stzEnvironment()
+	return oE.Var(pxName)
+end
+func SetEnvVar(pxName, pxValue)
+	oE = new stzEnvironment()
+	oE.SetVar(pxName, pxValue)
+end
+func WorkingDirectory
+	oE = new stzEnvironment()
+	return oE.WorkingDirectory()
+end
+func HostName
+	oE = new stzEnvironment()
+	return oE.HostName()
+end
+func UserName
+	oE = new stzEnvironment()
+	return oE.UserName()
+end
 
   #===================#
  #  STZENVIRONMENT   #
@@ -85,7 +85,8 @@ class stzEnvironment from stzObject
 	#   returns    nothing; the object is built
 	#   warning    the object holds no state, so every method reads the process itself
 	#   see        Var, WorkingDirectory
-	def init()
+	def init
+	end
 		# Stateless: every method reads or writes the live OS environment
 		# through the engine. There is nothing to hold.
 
@@ -95,136 +96,136 @@ class stzEnvironment from stzObject
 
 	# Returns the value of an environment variable; an empty text when it is not set.
 	#
-	#   pcName     the variable's name
+	#   pxName     the variable's name
 	#   returns    a text
 	#   warning    a name that is not a text raises an error; on Windows the name is matched without
 	#              regard to case
 	#   see        HasVar, SetVar
 	#@ aka  The value of an environment variable, or "" if it is not set.
-	def Var(pcName)
-		if NOT isString(pcName)
+	def Var(pxName)
+		if not IsString(pxName)
 			StzRaise("Incorrect param type! pcName must be a string.")
-		ok
-		return StzEngineSystemEnvGet(pcName)
-
-		def GetVar(pcName)
-			return This.Var(pcName)
-
-		def ValueOf(pcName)
-			return This.Var(pcName)
-
+		end
+		return StzEngineSystemEnvGet(pxName)
+	end
+		def GetVar(pxName)
+			return this.Var(pxName)
+		end
+		def ValueOf(pxName)
+			return this.Var(pxName)
+		end
 	# TRUE if the variable is set to a non-empty value.
 	#
-	#   pcName     the variable's name
+	#   pxName     the variable's name
 	#   returns    TRUE or FALSE
 	#   warning    a variable set to an empty text counts as not set
 	#   see        Var, SetVar
 	#@ aka  TRUE if the variable is set (even to an empty string is reported as unset by the OS get, which returns "" for both -- so Has means "get returns a non-empty value").
-	def HasVar(pcName)
-		return StzEngineSystemEnvGet(pcName) != ""
-
-		def Has(pcName)
-			return This.HasVar(pcName)
-
+	def HasVar(pxName)
+		return StzEngineSystemEnvGet(pxName) != ""
+	end
+		def Has(pxName)
+			return this.HasVar(pxName)
+		end
 	# Returns all the variables of the process as a list of [ name, value ] pairs.
 	#
 	#   returns    a list of pairs
 	#   warning    the values can hold secrets: do not print the whole list
 	#   see        VariableNames, NumberOfVariables
 	#@ aka  The whole environment as a list of [ name, value ] pairs.
-	def Variables()
-		_aRaw_ = StzEngineSystemEnvList()
-		_aResult_ = []
-		_nLen_ = len(_aRaw_)
-		for _i_ = 1 to _nLen_
-			_cEntry_ = _aRaw_[_i_]
-			_nEq_ = StzFindFirst("=", _cEntry_)
-			if _nEq_ > 0
-				_aResult_ + [ StzLeft(_cEntry_, _nEq_ - 1),
-					      StzMidToEnd(_cEntry_, _nEq_ + 1) ]
+	def Variables
+		xRaw = StzEngineSystemEnvList()
+		xResult = []
+		nLen = Len(xRaw)
+		for i = 1 to nLen
+			tEntry = xRaw[i]
+			nEq = StzFindFirst("=", tEntry)
+			if nEq > 0
+				xResult + [ StzLeft(tEntry, nEq - 1),
+					      StzMidToEnd(tEntry, nEq + 1) ]
 			else
-				_aResult_ + [ _cEntry_, "" ]
-			ok
-		next
-		return _aResult_
-
-		def All()
-			return This.Variables()
-
+				xResult + [ tEntry, "" ]
+			end
+		end
+		return xResult
+	end
+		def All
+			return this.Variables()
+		end
 	# Returns just the names of all the variables of the process.
 	#
 	#   returns    a list of texts
 	#   see        Variables, NumberOfVariables
 	#@ aka  Just the variable NAMES.
-	def VariableNames()
-		_aPairs_ = This.Variables()
-		_aNames_ = []
-		_nLen_ = len(_aPairs_)
-		for _i_ = 1 to _nLen_
-			_aNames_ + _aPairs_[_i_][1]
-		next
-		return _aNames_
-
-		def Names()
-			return This.VariableNames()
-
+	def VariableNames
+		xPairs = this.Variables()
+		vNames = []
+		nLen = Len(xPairs)
+		for i = 1 to nLen
+			vNames + xPairs[i][1]
+		end
+		return vNames
+	end
+		def Names
+			return this.VariableNames()
+		end
 	# Returns how many variables the process has.
 	#
 	#   returns    a number
 	#   see        Variables
-	def NumberOfVariables()
-		return len(StzEngineSystemEnvList())
-
-		def CountVariables()
-			return This.NumberOfVariables()
-
+	def NumberOfVariables
+		return Len(StzEngineSystemEnvList())
+	end
+		def CountVariables
+			return this.NumberOfVariables()
+		end
 	  #------------------------#
 	 #  VARIABLES (effectful) #
 	#------------------------#
 
 	# Sets a variable for this process and the processes it starts; the change ends with the process.
 	#
-	#   pcName     the variable's name
-	#   pcValue    its new value
+	#   pxName     the variable's name
+	#   pxValue    its new value
 	#   returns    TRUE if set
 	#   warning    both must be texts, else an error is raised; the real environment of the machine
 	#              is not changed
 	#   see        UnsetVar, Var
 	#@ aka  EFFECTFUL. Sets a variable for THIS process and every child spawned afterwards. Returns TRUE on success. The value is visible to a subsequent Var() -- get and set share the OS-authoritative store.
-	def SetVar(pcName, pcValue)
-		if NOT (isString(pcName) and isString(pcValue))
+	def SetVar(pxName, pxValue)
+		if not (IsString(pxName) and IsString(pxValue))
 			StzRaise("Incorrect param type! pcName and pcValue must be strings.")
-		ok
-		StzRequireVariable("stzEnvironment", pcName)
-		return StzEngineSystemEnvSet(pcName, pcValue) = 1
-
-		def Assign(pcName, pcValue)
-			return This.SetVar(pcName, pcValue)
-
-		def SetVarQ(pcName, pcValue)
-			This.SetVar(pcName, pcValue)
-			return This
-
+		end
+		StzRequireVariable("stzEnvironment", pxName)
+		return StzEngineSystemEnvSet(pxName, pxValue) = 1
+	end
+		def Assign(pxName, pxValue)
+			return this.SetVar(pxName, pxValue)
+		end
+		def SetVarQ(pxName, pxValue)
+			this.SetVar(pxName, pxValue)
+			return this
+		end
 	# Removes a variable from this process; one that was never set also answers TRUE.
 	#
-	#   pcName     the variable's name
+	#   pxName     the variable's name
 	#   returns    TRUE
 	#   warning    a name that is not a text raises an error
 	#   see        SetVar, HasVar
 	#@ aka  EFFECTFUL. Removes a variable.
-	def UnsetVar(pcName)
-		if NOT isString(pcName)
+	def UnsetVar(pxName)
+		if not IsString(pxName)
 			StzRaise("Incorrect param type! pcName must be a string.")
-		ok
-		StzRequireVariable("stzEnvironment", pcName)
-		return StzEngineSystemEnvUnset(pcName) = 1
-
-		def Unset(pcName)
-			return This.UnsetVar(pcName)
-
-		def RemoveVar(pcName)
-			return This.UnsetVar(pcName)
-
+		end
+		StzRequireVariable("stzEnvironment", pxName)
+		return StzEngineSystemEnvUnset(pxName) = 1
+	end
+		def Unset(pxName)
+			return this.UnsetVar(pxName)
+		end
+		def RemoveVar(pxName)
+			return this.UnsetVar(pxName)
+		end
 	  #-------------------------#
 	 #  WORKING DIRECTORY      #
 	#-------------------------#
@@ -235,39 +236,39 @@ class stzEnvironment from stzObject
 	#   warning    relative paths, and files written without a path, land here
 	#   see        ChangeDirectory
 	#@ aka  The REAL process working directory (not a virtual cursor). Sensing.
-	def WorkingDirectory()
+	def WorkingDirectory
 		return StzEngineSystemCwdGet()
-
-		def Cwd()
-			return This.WorkingDirectory()
-
-		def CurrentDirectory()
-			return This.WorkingDirectory()
-
+	end
+		def Cwd
+			return this.WorkingDirectory()
+		end
+		def CurrentDirectory
+			return this.WorkingDirectory()
+		end
 	# Moves the process to another folder.
 	#
-	#   pcPath     the folder to move to
+	#   pxPath     the folder to move to
 	#   returns    TRUE if it moved, FALSE if the folder does not exist
 	#   warning    a failed move leaves the folder as it was; the move affects the whole process,
 	#              including how load resolves relative paths
 	#   see        WorkingDirectory
 	#@ aka  EFFECTFUL. Changes the real process working directory. Returns TRUE on success (FALSE if the path does not exist or is not a directory).
-	def ChangeDirectory(pcPath)
-		if NOT isString(pcPath)
+	def ChangeDirectory(pxPath)
+		if not IsString(pxPath)
 			StzRaise("Incorrect param type! pcPath must be a string.")
-		ok
-		return StzEngineSystemCwdSet(pcPath) = 1
-
-		def ChangeWorkingDirectory(pcPath)
-			return This.ChangeDirectory(pcPath)
-
-		def Cd(pcPath)
-			return This.ChangeDirectory(pcPath)
-
-		def ChangeDirectoryQ(pcPath)
-			This.ChangeDirectory(pcPath)
-			return This
-
+		end
+		return StzEngineSystemCwdSet(pxPath) = 1
+	end
+		def ChangeWorkingDirectory(pxPath)
+			return this.ChangeDirectory(pxPath)
+		end
+		def Cd(pxPath)
+			return this.ChangeDirectory(pxPath)
+		end
+		def ChangeDirectoryQ(pxPath)
+			this.ChangeDirectory(pxPath)
+			return this
+		end
 	  #-------------------------#
 	 #  HOST / USER IDENTITY   #
 	#-------------------------#
@@ -276,25 +277,25 @@ class stzEnvironment from stzObject
 	#
 	#   returns    a text
 	#   see        UserName
-	def HostName()
+	def HostName
 		return StzEngineSystemHostname()
-
-		def ComputerName()
-			return This.HostName()
-
-		def MachineName()
-			return This.HostName()
-
+	end
+		def ComputerName
+			return this.HostName()
+		end
+		def MachineName
+			return this.HostName()
+		end
 	# Returns the name of the user running the process.
 	#
 	#   returns    a text
 	#   see        HostName
-	def UserName()
+	def UserName
 		return StzEngineSystemUsername()
-
-		def LoginName()
-			return This.UserName()
-
+	end
+		def LoginName
+			return this.UserName()
+		end
 	  #-------------------------#
 	 #  MACHINE                #
 	#-------------------------#
@@ -303,11 +304,13 @@ class stzEnvironment from stzObject
 	#
 	#   returns    a number
 	#   see        HostName
-	def CpuCount()
+	def CpuCount
 		return StzEngineSystemCpuCount()
-
-		def NumberOfCPUs()
-			return This.CpuCount()
-
-		def ProcessorCount()
-			return This.CpuCount()
+	end
+		def NumberOfCPUs
+			return this.CpuCount()
+		end
+		def ProcessorCount
+			return this.CpuCount()
+		end
+end

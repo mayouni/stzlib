@@ -5,279 +5,279 @@
 # GLOBAL FUNCTIONS
 #==================
 
-func StzOperatingSystemQ()
+func StzOperatingSystemQ
 	return new stzOperatingSystem()
-
-func @isWindows()
-	return iswindows()
-
-func @isWindows64()
-	return iswindows64()
-
-func StzIsWindows32()
-	return iswindows() and not iswindows64()
-
-	func isWindows32()
+end
+func @isWindows
+	return IsWindows()
+end
+func @isWindows64
+	return IsWindows64()
+end
+func StzIsWindows32
+	return IsWindows() and not IsWindows64()
+end
+	func isWindows32
 		return StzIsWindows32()
-
-	func @isWindows32()
+	end
+	func @isWindows32
 		return StzIsWindows32()
-
-func @isMSDOS()
-	return ismsdos()
-
-func @isUnix()
-	return isunix()
-
-func @isLinux()
-	return islinux()
-
-func @isMacOSX()
-	return ismacosx()
-
-func @isFreeBSD()
-	return isfreebsd()
-
-func @isAndroid()
-	return isAndroid()
-
-func StzOS()
-	_oOS_ = new stzOperatingSystem()
-	return _oOS_.Name()
-
-	func OS()
+	end
+func @isMSDOS
+	return IsMSDOS()
+end
+func @isUnix
+	return IsUnix()
+end
+func @isLinux
+	return IsLinux()
+end
+func @isMacOSX
+	return IsMacOSX()
+end
+func @isFreeBSD
+	return IsFreeBSD()
+end
+func @isAndroid
+	return IsAndroid()
+end
+func StzOS
+	oOS = new stzOperatingSystem()
+	return oOS.Name()
+end
+	func OS
 		return StzOS()
-
-	func OperatingSystem()
+	end
+	func OperatingSystem
 		return StzOS()
-
-func StzArch()
-	_oOS_ = new stzOperatingSystem()
-	return _oOS_.Architecture()
-
-	func Arch()
+	end
+func StzArch
+	oOS = new stzOperatingSystem()
+	return oOS.Architecture()
+end
+	func Arch
 		return StzArch()
-
-	func Architecture()
+	end
+	func Architecture
 		return StzArch()
-
-	func SystemArch()
+	end
+	func SystemArch
 		return StzArch()
-
-	func SystemArchitecture()
+	end
+	func SystemArchitecture
 		return StzArch()
-
-func StzIs32Bit()
-	_oOS_ = new stzOperatingSystem()
-	return _oOS_.Is32Bit()
-
-	func Is32Bit()
+	end
+func StzIs32Bit
+	oOS = new stzOperatingSystem()
+	return oOS.Is32Bit()
+end
+	func Is32Bit
 		return StzIs32Bit()
-
-func StzIs64Bit()
-	_oOS_ = new stzOperatingSystem()
-	return _oOS_.Is64Bit()
-
-	func Is64Bit()
+	end
+func StzIs64Bit
+	oOS = new stzOperatingSystem()
+	return oOS.Is64Bit()
+end
+	func Is64Bit
 		return StzIs64Bit()
-
-func StzIsARM()
-	_oOS_ = new stzOperatingSystem()
-	return _oOS_.IsARM()
-
-	func IsARM()
+	end
+func StzIsARM
+	oOS = new stzOperatingSystem()
+	return oOS.IsARM()
+end
+	func IsARM
 		return StzIsARM()
-
-func StzIsARM32()
-	_oOS_ = new stzOperatingSystem()
-	return _oOS_.IsARM32()
-
-	func IsARM32()
+	end
+func StzIsARM32
+	oOS = new stzOperatingSystem()
+	return oOS.IsARM32()
+end
+	func IsARM32
 		return StzIsARM32()
-
-func StzIsARM64()
-	_oOS_ = new stzOperatingSystem()
-	return _oOS_.IsARM64()
-
-	func IsARM64()
+	end
+func StzIsARM64
+	oOS = new stzOperatingSystem()
+	return oOS.IsARM64()
+end
+	func IsARM64
 		return StzIsARM64()
-
-func StzIsX86()
-	_oOS_ = new stzOperatingSystem()
-	return _oOS_.IsX86()
-
-	func IsX86()
+	end
+func StzIsX86
+	oOS = new stzOperatingSystem()
+	return oOS.IsX86()
+end
+	func IsX86
 		return StzIsX86()
-
-func StzIsX64()
-	_oOS_ = new stzOperatingSystem()
-	return _oOS_.IsX64()
-
-	func IsX64()
+	end
+func StzIsX64
+	oOS = new stzOperatingSystem()
+	return oOS.IsX64()
+end
+	func IsX64
 		return StzIsX64()
-
-func StzIsMSDOS32()
-	_oOS_ = new stzOperatingSystem()
-	return _oOS_.IsMSDOS32()
-
-	func IsMSDOS32()
+	end
+func StzIsMSDOS32
+	oOS = new stzOperatingSystem()
+	return oOS.IsMSDOS32()
+end
+	func IsMSDOS32
 		return StzIsMSDOS32()
-
-	func @IsMSDOS32()
+	end
+	func @IsMSDOS32
 		return StzIsMSDOS32()
-
-func StzIsMSDOS64()
-	_oOS_ = new stzOperatingSystem()
-	return _oOS_.IsMSDOS64()
-
-	func IsMSDOS64()
+	end
+func StzIsMSDOS64
+	oOS = new stzOperatingSystem()
+	return oOS.IsMSDOS64()
+end
+	func IsMSDOS64
 		return StzIsMSDOS64()
-
-	func @IsMSDOS64()
+	end
+	func @IsMSDOS64
 		return StzIsMSDOS64()
-
-func StzIsUnix32()
-	_oOS_ = new stzOperatingSystem()
-	return _oOS_.IsUnix32()
-
-	func IsUnix32()
+	end
+func StzIsUnix32
+	oOS = new stzOperatingSystem()
+	return oOS.IsUnix32()
+end
+	func IsUnix32
 		return StzIsUnix32()
-
-	func @IsUnix32()
+	end
+	func @IsUnix32
 		return StzIsUnix32()
-
-func StzIsUnix64()
-	_oOS_ = new stzOperatingSystem()
-	return _oOS_.IsUnix64()
-
-	func IsUnix64()
+	end
+func StzIsUnix64
+	oOS = new stzOperatingSystem()
+	return oOS.IsUnix64()
+end
+	func IsUnix64
 		return StzIsUnix64()
-
-	func @IsUnix64()
+	end
+	func @IsUnix64
 		return StzIsUnix64()
-
-func StzIsLinux32()
-	_oOS_ = new stzOperatingSystem()
-	return _oOS_.IsLinux32()
-
-	func IsLinux32()
+	end
+func StzIsLinux32
+	oOS = new stzOperatingSystem()
+	return oOS.IsLinux32()
+end
+	func IsLinux32
 		return StzIsLinux32()
-
-	func @IsLinux32()
+	end
+	func @IsLinux32
 		return StzIsLinux32()
-
-func StzIsLinux64()
-	_oOS_ = new stzOperatingSystem()
-	return _oOS_.IsLinux64()
-
-	func IsLinux64()
+	end
+func StzIsLinux64
+	oOS = new stzOperatingSystem()
+	return oOS.IsLinux64()
+end
+	func IsLinux64
 		return StzIsLinux64()
-
-	func @IsLinux64()
+	end
+	func @IsLinux64
 		return StzIsLinux64()
-
-func StzIsFreeBSD32()
-	_oOS_ = new stzOperatingSystem()
-	return _oOS_.IsFreeBSD32()
-
-	func IsFreeBSD32()
+	end
+func StzIsFreeBSD32
+	oOS = new stzOperatingSystem()
+	return oOS.IsFreeBSD32()
+end
+	func IsFreeBSD32
 		return StzIsFreeBSD32()
-
-	func @IsFreeBSD32()
+	end
+	func @IsFreeBSD32
 		return StzIsFreeBSD32()
-
-func StzIsFreeBSD64()
-	_oOS_ = new stzOperatingSystem()
-	return _oOS_.IsFreeBSD64()
-
-	func IsFreeBSD64()
+	end
+func StzIsFreeBSD64
+	oOS = new stzOperatingSystem()
+	return oOS.IsFreeBSD64()
+end
+	func IsFreeBSD64
 		return StzIsFreeBSD64()
-
-	func @IsFreeBSD64()
+	end
+	func @IsFreeBSD64
 		return StzIsFreeBSD64()
-
-func StzIsMacOSX32()
-	_oOS_ = new stzOperatingSystem()
-	return _oOS_.IsMacOS32()
-
-	func IsMacOSX32()
+	end
+func StzIsMacOSX32
+	oOS = new stzOperatingSystem()
+	return oOS.IsMacOS32()
+end
+	func IsMacOSX32
 		return StzIsMacOSX32()
-
-	func @IsMacOSX32()
+	end
+	func @IsMacOSX32
 		return StzIsMacOSX32()
-
-	func IsMacOS32()
+	end
+	func IsMacOS32
 		return StzIsMacOSX32()
-
-func StzIsMacOSX64()
-	_oOS_ = new stzOperatingSystem()
-	return _oOS_.IsMacOS64()
-
-	func IsMacOSX64()
+	end
+func StzIsMacOSX64
+	oOS = new stzOperatingSystem()
+	return oOS.IsMacOS64()
+end
+	func IsMacOSX64
 		return StzIsMacOSX64()
-
-	func @IsMacOSX64()
+	end
+	func @IsMacOSX64
 		return StzIsMacOSX64()
-
-	func IsMacOS64()
+	end
+	func IsMacOS64
 		return StzIsMacOSX64()
-
-	func @IsMacOS64()
+	end
+	func @IsMacOS64
 		return StzIsMacOSX64()
-
-func StzIsAndroid32()
-	_oOS_ = new stzOperatingSystem()
-	return _oOS_.IsAndroid32()
-
-	func IsAndroid32()
+	end
+func StzIsAndroid32
+	oOS = new stzOperatingSystem()
+	return oOS.IsAndroid32()
+end
+	func IsAndroid32
 		return StzIsAndroid32()
-
-	func @IsAndroid32()
+	end
+	func @IsAndroid32
 		return StzIsAndroid32()
-
-func StzIsAndroid64()
-	_oOS_ = new stzOperatingSystem()
-	return _oOS_.IsAndroid64()
-
-	func IsAndroid64()
+	end
+func StzIsAndroid64
+	oOS = new stzOperatingSystem()
+	return oOS.IsAndroid64()
+end
+	func IsAndroid64
 		return StzIsAndroid64()
-
-	func @IsAndroid64()
+	end
+	func @IsAndroid64
 		return StzIsAndroid64()
-
-func StzIs32Or64Bit()
-	_oOS_ = new stzOperatingSystem()
-	_nBits_ = _oOS_.BitSize()
-	if _nBits_ = 32
-		return :32
-	but _nBits_ = 64
-		return :64
+	end
+func StzIs32Or64Bit
+	oOS = new stzOperatingSystem()
+	nBits = oOS.BitSize()
+	if nBits = 32
+		return "32"
+	elseif nBits = 64
+		return "64"
 	else
-		return :Unknown
-	ok
-
-	func Is32Or64Bit()
+		return :unknown
+	end
+end
+	func Is32Or64Bit
 		return StzIs32Or64Bit()
-
-	func Is64Or32Bit()
+	end
+	func Is64Or32Bit
 		return StzIs32Or64Bit()
-
-func StzOperatingSystemXT()
-	_oOS_ = new stzOperatingSystem()
-	return _oOS_.NameAndArchitecture()
-
-	func OperatingSystemXT()
+	end
+func StzOperatingSystemXT
+	oOS = new stzOperatingSystem()
+	return oOS.NameAndArchitecture()
+end
+	func OperatingSystemXT
 		return StzOperatingSystemXT()
-
-	func OSXT()
+	end
+	func OSXT
 		return OperatingSystemXT()
-
-	func OperatingSystemAndItsArchitecture()
+	end
+	func OperatingSystemAndItsArchitecture
 		return OperatingSystemXT()
-
-	func OSAndArch()
+	end
+	func OSAndArch
 		return OperatingSystemXT()
-
+	end
 # THE CLASS
 #===========
 
@@ -304,8 +304,8 @@ class stzOperatingSystem from stzObject
 	#
 	#   returns    nothing; the object is built
 	#   see        Name, Architecture
-	def init()
-
+	def init
+	end
 	#-----------------------#
 	#  ARCHITECTURE INFO    #
 	#-----------------------#
@@ -316,116 +316,116 @@ class stzOperatingSystem from stzObject
 	#   note       the engine is the one source of the fact, so the answer agrees with stzProcess
 	#   see        BitSize, IsX64, IsARM64
 	#@ aka  ENGINE-BACKED. This used to be Ring's getArch() -- a SECOND computation of a fact the engine already owns (process.zig's process_arch). Two sources of one truth: they happened to agree, but nothing guaranteed it, and a future non-Ring binding of Softanza would have had to derive the fact a third time. It now reads the ONE engine source, through stzProcess, which also owns the Zig<->Softanza vocabu
-	def Architecture()
-		_oP_ = new stzProcess()
-		return _oP_.Architecture()
-
-		def Arch()
-			return This.Architecture()
-
+	def Architecture
+		oP = new stzProcess()
+		return oP.Architecture()
+	end
+		def Arch
+			return this.Architecture()
+		end
 	# TRUE if this machine's native pointer is 4 bytes wide.
 	#
 	#   returns    TRUE or FALSE
 	#   see        BitSize, Is64Bit, PointerSize
 	#@ aka  ENGINE-BACKED: the native pointer size decides the bit width directly (8 bytes = 64-bit), rather than inferring it from the arch string and returning 0 for anything unrecognised.
-	def Is32Bit()
-		_oP_ = new stzProcess()
-		return _oP_.Is32Bit()
-
-	def Is64Bit()
-		_oP_ = new stzProcess()
-		return _oP_.Is64Bit()
-
+	def Is32Bit
+		oP = new stzProcess()
+		return oP.Is32Bit()
+	end
+	def Is64Bit
+		oP = new stzProcess()
+		return oP.Is64Bit()
+	end
 	# Returns the width of this machine's native pointer, in bits.
 	#
 	#   returns    a number, 32 or 64
 	#   see        Is32Bit, Is64Bit, PointerSize
-	def BitSize()
-		_oP_ = new stzProcess()
-		return _oP_.BitSize()
-
-		def Bits()
-			return This.BitSize()
-
+	def BitSize
+		oP = new stzProcess()
+		return oP.BitSize()
+	end
+		def Bits
+			return this.BitSize()
+		end
 	# Returns the byte order of this machine as a word.
 	#
 	#   returns    a text, "little" or "big"
 	#   see        IsLittleEndian, IsBigEndian
 	#@ aka  ENGINE-BACKED machine facts (were absent on this class).
-	def Endianness()
-		_oP_ = new stzProcess()
-		return _oP_.Endianness()
-
+	def Endianness
+		oP = new stzProcess()
+		return oP.Endianness()
+	end
 	# TRUE if this machine stores the least significant byte first.
 	#
 	#   returns    TRUE or FALSE
 	#   see        Endianness, IsBigEndian
-	def IsLittleEndian()
-		_oP_ = new stzProcess()
-		return _oP_.IsLittleEndian()
-
+	def IsLittleEndian
+		oP = new stzProcess()
+		return oP.IsLittleEndian()
+	end
 	# TRUE if this machine stores the most significant byte first.
 	#
 	#   returns    TRUE or FALSE
 	#   see        Endianness, IsLittleEndian
-	def IsBigEndian()
-		_oP_ = new stzProcess()
-		return _oP_.IsBigEndian()
-
+	def IsBigEndian
+		oP = new stzProcess()
+		return oP.IsBigEndian()
+	end
 	# Returns how many bytes a native pointer takes on this machine.
 	#
 	#   returns    a number, 4 or 8
 	#   see        BitSize
-	def PointerSize()
-		_oP_ = new stzProcess()
-		return _oP_.PointerSize()
-
-		def PointerSizeInBytes()
-			return This.PointerSize()
-
+	def PointerSize
+		oP = new stzProcess()
+		return oP.PointerSize()
+	end
+		def PointerSizeInBytes
+			return this.PointerSize()
+		end
 	# TRUE if the processor is an ARM, 32-bit or 64-bit.
 	#
 	#   returns    TRUE or FALSE
 	#   see        Architecture, IsARM32, IsARM64
-	def IsARM()
-		_cArch_ = This.Arch()
-		return (_cArch_ = "arm" or _cArch_ = "arm64")
-
+	def IsARM
+		tArch = this.Arch()
+		return (tArch = "arm" or tArch = "arm64")
+	end
 	# TRUE if the processor is a 32-bit ARM.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsARM, Architecture
-	def IsARM32()
-		return (This.Arch() = "arm")
-
+	def IsARM32
+		return (this.Arch() = "arm")
+	end
 	# TRUE if the processor is a 64-bit ARM.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsARM, Architecture
-	def IsARM64()
-		return (This.Arch() = "arm64")
-
+	def IsARM64
+		return (this.Arch() = "arm64")
+	end
 	# TRUE if the processor is a 32-bit Intel-compatible one.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsX64, IsIntel
-	def IsX86()
-		return (This.Arch() = "x86")
-
+	def IsX86
+		return (this.Arch() = "x86")
+	end
 	# TRUE if the processor is a 64-bit Intel-compatible one.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsX86, IsIntel
-	def IsX64()
-		return (This.Arch() = "x64")
-
+	def IsX64
+		return (this.Arch() = "x64")
+	end
 	# TRUE if the processor is Intel-compatible, 32-bit or 64-bit.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsX86, IsX64
-	def IsIntel()
-		return (This.IsX86() or This.IsX64())
-
+	def IsIntel
+		return (this.IsX86() or this.IsX64())
+	end
 	#-----------------------#
 	#  OPERATING SYSTEM     #
 	#-----------------------#
@@ -438,62 +438,62 @@ class stzOperatingSystem from stzObject
 	#              Linux test: this was run on Windows only, so whether Linux answers linux or unix
 	#              is not run
 	#   see        FullName, NameAndArchitecture, IsWindows
-	def Name()
+	def Name
 		if @isWindows() or @isWindows64()
 			return "windows"
 
-		but @isMSDOS()
+		elseif @isMSDOS()
 			return "msdos"
 
-		but @isUnix()
+		elseif @isUnix()
 			return "unix"
 
-		but @isLinux()
+		elseif @isLinux()
 			return "linux"
 
-		but @isMacOSX()
+		elseif @isMacOSX()
 			return "macos"
 
-		but @isFreeBSD()
+		elseif @isFreeBSD()
 			return "freebsd"
 
-		but @isAndroid()
+		elseif @isAndroid()
 			return "android"
 		else
 			return "unknown"
-		ok
-
-		def OS()
-			return This.Name()
-
-		def OperatingSystem()
-			return This.Name()
-
+		end
+	end
+		def OS
+			return this.Name()
+		end
+		def OperatingSystem
+			return this.Name()
+		end
 	# Returns the operating system and the processor family together, as a pair.
 	#
 	#   returns    a list [ name, architecture ], such as [ "windows", "x64" ]
 	#   see        Name, Architecture
-	def NameAndArchitecture()
-		return [ This.Name(), This.Architecture() ]
-
-		def NameAndArch()
-			return This.NameAndArchitecture()
-
-		def OSAndArch()
-			return This.NameAndArchitecture()
-
+	def NameAndArchitecture
+		return [ this.Name(), this.Architecture() ]
+	end
+		def NameAndArch
+			return this.NameAndArchitecture()
+		end
+		def OSAndArch
+			return this.NameAndArchitecture()
+		end
 	# Returns the operating system and its pointer width as one sentence-like text.
 	#
 	#   returns    a text such as "windows 64-bit"
 	#   see        Name, BitSize
-	def FullName()
-		_cName_ = This.Name()
-		_nBits_ = This.BitSize()
-		return _cName_ + " " + _nBits_ + "-bit"
-
-		def FullOSName()
-			return This.FullName()
-
+	def FullName
+		tName = this.Name()
+		nBits = this.BitSize()
+		return tName + " " + String(nBits) + "-bit"
+	end
+		def FullOSName
+			return this.FullName()
+		end
 	#-----------------------#
 	#  OS TYPE CHECKS       #
 	#-----------------------#
@@ -502,160 +502,160 @@ class stzOperatingSystem from stzObject
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsWindows64, Name
-	def IsWindows()
-		return (This.Name() = "windows")
-
+	def IsWindows
+		return (this.Name() = "windows")
+	end
 	# TRUE if this program runs on 32-bit Microsoft Windows.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsWindows, Is32Bit
-	def IsWindows32()
-		return (This.IsWindows() and This.Is32Bit())
-
+	def IsWindows32
+		return (this.IsWindows() and this.Is32Bit())
+	end
 	# TRUE if this program runs on 64-bit Microsoft Windows.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsWindows, Is64Bit
-	def IsWindows64()
-		return (This.IsWindows() and This.Is64Bit())
-
+	def IsWindows64
+		return (this.IsWindows() and this.Is64Bit())
+	end
 	# TRUE if this program runs on MS-DOS.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsMicrosoft, Name
-	def IsMSDOS()
-		return (This.Name() = "msdos")
-
+	def IsMSDOS
+		return (this.Name() = "msdos")
+	end
 	# TRUE if this program runs on 32-bit MS-DOS.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsMSDOS, Is32Bit
-	def IsMSDOS32()
-		return (This.IsMSDOS() and This.Is32Bit())
-
+	def IsMSDOS32
+		return (this.IsMSDOS() and this.Is32Bit())
+	end
 	# TRUE if this program runs on 64-bit MS-DOS.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsMSDOS, Is64Bit
-	def IsMSDOS64()
-		return (This.IsMSDOS() and This.Is64Bit())
-
+	def IsMSDOS64
+		return (this.IsMSDOS() and this.Is64Bit())
+	end
 	# TRUE if the family word is unix, which Name tests before linux, macos and freebsd.
 	#
 	#   returns    TRUE or FALSE
 	#   note       on a system where Ring's own Unix test is also true for Linux, this answers TRUE
 	#              and IsLinux FALSE; not run, this was checked on Windows only
 	#   see        IsUnixLike, Name
-	def IsUnix()
-		return (This.Name() = "unix")
-
+	def IsUnix
+		return (this.Name() = "unix")
+	end
 	# TRUE if this program runs on a generic 32-bit Unix system.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsUnix, Is32Bit
-	def IsUnix32()
-		return (This.IsUnix() and This.Is32Bit())
-
+	def IsUnix32
+		return (this.IsUnix() and this.Is32Bit())
+	end
 	# TRUE if this program runs on a generic 64-bit Unix system.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsUnix, Is64Bit
-	def IsUnix64()
-		return (This.IsUnix() and This.Is64Bit())
-
+	def IsUnix64
+		return (this.IsUnix() and this.Is64Bit())
+	end
 	# TRUE if this program runs on Linux.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsLinux64, IsUnixLike
-	def IsLinux()
-		return (This.Name() = "linux")
-
+	def IsLinux
+		return (this.Name() = "linux")
+	end
 	# TRUE if this program runs on 32-bit Linux.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsLinux, Is32Bit
-	def IsLinux32()
-		return (This.IsLinux() and This.Is32Bit())
-
+	def IsLinux32
+		return (this.IsLinux() and this.Is32Bit())
+	end
 	# TRUE if this program runs on 64-bit Linux.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsLinux, Is64Bit
-	def IsLinux64()
-		return (This.IsLinux() and This.Is64Bit())
-
+	def IsLinux64
+		return (this.IsLinux() and this.Is64Bit())
+	end
 	# TRUE if this program runs on FreeBSD.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsUnixLike, Name
-	def IsFreeBSD()
-		return (This.Name() = "freebsd")
-
+	def IsFreeBSD
+		return (this.Name() = "freebsd")
+	end
 	# TRUE if this program runs on 32-bit FreeBSD.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsFreeBSD, Is32Bit
-	def IsFreeBSD32()
-		return (This.IsFreeBSD() and This.Is32Bit())
-
+	def IsFreeBSD32
+		return (this.IsFreeBSD() and this.Is32Bit())
+	end
 	# TRUE if this program runs on 64-bit FreeBSD.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsFreeBSD, Is64Bit
-	def IsFreeBSD64()
-		return (This.IsFreeBSD() and This.Is64Bit())
-
+	def IsFreeBSD64
+		return (this.IsFreeBSD() and this.Is64Bit())
+	end
 	# TRUE if this program runs on macOS.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsMacOS64, IsUnixLike
-	def IsMacOS()
-		return (This.Name() = "macos")
-
-		def IsMacOSX()
-			return This.IsMacOS()
-
+	def IsMacOS
+		return (this.Name() = "macos")
+	end
+		def IsMacOSX
+			return this.IsMacOS()
+		end
 	# TRUE if this program runs on 32-bit macOS.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsMacOS, Is32Bit
-	def IsMacOS32()
-		return (This.IsMacOS() and This.Is32Bit())
-
-		def IsMacOSX32()
-			return This.IsMacOS32()
-
+	def IsMacOS32
+		return (this.IsMacOS() and this.Is32Bit())
+	end
+		def IsMacOSX32
+			return this.IsMacOS32()
+		end
 	# TRUE if this program runs on 64-bit macOS.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsMacOS, Is64Bit
-	def IsMacOS64()
-		return (This.IsMacOS() and This.Is64Bit())
-
-		def IsMacOSX64()
-			return This.IsMacOS64()
-
+	def IsMacOS64
+		return (this.IsMacOS() and this.Is64Bit())
+	end
+		def IsMacOSX64
+			return this.IsMacOS64()
+		end
 	# TRUE if this program runs on Android, which is also what IsMobile asks.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsAndroid64, IsDesktop
-	def IsAndroid()
-		return (This.Name() = "android")
-
+	def IsAndroid
+		return (this.Name() = "android")
+	end
 	# TRUE if this program runs on 32-bit Android.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsAndroid, Is32Bit
-	def IsAndroid32()
-		return (This.IsAndroid() and This.Is32Bit())
-
+	def IsAndroid32
+		return (this.IsAndroid() and this.Is32Bit())
+	end
 	# TRUE if this program runs on 64-bit Android.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsAndroid, Is64Bit
-	def IsAndroid64()
-		return (This.IsAndroid() and This.Is64Bit())
-
+	def IsAndroid64
+		return (this.IsAndroid() and this.Is64Bit())
+	end
 	#-----------------------#
 	#  OS FAMILY CHECKS     #
 	#-----------------------#
@@ -665,31 +665,31 @@ class stzOperatingSystem from stzObject
 	#   returns    TRUE or FALSE
 	#   note       IsPOSIX asks the same; Android is not counted
 	#   see        IsMicrosoft, Name
-	def IsUnixLike()
-		return (This.IsUnix() or This.IsLinux() or 
-		        This.IsMacOS() or This.IsFreeBSD())
-
-		def IsPOSIX()
-			return This.IsUnixLike()
-
+	def IsUnixLike
+		return (this.IsUnix() or this.IsLinux() or 
+		        this.IsMacOS() or this.IsFreeBSD())
+	end
+		def IsPOSIX
+			return this.IsUnixLike()
+		end
 	# TRUE if the system is Windows or MS-DOS.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsUnixLike, Name
-	def IsMicrosoft()
-		return (This.IsWindows() or This.IsMSDOS())
-
-	def IsMobile()
-		return This.IsAndroid()
-
+	def IsMicrosoft
+		return (this.IsWindows() or this.IsMSDOS())
+	end
+	def IsMobile
+		return this.IsAndroid()
+	end
 	# TRUE if the system is not a mobile one, that is not Android.
 	#
 	#   returns    TRUE or FALSE
 	#   note       a system whose family is unknown also answers TRUE
 	#   see        IsAndroid, Name
-	def IsDesktop()
-		return NOT This.IsMobile()
-
+	def IsDesktop
+		return not this.IsMobile()
+	end
 	#-----------------------#
 	#  SYSTEM INFO          #
 	#-----------------------#
@@ -700,54 +700,54 @@ class stzOperatingSystem from stzObject
 	#              ismobile
 	#   note       SystemInfo and Details are the same call
 	#   see        Show, Name
-	def Info()
-		_aInfo_ = [
-			:name = This.Name(),
-			:architecture = This.Architecture(),
-			:bits = This.BitSize(),
-			:fullname = This.FullName(),
-			:isUnixLike = This.IsUnixLike(),
-			:isMicrosoft = This.IsMicrosoft(),
-			:isMobile = This.IsMobile()
+	def Info
+		xInfo = [
+			[:name, this.Name()],
+			[:architecture, this.Architecture()],
+			[:bits, this.BitSize()],
+			[:fullname, this.FullName()],
+			[:isunixlike, this.IsUnixLike()],
+			[:ismicrosoft, this.IsMicrosoft()],
+			[:ismobile, this.IsMobile()]
 		]
-		return _aInfo_
-
-		def SystemInfo()
-			return This.Info()
-
-		def Details()
-			return This.Info()
-
+		return xInfo
+	end
+		def SystemInfo
+			return this.Info()
+		end
+		def Details
+			return this.Info()
+		end
 	# Prints a summary of the system, one fact per line, under a heading.
 	#
 	#   returns    nothing; it prints
 	#   note       Print and Display are the same call
 	#   see        Info
-	def Show()
-		_aInfo_ = This.Info()
+	def Show
+		xInfo = this.Info()
 		? "Operating System Information:"
-		? "  Name: " + _aInfo_[:name]
-		? "  Architecture: " + _aInfo_[:architecture]
-		? "  Bits: " + _aInfo_[:bits]
-		? "  Full Name: " + _aInfo_[:fullname]
-		? "  Unix-like: " + _aInfo_[:isUnixLike]
-		? "  Microsoft: " + _aInfo_[:isMicrosoft]
-		? "  Mobile: " + _aInfo_[:isMobile]
-
+		? "  Name: " + xInfo[:name]
+		? "  Architecture: " + xInfo[:architecture]
+		? "  Bits: " + String(xInfo[:bits])
+		? "  Full Name: " + xInfo[:fullname]
+		? "  Unix-like: " + String(xInfo[:isunixlike])
+		? "  Microsoft: " + String(xInfo[:ismicrosoft])
+		? "  Mobile: " + String(xInfo[:ismobile])
+	end
 		# Prints a summary of the system, one fact per line, as Show does.
 		#
 		#   returns    nothing; it prints
 		#   see        Show, Info
-		def Print()
-			This.Show()
-
+		def Print
+			this.Show()
+		end
 		# Prints a summary of the system, one fact per line, as Show does.
 		#
 		#   returns    nothing; it prints
 		#   see        Show, Info
-		def Display()
-			This.Show()
-
+		def Display
+			this.Show()
+		end
 	#-----------------------#
 	#  UTILITIES            #
 	#-----------------------#
@@ -756,82 +756,84 @@ class stzOperatingSystem from stzObject
 	#
 	#   returns    a text, "\" on Windows and "/" elsewhere
 	#   see        NormalizePath, LineEnding
-	def PathSeparator()
-		if This.IsWindows()
+	def PathSeparator
+		if this.IsWindows()
 			return "\"
 		else
 			return "/"
-		ok
-
-		def PathSep()
-			return This.PathSeparator()
-
-		def DirectorySeparator()
-			return This.PathSeparator()
-
+		end
+	end
+		def PathSep
+			return this.PathSeparator()
+		end
+		def DirectorySeparator
+			return this.PathSeparator()
+		end
 	# Returns the end-of-line marker of this system.
 	#
 	#   returns    a text, a carriage return then a line feed on Windows and a line feed elsewhere
 	#   see        PathSeparator
-	def LineEnding()
-		if This.IsWindows()
+	def LineEnding
+		if this.IsWindows()
 			return "\r\n"
 		else
 			return "\n"
-		ok
-
-		def NewLine()
-			return This.LineEnding()
-
-		def EOL()
-			return This.LineEnding()
-
+		end
+	end
+		def NewLine
+			return this.LineEnding()
+		end
+		def EOL
+			return this.LineEnding()
+		end
 	# Returns a path with its separators changed to this system's own.
 	#
-	#   _cPath_    the path to convert, as text
+	#   xPath      the path to convert, as text
 	#   returns    a text; backslashes on Windows, slashes elsewhere
 	#   note       the path is not checked against the disk; NormalizePathQ is the same call and
 	#              returns the same text
 	#   see        PathSeparator
-	def NormalizePath(_cPath_)
-		_cSep_ = This.PathSeparator()
-		if This.IsWindows()
-			_cPath_ = StzReplace(_cPath_, "/", "\")
+	def NormalizePath(xPath)
+		tSep = this.PathSeparator()
+		if this.IsWindows()
+			xPath = StzReplace(xPath, "/", "\")
 		else
-			_cPath_ = StzReplace(_cPath_, "\", "/")
-		ok
-		return _cPath_
-
-		def NormalizePathQ(_cPath_)
-			return This.NormalizePath(_cPath_)
-
+			xPath = StzReplace(xPath, "\", "/")
+		end
+		return xPath
+	end
+		def NormalizePathQ(xPath)
+			return this.NormalizePath(xPath)
+		end
 	# Returns the suffix that names a program file on this system.
 	#
 	#   returns    a text, ".exe" on Windows and an empty text elsewhere
 	#   see        PathSeparator, IsWindows
-	def ExecutableExtension()
-		if This.IsWindows()
+	def ExecutableExtension
+		if this.IsWindows()
 			return ".exe"
 		else
 			return ""
-		ok
-
-		def ExeExtension()
-			return This.ExecutableExtension()
-
+		end
+	end
+		def ExeExtension
+			return this.ExecutableExtension()
+		end
 	# TRUE if the console can be assumed to show ANSI colours.
 	#
 	#   returns    TRUE or FALSE
 	#   note       it is a guess by operating system, not a test of the console: it answers TRUE on
 	#              every system
 	#   see        Info
-	def SupportsColor()
+	def SupportsColor
 		# Basic check - can be enhanced
-		if This.IsWindows()
+		if this.IsWindows()
 			return 1  # Windows 10+ supports ANSI
 		else
 			return 1  # Unix-like systems typically support color
-		ok
-
-		def HasColorSupport()
-			return This.SupportsColor()
+		end
+	end
+		def HasColorSupport
+			return this.SupportsColor()
+		end
+end

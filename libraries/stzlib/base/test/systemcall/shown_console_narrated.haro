@@ -1,0 +1,49 @@
+# A COMMAND THAT SHOWS ITS CONSOLE RUNS ONCE, AND STILL GIVES WHAT IT PRINTED. Run from inside test/systemcall on haro.exe:
+#   STZ_ENGINE_DIR=<engine> haro shown_console_narrated.haro
+#
+# Since 2026-12-31 the engine runs these commands too. Before, a shell was started apart, its output and errors went to
+# two temporary files, and the files were read back.
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+$tFile = StzReplace(SysGet("TEMP"), Char(92), "/") + "/stz_shown_" + String(Random(999999)) + ".txt"
+
+Scenario("the output, the errors and the exit code of one run")
+	oCall = new stzSystemCall("cmd.exe /c echo OUT& echo ERR 1>&2& exit 3")
+	oCall.ShowConsole()
+	oCall.CaptureOutput()
+	oCall.CaptureError()
+	oCall.Run()
+	Then("what it printed", Trim(StzReplace(oCall.Output(), Char(13) + Char(10), "")), "OUT")
+	Then("what it said on the error side", Trim(StzReplace(oCall.Error(), Char(13) + Char(10), "")), "ERR")
+	Then("its exit code", oCall.ExitCode(), 3)
+EndScenario()
+
+Scenario("a command with an effect has it once")
+	oCall = new stzSystemCall('cmd.exe /c echo x>>"' + StzReplace($tFile, "/", Char(92)) + '"')
+	oCall.ShowConsole()
+	oCall.CaptureOutput()
+	oCall.Run()
+	Then("one line was added", Len(StzSplit(Trim(StzReplace(Read($tFile), Char(13) + Char(10), " ")), " ")), 1)
+	StzEngineFileDelete($tFile)
+EndScenario()
+
+Scenario("nothing captured: the exit code is still there")
+	oCall = new stzSystemCall("cmd.exe /c exit 5")
+	oCall.ShowConsole()
+	oCall.DontCaptureOutput()
+	oCall.DontCaptureError()
+	oCall.Run()
+	Then("5", oCall.ExitCode(), 5)
+	oCall = new stzSystemCall("cmd.exe /c exit 6")
+	oCall.SetProgram("cmd.exe")
+	oCall.SetArgs([ "/c", "exit", "6" ])
+	oCall.ShowConsole()
+	oCall.DontCaptureOutput()
+	oCall.DontCaptureError()
+	oCall.Run()
+	Then("6, with the arguments given as a list", oCall.ExitCode(), 6)
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)

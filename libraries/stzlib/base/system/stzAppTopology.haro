@@ -26,9 +26,9 @@
  #  FUNCTIONS  #
 #=============#
 
-func StzAppTopologyQ(pcName)
-	return new stzAppTopology(pcName)
-
+func StzAppTopologyQ(ptName)
+	return new stzAppTopology(ptName)
+end
 
   #=================#
  #  STZSOLUTIONAPP #
@@ -56,217 +56,217 @@ func StzAppTopologyQ(pcName)
 class stzAppTopology from stzObject
 
 	@tName = ""
-	@aDatasets = []    # [ [ name, [ rows ] ], ... ]  -- rows are lists (real domain data)
-	@aRoles = []       # [ [ partName, role, datasetName ], ... ]
-	@aDevices = []     # [ [ partName, [ pins ], [ rule ] ], ... ]  -- firmware parts
-	@aColumns = []     # [ [ datasetName, [ colNames ] ], ... ]  -- the LIVE backend's schema
+	@vDatasets = []    # [ [ name, [ rows ] ], ... ]  -- rows are lists (real domain data)
+	@xRoles = []       # [ [ partName, role, datasetName ], ... ]
+	@vDevices = []     # [ [ partName, [ pins ], [ rule ] ], ... ]  -- firmware parts
+	@vColumns = []     # [ [ datasetName, [ colNames ] ], ... ]  -- the LIVE backend's schema
 
 	# Creates an empty application model, with a name, that will hold datasets, part roles and device models.
 	#
-	#   pcName     the model's name
+	#   pxName     the model's name
 	#   returns    nothing; the object is built
 	#   see        AddDataset, SetPartRole
-	def init(pcName)
-		@tName = "" + pcName
-
+	def init(pxName)
+		@tName = String(pxName)
+	end
 	# Adds a named dataset of rows, or replaces the one of that name; names are stored in lower case.
 	#
-	#   pcName     the dataset's name, matched without regard to case
-	#   paRows     the rows, a list of lists, such as [ dish, qty ] for orders or [ name,
+	#   ptName     the dataset's name, matched without regard to case
+	#   pxRows     the rows, a list of lists, such as [ dish, qty ] for orders or [ name,
 	#              description, price ] for a menu
 	#   returns    nothing; use AddDatasetQ to chain
 	#   warning    replacing a dataset keeps its place in the order of declaration
 	#   see        SetPartRole, Dataset
 	#@ aka  -- define the model (Q-fluent) -------------------------------------
-	def AddDataset(pcName, paRows)
-		This.AddDatasetQ(pcName, paRows)
-
-	def AddDatasetQ(pcName, paRows)
-		_nm_ = StzLower(ring_trim("" + pcName))
-		_i_ = This._DatasetIndex(_nm_)
-		if _i_ > 0
-			@aDatasets[_i_][2] = paRows
+	def AddDataset(ptName, pxRows)
+		this.AddDatasetQ(ptName, pxRows)
+	end
+	def AddDatasetQ(ptName, pxRows)
+		xNm = StzLower(ring_trim(String(ptName)))
+		xI = this._DatasetIndex(xNm)
+		if xI > 0
+			@vDatasets[xI][2] = pxRows
 		else
-			@aDatasets + [ _nm_, paRows ]
-		ok
-		return This
-
+			@vDatasets + [ xNm, pxRows ]
+		end
+		return this
+	end
 	# Gives a part of the solution an app role and the dataset it works over, replacing any earlier role of that part.
 	#
-	#   pcPart      the part's name, stored in lower case
-	#   pcRole      the role, such as menu, dashboard, api or device
-	#   pcDataset   the name of the dataset the part works over
+	#   ptPart      the part's name, stored in lower case
+	#   ptRole      the role, such as menu, dashboard, api or device
+	#   ptDataset   the name of the dataset the part works over
 	#   returns     nothing; use SetPartRoleQ to chain
 	#   warning     the dataset name is not checked: a part pointing at a missing dataset reads an
 	#               empty list
 	#   see         RoleOf, DatasetOf
 	#@ aka  give a part an app ROLE + the dataset it works over.
-	def SetPartRole(pcPart, pcRole, pcDataset)
-		This.SetPartRoleQ(pcPart, pcRole, pcDataset)
-
-	def SetPartRoleQ(pcPart, pcRole, pcDataset)
-		_p_ = StzLower(ring_trim("" + pcPart))
-		_i_ = This._RoleIndex(_p_)
-		_row_ = [ _p_, StzLower(ring_trim("" + pcRole)), StzLower(ring_trim("" + pcDataset)) ]
-		if _i_ > 0
-			@aRoles[_i_] = _row_
+	def SetPartRole(ptPart, ptRole, ptDataset)
+		this.SetPartRoleQ(ptPart, ptRole, ptDataset)
+	end
+	def SetPartRoleQ(ptPart, ptRole, ptDataset)
+		xP = StzLower(ring_trim(String(ptPart)))
+		xI = this._RoleIndex(xP)
+		xRow = [ xP, StzLower(ring_trim(String(ptRole))), StzLower(ring_trim(String(ptDataset))) ]
+		if xI > 0
+			@xRoles[xI] = xRow
 		else
-			@aRoles + _row_
-		ok
-		return This
-
+			@xRoles + xRow
+		end
+		return this
+	end
 	# Declares the column names of a dataset, which the live backend needs to build its table.
 	#
-	#   pcName     the dataset's name
-	#   paCols     the column names, a list of texts
+	#   ptName     the dataset's name
+	#   pxCols     the column names, a list of texts
 	#   returns    nothing; use SetDatasetColumnsQ to chain
 	#   note       declared for a dataset that does not exist yet, the names are still kept
 	#   warning    optional: without it ColumnsOf derives c1 to cN
 	#   see        ColumnsOf
 	#@ aka  the dataset's COLUMN NAMES. Only the live backend needs them (it materialises each dataset as a real sqlite table, and a part POSTs "dish=Couscous&qty=2" -- form keys ARE column names). Optional: when unset, ColumnsOf() derives c1..cN, so the static model is unaffected.
-	def SetDatasetColumns(pcName, paCols)
-		This.SetDatasetColumnsQ(pcName, paCols)
-
-	def SetDatasetColumnsQ(pcName, paCols)
-		_nm_ = StzLower(ring_trim("" + pcName))
-		_i_ = This._ColumnsIndex(_nm_)
-		if _i_ > 0
-			@aColumns[_i_][2] = paCols
+	def SetDatasetColumns(ptName, pxCols)
+		this.SetDatasetColumnsQ(ptName, pxCols)
+	end
+	def SetDatasetColumnsQ(ptName, pxCols)
+		xNm = StzLower(ring_trim(String(ptName)))
+		xI = this._ColumnsIndex(xNm)
+		if xI > 0
+			@vColumns[xI][2] = pxCols
 		else
-			@aColumns + [ _nm_, paCols ]
-		ok
-		return This
-
+			@vColumns + [ xNm, pxCols ]
+		end
+		return this
+	end
 	# Returns the name of the model.
 	#
 	#   returns    a text
 	#   see        init
 	#@ aka  -- reads -----------------------------------------------------------
-	def Name()
+	def Name
 		return @tName
-
+	end
 	# Returns the dataset names in the order they were declared, lower-cased.
 	#
 	#   returns    a list of texts
 	#   see        Dataset, PartNames
 	#@ aka  every dataset's name, in declaration order (the live backend materialises one table per entry).
-	def DatasetNames()
-		_out_ = []
-		_n_ = len(@aDatasets)
-		for _i_ = 1 to _n_
-			_out_ + @aDatasets[_i_][1]
-		next
-		return _out_
-
+	def DatasetNames
+		xOut = []
+		nN = Len(@vDatasets)
+		for i = 1 to nN
+			xOut + @vDatasets[i][1]
+		end
+		return xOut
+	end
 	# Returns the parts that have a role, in the order they were declared, lower-cased.
 	#
 	#   returns    a list of texts
 	#   see        RoleOf, DatasetNames
 	#@ aka  every part that has been given a role, in declaration order (the remote backend serialises these so a hosting PROCESS can rebuild the model).
-	def PartNames()
-		_out_ = []
-		_n_ = len(@aRoles)
-		for _i_ = 1 to _n_
-			_out_ + @aRoles[_i_][1]
-		next
-		return _out_
-
+	def PartNames
+		xOut = []
+		nN = Len(@xRoles)
+		for i = 1 to nN
+			xOut + @xRoles[i][1]
+		end
+		return xOut
+	end
 	# Returns the declared column names of a dataset, or c1 to cN derived from its widest row.
 	#
-	#   pcName     the dataset's name, matched without regard to case
+	#   ptName     the dataset's name, matched without regard to case
 	#   returns    a list of texts
 	#   see        SetDatasetColumns, Dataset
 	#@ aka  declared column names, or derived c1..cN from the dataset's widest row.
-	def ColumnsOf(pcName)
-		_nm_ = StzLower(ring_trim("" + pcName))
-		_i_ = This._ColumnsIndex(_nm_)
-		if _i_ > 0
-			return @aColumns[_i_][2]
-		ok
-		_rows_ = This.Dataset(_nm_)
-		_w_ = 0
-		_n_ = len(_rows_)
-		for _j_ = 1 to _n_
-			if len(_rows_[_j_]) > _w_
-				_w_ = len(_rows_[_j_])
-			ok
-		next
-		_out_ = []
-		for _j_ = 1 to _w_
-			_out_ + ("c" + _j_)
-		next
-		return _out_
-
+	def ColumnsOf(ptName)
+		xNm = StzLower(ring_trim(String(ptName)))
+		xI = this._ColumnsIndex(xNm)
+		if xI > 0
+			return @vColumns[xI][2]
+		end
+		xRows = this.Dataset(xNm)
+		nW = 0
+		nN = Len(xRows)
+		for j = 1 to nN
+			if Len(xRows[j]) > nW
+				nW = Len(xRows[j])
+			end
+		end
+		xOut = []
+		for j = 1 to nW
+			xOut + ("c" + String(j))
+		end
+		return xOut
+	end
 	# the aggregation over ANY orders list -- public so the LIVE backend can
 	# run the very same computation over rows fetched from the running server
 	# (the admin part's :PivotTable, over live data instead of a frozen list).
-	def DashboardFromOrders(paOrders)
-		return This._DashboardFromOrders(paOrders)
-
+	def DashboardFromOrders(pxOrders)
+		return this._DashboardFromOrders(pxOrders)
+	end
 	# Returns the rows of a dataset; an empty list when there is none of that name.
 	#
-	#   pcName     the dataset's name, matched without regard to case
+	#   ptName     the dataset's name, matched without regard to case
 	#   returns    a list of lists
 	#   see        DatasetOf, AddDataset
-	def Dataset(pcName)
-		_i_ = This._DatasetIndex(StzLower(ring_trim("" + pcName)))
-		if _i_ = 0
+	def Dataset(ptName)
+		xI = this._DatasetIndex(StzLower(ring_trim(String(ptName))))
+		if xI = 0
 			return []
-		ok
-		return @aDatasets[_i_][2]
-
+		end
+		return @vDatasets[xI][2]
+	end
 	# TRUE if the part has been given a role.
 	#
-	#   pcPart     the part's name, matched without regard to case
+	#   ptPart     the part's name, matched without regard to case
 	#   returns    TRUE or FALSE
 	#   see        RoleOf, SetPartRole
-	def HasRoleFor(pcPart)
-		return This._RoleIndex(StzLower(ring_trim("" + pcPart))) > 0
-
+	def HasRoleFor(ptPart)
+		return this._RoleIndex(StzLower(ring_trim(String(ptPart)))) > 0
+	end
 	# Returns the role of a part, such as menu or dashboard; an empty text when it has none.
 	#
-	#   pcPart     the part's name, matched without regard to case
+	#   ptPart     the part's name, matched without regard to case
 	#   returns    a text
 	#   see        HasRoleFor, DatasetNameOf
-	def RoleOf(pcPart)
-		_i_ = This._RoleIndex(StzLower(ring_trim("" + pcPart)))
-		if _i_ = 0
+	def RoleOf(ptPart)
+		xI = this._RoleIndex(StzLower(ring_trim(String(ptPart))))
+		if xI = 0
 			return ""
-		ok
-		return @aRoles[_i_][2]   # [ part, ROLE, dataset ]
-
+		end
+		return @xRoles[xI][2]   # [ part, ROLE, dataset ]
+	end
 	# Returns the name of the dataset a part works over; an empty text when the part has no role.
 	#
-	#   pcPart     the part's name, matched without regard to case
+	#   ptPart     the part's name, matched without regard to case
 	#   returns    a text
 	#   see        DatasetOf, RoleOf
 	#@ aka  the NAME of the part's dataset (DatasetOf returns its rows). The live backend needs the name to address the running server's REST resource.
-	def DatasetNameOf(pcPart)
-		_i_ = This._RoleIndex(StzLower(ring_trim("" + pcPart)))
-		if _i_ = 0
+	def DatasetNameOf(ptPart)
+		xI = this._RoleIndex(StzLower(ring_trim(String(ptPart))))
+		if xI = 0
 			return ""
-		ok
-		return @aRoles[_i_][3]
-
+		end
+		return @xRoles[xI][3]
+	end
 	# Returns the rows of the dataset a part works over; an empty list when the part has no role.
 	#
-	#   pcPart     the part's name, matched without regard to case
+	#   ptPart     the part's name, matched without regard to case
 	#   returns    a list of lists
 	#   see        DatasetNameOf, Dataset
-	def DatasetOf(pcPart)
-		_i_ = This._RoleIndex(StzLower(ring_trim("" + pcPart)))
-		if _i_ = 0
+	def DatasetOf(ptPart)
+		xI = this._RoleIndex(StzLower(ring_trim(String(ptPart))))
+		if xI = 0
 			return []
-		ok
-		return This.Dataset(@aRoles[_i_][3])
-
+		end
+		return this.Dataset(@xRoles[xI][3])
+	end
 	# the menu a "menu"-role part shows: [ [ name, desc, price ], ... ].
-	def MenuOf(pcPart)
-		return This.DatasetOf(pcPart)
-
+	def MenuOf(ptPart)
+		return this.DatasetOf(ptPart)
+	end
 	# Computes the dashboard of a part from its orders joined with the menu prices: revenue per row, the total, the top dish and its revenue.
 	#
-	#   pcPart     the name of a part whose dataset holds [ dish, qty ] rows
+	#   ptPart     the name of a part whose dataset holds [ dish, qty ] rows
 	#   returns    a list [ rows, total, topDish, topRevenue ], each row [ dish, qty, revenue ]
 	#   note       the top dish is the single largest order row
 	#   warning    needs a dataset named menu with prices; with none, or for an unknown part, it
@@ -274,174 +274,176 @@ class stzAppTopology from stzObject
 	#              per dish
 	#   see        ApiEndpointsFor, Dataset
 	#@ aka  the REAL dashboard for a "dashboard"-role part: join the part's orders dataset ([ dish, qty ]) with the "menu" dataset (for prices), compute revenue per dish, and aggregate via the engine (stzTable). Returns [ [ [dish, qty, revenue], ... ], total, topDish, topRevenue ].
-	def DashboardOf(pcPart)
-		return This._DashboardFromOrders(This.DatasetOf(pcPart))
-
+	def DashboardOf(ptPart)
+		return this._DashboardFromOrders(this.DatasetOf(ptPart))
+	end
 	# the aggregation itself, over any orders dataset ([ dish, qty ]) -- so both a
 	# dashboard PART and an api /stats endpoint compute the same figures.
-	def _DashboardFromOrders(paOrders)
-		_menu_ = This.Dataset("menu")
-		_rows_ = []
-		_dishes_ = []
-		_revs_ = []
-		_n_ = len(paOrders)
-		for _i_ = 1 to _n_
-			_dish_ = paOrders[_i_][1]
-			_qty_ = paOrders[_i_][2]
-			_price_ = This._PriceOf(_dish_, _menu_)
-			_rev_ = _qty_ * _price_
-			_rows_ + [ _dish_, _qty_, _rev_ ]
-			_dishes_ + _dish_
-			_revs_ + _rev_
-		next
-		if len(_dishes_) = 0
+	def _DashboardFromOrders(pxOrders)
+		xMenu = this.Dataset("menu")
+		xRows = []
+		vDishes = []
+		vRevs = []
+		nN = Len(pxOrders)
+		for i = 1 to nN
+			xDish = pxOrders[i][1]
+			xQty = pxOrders[i][2]
+			xPrice = this._PriceOf(xDish, xMenu)
+			xRev = StzTimes(xQty, xPrice)
+			xRows + [ xDish, xQty, xRev ]
+			vDishes + xDish
+			vRevs + xRev
+		end
+		if Len(vDishes) = 0
 			return [ [], 0, "", 0 ]
-		ok
+		end
 		# the engine does the aggregation -- the admin's :PivotTable, for real.
-		_oT_ = new stzTable([ [ "dish", _dishes_ ], [ "revenue", _revs_ ] ])
-		_total_ = _oT_.SumCol("revenue")
-		_topRev_ = _oT_.MaxColumn("revenue")
-		_top_ = This._DishWithRevenue(_topRev_, _rows_)
-		return [ _rows_, _total_, _top_, _topRev_ ]
-
+		oT = new stzTable([ [ "dish", vDishes ], [ "revenue", vRevs ] ])
+		xTotal = oT.SumCol("revenue")
+		xTopRev = oT.MaxColumn("revenue")
+		xTop = this._DishWithRevenue(xTopRev, xRows)
+		return [ xRows, xTotal, xTop, xTopRev ]
+	end
 	# Returns the endpoints a backend part serves over the data: GET for each dataset, plus GET /stats when orders and menu exist.
 	#
-	#   pcPart     the name of the api part
+	#   ptPart     the name of the api part
 	#   returns    a list of [ request, count, stats ] entries; the stats entry has count -1 and
 	#              holds [ total, topDish, topRevenue ]
 	#   warning    the answer is the same for every part name: the part is not looked up
 	#   see        DashboardOf
 	#@ aka  -- the API a backend part serves (real endpoints over the data) ----
-	def ApiEndpointsFor(pcPart)
-		_eps_ = []
-		_nd_ = len(@aDatasets)
-		for _i_ = 1 to _nd_
-			_eps_ + [ "GET /" + @aDatasets[_i_][1], len(@aDatasets[_i_][2]), [] ]
-		next
-		if This._DatasetIndex("orders") > 0 and This._DatasetIndex("menu") > 0
-			_st_ = This._DashboardFromOrders(This.Dataset("orders"))
-			_eps_ + [ "GET /stats", -1, [ _st_[2], _st_[3], _st_[4] ] ]  # total, top, topRev
-		ok
-		return _eps_
-
+	def ApiEndpointsFor(ptPart)
+		vEps = []
+		nNd = Len(@vDatasets)
+		for i = 1 to nNd
+			vEps + [ "GET /" + @vDatasets[i][1], Len(@vDatasets[i][2]), [] ]
+		end
+		if this._DatasetIndex("orders") > 0 and this._DatasetIndex("menu") > 0
+			xSt = this._DashboardFromOrders(this.Dataset("orders"))
+			vEps + [ "GET /stats", -1, [ xSt[2], xSt[3], xSt[4] ] ]  # total, top, topRev
+		end
+		return vEps
+	end
 	# Adds a firmware part with its pins, or replaces the pins of a part already there.
 	#
-	#   pcPart     the part's name, stored in lower case
-	#   paPins     the pins, a list of [ pinNumber, label, role, value ] with role sensor or
+	#   pxPart     the part's name, stored in lower case
+	#   pxPins     the pins, a list of [ pinNumber, label, role, value ] with role sensor or
 	#              actuator
 	#   returns    nothing; use AddDeviceQ to chain
 	#   warning    replacing the pins keeps the rule
 	#   see        SetRule, DeviceOf
 	#@ aka  -- a firmware part's DEVICE model (pins + an automation rule) -------
-	def AddDevice(pcPart, paPins)
-		This.AddDeviceQ(pcPart, paPins)
-
-	def AddDeviceQ(pcPart, paPins)
-		_p_ = StzLower(ring_trim("" + pcPart))
-		_i_ = This._DeviceIndex(_p_)
-		if _i_ > 0
-			@aDevices[_i_][2] = paPins
+	def AddDevice(pxPart, pxPins)
+		this.AddDeviceQ(pxPart, pxPins)
+	end
+	def AddDeviceQ(ptPart, pxPins)
+		xP = StzLower(ring_trim(String(ptPart)))
+		xI = this._DeviceIndex(xP)
+		if xI > 0
+			@vDevices[xI][2] = pxPins
 		else
-			@aDevices + [ _p_, paPins, [] ]
-		ok
-		return This
-
+			@vDevices + [ xP, pxPins, [] ]
+		end
+		return this
+	end
 	# Sets the automation rule of a firmware part: the actuator goes on when the sensor reads under the threshold.
 	#
-	#   pcPart        the part's name
-	#   pcSensor      the label of the sensor pin
+	#   ptPart        the part's name
+	#   ptSensor      the label of the sensor pin
 	#   pnThreshold   the reading under which the actuator goes on
-	#   pcActuator    the label of the actuator pin
+	#   ptActuator    the label of the actuator pin
 	#   returns       nothing; use SetRuleQ to chain
 	#   warning       for a part with no device it creates one with no pins
 	#   see           AddDevice, DeviceOf
 	#@ aka  an automation rule: actuator ON when sensor < threshold (the real firmware logic the emulator applies -- not a blind toggle).
-	def SetRule(pcPart, pcSensor, pnThreshold, pcActuator)
-		This.SetRuleQ(pcPart, pcSensor, pnThreshold, pcActuator)
-
-	def SetRuleQ(pcPart, pcSensor, pnThreshold, pcActuator)
-		_p_ = StzLower(ring_trim("" + pcPart))
-		_i_ = This._DeviceIndex(_p_)
-		if _i_ = 0
-			@aDevices + [ _p_, [], [] ]
-			_i_ = len(@aDevices)
-		ok
-		@aDevices[_i_][3] = [ "" + pcSensor, pnThreshold, "" + pcActuator ]
-		return This
-
+	def SetRule(ptPart, ptSensor, pnThreshold, ptActuator)
+		this.SetRuleQ(ptPart, ptSensor, pnThreshold, ptActuator)
+	end
+	def SetRuleQ(ptPart, ptSensor, pnThreshold, ptActuator)
+		xP = StzLower(ring_trim(String(ptPart)))
+		xI = this._DeviceIndex(xP)
+		if xI = 0
+			@vDevices + [ xP, [], [] ]
+			xI = Len(@vDevices)
+		end
+		@vDevices[xI][3] = [ String(ptSensor), pnThreshold, String(ptActuator) ]
+		return this
+	end
 	# TRUE if the part has a device model.
 	#
-	#   pcPart     the part's name, matched without regard to case
+	#   ptPart     the part's name, matched without regard to case
 	#   returns    TRUE or FALSE
 	#   see        AddDevice, DeviceOf
-	def HasDevice(pcPart)
-		return This._DeviceIndex(StzLower(ring_trim("" + pcPart))) > 0
-
+	def HasDevice(ptPart)
+		return this._DeviceIndex(StzLower(ring_trim(String(ptPart)))) > 0
+	end
 	# Returns [ pins, rule ] for a device part, with the rule as [ sensor, threshold, actuator ]; [ [ ], [ ] ] when it has none.
 	#
-	#   pcPart     the part's name, matched without regard to case
+	#   ptPart     the part's name, matched without regard to case
 	#   returns    a list of two lists
 	#   see        AddDevice, SetRule
 	#@ aka  [ pins, rule ] for a device part; [ [], [] ] if none.
-	def DeviceOf(pcPart)
-		_i_ = This._DeviceIndex(StzLower(ring_trim("" + pcPart)))
-		if _i_ = 0
+	def DeviceOf(ptPart)
+		xI = this._DeviceIndex(StzLower(ring_trim(String(ptPart))))
+		if xI = 0
 			return [ [], [] ]
-		ok
-		return [ @aDevices[_i_][2], @aDevices[_i_][3] ]
-
+		end
+		return [ @vDevices[xI][2], @vDevices[xI][3] ]
+	end
 	  #-- internals -------------------------------------------------------
 
-	def _DatasetIndex(pcName)
-		_n_ = len(@aDatasets)
-		for _i_ = 1 to _n_
-			if @aDatasets[_i_][1] = pcName
-				return _i_
-			ok
-		next
+	def _DatasetIndex(ptName)
+		nN = Len(@vDatasets)
+		for i = 1 to nN
+			if @vDatasets[i][1] = ptName
+				return i
+			end
+		end
 		return 0
-
-	def _RoleIndex(pcPart)
-		_n_ = len(@aRoles)
-		for _i_ = 1 to _n_
-			if @aRoles[_i_][1] = pcPart
-				return _i_
-			ok
-		next
+	end
+	def _RoleIndex(ptPart)
+		nN = Len(@xRoles)
+		for i = 1 to nN
+			if @xRoles[i][1] = ptPart
+				return i
+			end
+		end
 		return 0
-
-	def _ColumnsIndex(pcName)
-		_n_ = len(@aColumns)
-		for _i_ = 1 to _n_
-			if @aColumns[_i_][1] = pcName
-				return _i_
-			ok
-		next
+	end
+	def _ColumnsIndex(ptName)
+		nN = Len(@vColumns)
+		for i = 1 to nN
+			if @vColumns[i][1] = ptName
+				return i
+			end
+		end
 		return 0
-
-	def _DeviceIndex(pcPart)
-		_n_ = len(@aDevices)
-		for _i_ = 1 to _n_
-			if @aDevices[_i_][1] = pcPart
-				return _i_
-			ok
-		next
+	end
+	def _DeviceIndex(ptPart)
+		nN = Len(@vDevices)
+		for i = 1 to nN
+			if @vDevices[i][1] = ptPart
+				return i
+			end
+		end
 		return 0
-
-	def _PriceOf(pcDish, paMenu)
-		_n_ = len(paMenu)
-		for _i_ = 1 to _n_
-			if paMenu[_i_][1] = pcDish
-				return paMenu[_i_][3]
-			ok
-		next
+	end
+	def _PriceOf(ptDish, pxMenu)
+		nN = Len(pxMenu)
+		for i = 1 to nN
+			if pxMenu[i][1] = ptDish
+				return pxMenu[i][3]
+			end
+		end
 		return 0
-
-	def _DishWithRevenue(pnRev, paRows)
-		_n_ = len(paRows)
-		for _i_ = 1 to _n_
-			if paRows[_i_][3] = pnRev
-				return paRows[_i_][1]
-			ok
-		next
+	end
+	def _DishWithRevenue(pnRev, pxRows)
+		nN = Len(pxRows)
+		for i = 1 to nN
+			if StzNumbersAreEqual(pxRows[i][3], pnRev)
+				return pxRows[i][1]
+			end
+		end
 		return ""
+	end
+end

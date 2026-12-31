@@ -1,0 +1,79 @@
+# UNITS OF MEMORY, AND THE SIZE OF EACH CHARACTER. Run from inside test/system on haro.exe:
+#   STZ_ENGINE_DIR=<engine> haro memory_units_narrated.haro
+#
+# Until 2026-12-31, 61 of the 90 conversions stopped with an error, bytes to kilobytes among them: each read a factor
+# whose name was never defined. The yottabyte counted in bits was a wrong number, and the size of each character always
+# stopped. One rule serves every pair of units now, and this file walks all of them.
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+$xIn = 0
+$xOut = 0
+$vtUnits = [ "Bits", "Bytes", "KiloBytes", "MegaBytes", "GigaBytes", "TeraBytes", "PetaBytes", "ExaBytes", "ZettaBytes", "YottaBytes" ]
+
+# one unit in another, the call written from the two names
+func Convert(tFrom, tTo, xN)
+	$xIn = xN
+	Eval("$xOut = Stz" + tFrom + "To" + tTo + "($xIn)")
+	return $xOut
+end
+
+Scenario("the everyday conversions")
+	Then("2048 bytes are 2 kilobytes", StzBytesToKiloBytes(2048), 2)
+	Then("1536 bytes are a kilobyte and a half", StzBytesToKiloBytes(1536), 1.5)
+	Then("3 megabytes in bytes", StzMegaBytesToBytes(3), 3145728)
+	Then("5 gigabytes in megabytes", StzGigaBytesToMegaBytes(5), 5120)
+	Then("a byte is 8 bits", StzBytesToBits(1), 8)
+	Then("12 bits are a byte and a half", StzBitsToBytes(12), 1.5)
+	Then("nothing is nothing in any unit", StzYottaBytesToBits(0), 0)
+EndScenario()
+
+Scenario("an amount given as a decimal or as a float converts too")
+	Then("a decimal", StzKiloBytesToBytes(0.5), 512)
+	Then("a float", StzKiloBytesToBytes(0.5f), 512)
+EndScenario()
+
+Scenario("every pair of units, there and back")
+	nPairs = 0
+	vtBad = []
+	for i = 1 to 10
+		for j = 1 to 10
+			if i != j
+				nPairs++
+				xThere = Convert($vtUnits[i], $vtUnits[j], 1)
+				xBack = Convert($vtUnits[j], $vtUnits[i], xThere)
+				fBack = Float(xBack)
+				if not (fBack > 0.999999999f and fBack < 1.000000001f)
+					vtBad + ($vtUnits[i] + " to " + $vtUnits[j])
+				end
+			end
+		end
+	end
+	Then("90 pairs were walked", nPairs, 90)
+	Then("each gives back the 1 it was given", @@(vtBad), "[ ]")
+EndScenario()
+
+Scenario("each unit is 1024 of the one before it")
+	vtBad = []
+	for i = 2 to 9
+		if Convert($vtUnits[i + 1], $vtUnits[i], 1) != 1024
+			vtBad + $vtUnits[i + 1]
+		end
+	end
+	Then("from the kilobyte to the yottabyte", @@(vtBad), "[ ]")
+EndScenario()
+
+Scenario("the size of each character")
+	xSizes = SizeInBytesPerChar64([ "a", "b", "a" ])
+	Then("each character once", Len(xSizes), 2)
+	Then("... with its size beside it", @@(xSizes[1]), @@([ "a", SizeInBytes64("a") ]))
+	Then("the 32-bit answer is the 32-bit size", SizeInBytesPerChar32([ "a" ])[1][2], SizeInBytes32("a"))
+EndScenario()
+
+Scenario("the @ form answers as the plain one")
+	Then("with the detail, 64 bits", @@(@MSize64XT([ 1, 2 ])), @@(MSize64XT([ 1, 2 ])))
+	Then("with the detail, 32 bits", @@(@MSize32XT([ 1, 2 ])), @@(MSize32XT([ 1, 2 ])))
+EndScenario()
+
+Summary()
+Shutdown($nZstFail)

@@ -46,7 +46,7 @@ sound/stzSoundNotationReader.ring 1
 sound/stzSoundRetunedVoice.ring 2
 sound/stzSoundStaff.ring 23
 string/stzStringIO.haro 1
-system/stzDeployment.ring 3
-system/stzEmulator.ring 47
-system/stzWebBundle.ring 2
+system/stzDeployment.haro 3
+system/stzEmulator.haro 47
+system/stzWebBundle.haro 2
 table/stzTable.haro 1

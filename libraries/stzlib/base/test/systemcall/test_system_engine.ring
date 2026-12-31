@@ -57,7 +57,7 @@ nCode = StzEngineSystemExec("echo silent test")
 # Test 5: stzSystemCall class (engine-backed)
 ? ""
 ? "--- Test 5: stzSystemCall class ---"
-load "../../system/stzSystemCall.ring"
+load "../../system/stzSystemCall.haro"
 oSys = new stzSystemCall("echo class test")
 oSys.HideConsole()
 oSys.Run()
