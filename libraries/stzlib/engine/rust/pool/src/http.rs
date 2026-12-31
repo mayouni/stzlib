@@ -2,8 +2,9 @@
 //!
 //! It answers what `client.fetch(.{ .method = .GET, .location = .{ .url = .. } })` answers: the response's status and
 //! its whole body, after following up to three redirects; anything that goes wrong -- a URL that does not parse, a
-//! scheme other than http, a connection refused, a response that cannot be read -- is a transport error. As in Zig
-//! there is no timeout: a server that never answers holds its worker.
+//! scheme other than http, a connection refused, a response that cannot be read -- is a transport error. Unlike
+//! Zig's it has limits (RADAR-READBOUND-01): ten seconds to connect, two minutes in all, and 16 MB for an answer once
+//! inflated, and says so past it. Without them a server that never ended held its worker, or took the memory.
 //!
 //! As Zig's client (POOL-HTTPS-01): https (and wss) runs over TLS -- here the vendored Mbed TLS through stz_tls, the
 //! server's certificate checked against the operating system's trust store and its host name, as std.crypto.tls
@@ -17,16 +18,38 @@
 
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
+use std::time::{Duration, Instant};
 
 /// The redirects Zig's fetch follows for a GET (`@enumFromInt(3)`); one more is an error.
 const MAX_REDIRECTS: u32 = 3;
 const MAX_HEAD: usize = 64 * 1024;
+/// The most bytes an answer may hold, inflated: a WebSocket message's limit. The frozen guard takes 5,000,000.
+const MOST_BODY: usize = 16 * 1024 * 1024;
+const CONNECT_TIME: Duration = Duration::from_secs(10);
+const WHOLE_TIME: Duration = Duration::from_secs(120);
 
-/// Runs the GET of `url`: the status and the body, or (-1, "transport error").
+/// Why a request got no answer.
+enum Stop {
+    Failed,
+    TooLarge,
+}
+
+impl From<()> for Stop {
+    fn from((): ()) -> Stop {
+        Stop::Failed
+    }
+}
+
+/// Runs the GET of `url`: the status and the body, or -1 and why (-2 is the poll's own word for a job it does not hold).
 pub fn get(url: &[u8]) -> (i32, Vec<u8>) {
-    match fetch(url) {
+    get_within(url, WHOLE_TIME)
+}
+
+fn get_within(url: &[u8], time: Duration) -> (i32, Vec<u8>) {
+    match fetch(url, Instant::now() + time) {
         Ok((status, body)) => (i32::from(status), body),
-        Err(()) => (-1, b"transport error".to_vec()),
+        Err(Stop::Failed) => (-1, b"transport error".to_vec()),
+        Err(Stop::TooLarge) => (-1, b"the answer is larger than 16 MB".to_vec()),
     }
 }
 
@@ -129,14 +152,14 @@ fn resolve(base: &Target, location: &str) -> String {
     format!("{scheme}://{}{}{}", base.authority, dir, location)
 }
 
-fn fetch(url: &[u8]) -> Result<(u16, Vec<u8>), ()> {
+fn fetch(url: &[u8], end: Instant) -> Result<(u16, Vec<u8>), Stop> {
     let mut target = parse_url(url).ok_or(())?;
     let mut redirects_left = MAX_REDIRECTS;
     loop {
-        let (status, location, body) = one_request(&target)?;
+        let (status, location, body) = one_request(&target, end)?;
         if (300..400).contains(&status) && status != 304 {
             if redirects_left == 0 {
-                return Err(());
+                return Err(Stop::Failed);
             }
             redirects_left -= 1;
             let next = resolve(&target, &location.ok_or(())?);
@@ -147,16 +170,21 @@ fn fetch(url: &[u8]) -> Result<(u16, Vec<u8>), ()> {
     }
 }
 
-fn connect(t: &Target) -> Result<Stream, ()> {
+/// What is left before `end`; none left is a failure.
+fn left(end: Instant) -> Result<Duration, ()> {
+    end.checked_duration_since(Instant::now()).filter(|d| !d.is_zero()).ok_or(())
+}
+
+fn connect(t: &Target, end: Instant) -> Result<Stream, ()> {
     let addrs = (t.host.as_str(), t.port).to_socket_addrs().map_err(|_| ())?;
     for a in addrs {
-        if let Ok(s) = TcpStream::connect(a) {
+        if let Ok(s) = TcpStream::connect_timeout(&a, left(end)?.min(CONNECT_TIME)) {
             if !t.secure {
                 return Ok(Stream::Plain(s));
             }
-            // as std.http.Client: no timeout, the certificate checked against the system's roots and the host name
+            // as std.http.Client: the certificate checked against the system's roots and the host name
             let conf = tls_config()?;
-            return conf.connect(s, &t.host, None, &|| false).map(|t| Stream::Tls(Box::new(t))).map_err(|_| ());
+            return conf.connect(s, &t.host, Some(end), &|| false).map(|t| Stream::Tls(Box::new(t))).map_err(|_| ());
         }
     }
     Err(())
@@ -188,6 +216,8 @@ struct Wire {
     s: Stream,
     buf: Vec<u8>,
     pos: usize,
+    /// when the whole request ends
+    end: Instant,
 }
 
 impl Wire {
@@ -195,8 +225,11 @@ impl Wire {
     fn fill(&mut self) -> Result<bool, ()> {
         let mut tmp = [0u8; 16384];
         let n = match &mut self.s {
-            Stream::Plain(s) => s.read(&mut tmp).map_err(|_| ())?,
-            Stream::Tls(t) => match t.read(&mut tmp, None) {
+            Stream::Plain(s) => {
+                s.set_read_timeout(Some(left(self.end)?)).map_err(|_| ())?;
+                s.read(&mut tmp).map_err(|_| ())?
+            }
+            Stream::Tls(t) => match t.read(&mut tmp, Some(self.end)) {
                 Ok(n) => n,
                 // allow_truncation_attacks = true: an end without close_notify is the end
                 Err(stz_tls::ReadError::Closed) => 0,
@@ -238,34 +271,41 @@ impl Wire {
         Ok(out)
     }
 
-    fn rest(&mut self) -> Result<Vec<u8>, ()> {
-        while self.fill()? {}
+    fn rest(&mut self) -> Result<Vec<u8>, Stop> {
+        while self.fill()? {
+            if self.buf.len() - self.pos > MOST_BODY {
+                return Err(Stop::TooLarge);
+            }
+        }
         Ok(self.buf[self.pos..].to_vec())
     }
 }
 
 /// One GET: the status, the Location header, the body.
-fn one_request(t: &Target) -> Result<(u16, Option<String>, Vec<u8>), ()> {
-    let mut s = connect(t)?;
+fn one_request(t: &Target, end: Instant) -> Result<(u16, Option<String>, Vec<u8>), Stop> {
+    let mut s = connect(t, end)?;
     let auth = t.basic.as_ref().map(|b| format!("authorization: {b}\r\n")).unwrap_or_default();
     let req = format!(
         "GET {} HTTP/1.1\r\nhost: {}\r\nuser-agent: stz_pool\r\n{auth}accept-encoding: gzip, deflate\r\nconnection: close\r\n\r\n",
         t.path, t.authority
     );
     match &mut s {
-        Stream::Plain(p) => p.write_all(req.as_bytes()).map_err(|_| ())?,
-        Stream::Tls(x) => x.write_all(req.as_bytes(), None).map_err(|_| ())?,
+        Stream::Plain(p) => {
+            p.set_write_timeout(Some(left(end)?)).map_err(|_| ())?;
+            p.write_all(req.as_bytes()).map_err(|_| ())?;
+        }
+        Stream::Tls(x) => x.write_all(req.as_bytes(), Some(end)).map_err(|_| ())?,
     }
-    let mut w = Wire { s, buf: Vec::new(), pos: 0 };
+    let mut w = Wire { s, buf: Vec::new(), pos: 0, end };
 
     // the status line: HTTP/1.0 or HTTP/1.1, a space, three digits
     let first = w.line()?;
     if first.len() < 12 || !(first.starts_with(b"HTTP/1.0 ") || first.starts_with(b"HTTP/1.1 ")) {
-        return Err(());
+        return Err(Stop::Failed);
     }
     let digits = &first[9..12];
     if !digits.iter().all(u8::is_ascii_digit) {
-        return Err(());
+        return Err(Stop::Failed);
     }
     let status = digits.iter().fold(0u16, |acc, d| acc * 10 + u16::from(d - b'0'));
 
@@ -279,20 +319,20 @@ fn one_request(t: &Target) -> Result<(u16, Option<String>, Vec<u8>), ()> {
         let l = w.line()?;
         head_bytes += l.len() + 2;
         if head_bytes > MAX_HEAD {
-            return Err(());
+            return Err(Stop::Failed);
         }
         if l.is_empty() {
             break;
         }
         let text = std::str::from_utf8(&l).map_err(|_| ())?;
-        let Some((name, value)) = text.split_once(':') else { return Err(()) };
+        let Some((name, value)) = text.split_once(':') else { return Err(Stop::Failed) };
         let name = name.trim().to_ascii_lowercase();
         let value = value.trim();
         match name.as_str() {
             "content-length" => {
                 let n = value.parse::<usize>().map_err(|_| ())?;
                 if content_length.is_some_and(|c| c != n) {
-                    return Err(());
+                    return Err(Stop::Failed);
                 }
                 content_length = Some(n);
             }
@@ -301,19 +341,19 @@ fn one_request(t: &Target) -> Result<(u16, Option<String>, Vec<u8>), ()> {
                 if v == "chunked" {
                     chunked = true;
                 } else if v != "identity" {
-                    return Err(());
+                    return Err(Stop::Failed);
                 }
             }
             "content-encoding" => {
                 // std.http: one encoding, named exactly; it must be one the request accepted (gzip, deflate)
                 if encoding.is_some() {
-                    return Err(());
+                    return Err(Stop::Failed);
                 }
                 encoding = match value {
                     "gzip" | "x-gzip" => Some(31),
                     "deflate" => Some(15),
                     "identity" => None,
-                    _ => return Err(()),
+                    _ => return Err(Stop::Failed),
                 };
             }
             "location" => location = Some(value.to_string()),
@@ -333,37 +373,51 @@ fn one_request(t: &Target) -> Result<(u16, Option<String>, Vec<u8>), ()> {
             let hex = size_text.split(';').next().unwrap_or("").trim();
             let size = usize::from_str_radix(hex, 16).map_err(|_| ())?;
             if size == 0 {
-                // the trailer, up to its empty line
-                while !w.line()?.is_empty() {}
+                // the trailer, up to its empty line, with the room of a head
+                let mut room = MAX_HEAD;
+                loop {
+                    let l = w.line()?;
+                    if l.is_empty() {
+                        break;
+                    }
+                    room = room.checked_sub(l.len() + 2).ok_or(Stop::Failed)?;
+                }
                 break;
+            }
+            if size > MOST_BODY - body.len() {
+                return Err(Stop::TooLarge);
             }
             body.extend_from_slice(&w.take(size)?);
             if !w.line()?.is_empty() {
-                return Err(());
+                return Err(Stop::Failed);
             }
         }
         body
     } else if let Some(n) = content_length {
+        // before a byte of it is waited for
+        if n > MOST_BODY {
+            return Err(Stop::TooLarge);
+        }
         w.take(n)?
     } else {
         w.rest()?
     };
     let body = match encoding {
-        Some(bits) => inflate(&body, bits).ok_or(())?,
+        Some(bits) => inflate(&body, bits)?,
         None => body,
     };
     Ok((status, location, body))
 }
 
 /// The whole body inflated by zlib: `bits` 31 reads gzip (its CRC and size checked), 15 the zlib format of HTTP's
-/// deflate. None for bytes that are not a whole stream of that format.
-fn inflate(data: &[u8], bits: i32) -> Option<Vec<u8>> {
+/// deflate. Failed for bytes that are not a whole stream of that format, TooLarge as soon as it holds too much.
+fn inflate(data: &[u8], bits: i32) -> Result<Vec<u8>, Stop> {
     use crate::zffi;
     let mut z = Box::new(zffi::ZStream::zeroed());
-    let size = std::ffi::c_int::try_from(size_of::<zffi::ZStream>()).ok()?;
+    let size = std::ffi::c_int::try_from(size_of::<zffi::ZStream>()).map_err(|_| Stop::Failed)?;
     // SAFETY: z is a zeroed z_stream at a stable address; the version is zlib's own.
     if unsafe { zffi::inflateInit2_(&mut *z, bits, zffi::zlibVersion(), size) } != zffi::Z_OK {
-        return None;
+        return Err(Stop::Failed);
     }
     let mut out: Vec<u8> = Vec::new();
     let mut chunk = vec![0u8; 64 * 1024];
@@ -379,6 +433,9 @@ fn inflate(data: &[u8], bits: i32) -> Option<Vec<u8>> {
                 let rc = unsafe { zffi::inflate(&mut *z, 0) };
                 let produced = chunk.len() - usize::try_from(z.avail_out).unwrap_or(0);
                 out.extend_from_slice(&chunk[..produced]);
+                if out.len() > MOST_BODY {
+                    break false;
+                }
                 if rc == zffi::Z_STREAM_END {
                     break true;
                 }
@@ -391,7 +448,10 @@ fn inflate(data: &[u8], bits: i32) -> Option<Vec<u8>> {
     };
     // SAFETY: z was started by inflateInit2_ and is ended once.
     unsafe { zffi::inflateEnd(&mut *z) };
-    if ok { Some(out) } else { None }
+    if out.len() > MOST_BODY {
+        return Err(Stop::TooLarge);
+    }
+    if ok { Ok(out) } else { Err(Stop::Failed) }
 }
 
 /// Standard base64 with padding, as std.base64.standard writes it.
@@ -496,5 +556,126 @@ mod tests {
         for u in [&b"not a url"[..], b"bad1", b"ftp://127.0.0.1/x", b"https://127.0.0.1:1/", b"http://", b"http://u@127.0.0.1:1/"] {
             assert_eq!(get(u), (-1, b"transport error".to_vec()), "{}", String::from_utf8_lossy(u));
         }
+    }
+
+    // ---- a server that says more than is there, or sends without end (RADAR-READBOUND-01) ----
+
+    use std::time::{Duration, Instant};
+
+    /// A server that sends `first`, then `more` again and again, and keeps the connection open. Answers its port and
+    /// how many bytes of `more` it could send.
+    fn hostile(first: &[u8], more: &[u8], times: usize) -> (u16, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let sent = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (first, more, count) = (first.to_vec(), more.to_vec(), sent.clone());
+        std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            let mut buf = [0u8; 4096];
+            let _ = s.read(&mut buf);
+            let _ = s.write_all(&first);
+            for _ in 0..times {
+                if s.write_all(&more).is_err() {
+                    return;
+                }
+                count.fetch_add(more.len(), std::sync::atomic::Ordering::SeqCst);
+            }
+            std::thread::sleep(Duration::from_secs(4));
+        });
+        (port, sent)
+    }
+
+    fn refused_fast(first: &[u8], more: &[u8], times: usize) {
+        let (p, sent) = hostile(first, more, times);
+        let t = Instant::now();
+        let (status, body) = get(&url(p, "/"));
+        assert!(status < 0, "status {status}, {} bytes", body.len());
+        assert!(t.elapsed() < Duration::from_secs(2), "{:?}", t.elapsed());
+        let n = sent.load(std::sync::atomic::Ordering::SeqCst);
+        assert!(n < 24 << 20, "{n} bytes were taken");
+    }
+
+    #[test]
+    fn a_declared_length_over_the_limit_is_refused_at_once() {
+        refused_fast(b"HTTP/1.1 200 OK\r\nContent-Length: 9000000000\r\n\r\nfew", b"", 0);
+    }
+
+    #[test]
+    fn a_chunk_over_the_limit_is_refused_at_once() {
+        refused_fast(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nfffffff0\r\nfew", b"", 0);
+    }
+
+    #[test]
+    fn a_body_without_end_stops_at_the_limit() {
+        refused_fast(b"HTTP/1.0 200 OK\r\n\r\n", &[b'x'; 65536], 640);
+        let mut c = b"10000\r\n".to_vec();
+        c.extend_from_slice(&[b'x'; 65536]);
+        c.extend_from_slice(b"\r\n");
+        refused_fast(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n", &c, 640);
+    }
+
+    #[test]
+    fn a_trailer_without_end_stops() {
+        refused_fast(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n", b"X-More: 0123456789012345678901234567890123456789\r\n", 800_000);
+    }
+
+    /// `n` zero bytes in the zlib format, 160 times smaller: one literal, then repeats of 258 from distance 1.
+    fn bomb(n: usize) -> Vec<u8> {
+        let mut out = vec![0x78, 0x01];
+        let (mut acc, mut bits) = (0u32, 0u32);
+        let mut put = |v: u32, len: u32, out: &mut Vec<u8>| {
+            for i in 0..len {
+                acc |= ((v >> i) & 1) << bits;
+                bits += 1;
+                if bits == 8 {
+                    out.push(u8::try_from(acc).unwrap());
+                    acc = 0;
+                    bits = 0;
+                }
+            }
+        };
+        // a final block, fixed codes; a code goes in from its highest bit, so it is written reversed
+        put(0b011, 3, &mut out);
+        put(0b0000_1100, 8, &mut out);
+        let times = (n - 1) / 258;
+        for _ in 0..times {
+            put(0b1010_0011, 8, &mut out);
+            put(0, 5, &mut out);
+        }
+        put(0, 7, &mut out);
+        put(0, 7, &mut out);
+        let made = u32::try_from((times * 258 + 1) % 65521).unwrap();
+        out.extend_from_slice(&((made << 16) | 1).to_be_bytes());
+        out
+    }
+
+    #[test]
+    fn a_small_body_that_inflates_past_the_limit_is_refused() {
+        let answer = |n: usize| {
+            let b = bomb(n);
+            let mut a = format!("HTTP/1.1 200 OK\r\nContent-Encoding: deflate\r\nContent-Length: {}\r\n\r\n", b.len()).into_bytes();
+            a.extend_from_slice(&b);
+            a
+        };
+        let (status, body) = get(&url(serve(vec![answer(1 << 20)]), "/"));
+        assert_eq!((status, body.len() > 1_000_000), (200, true));
+        let small = answer(200 << 20);
+        assert!(small.len() < 2 << 20, "{}", small.len());
+        assert_eq!(get(&url(serve(vec![small]), "/")), (-1, b"the answer is larger than 16 MB".to_vec()));
+    }
+
+    #[test]
+    fn a_server_that_never_answers_is_left() {
+        let (p, _) = hostile(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhel", b"", 0);
+        let t = Instant::now();
+        assert_eq!(super::get_within(&url(p, "/"), Duration::from_millis(400)).0, -1);
+        assert!(t.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn an_answer_of_exactly_the_limit_is_taken() {
+        let mut a = b"HTTP/1.1 200 OK\r\nContent-Length: 16777216\r\n\r\n".to_vec();
+        a.extend_from_slice(&vec![b'x'; 16 << 20]);
+        assert_eq!(get(&url(serve(vec![a]), "/")).1.len(), 16 << 20);
     }
 }

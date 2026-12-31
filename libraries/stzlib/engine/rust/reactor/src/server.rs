@@ -28,16 +28,18 @@ use crate::{framing, poll, stzm, uv};
 use std::collections::{HashMap, VecDeque};
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// Bytes a connection reads at a time (SRV_SCRATCH).
 const SRV_SCRATCH: usize = 64 * 1024;
 /// The framing buffer's bound per connection (SRV_MAX_INBOX): past it the connection is closed.
 const SRV_MAX_INBOX: usize = 8 * 1024 * 1024;
+/// What an event weighs beside its bytes, in the count of what a connection has waiting.
+const EVENT_WEIGHT: usize = 128;
 
 pub const ACCEPT: i32 = 1;
 pub const DATA: i32 = 2;
@@ -75,11 +77,13 @@ pub(crate) struct ConnShared {
     closing: AtomicBool,
     stream: OnceLock<TcpStream>,
     tls: OnceLock<Mutex<stz_tls::Session>>,
+    /// bytes of its events nobody has taken yet; past SRV_MAX_INBOX the connection is not read, so the peer waits
+    waiting: AtomicUsize,
 }
 
 impl ConnShared {
     fn new() -> ConnShared {
-        ConnShared { closing: AtomicBool::new(false), stream: OnceLock::new(), tls: OnceLock::new() }
+        ConnShared { closing: AtomicBool::new(false), stream: OnceLock::new(), tls: OnceLock::new(), waiting: AtomicUsize::new(0) }
     }
 }
 
@@ -310,13 +314,17 @@ fn write_loop(c: &ConnShared, rx: &Receiver<Op>) {
 /// The connection's reads: framed into data events until its end, an error, or a close; then it is reported closed.
 fn read_loop(inner: &Arc<Inner>, sid: u64, cid: u64, mode: Mode, c: &Arc<ConnShared>) {
     let mut scratch = vec![0u8; SRV_SCRATCH];
-    let mut inbox: Vec<u8> = Vec::new();
+    let mut inbox = Inbox { bytes: Vec::new(), seen: 0 };
     if let (Some(stream), Some(t)) = (c.stream.get(), c.tls.get()) {
         // TLS: what the session holds or the socket brings now, else a wait for the socket outside the session's lock,
         // so the writer is never kept waiting by a read
         loop {
             if c.closing.load(Ordering::Acquire) || inner.stopping() {
                 break;
+            }
+            if c.waiting.load(Ordering::Acquire) > SRV_MAX_INBOX {
+                std::thread::sleep(Duration::from_millis(2));
+                continue;
             }
             let r = lock(t).read(&mut scratch, Some(Instant::now()));
             match r {
@@ -337,6 +345,10 @@ fn read_loop(inner: &Arc<Inner>, sid: u64, cid: u64, mode: Mode, c: &Arc<ConnSha
         loop {
             if c.closing.load(Ordering::Acquire) || inner.stopping() {
                 break;
+            }
+            if c.waiting.load(Ordering::Acquire) > SRV_MAX_INBOX {
+                std::thread::sleep(Duration::from_millis(2));
+                continue;
             }
             match poll::readable(stream, 50) {
                 Ok(true) => {}
@@ -373,30 +385,39 @@ fn finalize(inner: &Inner, sid: u64, cid: u64) {
     inner.notify();
 }
 
+/// What a connection has sent of a message not whole yet, and how far the end of its head was looked for.
+struct Inbox {
+    bytes: Vec<u8>,
+    seen: usize,
+}
+
 /// feedPlaintext: bytes read, framed by the server's mode. False when the connection was closed.
-fn feed(inner: &Inner, sid: u64, cid: u64, mode: Mode, c: &ConnShared, inbox: &mut Vec<u8>, bytes: &[u8]) -> bool {
+fn feed(inner: &Inner, sid: u64, cid: u64, mode: Mode, c: &ConnShared, held: &mut Inbox, bytes: &[u8]) -> bool {
+    let Inbox { bytes: inbox, seen } = held;
     match mode {
         Mode::Raw => push_data(inner, sid, cid, c, bytes.to_vec()),
         Mode::Http => {
             inbox.extend_from_slice(bytes);
-            if inbox.len() > SRV_MAX_INBOX {
-                close_now(c);
-                return false;
-            }
-            while let Some(n) = framing::http_request_len(inbox) {
-                let req: Vec<u8> = inbox.drain(..n).collect();
-                if !push_data(inner, sid, cid, c, req) {
-                    return false;
+            // it never holds more than one message: a longer one is refused when its length is declared
+            loop {
+                match framing::next(inbox, seen, SRV_MAX_INBOX) {
+                    framing::Next::More => return true,
+                    framing::Next::Refused => {
+                        close_now(c);
+                        return false;
+                    }
+                    framing::Next::Whole(n) => {
+                        let req: Vec<u8> = inbox.drain(..n).collect();
+                        *seen = 0;
+                        if !push_data(inner, sid, cid, c, req) {
+                            return false;
+                        }
+                    }
                 }
             }
-            true
         }
         Mode::Stzm => {
             inbox.extend_from_slice(bytes);
-            if inbox.len() > SRV_MAX_INBOX {
-                close_now(c);
-                return false;
-            }
             // a framed link has no point to resynchronise at: bytes that prove not to be a frame close it
             if !stzm::magic_ok(inbox) {
                 close_now(c);
@@ -412,8 +433,20 @@ fn feed(inner: &Inner, sid: u64, cid: u64, mode: Mode, c: &ConnShared, inbox: &m
                     return false;
                 }
             }
+            // a frame it could never hold is refused when its header says so (RADAR-READBOUND-01)
+            if inbox.len() > SRV_MAX_INBOX || stzm::declared_len(inbox) > SRV_MAX_INBOX {
+                close_now(c);
+                return false;
+            }
             true
         }
+    }
+}
+
+/// An event left the queue: its connection, if it is still there, has that much less waiting.
+fn taken(s: &Server, ev: &Event) {
+    if let (Some(d), Some(c)) = (&ev.data, s.conns.get(&ev.conn)) {
+        c.shared.waiting.fetch_sub(d.len() + EVENT_WEIGHT, Ordering::AcqRel);
     }
 }
 
@@ -427,7 +460,9 @@ fn push_data(inner: &Inner, sid: u64, cid: u64, c: &ConnShared, data: Vec<u8>) -
             // DropOldest: the oldest queued data event goes
             1 => {
                 if let Some(i) = s.events.iter().position(|e| e.kind == DATA) {
-                    s.events.remove(i);
+                    if let Some(gone) = s.events.remove(i) {
+                        taken(s, &gone);
+                    }
                     s.n_data_events -= 1;
                 }
             }
@@ -441,6 +476,7 @@ fn push_data(inner: &Inner, sid: u64, cid: u64, c: &ConnShared, data: Vec<u8>) -
             _ => return true,
         }
     }
+    c.waiting.fetch_add(data.len() + EVENT_WEIGHT, Ordering::AcqRel);
     s.events.push_back(Event { kind: DATA, conn: cid, data: Some(data) });
     s.n_data_events += 1;
     drop(st);
@@ -564,6 +600,7 @@ static LAST_DATA: Mutex<Vec<u8>> = Mutex::new(Vec::new());
 fn take_event(st: &mut State, sid: u64) -> i32 {
     let Some(s) = st.servers.get_mut(&sid) else { return -2 };
     let Some(ev) = s.events.pop_front() else { return 0 };
+    taken(s, &ev);
     if ev.kind == DATA && s.n_data_events > 0 {
         s.n_data_events -= 1;
     }

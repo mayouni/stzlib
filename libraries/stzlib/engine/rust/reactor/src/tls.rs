@@ -117,6 +117,8 @@ pub fn connect_tls(
     crate::server::connect_with(Some(r), host, port, mode, Some(b.done()))
 }
 
+/// The most bytes of an answer it waits to complete (RADAR-READBOUND-01).
+const MOST_ANSWER: usize = 8 * 1024 * 1024;
 /// What tls_request reads at a time before it looks for the end of the response (its read timeout is 2 s).
 const READ_IDLE: Duration = Duration::from_millis(2000);
 
@@ -160,7 +162,7 @@ pub fn tls_request(host: &[u8], port: u16, req: &[u8], cert: &[u8], key: &[u8], 
     // the framed HTTP response, or what came before a silence of 2 s or the close
     let mut out: Vec<u8> = Vec::new();
     let mut buf = vec![0u8; 16 * 1024];
-    while crate::framing::http_request_len(&out).is_none() {
+    while out.len() <= MOST_ANSWER && crate::framing::http_request_len(&out).is_none() {
         match sess.read(&mut buf, Instant::now().checked_add(READ_IDLE)) {
             Ok(n) => out.extend_from_slice(&buf[..n]),
             Err(_) => break,

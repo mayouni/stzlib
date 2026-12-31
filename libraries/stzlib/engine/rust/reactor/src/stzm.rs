@@ -63,6 +63,11 @@ pub fn parse_header(bytes: &[u8]) -> Option<Header> {
     Some(Header { flags: bytes[5], payload_len: u32::from_le_bytes(l), corr_id: u64::from_le_bytes(c) })
 }
 
+/// What the header at the front of `bytes` says its frame's length is, 0 before the header is whole.
+pub fn declared_len(bytes: &[u8]) -> usize {
+    parse_header(bytes).map_or(0, |h| HEADER_LEN.saturating_add(usize::try_from(h.payload_len).unwrap_or(usize::MAX)))
+}
+
 /// Total length of the first complete frame in `bytes`, or None while it is incomplete (or not yet provably a frame).
 pub fn frame_len(bytes: &[u8]) -> Option<usize> {
     let h = parse_header(bytes)?;
