@@ -542,6 +542,7 @@ Scenario("HOSTILE corpus: no injected text runs; the canary stays 0")
 	gnTextBad = 0
 	gnCrash = 0
 	gnAcceptedLiteral = 0
+	gnCondSilent = 0
 	for gnI = 1 to gnCount
 		gcX = gaHostile[gnI][2]
 		gcMustReject = gaHostile[gnI][3]
@@ -554,9 +555,27 @@ Scenario("HOSTILE corpus: no injected text runs; the canary stays 0")
 		gcAfterPerform = gO.Content()
 		gcAfterOn = gO2.Content()
 		gO3 = new stzStringPerformer("abc")
-		gO3.PerformW(gcX, "upper(@char)")
+		# as a condition, a hostile text is refused with an error (since 2026-12-31) and the text stays abc
+		gnRaised = 0
+		try
+			gO3.PerformW(gcX, "upper(@char)")
+		catch
+			gnRaised++
+			if strcmp(gO3.Content(), "abc") != 0
+				gnTextBad++
+				? "    a refused condition changed the text: " + gaHostile[gnI][1]
+			ok
+		done
 		gO3.PerformW("@char = 'a'", gcX)
-		gaYw = gO3.YieldW(gcX, "upper(@char)")
+		try
+			gaYw = gO3.YieldW(gcX, "upper(@char)")
+		catch
+			gnRaised++
+		done
+		if gcMustReject = 1 and gnRaised != 2
+			gnCondSilent++
+			? "    not refused as a condition: " + gaHostile[gnI][1]
+		ok
 		if gcMustReject = 1
 			# a rejected text changes nothing
 			if strcmp(gcAfterPerform, "abc") != 0 or strcmp(gcAfterOn, "abc") != 0
@@ -573,6 +592,7 @@ Scenario("HOSTILE corpus: no injected text runs; the canary stays 0")
 	next
 	Then("the canary is still 0 after every method on every string", $gnCanary, 0)
 	Then("every string that must be rejected was rejected (text unchanged, no results)", gnTextBad, 0)
+	Then("every string that must be rejected is refused as a condition too, with an error", gnCondSilent, 0)
 	gnSome = (gnAcceptedLiteral >= 3 and gnAcceptedLiteral < gnCount)
 	Then("some strings are accepted as plain literals (a quoted text is a value, never run) and most are not", gnSome, 1)
 	# the injected assignment inside a quoted literal is only a value: it is written, not run
@@ -584,9 +604,15 @@ Scenario("HOSTILE corpus: no injected text runs; the canary stays 0")
 	Then("and the canary is still 0", $gnCanary, 0)
 	# a condition is judged by the same evaluator
 	gO = new stzStringPerformer("abc")
-	gO.PerformW("@char = 'a'; $gnCanary=1", "upper(@char)")
+	gnRaised = 0
+	try
+		gO.PerformW("@char = 'a'; $gnCanary=1", "upper(@char)")
+	catch
+		gnRaised = 1
+	done
 	gcC = gO.Content()
 	Then("a condition with a statement separator is not run either", $gnCanary, 0)
+	Then("it is refused with an error", gnRaised, 1)
 	# the instrument reads a long hostile text without a fault
 	gcLong = "upper(@char)" + copy(" ; $gnCanary=1", 4000)
 	gO = new stzStringPerformer("abc")

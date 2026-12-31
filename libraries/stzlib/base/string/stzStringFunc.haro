@@ -3361,11 +3361,92 @@ func _StzNormalizeCharCond(pxCond)
 	if ring_left(pxCond, 1) = "{" and ring_right(pxCond, 1) = "}"
 		pxCond = ring_trim( SubStr(pxCond, 2, Len(pxCond) - 2) )
 	end
-	pxCond = _StzLowerWPredicates(pxCond)
+	pxCond = _StzLowerWPredicates(_StzCharCondWords(pxCond))
 	# In CHAR context, "is a number" means "is a digit char" (a char is
 	# always a string to the engine's isNumber type check).
 	pxCond = StzReplaceCS(pxCond, "isNumber(", "isDigit(", 0)
 	return pxCond
+end
+# The other words for the character itself, said the way the engine reads them: This[@i] and @item are @char, and
+# StzCharQ( is Q(. What stands between quotes is left as it is.
+func _StzCharCondWords(tCond)
+	tRes = ""
+	tQuote = ""
+	nLen = Len(tCond)
+	iC = 1
+	while iC <= nLen
+		tC = tCond[iC]
+		if tQuote != ""
+			if tC = tQuote tQuote = "" end
+			tRes += tC
+			iC++
+			loop
+		end
+		if tC = '"' or tC = "'"
+			tQuote = tC
+			tRes += tC
+			iC++
+			loop
+		end
+		if StzIsTrue(_StzWBoundaryBefore(tCond, iC))
+			tRest = Lower(SubStr(tCond, iC, 9))
+			if tRest = "stzcharq("
+				tRes += "Q("
+				iC += 9
+				loop
+			end
+			if Left(tRest, 5) = "@item" and ( iC + 5 > nLen or not StzIsTrue(_StzIsIdentChar(tCond[iC + 5])) )
+				tRes += "@char"
+				iC += 5
+				loop
+			end
+			if Left(tRest, 5) = "this["
+				iEnd = iC + 5
+				while iEnd < nLen and tCond[iEnd] != "]"
+					iEnd++
+				end
+				if Lower(ring_trim(SubStr(tCond, iC + 5, iEnd - iC - 5))) = "@i"
+					tRes += "@char"
+					iC = iEnd + 1
+					loop
+				end
+			end
+		end
+		tRes += tC
+		iC++
+	end
+	return tRes
+end
+# Raises when the engine cannot read a character condition. It is asked only after a search that found nothing: the engine
+# answers "nothing found" for a condition it cannot read, and the two must not look alike.
+#
+#   ptRead     the condition as it was handed to the engine
+#   ptGiven    the condition as the caller wrote it, for the message
+func _StzRequireCharCond(ptRead, ptGiven)
+	if ring_trim(ptRead) = "" return end
+	tBare = ""
+	tQuote = ""
+	nLen = Len(ptRead)
+	for iC = 1 to nLen
+		tC = ptRead[iC]
+		if tQuote != ""
+			if tC = tQuote tQuote = "" end
+		elseif tC = '"' or tC = "'"
+			tQuote = tC
+		else
+			tBare += tC
+		end
+	end
+	if ring_len( StzFindCS("this[", tBare, 0) ) > 0
+		StzRaise("This character condition looks at another character, and a character condition sees one at a time: '" +
+			ptGiven + "'. A list of characters can look at its neighbours: StzListQ(yourText.Chars()).FindW(...).")
+	end
+	xProbe = StzEngineStringMapChars("a", ptRead)
+	if StzIsNullValue(xProbe)
+		StzRaise("This character condition cannot be read: '" + ptGiven + "'. It may compare @char with a text, or ask " +
+			"Q(@char).IsLetter(), IsDigit() and the like. For any other question, StzListQ(yourText.Chars()).FindWF(...) takes a function.")
+	end
+	StzEngineListFree(xProbe)
 end
 # _StzNormalizeSubStringCond(cCond): normalize a SUBSTRING-predicate condition
 # (one using @SubString) for evaluation via the list W-DSL over an enumerated

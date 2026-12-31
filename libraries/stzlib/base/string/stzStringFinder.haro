@@ -694,15 +694,21 @@ class stzStringFinder from stzObject
 		# the expressive forms (a { ... } block and Q(@char).Method() sugar) are
 		# accepted WITHOUT eval() -- this is the W path that replaced the retired
 		# ...WXT() raw-eval forms. Idempotent for plain-DSL predicates.
-		pxCondition = _StzNormalizeCharCond(pxCondition)
-		tFcwResult = StzEngineStringFindCharsW(this._Str().Content(), pxCondition)
+		if not IsString(pxCondition)
+			StzRaise("This character condition cannot be read: it is a text, such as '@char = " + '"a"' + "', and was given something else.")
+		end
+		tFcwRead = _StzNormalizeCharCond(pxCondition)
+		tFcwResult = StzEngineStringFindCharsW(this._Str().Content(), tFcwRead)
+		if tFcwResult = ""
+			_StzRequireCharCond(tFcwRead, pxCondition)
+		end
 		return _ParseCSVNumbers(tFcwResult)
 	end
 	# Returns the positions of the characters that satisfy a W condition written over @char.
 	#
 	#   ptCondition   the condition as text, such as @char = 'b' or Q(@char).IsDigit()
 	#   returns       a list of 1-based positions; [ ] when none
-	#   note          a1b22c333 with Q(@char).IsDigit() gives [ 2, 4, 5, 7, 8, 9 ]
+	#   note          a1b22c333 with Q(@char).IsDigit() gives [ 2, 4, 5, 7, 8, 9 ]; a condition that cannot be read raises
 	#   warning       FindCharsWCS(cond, 0) ignores its case flag: the same positions come back for
 	#                 0 and 1
 	#   see           FindW, FindSubStringsWCS

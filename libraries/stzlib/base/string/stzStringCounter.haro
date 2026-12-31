@@ -433,11 +433,15 @@ class stzStringCounter from stzObject
 	#   returns    a number
 	#   note       CountCharsWhere and NumberOfCharsW are the same call; @char = "2" in Ab1 cD22 e3
 	#              gives 2; @char = "ל" in שלום שלום gives 2
-	#   warning    a Q(@char).IsLowercase() or isDigit expression counts 0 and raises no error;
-	#              compare @char with a quoted character
+	#   warning    a condition that cannot be read raises an error
 	#   see        CountRegex, CountAnyChar
 	def CountCharsW(ptExpr)
-		return StzEngineStringCountCharsW(@oString.Content(), ptExpr)
+		tRead = _StzNormalizeCharCond(ptExpr)
+		nFound = StzEngineStringCountCharsW(@oString.Content(), tRead)
+		if nFound = 0
+			_StzRequireCharCond(tRead, ptExpr)
+		end
+		return nFound
 	end
 		def CountCharsWhere(ptExpr)
 			return this.CountCharsW(ptExpr)
