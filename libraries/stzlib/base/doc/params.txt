@@ -197,3 +197,48 @@ pxThan	The other list, to compare the size with.
 pxAs	The other list, to compare the content with.
 pxWhere	The condition, as text, in the library's condition syntax.
 pxPosition	The position; 1 is the first.
+ptOf	The text to look for.
+ptWhere	The condition, as text, in the library's condition syntax.
+pxAt	The text, or the position, where to cut.
+pxAtSections	The sections where to cut, each [ start, end ].
+pxAfterPositions	The positions after which to cut.
+pxAfterSections	The sections after which to cut, each [ start, end ].
+pxBeforePositions	The positions before which to cut.
+pxBeforeSections	The sections before which to cut, each [ start, end ].
+pxAround	The text to work on both sides of.
+pxAtLeast	The smallest number of times.
+pxExactly	The exact number of times.
+pxMoreThan	The number of times to exceed.
+pxAtPosition	The position; 1 is the first.
+pxAtPositions	A list of positions.
+pxBetween	The text just before; And gives the one just after.
+pxBoundedBy	The text on both sides, or a pair of texts, one for each side.
+pxBoundedByIB	The same as BoundedBy, and the two sides are part of the result.
+pxEachNChars	The number of characters between two places.
+pxIn	The text, or the list, to look in.
+pxInArea	The part of the table to look in, in the older form: a word such as incol and its value.
+pxInCell	One cell to look in, as [ column, row ].
+pxInCells	The cells to look in, each as [ column, row ].
+pxInCol	One column to look in, by its name or its position.
+pxInCols	The columns to look in, each by its name or its position.
+pxInRow	One row to look in, by its position.
+pxInRows	The rows to look in, each by its position.
+pxInSection	The section to look in, as [ start, end ].
+pxInSections	The sections to look in, each [ start, end ].
+pxIsBoundOf	The text it must be a bound of.
+pxIsBoundedBy	The bounds it must have.
+pxIsFirstBoundOf	The text it must be the first bound of.
+pxIsLastBoundOf	The text it must be the last bound of.
+pxNChars	The number of characters.
+pxNCharsBefore	The number of characters before.
+pxNCharsFrom	The number of characters from there.
+pxNor	The second of the two.
+pxOr	The second of the two.
+pxNth	Which occurrence; 1 is the first.
+pxTimes	The number of times.
+pxUntil	The condition that stops, as text.
+pxUpTo	The largest number of characters.
+pxUsing	What to work with: a separator or a filler.
+pxWithCol	A column: its cells for every column, or the one to copy.
+pxWithRow	The cells of one row, put in every row.
+pxCells	The cells, first to last.

@@ -135,10 +135,10 @@ class stzListFinder from stzObject
 		end
 
 		# Fallback for numbers and other types
-		viFaoResult2 = @FindAllCS_NbrOrStr( xFaoContent, pxItem, pxCaseSensitive)
+		xFaoResult2 = @FindAllCS_NbrOrStr( xFaoContent, pxItem, pxCaseSensitive)
 
-		if IsList(viFaoResult2) and Len(viFaoResult2) > 0
-			return viFaoResult2
+		if IsList(xFaoResult2) and Len(xFaoResult2) > 0
+			return xFaoResult2
 
 		else
 			tFaoItem = ""

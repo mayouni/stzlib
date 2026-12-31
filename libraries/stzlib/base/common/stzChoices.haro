@@ -166,3 +166,80 @@ end
 func StzIsEmptyText(pxValue)
 	return IsString(pxValue) and pxValue = ""
 end
+
+# Which way to read or to walk: StzWay.Forward or StzWay.Backward.
+choice StzWay
+	Forward
+	Backward
+end
+
+# TRUE if the caller means backward: StzWay.Backward, or the older words "backward" and "reverse", alone or in
+# a pair such as [ "direction", "backward" ].
+func StzIsBackward(pxWay)
+	xWanted = StzUnworded(pxWay, [ "direction", "going" ])
+	if IsString(xWanted)
+		tWord = StzLower(xWanted)
+		return tWord = "backward" or tWord = "bakcward" or tWord = "reverse"
+	end
+	if IsNumber(xWanted) or IsList(xWanted)
+		return false
+	end
+	if Type(xWanted) = "CHOICE"
+		return xWanted = StzWay.Backward
+	end
+	return false
+end
+
+# The option a caller gave by name, as the pair [ word, value ] the method reads: the first of pvOptions whose
+# value is not the empty text. When none was given, the answer is pxElse as it is.
+func StzGivenAs(pxElse, pvOptions)
+	nOptions = Len(pvOptions)
+	for iOption = 1 to nOptions
+		if not StzIsEmptyText(pvOptions[iOption][2])
+			return pvOptions[iOption]
+		end
+	end
+	return pxElse
+end
+
+# A place given as StzPlace.First or StzPlace.Last, as a number among pnMany. Everything else is returned
+# as it is, texts included, so that a column named "first" is still found by its name.
+func StzChosenPlace(pxPlace, pnMany)
+	if IsNumber(pxPlace) or IsString(pxPlace) or IsList(pxPlace)
+		return pxPlace
+	end
+	if Type(pxPlace) = "CHOICE"
+		return StzNthOf(pxPlace, pnMany)
+	end
+	return pxPlace
+end
+
+# The same for a cell, a pair of a column and a row. StzPlace.First alone is the first cell of the table,
+# StzPlace.Last the last one.
+func StzChosenCell(pxCell, pnCols, pnRows)
+	if IsList(pxCell)
+		if Len(pxCell) = 2
+			return [ StzChosenPlace(pxCell[1], pnCols), StzChosenPlace(pxCell[2], pnRows) ]
+		end
+		return pxCell
+	end
+	if IsNumber(pxCell) or IsString(pxCell)
+		return pxCell
+	end
+	if StzNthOf(pxCell, 2) = 1
+		return [ 1, 1 ]
+	end
+	return [ pnCols, pnRows ]
+end
+
+# StzPlace.First and StzPlace.Last as the words "first" and "last"; everything else as it is.
+func StzPlaceWord(pxPlace)
+	xPlace = StzChosenPlace(pxPlace, 2)
+	if IsNumber(pxPlace) or IsString(pxPlace) or IsList(pxPlace)
+		return pxPlace
+	end
+	if xPlace = 1
+		return "first"
+	end
+	return "last"
+end

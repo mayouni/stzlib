@@ -458,43 +458,43 @@ class stzCCode from stzObject
 
 		oNumbers = new stzList(viNumbers)
 
-		viResult = [ 1, :last ]
+		xResult = [ 1, :last ]
 
 		if nLenAfter = 1
 			xN =  viNumbers[1]
 
 			if xN > 0
-				viResult = [ 1, -xN ]
+				xResult = [ 1, -xN ]
 
 			elseif xN < 0
-				viResult = [ Abs(xN) + 1, :last ]
+				xResult = [ Abs(xN) + 1, :last ]
 
 			end
 		else
 			nMin = oNumbers.Smallest()
-			nMax = oNumbers.Greatest()
+			xMax = oNumbers.Greatest()
 	
-			if BothAreNegative( nMin, nMax )
+			if BothAreNegative( nMin, xMax )
 				nMin = Abs( nMin )
-				nMax = :last
+				xMax = :last
 	
-			elseif BothArePositive( nMin, nMax )
+			elseif BothArePositive( nMin, xMax )
 				nMin = 1
-				nMax = - nMax
+				xMax = - xMax
 
-			elseif nMin < 0 and nMax > 0
+			elseif nMin < 0 and xMax > 0
 				nMin = Abs(nMin) + 1
-				nMax = - nMax
+				xMax = - xMax
 	
 			else
 				nMin = 1
-				nMax = :last
+				xMax = :last
 			end
 	
-			viResult = [ nMin, nMax ]
+			xResult = [ nMin, xMax ]
 		end
 
-		return viResult
+		return xResult
 	end
 		#NOTE
 		# A small but important detail: in WXT() you can bound
@@ -561,42 +561,42 @@ class stzCCode from stzObject
 
 		oNumbers = new stzList(viNumbers)
 
-		viResult = [ 1, :last ]
+		xResult = [ 1, :last ]
 
 		if nLenAfter = 1
 			xN =  viNumbers[1]
 
 			if xN > 0
-				viResult = [ 1, -xN ]
+				xResult = [ 1, -xN ]
 
 			elseif xN < 0
-				viResult = [ Abs(xN) + 1, :last ]
+				xResult = [ Abs(xN) + 1, :last ]
 
 			end
 		else
 			nMin = oNumbers.Smallest()
-			nMax = oNumbers.Greatest()
+			xMax = oNumbers.Greatest()
 	
-			if BothAreNegative( nMin, nMax )
+			if BothAreNegative( nMin, xMax )
 				nMin = Abs( nMin )
-				nMax = :last
+				xMax = :last
 	
-			elseif BothArePositive( nMin, nMax )
+			elseif BothArePositive( nMin, xMax )
 				nMin = 1
-				nMax = - nMax
+				xMax = - xMax
 
-			elseif nMin < 0 and nMax > 0
+			elseif nMin < 0 and xMax > 0
 				nMin = Abs(nMin) + 1
-				nMax = - nMax
+				xMax = - xMax
 	
 			else
 				nMin = 1
-				nMax = :last
+				xMax = :last
 			end
 	
-			viResult = [ nMin, nMax ]
+			xResult = [ nMin, xMax ]
 		end
 
-		return viResult
+		return xResult
 	end
 end
