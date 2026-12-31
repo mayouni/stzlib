@@ -38,6 +38,8 @@ unsafe extern "C" {
         channels_in_file: *mut c_int,
         desired_channels: c_int,
     ) -> *mut u8;
+    /// `void stz_stb_allow(size_t bytes)`: what stb_image may still ask on this thread (written by build.rs)
+    pub fn stz_stb_allow(bytes: usize);
     /// `void stbi_image_free(void *retval_from_stbi_load)`
     pub fn stbi_image_free(p: *mut c_void);
     /// `const char *stbi_failure_reason(void)`

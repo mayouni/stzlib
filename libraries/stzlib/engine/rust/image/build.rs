@@ -54,6 +54,36 @@ fn nosan(out: &Path, lib: &str, sources: &[PathBuf]) -> Vec<String> {
     files
 }
 
+/// Writes the wrapper of stb_image's file: the vendored file unchanged, its allocations counted against what
+/// stz_stb_allow gave this thread; past it they answer null, which stb_image reports as "outofmem" (RADAR-READBOUND-01).
+fn with_budget(out: &Path, src: &Path) -> String {
+    let shown = src.to_string_lossy().replace('\\', "/");
+    let path = out.join("stb_budget.c");
+    let text = format!(
+        "/* written by stz_image's build.rs: {shown}, unchanged, its memory counted */\n\
+         #include <stdlib.h>\n\
+         static _Thread_local size_t left = (size_t)-1;\n\
+         void stz_stb_allow(size_t bytes) {{ left = bytes; }}\n\
+         static int take(size_t n) {{\n\
+           if (left == (size_t)-1) return 1;\n\
+           if (n > left) return 0;\n\
+           left -= n;\n\
+           return 1;\n\
+         }}\n\
+         static void *stb_new(size_t n) {{ return take(n) ? malloc(n) : NULL; }}\n\
+         static void *stb_grow(void *p, size_t had, size_t n) {{ return take(n > had ? n - had : 0) ? realloc(p, n) : NULL; }}\n\
+         #define STBI_MALLOC(n) stb_new(n)\n\
+         #define STBI_REALLOC_SIZED(p, had, n) stb_grow(p, had, n)\n\
+         #define STBI_FREE(p) free(p)\n\
+         #include \"{shown}\"\n"
+    );
+    if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
+        std::fs::write(&path, text).expect("a wrapper");
+    }
+    println!("cargo::rerun-if-changed={}", src.display());
+    path.to_string_lossy().replace('\\', "/")
+}
+
 fn main() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("set by cargo"));
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("set by cargo"));
@@ -65,7 +95,9 @@ fn main() {
     stz_cbuild::build(&stz_cbuild::CLib { name: "z", dir: "../../vendor/zlib", files: &zrefs, defines: &["HAVE_UNISTD_H=0"] });
 
     // stb_image and stb_truetype (addStb, a reader of outside files)
-    let stb = stz_cbuild::CLib { name: "stb", dir: "../../vendor/stb", files: &["stz_stb_impl.c"], defines: &[] };
+    // through a wrapper that gives stb_image an allowance of memory, by the macros it offers for its own allocation
+    let budget = with_budget(&out, &vendor.join("stb/stz_stb_impl.c"));
+    let stb = stz_cbuild::CLib { name: "stb", dir: "../../vendor/stb", files: &[&budget], defines: &[] };
     stz_cbuild::build_with(&stb, &stz_cbuild::READER_FLAGS);
 
     // stb_image_write (addStb, without it)

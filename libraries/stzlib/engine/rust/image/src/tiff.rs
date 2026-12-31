@@ -291,7 +291,7 @@ pub fn decode(t: &[u8]) -> Result<Decoded, String> {
     }
     // the Zig multiplies in 64 bits and stops the host when the product passes them; past them is too large too
     let too_large = match u64::from(w).checked_mul(u64::from(h)).and_then(|x| x.checked_mul(u64::from(spp))) {
-        Some(x) => x > (1u64 << 31),
+        Some(x) => x > (1u64 << 31) || x / u64::from(spp).max(1) > crate::image::MOST_DOTS,
         None => true,
     };
     if too_large {
