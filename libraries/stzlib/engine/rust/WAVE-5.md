@@ -335,5 +335,30 @@ Built twice, the second time under another path, with the same bytes.
 closes a request in chunks; a picture of more than 200 million dots is refused.
 
 The reactor crate had not built since 7c03267f4, which this desk had read and passed on 2026-12-30: it had built stz_http alone.
-A change to http/src is a change to stz_reactor, which compiles the same files. The textures of stz_gpu are still read
-without the two limits of a picture.
+A change to http/src is a change to stz_reactor, which compiles the same files.
+
+The five are in the shared engine since 20:45 the same day, the same bytes; the guards are green on the staging folder too.
+
+## Four libraries after them (2026-12-31, AGENTDOOR-READ-01 and the picture limits)
+
+**Cleared at the commit that adds this section**:
+
+    cca98aefe30b1dddb427de87bbd98f755447b0fe39b25d017c6d0c70b110993d  stz_reactor.dll  1,677,312 bytes
+    7f8ca8b550e1dcab9374753163f5f29e5636f635b2ee97b02f72d2f50b26dbfb  stz_ws.dll  1,475,584 bytes
+    064b0f122516a7086607962e3b9c5ee02f310d12b61fde6eb46ea464654f9ed0  stz_gpu.dll  3,633,664 bytes
+    732f11bfc49a54f2e99366935506e04f5d29a2689e78c643b34d00d9a000e952  stz_neural.dll  4,803,072 bytes
+
+Built twice, the second time under another path, with the same bytes.
+
+- **stz_reactor and stz_ws** (stzlib 3e8ba948d, the security desk) replace the two of the section above. The reactor gives a
+  caller's address with each event (stzenginereactorserverlastpeer, one name added, last), at most 64 MB wait over all the
+  connections of one listener, and a WebSocket whose send was cut answers that it is not open. Guards: reactor 208, ws 258;
+  64 unit tests; 115 library programs that use the network, no difference from the shared engine.
+- **stz_gpu and stz_neural** take stz_image's two limits: more than 200 million dots are refused from the header, and stb_image
+  has an allowance of memory from what the header declares. The wrapper that counts it is written once, by stz_cbuild. A refused
+  texture is the empty list, as an unreadable file was; the text reader says "the image is too large". Guards: gpu 1,800,
+  neural 1,338; 192 unit tests; 733 pictures open to the same pixels in stz_gpu; the five programs that read text from
+  pictures give the same answers. A PNG of 400 KB that opens into 400 MB, and a BMP of 54 bytes that declares 210 million
+  dots, are refused in 50 ms or less.
+
+stz_gui opens no picture file.

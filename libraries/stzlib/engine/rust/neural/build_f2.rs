@@ -8,6 +8,10 @@
 // Called from build.rs's main; everything here is part F2's.
 
 pub fn part_f2() {
-    let stb = stz_cbuild::CLib { name: "stb", dir: "../../vendor/stb", files: &["stz_stb_impl.c"], defines: &[] };
+    let manifest = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("set by cargo"));
+    let out = std::path::PathBuf::from(std::env::var("OUT_DIR").expect("set by cargo"));
+    // through a wrapper that gives stb_image an allowance of memory, by the macros it offers for its own allocation
+    let budget = stz_cbuild::stb_with_budget(&out, &manifest.join("../../vendor/stb/stz_stb_impl.c"));
+    let stb = stz_cbuild::CLib { name: "stb", dir: "../../vendor/stb", files: &[&budget], defines: &[] };
     stz_cbuild::build_with(&stb, &stz_cbuild::READER_FLAGS);
 }
