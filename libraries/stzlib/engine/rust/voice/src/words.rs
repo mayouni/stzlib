@@ -92,11 +92,12 @@ pub fn rows(events: &[Boundary], text: &str, pcm: &[u8]) -> Vec<[i64; 4]> {
 }
 
 /// Whether an event at byte `from` continues the word `w`. A number is said as several words and written as one: a
-/// voice gives its events one place, or gives them pieces that touch ("$25", ".", "50"). Two touching pieces are one
-/// word when a digit or a sign stands at the join; two letters there are two words, as in Chinese, written without
-/// spaces.
+/// voice gives its events one place, or a place inside the word (the year of "31/12/2026", the groups of
+/// "1,234,567.89"), or gives them pieces that touch ("$25", ".", "50"). An event that begins before the word has ended is
+/// always a part of it, so no row begins inside another. Two touching pieces are one word when a digit or a sign stands
+/// at the join; two letters there are two words, as in Chinese, written without spaces.
 fn one_word(text: &str, w: &Written, from: usize) -> bool {
-    if from == w.from {
+    if from == w.from || from < w.to {
         return true;
     }
     from == w.to
@@ -168,6 +169,17 @@ mod tests {
         let pcm = sound(&[true, true, true]);
         assert_eq!(rows(&[b(0, 0, 3), b(HOP, 3, 1), b(2 * HOP, 4, 2)], "$25.50", &pcm), vec![[1, 330, 1, 6]]);
         assert_eq!(rows(&[b(0, 0, 1), b(HOP, 1, 1)], "\u{4eca}\u{5929}", &pcm), vec![[1, 110, 1, 3], [111, 330, 4, 3]]);
+    }
+
+    #[test]
+    fn a_part_said_again_inside_a_word_belongs_to_it() {
+        let pcm = sound(&[true, true, true, true]);
+        // the year of a date, and a word after it
+        assert_eq!(rows(&[b(0, 0, 10), b(HOP, 6, 4), b(2 * HOP, 11, 2)], "31/12/2026 at", &pcm), vec![[1, 220, 1, 10], [221, 440, 12, 2]]);
+        // groups of a number, each reaching past the one before
+        assert_eq!(rows(&[b(0, 0, 5), b(HOP, 2, 7), b(2 * HOP, 6, 6)], "1,234,567.89", &pcm), vec![[1, 440, 1, 12]]);
+        // a report that goes back in the text makes no row of its own
+        assert_eq!(rows(&[b(0, 3, 2), b(HOP, 0, 2)], "ab cd", &pcm), vec![[1, 440, 4, 2]]);
     }
 
     #[test]

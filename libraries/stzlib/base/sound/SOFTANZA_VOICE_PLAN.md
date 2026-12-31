@@ -1291,8 +1291,9 @@ reports, and the sound keeps the same bytes as without them. The trial, before a
 
 - **A word ends at its last audible sound**, looked for in steps of 5 ms, above one fiftieth of the sound's peak. The
   silence after a full stop belongs to no word.
-- **A word is what is written.** "$25.50" is reported in three pieces and "25" several times at one place; each is one
-  word here, heard when all of it was said.
+- **A word is what is written.** "$25.50" is reported in three pieces, "25" several times at one place, and the year of
+  "31/12/2026" a second time inside the date; each is one word here, heard when all of it was said. The date was found
+  by the Rust desk's read of the change: the first version gave two rows.
 - **A place is counted in bytes of the text**, as `SubStr` counts it, so accents and signs do not shift the words after
   them.
 
@@ -1304,8 +1305,8 @@ is sound waiting in the ring, which the position has not counted. `SetOutputDela
 
 ### Guards
 
-`engine/rust/guard/voice_words.haro`, 27 assertions written before the code; `voice_guard.haro`, 143, unchanged and
-green; `base/test/sound/sound_spoken_text_narrated.haro`, 57 assertions in English and French. On an engine whose
+`engine/rust/guard/voice_words.haro`, 32 assertions written before the code; `voice_guard.haro`, 143, unchanged and
+green; `base/test/sound/sound_spoken_text_narrated.haro`, 59 assertions in English and French. On an engine whose
 stz_voice is older than the call, that guard checks that the class says so, and that the sound is still there.
 
 ### What this does NOT show
@@ -1314,6 +1315,10 @@ stz_voice is older than the call, that guard checks that the class says so, and 
 - **A word's beginning is early when it starts with a closed mouth** (p, t, c): up to 0.12 seconds before its first
   sound, at the normal speed.
 - **At volume 0 a silence cannot be told from a word**: each word then lasts until the next.
+- **What a voice reports as one word is one word here**: Hortense gives "3,14 et" as one; "01 23 45 67 89" is one
+  word with Hortense and five with Zira.
+- **A word in a script the voice does not read has no place**: Arabic with either voice of this machine. It is counted
+  as heard with the next word that has one, or at the end.
 - **Windows voices only**, as for the whole plane; a voice that reports no word gives a sound and no places.
 - **Marked-up text (SSML)** has its places in the engine, counted in the text with its markup; `stzSpokenText` takes
   plain text.

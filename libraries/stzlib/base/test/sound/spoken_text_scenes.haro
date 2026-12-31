@@ -106,6 +106,12 @@ func SpokenAmount
 		vL = oS.ToWordList()
 		Then("near the end of the amount, it is not heard yet", oS.TextHeardAt(vL[3][3] - 0.05f), "I paid")
 		Then("after its end, it is", oS.TextHeardAt(vL[3][3] + 0.01f), "I paid $25.50")
+		vDates = [ "on 31/12/2026 at", "on 12/31/2026 at" ]
+		for i = 1 to 2
+			oD = StzSpokenTextQ(oV, vDates[i])
+			Then("so is a date, whose year a voice may report again", Joined(oD.Words()), "on|" + SubStr(vDates[i], 4, 10) + "|at|")
+			oD.Release()
+		end
 	EndScenario()
 	oS.Release()
 	oV.Release()
