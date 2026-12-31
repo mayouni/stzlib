@@ -216,7 +216,7 @@ func StzFormAudit(ptClass)
 end
 # A natural-programming call TEMPLATE: idiomatic receiver + the method + its
 # arguments SYNTHESIZED from the def signature. Softanza encodes a param's TYPE in
-# its name (pc=string, pn=number, pa=list, pb=bool) -- the same convention the (not-
+# its name (pt or pc=text, pn=number, pv or pa=list, pb=bool) -- the same convention the (not-
 # yet-built) inf-form would expose -- so "def Replace(pcSubStr, pcNewSubStr)" yields
 # Q("...").Replace("...", "..."). pcOwner is where the method is DEFINED (may be an
 # ancestor); "" -> no arg synthesis.
@@ -244,11 +244,11 @@ func _StzArgTemplate(ptOwner, ptMethod)
 	end
 	if xIdx = 0 return "" end
 	tDef = Trim(xLines[xIdx])
-	tP1 = SubStr(tDef, "(")
-	if tP1 = 0 return "" end
+	nP1 = SubStr(tDef, "(")
+	if nP1 = 0 return "" end
 	xP2 = _StzLastPos(tDef, ")")
-	if xP2 <= tP1 + 1 return "" end
-	tParams = SubStr(tDef, tP1 + 1, xP2 - tP1 - 1)
+	if xP2 <= nP1 + 1 return "" end
+	tParams = SubStr(tDef, nP1 + 1, xP2 - nP1 - 1)
 	if Trim(tParams) = "" return "" end
 	# CheckParam block = the opening lines of the body (up to the next def).
 	tBody = ""
@@ -296,6 +296,8 @@ func _StzIsGenericParam(ptParam)
 	end
 	if Left(ptParam, 2) = "pc" or Left(ptParam, 2) = "pn" return false end
 	if Left(ptParam, 2) = "pa" or Left(ptParam, 2) = "pb" return false end
+	if Left(ptParam, 2) = "pt" or Left(ptParam, 2) = "pv" return false end
+	if _StzKindOfPxName(ptParam) != "" return false end
 	if _StzSingleLetterType(ptParam) != "" return false end
 	return true
 end
@@ -344,10 +346,12 @@ func _StzArgFor(ptParam, ptBody)
 		ptParam = SubStr(ptParam, 2, Len(ptParam) - 2)
 	end
 	# 1. Hungarian type PREFIX (lowercase pc/pn/pa/pb).
-	if Left(ptParam, 2) = "pc" return '"..."' end
+	if Left(ptParam, 2) = "pc" or Left(ptParam, 2) = "pt" return '"..."' end
 	if Left(ptParam, 2) = "pn" return "0" end
-	if Left(ptParam, 2) = "pa" return "[...]" end
+	if Left(ptParam, 2) = "pa" or Left(ptParam, 2) = "pv" return "[...]" end
 	if Left(ptParam, 2) = "pb" return "TRUE" end
+	tKind = _StzKindOfPxName(ptParam)
+	if tKind != "" return tKind end
 	# 2. single-letter Hungarian (c/n/a + digit or uppercase: n1, cExpr, aList). This
 	#    RELIABLE naming convention wins over the check-block, so a positional n1/n2
 	#    stays a NUMBER even when the method ALSO accepts a polymorphic :From list.
@@ -365,10 +369,21 @@ func _StzArgFor(ptParam, ptBody)
 	end
 	# 4. name substring hint.
 	if SubStr(tP, "number") > 0 return "0" end
-	if SubStr(tP, "string") > 0 or SubStr(tP, "text") > 0 return '"..."' end
+	if SubStr(tP, "string") > 0 or SubStr(tP, "text") > 0 or SubStr(tP, "substr") > 0 return '"..."' end
 	if SubStr(tP, "list") > 0 return "[...]" end
 	if SubStr(tP, "char") > 0 return '"a"' end
 	return "..."
+end
+# The placeholder a px parameter's own name asks for: px says that several kinds come (a value, or a named option such as
+# :By = "x"), and the rest of the name says which value is meant: pxN1 a number, pxNewSubStr a text. "" when it does not.
+func _StzKindOfPxName(ptParam)
+	if Len(ptParam) < 3 or Left(ptParam, 2) != "px" return "" end
+	tStem = SubStr(ptParam, 3, Len(ptParam) - 2)
+	tSl = _StzSingleLetterType(tStem)
+	if tSl != "" return tSl end
+	tLow = Lower(tStem)
+	if SubStr(tLow, "substr") > 0 or SubStr(tLow, "string") > 0 or SubStr(tLow, "text") > 0 return '"..."' end
+	return ""
 end
 # The type of a single-letter Hungarian param (c=string/n=number/a=list) -- but only
 # a GENUINE one: bare (c/n/a) or the letter followed by a digit or an uppercase

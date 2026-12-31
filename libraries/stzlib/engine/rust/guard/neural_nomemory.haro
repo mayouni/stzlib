@@ -84,7 +84,18 @@ if Len(sysargv) >= 4
 	LoadLib(SysGet("STZ_BYTES_DLL"))
 	# the filler is the bytes library's, which gives its memory back at once (Haro keeps a dropped text's)
 	xFill = stzenginebytesfrom("x")
-	stzenginebytesresize(xFill, Number(sysargv[4]) * 1048576)
+	# what a process uses of itself changes by some megabytes from one day to the next, so a filler that is refused is
+	# asked for again, a megabyte smaller: the library is always reached, with less than a megabyte left
+	nMb = Number(sysargv[4])
+	bFull = false
+	while not bFull and nMb > 0
+		try
+			stzenginebytesresize(xFill, nMb * 1048576)
+			bFull = true
+		catch eFill
+			nMb = nMb - 1
+		end
+	end
 	try
 		? "ANSWERED " + Ask(vMine[1], tMine)
 	catch e

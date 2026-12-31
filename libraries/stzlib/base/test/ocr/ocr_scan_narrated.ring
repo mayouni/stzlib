@@ -126,12 +126,12 @@ if StzOcrPlatformHas("fr-FR")
 		Then("the coloured words are text: the blue title, the title in two colours, the blue heading, the chart's labels",
 		     kindOf(o, "RAPPORT DE VISITE") != "" and kindOf(o, "Bilan 2025") = "heading" and
 		     kindOf(o, "Objet de la visite") = "heading" and kindOf(o, "Mercredi") = "paragraph", 1)
-		cImg = o.@aOcrImages[1][2]
-		nPpt = o.@aOcrImages[1][3]
+		cImg = o.@vOcrImages[1][2]
+		nPpt = o.@vOcrImages[1][3]
 		# the page's own lines, and the logo's line the platform does not read, where it is drawn
 		cBoxes = "90 72 330 160"
 		aKind = [ "logo" ]
-		for l in o.@aOcrLines[1][2]
+		for l in o.@vOcrLines[1][2]
 			b = l[:box]
 			cBoxes += ";" + b[1] + " " + b[2] + " " + b[3] + " " + b[4]
 			aKind + l[:text]
@@ -156,7 +156,7 @@ if StzOcrPlatformHas("fr-FR")
 		# labels are drawn inside their own lines
 		cBoxes = ""
 		aText = []
-		for l in o.@aOcrLines[1][2]
+		for l in o.@vOcrLines[1][2]
 			b = l[:box]
 			if cBoxes != "" cBoxes += ";" ok
 			cBoxes += "" + b[1] + " " + b[2] + " " + b[3] + " " + b[4]

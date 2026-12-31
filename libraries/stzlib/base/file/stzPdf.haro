@@ -1,0 +1,785 @@
+#--------------------------------------------------------------#
+#      SOFTANZA LIBRARY (V1.2) - STZPDF                         #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : stzPdf -- the TEXT LAYER of a born-digital   #
+#                  PDF, read by the engine (engine/src/pdf.zig, #
+#                  in stz_file.dll): its blocks in reading      #
+#                  order, typed as headings, paragraphs, list   #
+#                  items, code, tables, captions and page       #
+#                  furniture. No model, no OCR, no network: it  #
+#                  is the deterministic FLOOR of the document   #
+#                  faculty. A scanned page has no text layer    #
+#                  and yields no text -- HasText() says so.     #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+# Returns a stzPdf over the PDF at ptPath, read once by the engine.
+#
+#   ptPath     the path of the PDF file
+#   returns    a stzPdf object; a file that is not a readable PDF raises, saying why
+func StzPdfQ(ptPath)
+	return new stzPdf(ptPath)
+end
+# Returns the body text of the PDF at ptPath in reading order, blocks separated by a blank line.
+#
+#   ptPath     the path of the PDF file
+#   returns    text; page headers and footers are left out
+func StzPdfText(ptPath)
+	return StzPdfQ(ptPath).Text()
+end
+# Reads the text layer of a PDF and answers its blocks in reading order, typed by what they are.
+#
+# The reading is done once, in the engine, when the object is made; every method then reads that result.
+#
+#   receiver   o1 = new stzPdf("_data/golden_v1/d03.pdf")
+#   example    ? o1.NumberOfPages()
+#              #--> 1
+#   see        StzPdfQ, StzPdfText
+class stzPdf from stzObject
+
+	@tPath = ""
+	@xInfo = []
+	@xBlocks = []
+	@tText = ""
+	@xImages = []
+	@vOcrBy = []
+	@vOcrMarks = []
+	@tOcrLang = ""
+	@vOcrImages = []	# per page read through OCR: [ nPage, cImageItWasReadFrom, nPixelsPerPoint ]
+	@vOcrLines = []	# per page read through OCR: [ nPage, its lines [ :text, :box ] ]
+	@vOcrFigures = []	# the stamps and logos the OCR read as lines: [ :page, :kind, :box (points), :text ]
+	@vOcrReadAgain = []	# the lines a drawn stroke touched, read again without it: [ :page, :box (points), :first, :text ]
+
+	# Reads the PDF at pxPath through the engine and keeps its blocks, its text and its facts.
+	#
+	#   pxPath     the path of the PDF file
+	#   warning    a file that is not a PDF, an encrypted PDF or one without pages raises with the reason
+	def init(pxPath)
+		@tPath = pxPath
+		xN = StzEnginePdfOpen(pxPath)
+		if xN < 0
+			tWhy = StzEnginePdfError()
+			StzEnginePdfClose()
+			StzRaise("Can't read the PDF '" + pxPath + "': " + tWhy + ".")
+		end
+		@xInfo = StzEnginePdfInfo()
+		@xBlocks = StzEnginePdfBlocks()
+		@tText = StzEnginePdfText()
+		@xImages = StzEnginePdfImages()
+		StzEnginePdfClose()
+	end
+	# Returns the path the PDF was read from, as it was given.
+	#
+	#   returns    text
+	#@ aka  ------------------#
+	#@ aka  THE DOCUMENT    #
+	#@ aka  ------------------#
+	def Path
+		return @tPath
+	end
+	# Returns how many pages the page tree of the PDF holds.
+	#
+	#   returns    a number
+	def NumberOfPages
+		return @xInfo[1]
+	end
+	# Returns the PDF version written in the file's header, such as 1.4 or 1.7.
+	#
+	#   returns    text
+	def Version
+		return @xInfo[2]
+	end
+	# Returns the height of page pnPage in points, from its crop box (or its media box).
+	#
+	#   pnPage     the page number, from 1
+	#   returns    a number; 0 for a page that does not exist
+	def PageHeight(pnPage)
+		if Len(@xInfo) < 7 or StzIsLess(pnPage, 1) or StzIsLess(Len(@xInfo[7]), pnPage) return 0 end
+		return @xInfo[7][pnPage]
+	end
+	# TRUE if the PDF carries a structure tree (a tagged PDF), which this reader does not use yet.
+	def IsTagged
+		return @xInfo[4]
+	end
+	# Returns how many glyphs the text layer holds; 0 for a scanned PDF, which needs OCR.
+	#
+	#   returns    a number
+	def NumberOfGlyphs
+		return @xInfo[5]
+	end
+	# TRUE if the PDF has a text layer; FALSE for a scanned page, which needs OCR instead.
+	def HasText
+		return @xInfo[5] > 0
+	end
+	# Returns the body text in reading order, blocks separated by a blank line, page headers and footers left out.
+	#
+	#   returns    text
+	#@ aka  ------------------#
+	#@ aka  THE TEXT        #
+	#@ aka  ------------------#
+	def Text
+		return @tText
+	end
+	# Returns the text of the blocks of page pnPage in reading order, page headers and footers left out.
+	#
+	#   pnPage     the page number, from 1
+	#   returns    text; empty for a page with no text
+	def TextOfPage(pnPage)
+		tC = ""
+		xN = ring_len(@xBlocks)
+		for i = 1 to xN
+			xB = @xBlocks[i]
+			if xB[1] != pnPage loop end
+			if xB[2] = "page_header" or xB[2] = "page_footer" loop end
+			if tC != "" tC += Char(10) + Char(10) end
+			tC += xB[11]
+		end
+		return tC
+	end
+	# Returns every block in reading order, each as a hash list of its page, kind, level, box, style, text and rows.
+	#
+	#   returns    a list of [ :page, :kind, :level, :box = [ x0, y0, x1, y1 ], :size, :bold, :mono, :text, :rows ]
+	#   note       the box is in points from the page's top-left corner; :rows holds a table's cells
+	#@ aka  ------------------#
+	#@ aka  THE BLOCKS      #
+	#@ aka  ------------------#
+	def Blocks
+		xRes = []
+		xN = ring_len(@xBlocks)
+		for i = 1 to xN
+			xA = @xBlocks[i]
+			xRes + [ [:page, xA[1]], [:kind, xA[2]], [:level, xA[3]], [:box, [ xA[4], xA[5], xA[6], xA[7] ]],
+				   [:size, xA[8]], [:bold, xA[9]], [:mono, xA[10]], [:text, xA[11]], [:rows, xA[12]] ]
+		end
+		return xRes
+	end
+	# Counts the blocks the reader found, every kind included.
+	#
+	#   returns    a number
+	def NumberOfBlocks
+		return ring_len(@xBlocks)
+	end
+	# Returns the text of every block of the kind ptKind, in reading order.
+	#
+	#   ptKind     heading, paragraph, list_item, code, table, caption, page_header or page_footer
+	#   returns    a list of texts
+	def BlocksOfKind(ptKind)
+		tK = Lower(String(ptKind))
+		xRes = []
+		xN = ring_len(@xBlocks)
+		for i = 1 to xN
+			if @xBlocks[i][2] = tK xRes + @xBlocks[i][11] end
+		end
+		return xRes
+	end
+	# Returns the headings with their level, 1 for the largest type, in reading order.
+	#
+	#   returns    a list of [ level, text ] pairs
+	def Headings
+		return this._LeveledOf("heading")
+	end
+	# Returns the list items with their nesting level, 0 for the outermost, in reading order.
+	#
+	#   returns    a list of [ level, text ] pairs
+	#   note       a bullet drawn as a shape counts as a marker; a written marker (1., a)) stays in the text
+	def ListItems
+		return this._LeveledOf("list_item")
+	end
+	# Returns the paragraphs of body text in reading order.
+	#
+	#   returns    a list of texts
+	def Paragraphs
+		return this.BlocksOfKind("paragraph")
+	end
+	# Returns the code blocks, set in a monospaced font, with their lines and indentation kept.
+	#
+	#   returns    a list of texts, lines separated by a newline
+	def CodeBlocks
+		return this.BlocksOfKind("code")
+	end
+	# Returns the captions found right above or below a table.
+	#
+	#   returns    a list of texts
+	def Captions
+		return this.BlocksOfKind("caption")
+	end
+	# Returns every table as its rows of cells; a merged cell repeats its text in every cell it covers.
+	#
+	#   returns    a list of tables, each a list of rows, each a list of texts
+	#   note       only tables drawn with ruling lines are found; a table without rules reads as paragraphs
+	def Tables
+		xRes = []
+		xN = ring_len(@xBlocks)
+		for i = 1 to xN
+			if @xBlocks[i][2] = "table" xRes + @xBlocks[i][12] end
+		end
+		return xRes
+	end
+	# Returns the page headers and footers, the text repeated in the page margins, page numbers included.
+	#
+	#   returns    a list of texts
+	def Furniture
+		xRes = []
+		xN = ring_len(@xBlocks)
+		for i = 1 to xN
+			if @xBlocks[i][2] = "page_header" or @xBlocks[i][2] = "page_footer" xRes + @xBlocks[i][11] end
+		end
+		return xRes
+	end
+	def _LeveledOf(ptKind)
+		xRes = []
+		xN = ring_len(@xBlocks)
+		for i = 1 to xN
+			if @xBlocks[i][2] = ptKind xRes + [ @xBlocks[i][3], @xBlocks[i][11] ] end
+		end
+		return xRes
+	end
+	# Returns the images drawn on the pages, in page order, each as a record.
+	#
+	#   returns    a list of records [ :page, :box, :width, :height, :bits, :components, :filter, :kind ]
+	#   note       the box is in page points, y down; width and height are in pixels; components is 1 gray, 3 RGB
+	#              or 4 CMYK; kind is "samples" when the engine decoded the image, "jpeg" when the stream is a
+	#              JPEG the engine hands out as it is, "unsupported" when it is neither (JPX, CCITT, JBIG2)
+	#@ aka  ------------------#
+	#@ aka  PAGE IMAGES     #
+	#@ aka  ------------------#
+	def PageImages
+		xRes = []
+		xN = ring_len(@xImages)
+		for i = 1 to xN
+			xA = @xImages[i]
+			xRes + [ [:page, xA[1]], [:box, [ xA[2], xA[3], xA[4], xA[5] ]], [:width, xA[6]], [:height, xA[7]],
+				   [:bits, xA[8]], [:components, xA[9]], [:filter, xA[10]], [:kind, xA[11]] ]
+		end
+		return xRes
+	end
+	# Returns how many images the document draws, over all pages.
+	def NumberOfImages
+		return ring_len(@xImages)
+	end
+	# TRUE if the document draws at least one image on any page.
+	def HasImages
+		return ring_len(@xImages) > 0
+	end
+	# TRUE if the document is a scan: pages with images and no text layer.
+	def IsScanned
+		return not StzIsTrue(this.HasText()) and StzIsTrue(this.HasImages())
+	end
+	# Writes one image of the document to a file and returns the path it wrote.
+	#
+	#   pnImage     the image's number in PageImages(), from 1
+	#   ptPathBase  the path to write, without extension (the right one is added)
+	#   returns     the path written: ptPathBase with ".jpg" for a JPEG stream, ".bmp" for decoded samples
+	#   warning     raises when the image is of a kind the engine does not hand out, or cannot be written
+	def SaveImage(pnImage, ptPathBase)
+		if StzIsLess(pnImage, 1) or StzIsLess(ring_len(@xImages), pnImage)
+			StzRaise("stzPdf: no image number " + StzRoundText(pnImage) + " (the document has " + String(ring_len(@xImages)) + ")")
+		end
+		tKind = @xImages[pnImage][11]
+		if tKind = "unsupported"
+			StzRaise("stzPdf: image " + StzRoundText(pnImage) + " is " + @xImages[pnImage][10] + "-encoded, which the engine does not hand out")
+		end
+		tPath = ptPathBase + ".bmp"
+		if tKind = "jpeg" tPath = ptPathBase + ".jpg" end
+		xN = StzEnginePdfOpen(@tPath)
+		if StzIsLess(xN, 0)
+			tWhy = StzEnginePdfError()
+			StzEnginePdfClose()
+			StzRaise("Can't re-read the PDF '" + @tPath + "': " + tWhy + ".")
+		end
+		nOk = StzEnginePdfImageSave(pnImage, tPath)
+		tWhy = StzEnginePdfError()
+		StzEnginePdfClose()
+		if StzNumbersAreEqual(nOk, 0)
+			StzRaise("stzPdf: image " + StzRoundText(pnImage) + " could not be written: " + tWhy)
+		end
+		return tPath
+	end
+	# Writes the largest image of a page to a temporary file and returns its path ("" when the page has none).
+	#
+	#   pnPage     the page, 1 is the first
+	#   returns    a text, the path of the file written; empty when the page has no image
+	def PageImageFile(pnPage)
+		nBest = this.PageImageNumber(pnPage)
+		if StzNumbersAreEqual(nBest, 0) return "" end
+		return this.SaveImage(nBest, SysGet("TEMP") + "\stz_pdf_p" + String(pnPage) + "_" + StzRoundText(Random(999999)))
+	end
+	# Returns how many of an image's pixels make one printed point (1/72 inch).
+	#
+	#   pnImage    the image's number in PageImages()
+	#   returns    pixels per printed point (150 dpi: 2.083)
+	#   note       this is the scale the page marks are found at (a rule is 28 pt long, a bullet 2.5 to 9 pt). A PDF
+	#              that sizes its page in real points says it directly (its width between 400 and 900 points: a
+	#              sheet of paper). A phone's scan app often sizes the page to the image instead (one point per
+	#              pixel: 1660 points wide), and then the paper is read from the image's proportions -- A4 at
+	#              1.41, US Letter at 1.29 -- and the image is taken to span its width. Anything else keeps the
+	#              PDF's own scale
+	def ImagePixelsPerPoint(pnImage)
+		xA = @xImages[pnImage]
+		nW = StzMinus(xA[4], xA[2])
+		nPx = xA[6]
+		nPy = xA[7]
+		if StzIsAtMost(nW, 0) or StzIsAtMost(nPx, 0) return StzDivide(150, 72) end
+		if StzIsAtMost(400, nW) and StzIsAtMost(nW, 900) return StzDivide(nPx, nW) end
+		nR = StzDivide(nPy, nPx)
+		if StzIsLess(nR, 1) nR = StzDivide(1, nR) end
+		nShort = nPx
+		if StzIsLess(nPy, nPx) nShort = nPy end
+		nGapA = StzMinus(nR, 1.414)
+		if StzIsLess(nGapA, 0) nGapA = -nGapA end
+		nGapL = StzMinus(nR, 1.294)
+		if StzIsLess(nGapL, 0) nGapL = -nGapL end
+		if StzIsAtMost(nGapA, 0.04) return StzDivide(nShort, 595.3) end
+		if StzIsAtMost(nGapL, 0.04) return StzDivide(nShort, 612) end
+		return StzDivide(nPx, nW)
+	end
+	# Returns the number of a page's largest image the engine hands out, 0 when it has none.
+	#
+	#   pnPage     the page, from 1
+	#   returns    a number in PageImages(), or 0
+	def PageImageNumber(pnPage)
+		nBest = 0
+		nArea = 0
+		xN = ring_len(@xImages)
+		for i = 1 to xN
+			if StzNumbersAreEqual(@xImages[i][1], pnPage) and @xImages[i][11] != "unsupported"
+				nA = StzTimes(@xImages[i][6], @xImages[i][7])
+				if StzIsLess(nArea, nA)
+					nArea = nA
+					nBest = i
+				end
+			end
+		end
+		return nBest
+	end
+	# Returns the recognition reader over the pages' images; the registry picks its implementation.
+	#
+	#   ptLang     the language pack to read with, or "" for the user's own languages
+	#   returns    a stzOcr
+	#   note       the implementation is the platform floor until a model is measured better; the reader's Text()
+	#              is the pages' text in reading order of the lines
+	#   warning    raises when the document has no image the engine hands out
+	def Ocr(ptLang)
+		xPages = []
+		nP = this.NumberOfPages()
+		for i = 1 to nP
+			xC = this.PageImageFile(i)
+			if xC != "" xPages + xC end
+		end
+		if ring_len(xPages) = 0
+			StzRaise("stzPdf: no page image to read -- the document has no image the engine hands out")
+		end
+		return StzOcrQ([ [:pages, xPages], [:lang, ptLang] ])
+	end
+	# Returns the text layer when there is one, else the recognised text of the page images.
+	#
+	#   ptLang     the language pack for the recognition, used only when there is no text layer
+	#   returns    a text
+	def TextOrOcr(ptLang)
+		if StzIsTrue(this.HasText()) return @tText end
+		return this.Ocr(ptLang).Text()
+	end
+	# Reads the document again with its scanned pages recognised from their images.
+	#
+	#   ptLang     the language of the pages ("fr-FR", "ar-SA", "ru-RU"), or "" for the user's own languages
+	#   returns    nothing; ReadOcrQ chains
+	#   note       OCR slice O4: each page with no text layer is read by the :ocr faculty (the registry picks the
+	#              implementation per language), and its lines, each with its box, enter the reader's layout as
+	#              fragments; Blocks(), Text() and Info() are then those of the scan, built by the reader's own
+	#              rules: headings, lists, tables, page furniture and reading order. A page that has a text layer
+	#              keeps it and is not read this way; a font size is ESTIMATED from each line's box, and no
+	#              recognised line is bold (the faculty does not say); a coloured stamp's lines and a logo's are drawn,
+	#              not written, and are kept out of the text (OcrFigures)
+	#   warning    raises when the faculty cannot read the language, or the PDF cannot be read again
+	def ReadOcr(ptLang)
+		# the pages that already have text keep it
+		xHas = []
+		nB = ring_len(@xBlocks)
+		for i = 1 to nB
+			if StzNumbersAreEqual(ring_find(xHas, @xBlocks[i][1]), 0) xHas + @xBlocks[i][1] end
+		end
+		StzEnginePdfOcrClear()
+		@vOcrBy = []
+		@vOcrMarks = []
+		@vOcrImages = []
+		@vOcrLines = []
+		@vOcrFigures = []
+		@vOcrReadAgain = []
+		nP = this.NumberOfPages()
+		for i = 1 to nP
+			if StzIsLess(0, ring_find(xHas, i)) loop end
+			nImg = this.PageImageNumber(i)
+			if StzNumbersAreEqual(nImg, 0) loop end
+			tImg = this.PageImageFile(i)
+			# a scan turned by a quarter of a degree or more is read from a level copy (its lines' boxes stay as tall
+			# as their letters and its ruled lines stay lines; the copy turns about the centre, so the boxes still
+			# land where their text is, within a few points at the corners), and a soft one from a sharpened copy when
+			# the platform will read it (blur costs the platform's OCR; the PP-OCR model reads a blurred page better
+			# as it is)
+			nMay = 0
+			if StzOcrImplementationFor(ptLang) = "platform" nMay = 1 end
+			xPrep = StzEngineNeuralOcrPrepare(tImg, tImg + "_prepared.bmp", 0.25, nMay)
+			nSkew = 0
+			nSharp = 0
+			if ring_len(xPrep) = 4
+				nSkew = xPrep[1]
+				nSharp = xPrep[3]
+				if StzNumbersAreEqual(xPrep[4], 1) tImg = tImg + "_prepared.bmp" end
+			end
+			xL = StzOcrLinesWithBoxes(tImg, ptLang)
+			tBy = $cStzOcrLinesBy
+			nPpt = this.ImagePixelsPerPoint(nImg)
+			# light text on a dark band is read again by the model when the platform read the page
+			nBands = 0
+			if tBy = "platform"
+				xL = StzOcrWithDarkBands(tImg, nPpt, xL, ptLang)
+				nBands = $nStzOcrDarkBandsRead
+			end
+			@vOcrBy + [ i, tBy, ring_len(xL), nSkew, nSharp, nBands ]
+			@vOcrImages + [ i, tImg, nPpt ]
+			@vOcrLines + [ i, xL ]
+			# what the page shows besides its letters (rules, bullets, shadings) and each line's stroke width
+			tBoxes = ""
+			nL = ring_len(xL)
+			for k = 1 to nL
+				xBx = xL[k][:box]
+				if k > 1 tBoxes += ";" end
+				if ring_len(xBx) = 4
+					tBoxes += String(xBx[1]) + " " + StzRoundText(xBx[2]) + " " + StzRoundText(xBx[3]) + " " + StzRoundText(xBx[4])
+				else
+					tBoxes += "0 0 0 0"
+				end
+			end
+			xMk = StzEngineNeuralOcrMarks(tImg, nPpt, tBoxes)
+			xStrokes = []
+			if ring_len(xMk) = 2
+				nM = ring_len(xMk[1])
+				for k = 1 to nM
+					xM = xMk[1][k]
+					StzEnginePdfOcrMark(i, xM[1], xM[2], xM[3], xM[4], xM[5])
+				end
+				xStrokes = xMk[2]
+				@vOcrMarks + [ i, nM ]
+			end
+			# a coloured stamp and a logo are drawn, not written: their lines leave the text and are kept as figures
+			# (a line shaped like a logo stays text when it reads as words -- a title in two colours)
+			xFig = StzEngineNeuralOcrFigures(tImg, nPpt, tBoxes)
+			xIsFig = []
+			for k = 1 to nL
+				xIsFig + 0
+			end
+			if ring_len(xFig) = nL
+				for k = 1 to nL
+					tK = xFig[k][1]
+					if tK = "" or StzIsTrue(HasKey(xL[k], :band)) loop end
+					if tK = "logo" and StzIsTrue(_StzOcrIsMadeOfWords(xL[k][:text], ptLang)) loop end
+					xIsFig[k] = 1
+					xFb = [ StzDivide(xFig[k][2], nPpt), StzDivide(xFig[k][3], nPpt), StzDivide(xFig[k][4], nPpt), StzDivide(xFig[k][5], nPpt) ]
+					# the lines of one stamp make one figure
+					nAt = 0
+					nF = ring_len(@vOcrFigures)
+					for j = 1 to nF
+						if StzNumbersAreEqual(@vOcrFigures[j][:page], i) and @vOcrFigures[j][:kind] = tK and StzNumbersAreEqual(@vOcrFigures[j][:box][1], xFb[1]) and
+						   StzNumbersAreEqual(@vOcrFigures[j][:box][2], xFb[2])
+							nAt = j
+						end
+					end
+					if nAt > 0
+						@vOcrFigures[nAt][:text] = @vOcrFigures[nAt][:text] + " " + xL[k][:text]
+					else
+						@vOcrFigures + [ [:page, i], [:kind, tK], [:box, xFb], [:text, this._OcrLogoText(tImg, xL[k], xFig[k], k, ptLang)] ]
+					end
+				end
+			end
+			# a stamp's own words read better alone: each stamp is read again from its region enlarged twice, and keeps
+			# the lines of that reading that read as words -- its title; its curved border comes back as nonsense or not
+			# at all (the page's reading stands when nothing of it reads as words). The title is the signatory's: it goes
+			# back into the text as ONE line, where its first line stands and as tall -- its lines are set in a stamp's
+			# letters, sized apart by their descenders, and given as two they split into a heading and a paragraph
+			xStampL = []
+			nF = ring_len(@vOcrFigures)
+			for j = 1 to nF
+				if not StzNumbersAreEqual(@vOcrFigures[j][:page], i) or @vOcrFigures[j][:kind] != "stamp" loop end
+				xB = @vOcrFigures[j][:box]
+				tReg = tImg + "_stamp" + String(j) + ".bmp"
+				if StzNumbersAreEqual(StzEngineNeuralOcrRegion(tImg, tReg, StzTimes(xB[1], nPpt), StzTimes(xB[2], nPpt), StzTimes(xB[3], nPpt), StzTimes(xB[4], nPpt), 2), 1)
+					xRL = StzOcrLinesWithBoxes(tReg, ptLang)
+					tT = _StzOcrWordsOf(xRL, ptLang)
+					if tT != ""
+						@vOcrFigures[j][:text] = tT
+						# the region's pixels back to the page's: the region starts at the stamp's corner, twice as large
+						nOx = Floor(StzTimes(xB[1], nPpt))
+						nOy = Floor(StzTimes(xB[2], nPpt))
+						xU = []
+						nRL = ring_len(xRL)
+						for r = 1 to nRL
+							tT = String(xRL[r][:text])
+							if StzLen(tT) < 2 or StzIsLess(0, _StzOcrWordsNotRead(tT, ptLang)) or ring_len(xRL[r][:box]) != 4 loop end
+							xRb = xRL[r][:box]
+							if ring_len(xU) = 0
+								xU = [ xRb[1], xRb[2], xRb[3], xRb[4], xRL[r][:tight] ]
+							else
+								if StzIsLess(xRb[1], xU[1]) xU[1] = xRb[1] end
+								if StzIsLess(xU[3], xRb[3]) xU[3] = xRb[3] end
+							end
+						end
+						if ring_len(xU) = 5
+							xStampL + [ StzPlus(nOx, StzDivide(xU[1], 2)), StzPlus(nOy, StzDivide(xU[2], 2)), StzPlus(nOx, StzDivide(xU[3], 2)), StzPlus(nOy, StzDivide(xU[4], 2)), tT, xU[5] ]
+						end
+					end
+				end
+			end
+			# a signature or a stamp drawn across a printed line costs it a letter: the line is read again from a copy
+			# without the drawn ink, and keeps the second reading when fewer of its words fail to read as words
+			vT = StzEngineNeuralOcrWipeDrawn(tImg, tImg + "_wiped.bmp", nPpt, tBoxes)
+			if ring_len(vT) = nL and StzIsLess(0, ring_find(vT, 1))
+				xW = StzOcrLinesWithBoxes(tImg + "_wiped.bmp", ptLang)
+				for k = 1 to nL
+					if StzNumbersAreEqual(vT[k], 0) or StzNumbersAreEqual(xIsFig[k], 1) or StzIsTrue(HasKey(xL[k], :band)) loop end
+					tNew = _StzOcrTextAt(xW, xL[k][:box])
+					if tNew = "" or tNew = xL[k][:text] loop end
+					if StzIsLess(_StzOcrWordsNotRead(tNew, ptLang), _StzOcrWordsNotRead(xL[k][:text], ptLang))
+						xBx = xL[k][:box]
+						@vOcrReadAgain + [ [:page, i], [:box, [ StzDivide(xBx[1], nPpt), StzDivide(xBx[2], nPpt), StzDivide(xBx[3], nPpt), StzDivide(xBx[4], nPpt) ]],
+								   [:first, xL[k][:text]], [:text, tNew] ]
+						xL[k][:text] = tNew
+					end
+				end
+				@vOcrLines[ring_len(@vOcrLines)][2] = xL
+			end
+			for k = 1 to nL
+				xBx = xL[k][:box]
+				if ring_len(xBx) = 4 and StzNumbersAreEqual(xIsFig[k], 0)
+					nSt = 0
+					if k <= ring_len(xStrokes) nSt = xStrokes[k] end
+					# (a line on a dark band: light letters, no ink to measure)
+					if StzIsTrue(HasKey(xL[k], :band)) nSt = 0 end
+					# (the middle of a platform line's words: an Arabic line's size is read from it)
+					nMt = 0
+					nMb = 0
+					if StzIsTrue(HasKey(xL[k], :mid)) and ring_len(xL[k][:mid]) = 2
+						nMt = xL[k][:mid][1]
+						nMb = xL[k][:mid][2]
+					end
+					StzEnginePdfOcrAdd(i, xBx[1], xBx[2], xBx[3], xBx[4], xL[k][:text], xL[k][:tight], nSt, nMt, nMb)
+				end
+			end
+			# the stamp's title, read on its own (no stroke measured: the stamp's ink is not the page's print)
+			nSL = ring_len(xStampL)
+			for k = 1 to nSL
+				xS = xStampL[k]
+				StzEnginePdfOcrAdd(i, xS[1], xS[2], xS[3], xS[4], xS[5], xS[6], 0)
+			end
+		end
+		xN = StzEnginePdfOpenOcr(@tPath)
+		StzEnginePdfOcrClear()
+		if StzIsLess(xN, 0)
+			tWhy = StzEnginePdfError()
+			StzEnginePdfClose()
+			StzRaise("Can't re-read the PDF '" + @tPath + "' with its OCR lines: " + tWhy + ".")
+		end
+		@xInfo = StzEnginePdfInfo()
+		@xBlocks = StzEnginePdfBlocks()
+		@tText = StzEnginePdfText()
+		StzEnginePdfClose()
+		@tOcrLang = String(ptLang)
+	end
+		def ReadOcrQ(ptLang)
+			this.ReadOcr(ptLang)
+			return this
+		end
+	# TRUE if the last re-read laid out at least one page from recognised lines.
+	def IsReadByOcr
+		return ring_len(@vOcrBy) > 0
+	end
+	# Returns which implementation read each scanned page in the last re-read.
+	#
+	#   returns    a list of [ nPage, cImplementation, nLines, nSkew, bSharpened, nDarkBands ] per page
+	#   note       the implementation is "platform" or "ppocr"; nSkew is the degrees the page was turned level by,
+	#              0 when it was level; bSharpened is 1 when the page was soft and read from a sharpened copy;
+	#              nDarkBands is how many dark bands holding light text the model read again (StzOcrWithDarkBands)
+	def OcrPages
+		return @vOcrBy
+	end
+	# Returns the stamps and logos the last re-read found on its scanned pages, drawn rather than written.
+	#
+	# Their lines were kept out of Blocks() and Text().
+	#
+	#   returns    a list of [ :page = n, :kind = "stamp" | "logo", :box = [ x0, y0, x1, y1 ] in page points, :text = what
+	#              the OCR read from it ]
+	#   note       a stamp is a ring of coloured ink (its lines make one figure, its box is the ring's, its text what of it
+	#              reads as words when it is read again on its own, enlarged -- that text, the signatory's title, is in
+	#              Blocks() too, where it stands on the page); a logo is a tall line pairing a coloured emblem with letters
+	#              that do not read as words (StzEngineNeuralOcrFigures), its text its letters read again without the
+	#              emblem
+	def OcrFigures
+		return @vOcrFigures
+	end
+	# A logo's letters, read again without its emblem: on a scanned letter the emblem read as a digit tight against
+	# the letters, and the letters cut out alone read as printed at every scale tried. The cut runs from the emblem's
+	# far edge to the line's (whichever side the emblem stands), enlarged twice; it keeps the lines of that reading
+	# that mix no letters and digits -- a wordmark is a name, so no word list judges it. The first reading stands when
+	# the logo has no emblem's extent or nothing of the second reading is kept.
+	def _OcrLogoText(ptImg, pxLine, pxFig, pnK, ptLang)
+		tFirst = String(pxLine[:text])
+		xB = pxLine[:box]
+		if ring_len(pxFig) < 7 or ring_len(xB) != 4 return tFirst end
+		xEx0 = pxFig[6]
+		xEx1 = pxFig[7]
+		if StzIsAtMost(xEx1, xEx0) return tFirst end
+		xH = StzMinus(xB[4], xB[2])
+		if StzIsLess(StzDivide(StzPlus(xEx0, xEx1), 2), StzDivide(StzPlus(xB[1], xB[3]), 2))
+			xX0 = StzPlus(xEx1, StzTimes(xH, 0.05))
+			xX1 = StzPlus(xB[3], StzTimes(xH, 0.25))
+		else
+			xX0 = StzMinus(xB[1], StzTimes(xH, 0.25))
+			xX1 = StzMinus(xEx0, StzTimes(xH, 0.05))
+		end
+		if StzIsLess(StzMinus(xX1, xX0), StzTimes(xH, 0.5)) return tFirst end
+		tReg = ptImg + "_logo" + StzRoundText(pnK) + ".bmp"
+		if not StzNumbersAreEqual(StzEngineNeuralOcrRegion(ptImg, tReg, xX0, StzMinus(xB[2], StzTimes(xH, 0.15)), xX1, StzPlus(xB[4], StzTimes(xH, 0.15)), 2), 1) return tFirst end
+		tT = _StzOcrWordsOf(StzOcrLinesWithBoxes(tReg, ptLang), "")
+		if tT = "" return tFirst end
+		return tT
+	end
+	# Returns the scanned-page lines that a drawn stroke touched and that read better from a copy without the drawn ink.
+	#
+	# A signature or a stamp crossing a printed line is such a stroke.
+	#
+	#   returns    a list of [ :page = n, :box = [ x0, y0, x1, y1 ] in page points, :first = the first reading, :text = the
+	#              reading kept ]
+	#   note       the copy wipes coloured ink drawn mostly outside the lines (StzEngineNeuralOcrWipeDrawn); a touched line
+	#              keeps the second reading only when fewer of its words fail to read as words (_StzOcrWordsNotRead)
+	def OcrReadAgain
+		return @vOcrReadAgain
+	end
+	# Writes an inspection page of the last re-read: each OCR page as an image beside its blocks, linked both ways.
+	#
+	# Moving over the image draws the box of what was read there and marks it in the list; moving over a block
+	# (or, on a toggle, an OCR line) draws its box on the image (StzOcrInspectionHtml). It is OcrInspectionXT with
+	# no notes.
+	#
+	#   ptHtml     the HTML file to write; its images go in a folder beside it, named after it with "_files"
+	#   returns    the HTML file's path
+	#   warning    raises when no page was read through OCR (call ReadOcr first)
+	#   see        OcrInspectionXT
+	def OcrInspection(ptHtml)
+		return this.OcrInspectionXT(ptHtml, [])
+	end
+	# Writes an inspection page of the last re-read, with notes on its blocks.
+	#
+	#   ptHtml     the HTML file to write
+	#   pxNotes    a list of [ :block = n, :mark = "=" | "x" | "-" | "+" | any, :note = a sentence, :page = p ]: n counts the
+	#              blocks of Blocks() from 1; a note with :block = 0 has no block and is listed at the end of its :page
+	#              ("-": a block a test expected and the read does not have)
+	#   returns    the HTML file's path
+	def OcrInspectionXT(ptHtml, pxNotes)
+		if ring_len(@vOcrImages) = 0
+			StzRaise("stzPdf: no page was read through OCR -- call ReadOcr(cLang) before OcrInspection()")
+		end
+		tBase = ptHtml
+		if Lower(Right(tBase, 5)) = ".html" tBase = Left(tBase, Len(tBase) - 5) end
+		tDir = tBase + "_files"
+		StzMakeDir(tDir)
+		tRel = tDir
+		nS = 0
+		nC = Len(tDir)
+		for k = 1 to nC
+			if tDir[k] = "/" or tDir[k] = "\" nS = k end
+		end
+		if nS > 0 tRel = Right(tDir, nC - nS) end
+		xBlocks = this.Blocks()
+		xPages = []
+		nP = ring_len(@vOcrImages)
+		for i = 1 to nP
+			nPage = @vOcrImages[i][1]
+			tImg = @vOcrImages[i][2]
+			nPpt = @vOcrImages[i][3]
+			tExt = ".bmp"
+			if Lower(Right(tImg, 4)) = ".jpg" tExt = ".jpg" end
+			StzFileCopy(tImg, tDir + "/page" + StzRoundText(nPage) + tExt)
+			# the blocks of the page, their boxes from page points to the image's pixels
+			xVB = []
+			nB = ring_len(xBlocks)
+			for k = 1 to nB
+				if not StzNumbersAreEqual(xBlocks[k][:page], nPage) loop end
+				xB = xBlocks[k][:box]
+				xN = this._OcrNoteOf(pxNotes, k)
+				xVB + [ [:kind, xBlocks[k][:kind]], [:text, xBlocks[k][:text]],
+					 [:box, [ StzTimes(xB[1], nPpt), StzTimes(xB[2], nPpt), StzTimes(xB[3], nPpt), StzTimes(xB[4], nPpt) ]], [:mark, xN[1]], [:note, xN[2]] ]
+			end
+			# the stamps and logos, kept out of the text -- but a stamp's title, read on its own, is in it
+			nF = ring_len(@vOcrFigures)
+			for k = 1 to nF
+				if not StzNumbersAreEqual(@vOcrFigures[k][:page], nPage) loop end
+				xB = @vOcrFigures[k][:box]
+				tNote = "drawn, not text: kept out of the blocks"
+				if @vOcrFigures[k][:kind] = "stamp"
+					for q = 1 to nB
+						if StzNumbersAreEqual(xBlocks[q][:page], nPage) and StzNumbersAreEqual(xBlocks[q][:text], @vOcrFigures[k][:text])
+							tNote = "drawn: its title, read on its own, is in the blocks; the rest kept out"
+							exit
+						end
+					end
+				end
+				xVB + [ [:kind, @vOcrFigures[k][:kind]], [:text, @vOcrFigures[k][:text]],
+					 [:box, [ StzTimes(xB[1], nPpt), StzTimes(xB[2], nPpt), StzTimes(xB[3], nPpt), StzTimes(xB[4], nPpt) ]], [:mark, ""], [:note, tNote] ]
+			end
+			# the lines a drawn stroke touched, read again without it
+			nF = ring_len(@vOcrReadAgain)
+			for k = 1 to nF
+				if not StzNumbersAreEqual(@vOcrReadAgain[k][:page], nPage) loop end
+				xB = @vOcrReadAgain[k][:box]
+				xVB + [ [:kind, "read again"], [:text, @vOcrReadAgain[k][:text]],
+					 [:box, [ StzTimes(xB[1], nPpt), StzTimes(xB[2], nPpt), StzTimes(xB[3], nPpt), StzTimes(xB[4], nPpt) ]], [:mark, ""],
+					 [:note, "a drawn stroke touched it; first read: " + StzRoundText(@vOcrReadAgain[k][:first])] ]
+			end
+			nN = ring_len(pxNotes)
+			for k = 1 to nN
+				if StzNumbersAreEqual(pxNotes[k][:block], 0) and StzNumbersAreEqual(pxNotes[k][:page], nPage)
+					xVB + [ [:kind, ""], [:text, pxNotes[k][:note]], [:box, []], [:mark, pxNotes[k][:mark]], [:note, ""] ]
+				end
+			end
+			xL = []
+			nL2 = ring_len(@vOcrLines)
+			for k = 1 to nL2
+				if StzNumbersAreEqual(@vOcrLines[k][1], nPage) xL = @vOcrLines[k][2] end
+			end
+			xLines = []
+			nL = ring_len(xL)
+			for k = 1 to nL
+				xLines + [ [:text, xL[k][:text]], [:box, xL[k][:box]] ]
+			end
+			tSum = ""
+			nO = ring_len(@vOcrBy)
+			for k = 1 to nO
+				if StzNumbersAreEqual(@vOcrBy[k][1], nPage) tSum = "read by " + StzRoundText(@vOcrBy[k][2]) + ", " + StzRoundText(@vOcrBy[k][3]) + " lines" end
+			end
+			xPages + [ [:page, nPage], [:image, tRel + "/page" + StzRoundText(nPage) + tExt], [:summary, tSum], [:blocks, xVB], [:lines, xLines] ]
+		end
+		tName = @tPath
+		nC = Len(tName)
+		nS = 0
+		for k = 1 to nC
+			if tName[k] = "/" or tName[k] = "\" nS = k end
+		end
+		if nS > 0 tName = Right(tName, nC - nS) end
+		Write(ptHtml, StzOcrInspectionHtml("OCR inspection: " + tName + " (" + @tOcrLang + ")", xPages))
+		return ptHtml
+	end
+	def _OcrNoteOf(pxNotes, pnBlock)
+		xN = ring_len(pxNotes)
+		for i = 1 to xN
+			if StzNumbersAreEqual(pxNotes[i][:block], pnBlock) return [ String(pxNotes[i][:mark]), String(pxNotes[i][:note]) ] end
+		end
+		return [ "", "" ]
+	end
+	# Returns how many marks (rules, bullets, shadings) the last re-read found in each scanned page's pixels.
+	#
+	#   returns    a list of [ nPage, nMarks ] per scanned page
+	def OcrMarks
+		return @vOcrMarks
+	end
+end

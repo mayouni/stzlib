@@ -207,7 +207,7 @@ end
 #   MakeDir     shelled out -- System("mkdir " + tFolder + " >nul 2>nul") -- and
 #               had exactly ONE caller in the whole repository,
 #               base/test/file/54_fswatch_engine_narrated.ring:24, which now
-#               calls StzMakeDir (base/file/stzFolder.ring), where the folder is
+#               calls StzMakeDir (base/file/stzFolder.haro), where the folder is
 #               made by the ENGINE through StzEngineDirCreatePath. The library has
 #               had a shell-free folder-maker all along, with 93 call sites; this
 #               was the Ring-stdlib shim standing beside it.

@@ -166,22 +166,22 @@ class stzStringInserter from stzObject
 		@oString.Update(StzEngineStringData(xResult))
 		StzEngineStringFree(xResult)
 	end
-		def InsertBeforeSubStringCSQ(ptSubStr, ptNewSubStr, pxCaseSensitive)
-			this.InsertBeforeSubStringCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
+		def InsertBeforeSubStringCSQ(ptSubStr, pxNewSubStr, pxCaseSensitive)
+			this.InsertBeforeSubStringCS(ptSubStr, pxNewSubStr, pxCaseSensitive)
 			return this
 		end
 	# Inserts a new fragment in front of every occurrence of a fragment, in place.
 	#
 	#   ptSubStr      the fragment to look for
-	#   ptNewSubStr   the fragment to insert in front of each occurrence
+	#   pxNewSubStr   the fragment to insert in front of each occurrence
 	#   returns       nothing; the text changes. InsertBeforeSubStringCSQ returns the inserter for
 	#                 chaining
 	#   note          banana with an and _ gives b_an_ana; the search is case-sensitive, and
 	#                 InsertBeforeSubStringCS(sub, new, 0) ignores case; overlapping occurrences
 	#                 count once
 	#   see           InsertAfterSubString, InsertBeforeFirst
-	def InsertBeforeSubString(ptSubStr, ptNewSubStr)
-		this.InsertBeforeSubStringCS(ptSubStr, ptNewSubStr, 1)
+	def InsertBeforeSubString(ptSubStr, pxNewSubStr)
+		this.InsertBeforeSubStringCS(ptSubStr, pxNewSubStr, 1)
 	end
 	def InsertAfterSubStringCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
 		bCase = @CaseSensitive(pxCaseSensitive)
@@ -190,46 +190,46 @@ class stzStringInserter from stzObject
 		@oString.Update(StzEngineStringData(xResult))
 		StzEngineStringFree(xResult)
 	end
-		def InsertAfterSubStringCSQ(ptSubStr, ptNewSubStr, pxCaseSensitive)
-			this.InsertAfterSubStringCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
+		def InsertAfterSubStringCSQ(ptSubStr, pxNewSubStr, pxCaseSensitive)
+			this.InsertAfterSubStringCS(ptSubStr, pxNewSubStr, pxCaseSensitive)
 			return this
 		end
 	# Inserts a new fragment right after every occurrence of a fragment, in place.
 	#
 	#   ptSubStr      the fragment to look for
-	#   ptNewSubStr   the fragment to insert after each occurrence
+	#   pxNewSubStr   the fragment to insert after each occurrence
 	#   returns       nothing; the text changes. InsertAfterSubStringCSQ returns the inserter for
 	#                 chaining
 	#   note          banana with an and _ gives ban_an_a; ana in banana gives bana_na, one
 	#                 insertion, since the second ana overlaps the first;
 	#                 InsertAfterSubStringCS(sub, new, 0) ignores case
 	#   see           InsertBeforeSubString, InsertAfterFirst
-	def InsertAfterSubString(ptSubStr, ptNewSubStr)
-		this.InsertAfterSubStringCS(ptSubStr, ptNewSubStr, 1)
+	def InsertAfterSubString(ptSubStr, pxNewSubStr)
+		this.InsertAfterSubStringCS(ptSubStr, pxNewSubStr, 1)
 	end
 	  #======================================================#
 	 #   INSERTING AFTER NTH OCCURRENCE                     #
 	#======================================================#
 
-	def InsertAfterNthCS(pxN, ptSubStr, ptNewSubStr, pxCaseSensitive)
+	def InsertAfterNthCS(pxN, ptSubStr, pxNewSubStr, pxCaseSensitive)
 		oFinder = new stzStringFinder(@oString)
 		nPos = oFinder.FindNthCS(pxN, ptSubStr, pxCaseSensitive)
-		this.InsertAfterPosition(nPos + StzLen(ptSubStr) - 1, ptNewSubStr)
+		this.InsertAfterPosition(nPos + StzLen(ptSubStr) - 1, pxNewSubStr)
 	end
-		def InsertAfterNthCSQ(pxN, ptSubStr, ptNewSubStr, pxCaseSensitive)
-			this.InsertAfterNthCS(pxN, ptSubStr, ptNewSubStr, pxCaseSensitive)
+		def InsertAfterNthCSQ(pxN, ptSubStr, pxNewSubStr, pxCaseSensitive)
+			this.InsertAfterNthCS(pxN, ptSubStr, pxNewSubStr, pxCaseSensitive)
 			return this
 		end
-	def InsertedAfterNthCS(pxN, ptSubStr, ptNewSubStr, pxCaseSensitive)
+	def InsertedAfterNthCS(pxN, ptSubStr, pxNewSubStr, pxCaseSensitive)
 		oCopy = new stzStringInserter(@oString.Content())
-		oCopy.InsertAfterNthCSQ(pxN, ptSubStr, ptNewSubStr, pxCaseSensitive)
+		oCopy.InsertAfterNthCSQ(pxN, ptSubStr, pxNewSubStr, pxCaseSensitive)
 		return oCopy.Content()
 	end
 	# Inserts a new fragment right after the nth occurrence of a fragment, in place.
 	#
 	#   pxN           the rank of the occurrence, 1 for the first
 	#   ptSubStr      the fragment to look for
-	#   ptNewSubStr   the fragment to insert
+	#   pxNewSubStr   the fragment to insert
 	#   returns       nothing; the text changes. InsertAfterNthQ returns the inserter for chaining
 	#   note          banana with rank 2 of a and - gives bana-na; InsertAfterNthCS(n, sub, new, 0)
 	#                 ignores case
@@ -239,249 +239,249 @@ class stzStringInserter from stzObject
 	#                 start for a one-character fragment (banana with rank 9 of an gives -banana,
 	#                 and zz absent gives b-anana)
 	#   see           InsertedAfterNth, InsertBeforeNth, InsertAfterFirst
-	def InsertAfterNth(pxN, ptSubStr, ptNewSubStr)
-		this.InsertAfterNthCS(pxN, ptSubStr, ptNewSubStr, 1)
+	def InsertAfterNth(pxN, ptSubStr, pxNewSubStr)
+		this.InsertAfterNthCS(pxN, ptSubStr, pxNewSubStr, 1)
 	end
-		def InsertAfterNthQ(pxN, ptSubStr, ptNewSubStr)
-			this.InsertAfterNth(pxN, ptSubStr, ptNewSubStr)
+		def InsertAfterNthQ(pxN, ptSubStr, pxNewSubStr)
+			this.InsertAfterNth(pxN, ptSubStr, pxNewSubStr)
 			return this
 		end
 	# Returns the text with a new fragment inserted right after the nth occurrence of a fragment, leaving the inserter unchanged.
 	#
 	#   pxN           the rank of the occurrence, 1 for the first
 	#   ptSubStr      the fragment to look for
-	#   ptNewSubStr   the fragment to insert
+	#   pxNewSubStr   the fragment to insert
 	#   returns       a text
 	#   note          banana with rank 2 of a and - gives bana-na
 	#   warning       an occurrence that does not exist puts the new fragment in a wrong place, as
 	#                 InsertAfterNth does (zz absent in banana gives b-anana)
 	#   see           InsertAfterNth, InsertedBeforeNth
-	def InsertedAfterNth(pxN, ptSubStr, ptNewSubStr)
+	def InsertedAfterNth(pxN, ptSubStr, pxNewSubStr)
 		oCopy = new stzStringInserter(@oString.Content())
-		oCopy.InsertAfterNthQ(pxN, ptSubStr, ptNewSubStr)
+		oCopy.InsertAfterNthQ(pxN, ptSubStr, pxNewSubStr)
 		return oCopy.Content()
 	end
 	  #======================================================#
 	 #   INSERTING AFTER FIRST / LAST OCCURRENCE            #
 	#======================================================#
 
-	def InsertAfterFirstCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
+	def InsertAfterFirstCS(ptSubStr, pxNewSubStr, pxCaseSensitive)
 		oFinder = new stzStringFinder(@oString)
 		nPos = oFinder.FindFirstCS(ptSubStr, pxCaseSensitive)
-		this.InsertAfterPosition(nPos + StzLen(ptSubStr) - 1, ptNewSubStr)
+		this.InsertAfterPosition(nPos + StzLen(ptSubStr) - 1, pxNewSubStr)
 	end
-		def InsertAfterFirstCSQ(ptSubStr, ptNewSubStr, pxCaseSensitive)
-			this.InsertAfterFirstCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
+		def InsertAfterFirstCSQ(ptSubStr, pxNewSubStr, pxCaseSensitive)
+			this.InsertAfterFirstCS(ptSubStr, pxNewSubStr, pxCaseSensitive)
 			return this
 		end
 	# Inserts a new fragment right after the first occurrence of a fragment, in place.
 	#
 	#   ptSubStr      the fragment to look for
-	#   ptNewSubStr   the fragment to insert
+	#   pxNewSubStr   the fragment to insert
 	#   returns       nothing; the text changes. InsertAfterFirstQ returns the inserter for chaining
 	#   note          banana with an and - gives ban-ana; InsertAfterFirstCS(sub, new, 0) ignores
 	#                 case
 	#   warning       when the fragment is absent the new one lands in a wrong place instead of
 	#                 nowhere: banana with zz gives b-anana and with z gives -banana
 	#   see           InsertedAfterFirst, InsertAfterLast, InsertBeforeFirst
-	def InsertAfterFirst(ptSubStr, ptNewSubStr)
-		this.InsertAfterFirstCS(ptSubStr, ptNewSubStr, 1)
+	def InsertAfterFirst(ptSubStr, pxNewSubStr)
+		this.InsertAfterFirstCS(ptSubStr, pxNewSubStr, 1)
 	end
-		def InsertAfterFirstQ(ptSubStr, ptNewSubStr)
-			this.InsertAfterFirst(ptSubStr, ptNewSubStr)
+		def InsertAfterFirstQ(ptSubStr, pxNewSubStr)
+			this.InsertAfterFirst(ptSubStr, pxNewSubStr)
 			return this
 		end
-	def InsertedAfterFirstCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
+	def InsertedAfterFirstCS(ptSubStr, pxNewSubStr, pxCaseSensitive)
 		oCopy = new stzStringInserter(@oString.Content())
-		oCopy.InsertAfterFirstCSQ(ptSubStr, ptNewSubStr, pxCaseSensitive)
+		oCopy.InsertAfterFirstCSQ(ptSubStr, pxNewSubStr, pxCaseSensitive)
 		return oCopy.Content()
 	end
 	# Returns the text with a new fragment inserted right after the first occurrence of a fragment, leaving the inserter unchanged.
 	#
 	#   ptSubStr      the fragment to look for
-	#   ptNewSubStr   the fragment to insert
+	#   pxNewSubStr   the fragment to insert
 	#   returns       a text
 	#   note          banana with an and - gives ban-ana
 	#   warning       an absent fragment puts the new one in a wrong place, as InsertAfterFirst does
 	#   see           InsertAfterFirst, InsertedAfterLast
-	def InsertedAfterFirst(ptSubStr, ptNewSubStr)
-		return this.InsertedAfterFirstCS(ptSubStr, ptNewSubStr, 1)
+	def InsertedAfterFirst(ptSubStr, pxNewSubStr)
+		return this.InsertedAfterFirstCS(ptSubStr, pxNewSubStr, 1)
 	end
 	#--
 
-	def InsertAfterLastCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
+	def InsertAfterLastCS(ptSubStr, pxNewSubStr, pxCaseSensitive)
 		oFinder = new stzStringFinder(@oString)
 		nPos = oFinder.FindLastCS(ptSubStr, pxCaseSensitive)
-		this.InsertAfterPosition(nPos + StzLen(ptSubStr) - 1, ptNewSubStr)
+		this.InsertAfterPosition(nPos + StzLen(ptSubStr) - 1, pxNewSubStr)
 	end
-		def InsertAfterLastCSQ(ptSubStr, ptNewSubStr, pxCaseSensitive)
-			this.InsertAfterLastCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
+		def InsertAfterLastCSQ(ptSubStr, pxNewSubStr, pxCaseSensitive)
+			this.InsertAfterLastCS(ptSubStr, pxNewSubStr, pxCaseSensitive)
 			return this
 		end
 	# Inserts a new fragment right after the last occurrence of a fragment, in place.
 	#
 	#   ptSubStr      the fragment to look for
-	#   ptNewSubStr   the fragment to insert
+	#   pxNewSubStr   the fragment to insert
 	#   returns       nothing; the text changes. InsertAfterLastQ returns the inserter for chaining
 	#   note          banana with an and - gives banan-a; InsertAfterLastCS(sub, new, 0) ignores
 	#                 case
 	#   warning       when the fragment is absent the new one lands in a wrong place instead of
 	#                 nowhere: banana with zz gives b-anana
 	#   see           InsertedAfterLast, InsertAfterFirst, InsertBeforeLast
-	def InsertAfterLast(ptSubStr, ptNewSubStr)
-		this.InsertAfterLastCS(ptSubStr, ptNewSubStr, 1)
+	def InsertAfterLast(ptSubStr, pxNewSubStr)
+		this.InsertAfterLastCS(ptSubStr, pxNewSubStr, 1)
 	end
-		def InsertAfterLastQ(ptSubStr, ptNewSubStr)
-			this.InsertAfterLast(ptSubStr, ptNewSubStr)
+		def InsertAfterLastQ(ptSubStr, pxNewSubStr)
+			this.InsertAfterLast(ptSubStr, pxNewSubStr)
 			return this
 		end
-	def InsertedAfterLastCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
+	def InsertedAfterLastCS(ptSubStr, pxNewSubStr, pxCaseSensitive)
 		oCopy = new stzStringInserter(@oString.Content())
-		oCopy.InsertAfterLastCSQ(ptSubStr, ptNewSubStr, pxCaseSensitive)
+		oCopy.InsertAfterLastCSQ(ptSubStr, pxNewSubStr, pxCaseSensitive)
 		return oCopy.Content()
 	end
 	# Returns the text with a new fragment inserted right after the last occurrence of a fragment, leaving the inserter unchanged.
 	#
 	#   ptSubStr      the fragment to look for
-	#   ptNewSubStr   the fragment to insert
+	#   pxNewSubStr   the fragment to insert
 	#   returns       a text
 	#   note          banana with an and - gives banan-a
 	#   warning       an absent fragment puts the new one in a wrong place, as InsertAfterLast does
 	#   see           InsertAfterLast, InsertedAfterFirst
-	def InsertedAfterLast(ptSubStr, ptNewSubStr)
-		return this.InsertedAfterLastCS(ptSubStr, ptNewSubStr, 1)
+	def InsertedAfterLast(ptSubStr, pxNewSubStr)
+		return this.InsertedAfterLastCS(ptSubStr, pxNewSubStr, 1)
 	end
 	  #======================================================#
 	 #   INSERTING BEFORE NTH OCCURRENCE                    #
 	#======================================================#
 
-	def InsertBeforeNthCS(pxN, ptSubStr, ptNewSubStr, pxCaseSensitive)
+	def InsertBeforeNthCS(pxN, ptSubStr, pxNewSubStr, pxCaseSensitive)
 		oFinder = new stzStringFinder(@oString)
 		nPos = oFinder.FindNthCS(pxN, ptSubStr, pxCaseSensitive)
-		this.InsertBefore(nPos, ptNewSubStr)
+		this.InsertBefore(nPos, pxNewSubStr)
 	end
-		def InsertBeforeNthCSQ(pxN, ptSubStr, ptNewSubStr, pxCaseSensitive)
-			this.InsertBeforeNthCS(pxN, ptSubStr, ptNewSubStr, pxCaseSensitive)
+		def InsertBeforeNthCSQ(pxN, ptSubStr, pxNewSubStr, pxCaseSensitive)
+			this.InsertBeforeNthCS(pxN, ptSubStr, pxNewSubStr, pxCaseSensitive)
 			return this
 		end
-	def InsertedBeforeNthCS(pxN, ptSubStr, ptNewSubStr, pxCaseSensitive)
+	def InsertedBeforeNthCS(pxN, ptSubStr, pxNewSubStr, pxCaseSensitive)
 		oCopy = new stzStringInserter(@oString.Content())
-		oCopy.InsertBeforeNthCSQ(pxN, ptSubStr, ptNewSubStr, pxCaseSensitive)
+		oCopy.InsertBeforeNthCSQ(pxN, ptSubStr, pxNewSubStr, pxCaseSensitive)
 		return oCopy.Content()
 	end
 	# Inserts a new fragment in front of the nth occurrence of a fragment, in place.
 	#
 	#   pxN           the rank of the occurrence, 1 for the first
 	#   ptSubStr      the fragment to look for
-	#   ptNewSubStr   the fragment to insert
+	#   pxNewSubStr   the fragment to insert
 	#   returns       nothing; the text changes. InsertBeforeNthQ returns the inserter for chaining
 	#   note          banana with rank 2 of an and - gives ban-ana; an occurrence that does not
 	#                 exist changes nothing; InsertBeforeNthCS(n, sub, new, 0) ignores case
 	#   see           InsertedBeforeNth, InsertAfterNth, InsertBeforeFirst
-	def InsertBeforeNth(pxN, ptSubStr, ptNewSubStr)
-		this.InsertBeforeNthCS(pxN, ptSubStr, ptNewSubStr, 1)
+	def InsertBeforeNth(pxN, ptSubStr, pxNewSubStr)
+		this.InsertBeforeNthCS(pxN, ptSubStr, pxNewSubStr, 1)
 	end
-		def InsertBeforeNthQ(pxN, ptSubStr, ptNewSubStr)
-			this.InsertBeforeNth(pxN, ptSubStr, ptNewSubStr)
+		def InsertBeforeNthQ(pxN, ptSubStr, pxNewSubStr)
+			this.InsertBeforeNth(pxN, ptSubStr, pxNewSubStr)
 			return this
 		end
 	# Returns the text with a new fragment inserted in front of the nth occurrence of a fragment, leaving the inserter unchanged.
 	#
 	#   pxN           the rank of the occurrence, 1 for the first
 	#   ptSubStr      the fragment to look for
-	#   ptNewSubStr   the fragment to insert
+	#   pxNewSubStr   the fragment to insert
 	#   returns       a text
 	#   note          an occurrence that does not exist returns the text as it is
 	#   see           InsertBeforeNth, InsertedAfterNth
-	def InsertedBeforeNth(pxN, ptSubStr, ptNewSubStr)
+	def InsertedBeforeNth(pxN, ptSubStr, pxNewSubStr)
 		oCopy = new stzStringInserter(@oString.Content())
-		oCopy.InsertBeforeNthQ(pxN, ptSubStr, ptNewSubStr)
+		oCopy.InsertBeforeNthQ(pxN, ptSubStr, pxNewSubStr)
 		return oCopy.Content()
 	end
 	  #======================================================#
 	 #   INSERTING BEFORE FIRST / LAST OCCURRENCE           #
 	#======================================================#
 
-	def InsertBeforeFirstCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
+	def InsertBeforeFirstCS(ptSubStr, pxNewSubStr, pxCaseSensitive)
 		oFinder = new stzStringFinder(@oString)
 		nPos = oFinder.FindFirstCS(ptSubStr, pxCaseSensitive)
-		this.InsertBefore(nPos, ptNewSubStr)
+		this.InsertBefore(nPos, pxNewSubStr)
 	end
-		def InsertBeforeFirstCSQ(ptSubStr, ptNewSubStr, pxCaseSensitive)
-			this.InsertBeforeFirstCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
+		def InsertBeforeFirstCSQ(ptSubStr, pxNewSubStr, pxCaseSensitive)
+			this.InsertBeforeFirstCS(ptSubStr, pxNewSubStr, pxCaseSensitive)
 			return this
 		end
 	# Inserts a new fragment in front of the first occurrence of a fragment, in place.
 	#
 	#   ptSubStr      the fragment to look for
-	#   ptNewSubStr   the fragment to insert
+	#   pxNewSubStr   the fragment to insert
 	#   returns       nothing; the text changes. InsertBeforeFirstQ returns the inserter for
 	#                 chaining
 	#   note          banana with an and - gives b-anana; an absent fragment changes nothing;
 	#                 InsertBeforeFirstCS(sub, new, 0) ignores case
 	#   see           InsertedBeforeFirst, InsertBeforeLast, InsertAfterFirst
-	def InsertBeforeFirst(ptSubStr, ptNewSubStr)
-		this.InsertBeforeFirstCS(ptSubStr, ptNewSubStr, 1)
+	def InsertBeforeFirst(ptSubStr, pxNewSubStr)
+		this.InsertBeforeFirstCS(ptSubStr, pxNewSubStr, 1)
 	end
-		def InsertBeforeFirstQ(ptSubStr, ptNewSubStr)
-			this.InsertBeforeFirst(ptSubStr, ptNewSubStr)
+		def InsertBeforeFirstQ(ptSubStr, pxNewSubStr)
+			this.InsertBeforeFirst(ptSubStr, pxNewSubStr)
 			return this
 		end
-	def InsertedBeforeFirstCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
+	def InsertedBeforeFirstCS(ptSubStr, pxNewSubStr, pxCaseSensitive)
 		oCopy = new stzStringInserter(@oString.Content())
-		oCopy.InsertBeforeFirstCSQ(ptSubStr, ptNewSubStr, pxCaseSensitive)
+		oCopy.InsertBeforeFirstCSQ(ptSubStr, pxNewSubStr, pxCaseSensitive)
 		return oCopy.Content()
 	end
 	# Returns the text with a new fragment inserted in front of the first occurrence of a fragment, leaving the inserter unchanged.
 	#
 	#   ptSubStr      the fragment to look for
-	#   ptNewSubStr   the fragment to insert
+	#   pxNewSubStr   the fragment to insert
 	#   returns       a text
 	#   note          an absent fragment returns the text as it is
 	#   see           InsertBeforeFirst, InsertedBeforeLast
-	def InsertedBeforeFirst(ptSubStr, ptNewSubStr)
-		return this.InsertedBeforeFirstCS(ptSubStr, ptNewSubStr, 1)
+	def InsertedBeforeFirst(ptSubStr, pxNewSubStr)
+		return this.InsertedBeforeFirstCS(ptSubStr, pxNewSubStr, 1)
 	end
 	#--
 
-	def InsertBeforeLastCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
+	def InsertBeforeLastCS(ptSubStr, pxNewSubStr, pxCaseSensitive)
 		oFinder = new stzStringFinder(@oString)
 		nPos = oFinder.FindLastCS(ptSubStr, pxCaseSensitive)
-		this.InsertBefore(nPos, ptNewSubStr)
+		this.InsertBefore(nPos, pxNewSubStr)
 	end
-		def InsertBeforeLastCSQ(ptSubStr, ptNewSubStr, pxCaseSensitive)
-			this.InsertBeforeLastCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
+		def InsertBeforeLastCSQ(ptSubStr, pxNewSubStr, pxCaseSensitive)
+			this.InsertBeforeLastCS(ptSubStr, pxNewSubStr, pxCaseSensitive)
 			return this
 		end
 	# Inserts a new fragment in front of the last occurrence of a fragment, in place.
 	#
 	#   ptSubStr      the fragment to look for
-	#   ptNewSubStr   the fragment to insert
+	#   pxNewSubStr   the fragment to insert
 	#   returns       nothing; the text changes. InsertBeforeLastQ returns the inserter for chaining
 	#   note          banana with an and - gives ban-ana; an absent fragment changes nothing;
 	#                 InsertBeforeLastCS(sub, new, 0) ignores case
 	#   see           InsertedBeforeLast, InsertBeforeFirst, InsertAfterLast
-	def InsertBeforeLast(ptSubStr, ptNewSubStr)
-		this.InsertBeforeLastCS(ptSubStr, ptNewSubStr, 1)
+	def InsertBeforeLast(ptSubStr, pxNewSubStr)
+		this.InsertBeforeLastCS(ptSubStr, pxNewSubStr, 1)
 	end
-		def InsertBeforeLastQ(ptSubStr, ptNewSubStr)
-			this.InsertBeforeLast(ptSubStr, ptNewSubStr)
+		def InsertBeforeLastQ(ptSubStr, pxNewSubStr)
+			this.InsertBeforeLast(ptSubStr, pxNewSubStr)
 			return this
 		end
-	def InsertedBeforeLastCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
+	def InsertedBeforeLastCS(ptSubStr, pxNewSubStr, pxCaseSensitive)
 		oCopy = new stzStringInserter(@oString.Content())
-		oCopy.InsertBeforeLastCSQ(ptSubStr, ptNewSubStr, pxCaseSensitive)
+		oCopy.InsertBeforeLastCSQ(ptSubStr, pxNewSubStr, pxCaseSensitive)
 		return oCopy.Content()
 	end
 	# Returns the text with a new fragment inserted in front of the last occurrence of a fragment, leaving the inserter unchanged.
 	#
 	#   ptSubStr      the fragment to look for
-	#   ptNewSubStr   the fragment to insert
+	#   pxNewSubStr   the fragment to insert
 	#   returns       a text
 	#   note          an absent fragment returns the text as it is
 	#   see           InsertBeforeLast, InsertedBeforeFirst
-	def InsertedBeforeLast(ptSubStr, ptNewSubStr)
-		return this.InsertedBeforeLastCS(ptSubStr, ptNewSubStr, 1)
+	def InsertedBeforeLast(ptSubStr, pxNewSubStr)
+		return this.InsertedBeforeLastCS(ptSubStr, pxNewSubStr, 1)
 	end
 	  #======================================================#
 	 #   INSERTING BETWEEN TWO POSITIONS                    #

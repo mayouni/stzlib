@@ -55,3 +55,114 @@ func StzNthOf(pxNth, pnMany)
 	end
 	StzRaise("Can't read which one you mean. Pass a position, StzPlace.First or StzPlace.Last.")
 end
+
+# What a walk over a list gives back: every position it visited, the items there, or only the last of them.
+choice StzWalked
+	Positions
+	Items
+	LastPosition
+	LastItem
+end
+
+# What a caller asks a walk for: a value of StzWalked as it is, and the same for the older words,
+# "walkeditems", "lastwalkedposition" and so on, alone or in a pair such as [ :Return, :WalkedItems ].
+# Any other text means the positions, as it always has.
+func StzWalkedOf(pxReturn)
+	xWanted = pxReturn
+	if StzIsWorded(xWanted)
+		xWanted = xWanted[2]
+	end
+	if not IsString(xWanted)
+		return xWanted
+	end
+	tWord = StzLower(xWanted)
+	if tWord = "walkeditems" or tWord = "items"
+		return StzWalked.Items
+	end
+	if tWord = "lastwalkeditem" or tWord = "lastitem"
+		return StzWalked.LastItem
+	end
+	if tWord = "lastwalkedposition" or tWord = "lastposition"
+		return StzWalked.LastPosition
+	end
+	return StzWalked.Positions
+end
+
+# TRUE if the value says what a walk gives back, as a value of StzWalked or as one of the older words.
+func StzIsWalked(pxReturn)
+	xWanted = pxReturn
+	if StzIsWorded(xWanted)
+		xWanted = xWanted[2]
+	end
+	if Type(xWanted) = "CHOICE"
+		return true
+	end
+	if not IsString(xWanted)
+		return false
+	end
+	tWord = StzLower(xWanted)
+	return tWord = "default" or tWord = "walkedpositions" or StzWalkedOf(tWord) != StzWalked.Positions
+end
+
+# A position that may be given as StzPlace.First or StzPlace.Last, or as the older words "first",
+# "lastitem", "firstoccurrence" and so on, among pnMany. Any other value is returned as it is.
+func StzPlaceOf(pxNth, pnMany)
+	if IsNumber(pxNth)
+		return pxNth
+	end
+	if IsString(pxNth)
+		tWord = StzLower(pxNth)
+		if tWord = "first" or tWord = "firstitem" or tWord = "firstposition" or tWord = "firstoccurrence"
+			return 1
+		end
+		if tWord = "last" or tWord = "lastitem" or tWord = "lastposition" or tWord = "lastoccurrence"
+			return pnMany
+		end
+		return pxNth
+	end
+	if Type(pxNth) = "CHOICE"
+		return StzNthOf(pxNth, pnMany)
+	end
+	return pxNth
+end
+
+# TRUE if the value has the shape of an older named parameter: a list of two whose first is a text.
+func StzIsWorded(pxValue)
+	if not IsList(pxValue)
+		return false
+	end
+	if Len(pxValue) != 2
+		return false
+	end
+	return IsString(pxValue[1])
+end
+
+# The value of an older named parameter, x from [ :With, x ], when its word is one of those given;
+# otherwise the value itself. The word is read in any case.
+func StzUnworded(pxValue, pvtWords)
+	if not StzIsWorded(pxValue)
+		return pxValue
+	end
+	tWord = StzLower(pxValue[1])
+	nWords = Len(pvtWords)
+	for iWord = 1 to nWords
+		if tWord = pvtWords[iWord]
+			return pxValue[2]
+		end
+	end
+	return pxValue
+end
+
+# The number given, or another one when nothing was given.
+func StzNumberOr(pxGiven, pnElse)
+	if IsNumber(pxGiven)
+		return pxGiven
+	end
+	return pnElse
+end
+
+# TRUE if the value is the empty text. Haro compares two values of one type only, so a value that may be
+# a list or a number is asked this way and not with = "".
+func StzIsEmptyText(pxValue)
+	return IsString(pxValue) and pxValue = ""
+end

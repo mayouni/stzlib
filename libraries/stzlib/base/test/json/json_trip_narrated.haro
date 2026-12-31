@@ -45,6 +45,11 @@ Scenario("A number JSON has no form for")
 	Then("and so is what is not a number", ListToJson([ [ "x", fHuge - fHuge ] ]), '{"x":null}')
 EndScenario()
 
+Scenario("True and false")
+	Then("they are written 1 and 0, as before", ListToJson([ [ "on", true ], [ "off", false ] ]), '{"on":1,"off":0}')
+	Then("inside a list too", ListToJson([ [ "all", [ true, 1, "x" ] ] ]), '{"all":[1,1,"x"]}')
+EndScenario()
+
 Scenario("A name with a quote or a backslash")
 	Then("the text is JSON", IsJsonString(ListToJson([ [ 'a"b', 1 ] ])), 1)
 	Then("a quote is escaped", ListToJson([ [ 'a"b', 1 ] ]), '{"a\"b":1}')

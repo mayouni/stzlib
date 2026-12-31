@@ -808,8 +808,8 @@ class stzString from stzObject
 	end
 		#< @FunctionFluentForm
 
-		def UpdateQ(ptNewStr)
-			this.Update(ptNewStr)
+		def UpdateQ(pxNewStr)
+			this.Update(pxNewStr)
 			return this
 		end
 	# Takes back the last change, in place; nothing happens when no change was recorded.
@@ -1309,8 +1309,8 @@ class stzString from stzObject
 		end
 		this.Update(tBefore + pxNewSubStr + tAfter)
 	end
-		def ReplaceSectionQ(pxN1, pxN2, ptNewSubStr)
-			this.ReplaceSection(pxN1, pxN2, ptNewSubStr)
+		def ReplaceSectionQ(pxN1, pxN2, pxNewSubStr)
+			this.ReplaceSection(pxN1, pxN2, pxNewSubStr)
 			return this
 		end
 	# Returns the pieces of text at the given [ start, end ] sections.
@@ -3027,8 +3027,8 @@ class stzString from stzObject
 		StzEngineStringReplaceCS(@nEngine, pxSubStr, pxNewSubStr, bRpCase)
 		this.Update(StzEngineStringData(@nEngine))
 	end
-		def ReplaceCSQ(ptSubStr, ptNewSubStr, pxCaseSensitive)
-			this.ReplaceCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
+		def ReplaceCSQ(ptSubStr, pxNewSubStr, pxCaseSensitive)
+			this.ReplaceCS(ptSubStr, pxNewSubStr, pxCaseSensitive)
 			return this
 		end
 	# Replaces every occurrence of a substring by another, in place.
@@ -3081,49 +3081,49 @@ class stzString from stzObject
 		end
 		this.ReplaceCS(pxSubStr, pxNewSubStr, true)
 	end
-		def ReplaceQ(ptSubStr, ptNewSubStr)
+		def ReplaceQ(ptSubStr, pxNewSubStr)
 			_StzHistoOpen(this.Content())
-			this.Replace(ptSubStr, ptNewSubStr)
+			this.Replace(ptSubStr, pxNewSubStr)
 			_StzHistoAdd(this.Content())
 			return this
 		end
 		# Replaces every occurrence of a substring by another, in place, as Replace does.
 		#
 		#   ptSubStr      the text to replace
-		#   ptNewSubStr   the text to put instead
+		#   pxNewSubStr   the text to put instead
 		#   returns       nothing; the text changes
 		#   see           Replace
 		#   example       o1.ReplaceAll("an", "AN")
 		#                 ? o1.Content()
 		#                 #--> bANANa
 		#@ aka  Same as Replace: replace every occurrence of pcSubStr (mutating).
-		def ReplaceAll(ptSubStr, ptNewSubStr)
-			this.Replace(ptSubStr, ptNewSubStr)
+		def ReplaceAll(ptSubStr, pxNewSubStr)
+			this.Replace(ptSubStr, pxNewSubStr)
 		end
-			def ReplaceAllQ(ptSubStr, ptNewSubStr)
-				this.ReplaceAll(ptSubStr, ptNewSubStr)
+			def ReplaceAllQ(ptSubStr, pxNewSubStr)
+				this.ReplaceAll(ptSubStr, pxNewSubStr)
 				return this
 			end
-		def ReplaceAllCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
-			this.ReplaceCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
+		def ReplaceAllCS(ptSubStr, pxNewSubStr, pxCaseSensitive)
+			this.ReplaceCS(ptSubStr, pxNewSubStr, pxCaseSensitive)
 		end
-			def ReplaceAllCSQ(ptSubStr, ptNewSubStr, pxCaseSensitive)
-				this.ReplaceAllCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
+			def ReplaceAllCSQ(ptSubStr, pxNewSubStr, pxCaseSensitive)
+				this.ReplaceAllCS(ptSubStr, pxNewSubStr, pxCaseSensitive)
 				return this
 			end
 	# A copy with every occurrence of pcSubStr replaced by
 	# pcNewSubStr; the original is unchanged.
-	def ReplacedCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
+	def ReplacedCS(ptSubStr, pxNewSubStr, pxCaseSensitive)
 		oRpdCopy = this.Copy()
-		oRpdCopy.ReplaceCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
+		oRpdCopy.ReplaceCS(ptSubStr, pxNewSubStr, pxCaseSensitive)
 		return oRpdCopy.Content()
 	end
 	# Returns a copy with every occurrence of the substring replaced; the string is unchanged.
 	#
 	#   returns    a string
 	#   see        Replace
-	def Replaced(ptSubStr, ptNewSubStr)
-		return this.ReplacedCS(ptSubStr, ptNewSubStr, 1)
+	def Replaced(ptSubStr, pxNewSubStr)
+		return this.ReplacedCS(ptSubStr, pxNewSubStr, 1)
 	end
 	  #============================================#
 	 #     REMOVE                                 #
@@ -3525,8 +3525,8 @@ class stzString from stzObject
 		StzEngineStringFree(xRnResult)
 		this.Update(tRnResult)
 	end
-		def ReplaceNthCSQ(pxN, ptSubStr, ptNewSubStr, pxCaseSensitive)
-			this.ReplaceNthCS(pxN, ptSubStr, ptNewSubStr, pxCaseSensitive)
+		def ReplaceNthCSQ(pxN, ptSubStr, pxNewSubStr, pxCaseSensitive)
+			this.ReplaceNthCS(pxN, ptSubStr, pxNewSubStr, pxCaseSensitive)
 			return this
 		end
 	# Replaces the nth occurrence of the substring by a new one, in place.
@@ -3534,11 +3534,11 @@ class stzString from stzObject
 	#   pxN        which occurrence
 	#   returns    nothing; the string changes
 	#   see        ReplaceNthOccurrence
-	def ReplaceNth(pxN, ptSubStr, ptNewSubStr)
-		this.ReplaceNthCS(pxN, ptSubStr, ptNewSubStr, 1)
+	def ReplaceNth(pxN, ptSubStr, pxNewSubStr)
+		this.ReplaceNthCS(pxN, ptSubStr, pxNewSubStr, 1)
 	end
-		def ReplaceNthQ(pxN, ptSubStr, ptNewSubStr)
-			this.ReplaceNth(pxN, ptSubStr, ptNewSubStr)
+		def ReplaceNthQ(pxN, ptSubStr, pxNewSubStr)
+			this.ReplaceNth(pxN, ptSubStr, pxNewSubStr)
 			return this
 		end
 	def ReplaceFirstCS(pxSubStr, pxNewSubStr, pxCaseSensitive)
@@ -3568,19 +3568,19 @@ class stzString from stzObject
 		tOut = tBefore + pxNewSubStr + this._EngineSliceFrom(tIn, xPos + xSubLen)
 		this.Update(tOut)
 	end
-		def ReplaceFirstCSQ(ptSubStr, ptNewSubStr, pxCaseSensitive)
-			this.ReplaceFirstCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
+		def ReplaceFirstCSQ(ptSubStr, pxNewSubStr, pxCaseSensitive)
+			this.ReplaceFirstCS(ptSubStr, pxNewSubStr, pxCaseSensitive)
 			return this
 		end
 	# Replaces the first occurrence of the substring by a new one, in place.
 	#
 	#   returns    nothing; the string changes
 	#   see        ReplaceLast
-	def ReplaceFirst(ptSubStr, ptNewSubStr)
-		this.ReplaceFirstCS(ptSubStr, ptNewSubStr, 1)
+	def ReplaceFirst(ptSubStr, pxNewSubStr)
+		this.ReplaceFirstCS(ptSubStr, pxNewSubStr, 1)
 	end
-		def ReplaceFirstQ(ptSubStr, ptNewSubStr)
-			this.ReplaceFirst(ptSubStr, ptNewSubStr)
+		def ReplaceFirstQ(ptSubStr, pxNewSubStr)
+			this.ReplaceFirst(ptSubStr, pxNewSubStr)
 			return this
 		end
 	def ReplaceLastCS(pxSubStr, pxNewSubStr, pxCaseSensitive)
@@ -3619,19 +3619,19 @@ class stzString from stzObject
 		tOut = tBefore + pxNewSubStr + this._EngineSliceFrom(tIn, xLastPos + xSubLen)
 		this.Update(tOut)
 	end
-		def ReplaceLastCSQ(ptSubStr, ptNewSubStr, pxCaseSensitive)
-			this.ReplaceLastCS(ptSubStr, ptNewSubStr, pxCaseSensitive)
+		def ReplaceLastCSQ(ptSubStr, pxNewSubStr, pxCaseSensitive)
+			this.ReplaceLastCS(ptSubStr, pxNewSubStr, pxCaseSensitive)
 			return this
 		end
 	# Replaces the last occurrence of the substring by a new one, in place.
 	#
 	#   returns    nothing; the string changes
 	#   see        ReplaceFirst
-	def ReplaceLast(ptSubStr, ptNewSubStr)
-		this.ReplaceLastCS(ptSubStr, ptNewSubStr, 1)
+	def ReplaceLast(ptSubStr, pxNewSubStr)
+		this.ReplaceLastCS(ptSubStr, pxNewSubStr, 1)
 	end
-		def ReplaceLastQ(ptSubStr, ptNewSubStr)
-			this.ReplaceLast(ptSubStr, ptNewSubStr)
+		def ReplaceLastQ(ptSubStr, pxNewSubStr)
+			this.ReplaceLast(ptSubStr, pxNewSubStr)
 			return this
 		end
 	# ReplaceByMany(pcSubStr, paReplacements): replace each occurrence
@@ -3810,8 +3810,8 @@ class stzString from stzObject
 		end
 		this.Update(tTxt)
 	end
-		def ReplaceSubStringsBoundedByQ(pvtBounds, ptNew)
-			this.ReplaceSubStringsBoundedBy(pvtBounds, ptNew)
+		def ReplaceSubStringsBoundedByQ(pvtBounds, pxNew)
+			this.ReplaceSubStringsBoundedBy(pvtBounds, pxNew)
 			return this
 		end
 	# Replaces the text by a new one only where it lies between the given bounds, in place.
@@ -3830,8 +3830,8 @@ class stzString from stzObject
 		if Len(xSecs) = 0 return end
 		this.ReplaceSections(xSecs, pxNew)
 	end
-		def ReplaceSubStringBoundedByQ(ptWhat, pvtBounds, ptNew)
-			this.ReplaceSubStringBoundedBy(ptWhat, pvtBounds, ptNew)
+		def ReplaceSubStringBoundedByQ(ptWhat, pvtBounds, pxNew)
+			this.ReplaceSubStringBoundedBy(ptWhat, pvtBounds, pxNew)
 			return this
 		end
 		# ReplaceSubStringBoundedByIB -- inclusive-bounds variant.
@@ -3901,8 +3901,8 @@ class stzString from stzObject
 		tAfter  = this._EngineSliceFrom(tTxt, pxN + nOldLen)
 		this.Update(tBefore + pxNew + tAfter)
 	end
-		def ReplaceSubStringAtPositionQ(pxN, ptOld, ptNew)
-			this.ReplaceSubStringAtPosition(pxN, ptOld, ptNew)
+		def ReplaceSubStringAtPositionQ(pxN, ptOld, pxNew)
+			this.ReplaceSubStringAtPosition(pxN, ptOld, pxNew)
 			return this
 		end
 	# Replaces the substring that sits at position n by a new one, in place.
@@ -3941,8 +3941,8 @@ class stzString from stzObject
 		end
 		this.ReplaceSubStringAtPosition(pxN, ptOld, pxNew)
 	end
-		def ReplaceAtQ(pxN, ptOld, ptNew)
-			this.ReplaceAt(pxN, ptOld, ptNew)
+		def ReplaceAtQ(pxN, ptOld, pxNew)
+			this.ReplaceAt(pxN, ptOld, pxNew)
 			return this
 		end
 	# Replaces the char at a position by a new one, in place.
@@ -6375,7 +6375,7 @@ class stzString from stzObject
 	#   returns    nothing; the string changes
 	#   see        ReplaceBetween
 	#@ aka  Replace each given [start, end] section with pcNewSubStr (mutating).
-	def ReplaceSections(pxSections, ptNewSubStr)
+	def ReplaceSections(pxSections, pxNewSubStr)
 		# Replace sections from end to start to preserve positions
 		nLen = Len(pxSections)
 		for i = 1 to nLen - 1
@@ -6392,7 +6392,7 @@ class stzString from stzObject
 			xN1 = pxSections[i][1]
 			xN2 = pxSections[i][2]
 			nRange = xN2 - xN1 + 1
-			tResult = this._ReplaceRange(xN1, nRange, ptNewSubStr)
+			tResult = this._ReplaceRange(xN1, nRange, pxNewSubStr)
 			this.Update(tResult)
 		end
 	end
@@ -8694,7 +8694,7 @@ class stzString from stzObject
 			bCase = true
 			if IsList(pxCaseSensitive) and Len(pxCaseSensitive) = 2 and IsString(pxCaseSensitive[1]) and
 			   (Lower(pxCaseSensitive[1]) = "cs" or Lower(pxCaseSensitive[1]) = "casesensitive")
-				if pxCaseSensitive[2] = 0 or pxCaseSensitive[2] = 0 bCase = false end
+				if not StzIsTrue(pxCaseSensitive[2]) bCase = false end
 			end
 			oF = new stzStringFinder(@nEngine)
 			return oF.FindAsSectionsCS(tSub, bCase)
@@ -8797,14 +8797,14 @@ class stzString from stzObject
 	 #   REPLACE MANY                 #
 	#===============================#
 
-	def ReplaceManyCS(pvtSubStrings, ptNewSubStr, pxCaseSensitive)
+	def ReplaceManyCS(pvtSubStrings, pxNewSubStr, pxCaseSensitive)
 		oRmReplacer = new stzStringReplacer(this)
-		oRmReplacer.ReplaceManyCS(pvtSubStrings, ptNewSubStr, pxCaseSensitive)
+		oRmReplacer.ReplaceManyCS(pvtSubStrings, pxNewSubStr, pxCaseSensitive)
 	end
 	# Replace every occurrence of each given substring with
 	# pcNewSubStr (mutating).
-	def ReplaceMany(pvtSubStrings, ptNewSubStr)
-		this.ReplaceManyCS(pvtSubStrings, ptNewSubStr, 1)
+	def ReplaceMany(pvtSubStrings, pxNewSubStr)
+		this.ReplaceManyCS(pvtSubStrings, pxNewSubStr, 1)
 	end
 	#-- NUL-pack a list of strings for the engine multi-replace bridge.
 	def _PackNullDelim(pvList)
@@ -8864,9 +8864,9 @@ class stzString from stzObject
 	#-- Immutable forms of ReplaceMany. Return the new string content
 	#   without mutating This. Ported from archive line 41923.
 
-	def ManyReplacedCS(pvtSubStrings, ptNewSubStr, pxCaseSensitive)
+	def ManyReplacedCS(pvtSubStrings, pxNewSubStr, pxCaseSensitive)
 		oCopyMr = this.Copy()
-		oCopyMr.ReplaceManyCS(pvtSubStrings, ptNewSubStr, pxCaseSensitive)
+		oCopyMr.ReplaceManyCS(pvtSubStrings, pxNewSubStr, pxCaseSensitive)
 		return oCopyMr.Content()
 	end
 	# Returns a copy with each of the given substrings replaced by the new text; the string is unchanged.
@@ -8874,20 +8874,20 @@ class stzString from stzObject
 	#   pvtSubStrings   the substrings to replace
 	#   returns         a string
 	#   see             Replaced
-	def ManyReplaced(pvtSubStrings, ptNewSubStr)
-		return this.ManyReplacedCS(pvtSubStrings, ptNewSubStr, 1)
+	def ManyReplaced(pvtSubStrings, pxNewSubStr)
+		return this.ManyReplacedCS(pvtSubStrings, pxNewSubStr, 1)
 	end
-		def ManySubstringsReplaced(pvtSubStrings, ptNewSubStr)
-			return this.ManyReplaced(pvtSubStrings, ptNewSubStr)
+		def ManySubstringsReplaced(pvtSubStrings, pxNewSubStr)
+			return this.ManyReplaced(pvtSubStrings, pxNewSubStr)
 		end
-		def SubStringsReplaced(pvtSubStrings, ptNewSubStr)
-			return this.ManyReplaced(pvtSubStrings, ptNewSubStr)
+		def SubStringsReplaced(pvtSubStrings, pxNewSubStr)
+			return this.ManyReplaced(pvtSubStrings, pxNewSubStr)
 		end
-		def TheseSubstringsReplaced(pvtSubStrings, ptNewSubStr)
-			return this.ManyReplaced(pvtSubStrings, ptNewSubStr)
+		def TheseSubstringsReplaced(pvtSubStrings, pxNewSubStr)
+			return this.ManyReplaced(pvtSubStrings, pxNewSubStr)
 		end
-		def TheseReplaced(pvtSubStrings, ptNewSubStr)
-			return this.ManyReplaced(pvtSubStrings, ptNewSubStr)
+		def TheseReplaced(pvtSubStrings, pxNewSubStr)
+			return this.ManyReplaced(pvtSubStrings, pxNewSubStr)
 		end
 	  #===============================#
 	 #   REMOVE MANY                  #
@@ -12821,8 +12821,8 @@ class stzString from stzObject
 		if bPrevExcl tOut += tRaeW end
 		this.Update(tOut)
 	end
-		def ReplaceAllExceptQ(ptKeep, ptWith)
-			this.ReplaceAllExcept(ptKeep, ptWith)
+		def ReplaceAllExceptQ(ptKeep, pxWith)
+			this.ReplaceAllExcept(ptKeep, pxWith)
 			return this
 		end
 	# Returns each run of equal consecutive chars as a [ start, end ] section.
@@ -13323,8 +13323,8 @@ class stzString from stzObject
 	end
 	# ReplaceManyCSQ alias.
 	# Replace every occurrence of each given substring, chainable.
-	def ReplaceManyCSQ(pvtSubStrings, ptNewSubStr, pxCaseSensitive)
-		this.ReplaceManyCS(pvtSubStrings, ptNewSubStr, pxCaseSensitive)
+	def ReplaceManyCSQ(pvtSubStrings, pxNewSubStr, pxCaseSensitive)
+		this.ReplaceManyCS(pvtSubStrings, pxNewSubStr, pxCaseSensitive)
 		return this
 	end
 	# Returns the string cut into pieces of the given sizes.
@@ -13361,15 +13361,15 @@ class stzString from stzObject
 	end
 	# Replaces the whole content by the given string, in place.
 	#
-	#   ptNew      the new content
+	#   pxNew      the new content
 	#   returns    nothing; the string changes
 	#   see        Update
 	#@ aka  UpdateWith(pcNew): replace content with pcNew. Alias of Update.
-	def UpdateWith(ptNew)
-		this.Update(ptNew)
+	def UpdateWith(pxNew)
+		this.Update(pxNew)
 	end
-		def UpdateWithQ(ptNew)
-			this.Update(ptNew)
+		def UpdateWithQ(pxNew)
+			this.Update(pxNew)
 			return this
 		end
 	# Removes the leading chars equal to the given one, in place.
@@ -14014,7 +14014,7 @@ class stzString from stzObject
 			for iVf = 1 to nVfL
 				xVf = pxOpts[iVf]
 				if IsList(xVf) and Len(xVf) = 2 and IsString(xVf[1])
-					if Lower(xVf[1]) = "numbered" and xVf[2] = 1
+					if Lower(xVf[1]) = "numbered" and StzIsTrue(xVf[2])
 						bVfNum = true
 					end
 				end
@@ -14028,11 +14028,11 @@ class stzString from stzObject
 			for iVf = 1 to nVfL
 				xVf = pxOpts[iVf]
 				if IsList(xVf) and Len(xVf) = 2 and IsString(xVf[1])
-					if Lower(xVf[1]) = "sectioned" and xVf[2] = 1
+					if Lower(xVf[1]) = "sectioned" and StzIsTrue(xVf[2])
 						bVfSec = true
-					elseif Lower(xVf[1]) = "boxed" and xVf[2] = 1
+					elseif Lower(xVf[1]) = "boxed" and StzIsTrue(xVf[2])
 						bVfBox = true
-					elseif Lower(xVf[1]) = "rounded" and xVf[2] = 1
+					elseif Lower(xVf[1]) = "rounded" and StzIsTrue(xVf[2])
 						bVfRound = true
 					end
 				end
@@ -14077,7 +14077,7 @@ class stzString from stzObject
 				xVfx = pxOpts[iVfx]
 				if IsList(xVfx) and Len(xVfx) = 2 and IsString(xVfx[1])
 					if Lower(xVfx[1]) = "cs" or Lower(xVfx[1]) = "casesensitive"
-						if xVfx[2] = 0 bVfxCs = false end
+						if not StzIsTrue(xVfx[2]) bVfxCs = false end
 					end
 				end
 			end
@@ -14330,8 +14330,8 @@ class stzString from stzObject
 			this.Update(tBefore + tMidNew + tAfter)
 		end
 	end
-		def ReplaceInSectionsQ(pxSections, ptOld, ptNew)
-			this.ReplaceInSections(pxSections, ptOld, ptNew)
+		def ReplaceInSectionsQ(pxSections, ptOld, pxNew)
+			this.ReplaceInSections(pxSections, ptOld, pxNew)
 			return this
 		end
 	# Replaces every char that meets the condition by a new char, in place.
@@ -14373,8 +14373,8 @@ class stzString from stzObject
 		end
 		this.Update(tOut)
 	end
-		def ReplaceCharsWQ(ptCondition, ptNewChar)
-			this.ReplaceCharsW(ptCondition, ptNewChar)
+		def ReplaceCharsWQ(ptCondition, pxNewChar)
+			this.ReplaceCharsW(ptCondition, pxNewChar)
 			return this
 		end
 	# Replaces each char of the leading run by the new char, in place.
@@ -14393,8 +14393,8 @@ class stzString from stzObject
 		if xN = 0 return end
 		this.Update(StzRepeatStr(pxNewChar, xN) + this._EngineSliceFrom(this.Content(), xN + 1))
 	end
-		def ReplaceEachLeadingCharQ(ptNewChar)
-			this.ReplaceEachLeadingChar(ptNewChar)
+		def ReplaceEachLeadingCharQ(pxNewChar)
+			this.ReplaceEachLeadingChar(pxNewChar)
 			return this
 		end
 	# Replaces each char of the trailing run by the new char, in place.
@@ -14413,20 +14413,20 @@ class stzString from stzObject
 		if xN = 0 return end
 		this.Update(this._EngineSlice(this.Content(), 1, nLen - xN) + StzRepeatStr(pxNewChar, xN))
 	end
-		def ReplaceEachTrailingCharQ(ptNewChar)
-			this.ReplaceEachTrailingChar(ptNewChar)
+		def ReplaceEachTrailingCharQ(pxNewChar)
+			this.ReplaceEachTrailingChar(pxNewChar)
 			return this
 		end
 	# Replaces each char of the leading run and of the trailing run by the new char, in place.
 	#
 	#   returns    nothing; the string changes
 	#   see        ReplaceEachLeadingChar
-	def ReplaceEachLeadingAndTrailingChar(ptNewChar)
-		this.ReplaceEachLeadingChar(ptNewChar)
-		this.ReplaceEachTrailingChar(ptNewChar)
+	def ReplaceEachLeadingAndTrailingChar(pxNewChar)
+		this.ReplaceEachLeadingChar(pxNewChar)
+		this.ReplaceEachTrailingChar(pxNewChar)
 	end
-		def ReplaceEachLeadingAndTrailingCharQ(ptNewChar)
-			this.ReplaceEachLeadingAndTrailingChar(ptNewChar)
+		def ReplaceEachLeadingAndTrailingCharQ(pxNewChar)
+			this.ReplaceEachLeadingAndTrailingChar(pxNewChar)
 			return this
 		end
 	# Turns the listed substrings into their numbered markers, #1, #2 and so on, in place.
@@ -15147,17 +15147,17 @@ class stzString from stzObject
 		bCase = true
 		if IsList(pxNamed) and Len(pxNamed) = 2 and IsString(pxNamed[1]) and
 		   Lower(pxNamed[1]) = "cs"
-			if pxNamed[2] = 0 or pxNamed[2] = 0 bCase = false end
+			if not StzIsTrue(pxNamed[2]) bCase = false end
 		end
 		return this.SplitAroundCS(ptSub, bCase)
 	end
 	# ReplaceW(pcCondition, pcNew): replace every char matching the
 	# predicate with pcNew (alias of ReplaceCharsW).
-	def ReplaceW(ptCondition, ptNew)
-		this.ReplaceCharsW(ptCondition, ptNew)
+	def ReplaceW(ptCondition, pxNew)
+		this.ReplaceCharsW(ptCondition, pxNew)
 	end
-		def ReplaceWQ(ptCondition, ptNew)
-			this.ReplaceCharsW(ptCondition, ptNew)
+		def ReplaceWQ(ptCondition, pxNew)
+			this.ReplaceCharsW(ptCondition, pxNew)
 			return this
 		end
 	# SubStringsOccuringNTimes(n): substrings that appear EXACTLY n
@@ -16368,7 +16368,7 @@ class stzString from stzObject
 			if tK = "startingat"
 				nFrom = pxNamed[2]
 			elseif tK = "cs"
-				if pxNamed[2] = 0 or pxNamed[2] = 0 bCase = false end
+				if not StzIsTrue(pxNamed[2]) bCase = false end
 			end
 		end
 		return StzEngineStringFindFirstFromCS(@nEngine, ptSub, nFrom, bCase)
@@ -16706,7 +16706,7 @@ class stzString from stzObject
 			tK = Lower(pxNamed[1])
 			if tK = "startingat" nFrom = pxNamed[2]
 			elseif tK = "cs"
-				if pxNamed[2] = 0 or pxNamed[2] = 0 bCase = false end
+				if not StzIsTrue(pxNamed[2]) bCase = false end
 			end
 		end
 		nSubLen = this._EngineCount(ptSub)
@@ -16821,8 +16821,8 @@ class stzString from stzObject
 			this.ReplaceSubStringAtPosition(xSorted[i], ptOld, pxNew)
 		end
 	end
-		def ReplaceSubStringAtPositionsQ(pxPos, ptOld, ptNew)
-			this.ReplaceSubStringAtPositions(pxPos, ptOld, ptNew)
+		def ReplaceSubStringAtPositionsQ(pxPos, ptOld, pxNew)
+			this.ReplaceSubStringAtPositions(pxPos, ptOld, pxNew)
 			return this
 		end
 	# SortMarquersInDescending(): list of marker positions sorted desc.
@@ -17324,16 +17324,16 @@ class stzString from stzObject
 	#   returns    nothing; the string changes
 	#   see        ReplacePreviousNthOccurrence
 	#@ aka  Replace the nth occurrence AFTER the given position (mutating).
-	def ReplaceNextNthOccurrence(pxN, ptSub, ptNew, pxFrom)
-		xRno = this._ResolveOfWithFrom(ptSub, ptNew, pxFrom)
-		ptSub = xRno[1]
-		ptNew = xRno[2]
+	def ReplaceNextNthOccurrence(pxN, pxSub, pxNew, pxFrom)
+		xRno = this._ResolveOfWithFrom(pxSub, pxNew, pxFrom)
+		pxSub = xRno[1]
+		pxNew = xRno[2]
 		pxFrom = xRno[3]
-		if ptSub = "" return end
-		nSubLen = this._EngineCount(ptSub)
+		if pxSub = "" return end
+		nSubLen = this._EngineCount(pxSub)
 		nPos = pxFrom; nCount = 0
 		while true
-			nFound = StzEngineStringFindFirstFromCS(@nEngine, ptSub,
+			nFound = StzEngineStringFindFirstFromCS(@nEngine, pxSub,
 			           nPos, 1)
 			if nFound < 1 return end
 			nCount++
@@ -17345,14 +17345,14 @@ class stzString from stzObject
 				end
 				tAfter = this._EngineSliceFrom(tTxt,
 				           nFound + nSubLen)
-				this.Update(tBefore + ptNew + tAfter)
+				this.Update(tBefore + pxNew + tAfter)
 				return
 			end
 			nPos = nFound + nSubLen
 		end
 	end
-		def ReplaceNextNthOccurrenceQ(pxN, ptSub, ptNew, pxFrom)
-			this.ReplaceNextNthOccurrence(pxN, ptSub, ptNew, pxFrom)
+		def ReplaceNextNthOccurrenceQ(pxN, pxSub, pxNew, pxFrom)
+			this.ReplaceNextNthOccurrence(pxN, pxSub, pxNew, pxFrom)
 			return this
 		end
 	# Replaces the nth occurrence before a given position by a new text, in place.
@@ -17362,13 +17362,13 @@ class stzString from stzObject
 	#   returns    nothing; the string changes
 	#   see        ReplaceNextNthOccurrence
 	#@ aka  Replace the nth occurrence BEFORE the given position (mutating).
-	def ReplacePreviousNthOccurrence(pxN, ptSub, ptNew, pxFrom)
-		xRpo = this._ResolveOfWithFrom(ptSub, ptNew, pxFrom)
-		ptSub = xRpo[1]
-		ptNew = xRpo[2]
+	def ReplacePreviousNthOccurrence(pxN, pxSub, pxNew, pxFrom)
+		xRpo = this._ResolveOfWithFrom(pxSub, pxNew, pxFrom)
+		pxSub = xRpo[1]
+		pxNew = xRpo[2]
 		pxFrom = xRpo[3]
-		if ptSub = "" return end
-		xAll = this.AllPositionsOf(ptSub)
+		if pxSub = "" return end
+		xAll = this.AllPositionsOf(pxSub)
 		vBefore = []
 		nAL = Len(xAll)
 		for i = 1 to nAL
@@ -17377,17 +17377,17 @@ class stzString from stzObject
 		nBL = Len(vBefore)
 		if pxN < 1 or pxN > nBL return end
 		nP = vBefore[nBL - pxN + 1]
-		nSubLen = this._EngineCount(ptSub)
+		nSubLen = this._EngineCount(pxSub)
 		tTxt = this.Content()
 		tBefore = ""
 		if nP > 1
 			tBefore = this._EngineSlice(tTxt, 1, nP - 1)
 		end
 		tAfter = this._EngineSliceFrom(tTxt, nP + nSubLen)
-		this.Update(tBefore + ptNew + tAfter)
+		this.Update(tBefore + pxNew + tAfter)
 	end
-		def ReplacePreviousNthOccurrenceQ(pxN, ptSub, ptNew, pxFrom)
-			this.ReplacePreviousNthOccurrence(pxN, ptSub, ptNew, pxFrom)
+		def ReplacePreviousNthOccurrenceQ(pxN, pxSub, pxNew, pxFrom)
+			this.ReplacePreviousNthOccurrence(pxN, pxSub, pxNew, pxFrom)
 			return this
 		end
 	# TRUE if the string is the lowercase form of the other string.
@@ -19440,7 +19440,7 @@ class stzString from stzObject
 		end
 		if IsList(pxNamedCS) and Len(pxNamedCS) = 2 and IsString(pxNamedCS[1]) and
 		   (Lower(pxNamedCS[1]) = "cs" or Lower(pxNamedCS[1]) = "casesensitive")
-			if pxNamedCS[2] = 0 or pxNamedCS[2] = 0 bCase = false end
+			if not StzIsTrue(pxNamedCS[2]) bCase = false end
 		end
 		if tSub = "" return [] end
 		if bCase = false
@@ -19506,14 +19506,14 @@ class stzString from stzObject
 		tMark = ""
 		nP = Len(xPos)
 		for i = 1 to nL
-			nB = 0
+			bB = false
 			for j = 1 to nP
 				if xPos[j] = i
-					nB = 1
+					bB = true
 					exit
 				end
 			end
-			if nB tMark += "^" else tMark += "-" end
+			if bB tMark += "^" else tMark += "-" end
 		end
 		return tTxt + Char(10) + tMark
 	end
@@ -20660,12 +20660,12 @@ class stzString from stzObject
 	# Replaces the char at position n by the given one, in place, and returns the string for chaining.
 	#
 	#   pxN        the position
-	#   ptNew      the new char
+	#   pxNew      the new char
 	#   returns    the string itself
 	#   see        ReplaceNthChar
 	#@ aka  ReplaceNthCharQ alias. Replace the char at position n with the given one (chainable).
-	def ReplaceNthCharQ(pxN, ptNew)
-		this.ReplaceCharAtSimple(pxN, ptNew)
+	def ReplaceNthCharQ(pxN, pxNew)
+		this.ReplaceCharAtSimple(pxN, pxNew)
 		return this
 	end
 	# Parts2UsingXT / Parts2Using / PartsClassifiedUsingXT /
@@ -20758,15 +20758,15 @@ class stzString from stzObject
 		if not IsString(tNew) return end
 		this.Update(StzRepeatStr(tNew, this._EngineCount(this.Content())))
 	end
-	def ReplaceAllCharsXT(ptOld, ptNew)
-		this.Update(StzReplace(this.Content(), ptOld, ptNew))
+	def ReplaceAllCharsXT(ptOld, pxNew)
+		this.Update(StzReplace(this.Content(), ptOld, pxNew))
 	end
 		def ReplaceAllCharsQ(pxP1)
 			this.ReplaceAllChars(pxP1)
 			return this
 		end
-	def ReplaceAllCharsXTQ(ptOld, ptNew)
-		this.ReplaceAllCharsXT(ptOld, ptNew)
+	def ReplaceAllCharsXTQ(ptOld, pxNew)
+		this.ReplaceAllCharsXT(ptOld, pxNew)
 		return this
 	end
 	# Returns how many chars meet the W condition.
@@ -20894,8 +20894,8 @@ class stzString from stzObject
 		tTail = this._EngineSliceFrom(this.Content(), pxN + 1)
 		this.Update(pxNew + tTail)
 	end
-		def ReplaceFirstNCharsQ(pxN, ptNew)
-			this.ReplaceFirstNChars(pxN, ptNew)
+		def ReplaceFirstNCharsQ(pxN, pxNew)
+			this.ReplaceFirstNChars(pxN, pxNew)
 			return this
 		end
 	# Replaces the last n chars by the given text, in place.
@@ -20918,8 +20918,8 @@ class stzString from stzObject
 		tHead = this._EngineSlice(this.Content(), 1, nLen - pxN)
 		this.Update(tHead + pxNew)
 	end
-		def ReplaceLastNCharsQ(pxN, ptNew)
-			this.ReplaceLastNChars(pxN, ptNew)
+		def ReplaceLastNCharsQ(pxN, pxNew)
+			this.ReplaceLastNChars(pxN, pxNew)
 			return this
 		end
 	# ReplaceLeadingCharsCS(pcNew, pCaseSensitive): swap the leading
@@ -20937,8 +20937,8 @@ class stzString from stzObject
 		tTail = this._EngineSliceFrom(this.Content(), nRunLen + 1)
 		this.Update(pxNew + tTail)
 	end
-		def ReplaceLeadingCharsCSQ(ptNew, pxCaseSensitive)
-			this.ReplaceLeadingCharsCS(ptNew, pxCaseSensitive)
+		def ReplaceLeadingCharsCSQ(pxNew, pxCaseSensitive)
+			this.ReplaceLeadingCharsCS(pxNew, pxCaseSensitive)
 			return this
 		end
 	def ReplaceTrailingCharsCS(pxNew, pxCaseSensitive)
@@ -20955,8 +20955,8 @@ class stzString from stzObject
 		tHead = this._EngineSlice(this.Content(), 1, nLen - nRunLen)
 		this.Update(tHead + pxNew)
 	end
-		def ReplaceTrailingCharsCSQ(ptNew, pxCaseSensitive)
-			this.ReplaceTrailingCharsCS(ptNew, pxCaseSensitive)
+		def ReplaceTrailingCharsCSQ(pxNew, pxCaseSensitive)
+			this.ReplaceTrailingCharsCS(pxNew, pxCaseSensitive)
 			return this
 		end
 	# The case dial matters for runs like ".....mmMm": case-sensitive
@@ -20968,7 +20968,7 @@ class stzString from stzObject
 		if IsList(pxP) and Len(pxP) = 2
 			if IsString(pxP[1])
 				if Lower(pxP[1]) = "cs" or Lower(pxP[1]) = "casesensitive"
-					if pxP[2] = 0 or pxP[2] = 0 bCfv = false end
+					if not StzIsTrue(pxP[2]) bCfv = false end
 				end
 			end
 		end
@@ -21055,8 +21055,8 @@ class stzString from stzObject
 		this.Update(pxNew + this._EngineSliceFrom(this.Content(),
 		            this._EngineCount(tRun) + 1))
 	end
-		def ReplaceLeadingCharCSQ(ptChar, ptNew, pxCaseSensitive)
-			this.ReplaceLeadingCharCS(ptChar, ptNew, pxCaseSensitive)
+		def ReplaceLeadingCharCSQ(ptChar, pxNew, pxCaseSensitive)
+			this.ReplaceLeadingCharCS(ptChar, pxNew, pxCaseSensitive)
 			return this
 		end
 	# RemoveAllExcept(pcKeep): remove every char that is NOT pcKeep.
@@ -21101,8 +21101,8 @@ class stzString from stzObject
 			this.RemoveAllExcept(ptKeep)
 			return this
 		end
-	def ReplaceNthOccurrenceCSQ(pxN, ptSub, ptNew, pxCaseSensitive)
-		this.ReplaceNthOccurrenceCS(pxN, ptSub, ptNew, pxCaseSensitive)
+	def ReplaceNthOccurrenceCSQ(pxN, ptSub, pxNew, pxCaseSensitive)
+		this.ReplaceNthOccurrenceCS(pxN, ptSub, pxNew, pxCaseSensitive)
 		return this
 	end
 	# Replaces the nth occurrence of the substring by a new one, in place.

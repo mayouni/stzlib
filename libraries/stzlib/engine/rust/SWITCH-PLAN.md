@@ -87,6 +87,10 @@ A group whose row is not settled does not switch; its wave goes without it.
 **S5. Run on Rust alone (one week after the last wave).** Every desk's work runs on the Rust engine. The Zig stays
 built in a folder of its own for comparison. A desk that finds a difference reports it to this desk through Central.
 
+**S5 started on 2026-12-30 at 19:11**, when the last six libraries of wave 5 reached the shared engine: 93 of its 94
+libraries are built from Rust, and the 94th is the old stz_softanzuter, kept for one release. The week ends on 2027-01-06
+at 19:11 if no difference is open against the Rust then.
+
 **S6. Delete the Zig (this desk, group by group).** A group's Zig is deleted once haro.exe has run its Rust library
 through every guard that loads it, and the week of S5 has passed with no difference open against it. What goes: the
 group's `.zig` sources, its entry in `build.zig`, and its bridge. The 25 vendored C and C++ trees stay: the Rust links

@@ -1,0 +1,154 @@
+#--------------------------------------------------------------#
+#      SOFTANZA LIBRARY (V1.2) - STZPDFLETTERHEAD               #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : the LETTERHEAD decision, as a faculty above  #
+#                  the native PDF reader. On the first page of  #
+#                  a document, is a block the sender's identity #
+#                  (a name or logo, an address, a phone, a tax  #
+#                  number) or the document's own content (its   #
+#                  title, its text)? The reader answers with a  #
+#                  deterministic rule: that is the FLOOR. A     #
+#                  model may answer instead only when it was    #
+#                  MEASURED strictly better than the floor on   #
+#                  an independent golden set; the registry      #
+#                  decides, and explains why.                   #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+# Declares the :letterhead faculty: a block of page 1 (a record) in, letterhead or content out.
+#
+# Its floor is the reader's own rule; each generative model installed in the models directory is added
+# as an implementation that reads its probability for the two answers. When pxGolden is given, its items
+# (each [ record, label ]) become the golden set every implementation is measured on.
+#
+#   pxGolden   a list of [ record, "letterhead" | "content" ] pairs, or [ ] for none
+#   returns    the faculty, a stzFaculty
+func StzPdfDeclareLetterhead(pxGolden)
+	xO = StzFacultyQ(:letterhead)
+	xO.SetInputTypeQ(:record).SetOutputTypeQ(:label).SetParamsQ([ [:labels, [ "letterhead", "content" ]] ])
+	    .SetFloorQ("reader-rule", "_StzLhFloor").SetGoldenCheckerQ("exact").SetGoldenVersionQ("v7")
+	xModels = [
+		[ "granite-1b-choice",   "granite-4.0-1b",     "apache-2.0", 1800 ],
+		[ "qwen25c-1.5b-choice", "qwen2.5-coder-1.5b", "apache-2.0", 1900 ],
+		[ "granite42-3b-choice", "granite-4.2-3b",     "apache-2.0", 3000 ]
+	]
+	xHave = xO.ImplementationIds()
+	for i = 1 to Len(xModels)
+		if Len(StzFind(xModels[i][1], xHave)) > 0 loop end
+		xO.AddImplementation([ [:id, xModels[i][1]], [:kind, "model"], [:fn, "_StzLhModel"], [:needle, xModels[i][2]],
+				       [:licence, xModels[i][3]], [:memory, xModels[i][4]] ])
+	end
+	if IsList(pxGolden) and Len(xO.Goldens()) = 0
+		for i = 1 to Len(pxGolden)
+			xO.AddGolden(pxGolden[i][1], pxGolden[i][2])
+		end
+	end
+	return xO
+end
+# Returns the blocks of the top band of page 1 as records, each with the facts the decision is made from.
+#
+# The top band is the upper third of the first page. Each record holds the block's text, its size against
+# the body text of the document, whether it is the largest text of the page, its rank from the top, and
+# the reader's own verdict.
+#
+#   oPdf       a stzPdf
+#   returns    a list of records: [ :text, :ratio, :largest, :rank, :reader ]
+func StzPdfTopBlocks(oPdf)
+	xVB = oPdf.Blocks()
+	nH = oPdf.PageHeight(1)
+	# the body size: the size that holds the most text
+	xSz = []
+	xLen = []
+	for i = 1 to Len(xVB)
+		tK = "" + StzRoundText((StzDivide(Floor(StzPlus(StzTimes(xVB[i][:size], 2), 0.5)), 2)))
+		xN = StzFind(tK, xSz)
+		if Len(xN) = 0
+			xSz + tK
+			xLen + Len(xVB[i][:text])
+		else
+			xLen[xN[1]] = StzPlus(xLen[xN[1]], Len(xVB[i][:text]))
+		end
+	end
+	nBody = 10
+	nBest = 0
+	for i = 1 to Len(xSz)
+		if StzIsLess(nBest, xLen[i])
+			nBest = xLen[i]
+			nBody = StzPlus(0, xSz[i])
+		end
+	end
+	nMax = 0
+	for i = 1 to Len(xVB)
+		if StzNumbersAreEqual(xVB[i][:page], 1) and StzIsLess(nMax, xVB[i][:size]) nMax = xVB[i][:size] end
+	end
+	xRes = []
+	nRank = 0
+	for i = 1 to Len(xVB)
+		xB = xVB[i]
+		if not StzNumbersAreEqual(xB[:page], 1) loop end
+		if StzIsLess(StzTimes(0.33, nH), xB[:box][2]) loop end
+		if xB[:kind] = "table" loop end
+		nRank++
+		tReader = "content"
+		if xB[:kind] = "page_header" or xB[:kind] = "page_footer" tReader = "letterhead" end
+		xRes + [ [:text, xB[:text]], [:ratio, StzDivide(Floor(StzPlus(StzTimes(StzDivide(xB[:size], nBody), 10), 0.5)), 10)],
+			   [:largest, (StzIsAtMost(StzMinus(nMax, 0.01), xB[:size]))], [:rank, nRank], [:reader, tReader] ]
+	end
+	return xRes
+end
+# Returns the furniture of a PDF with the letterhead of page 1 decided by the :letterhead faculty.
+#
+# The registry runs the implementation it chose (the reader's rule, unless a model was measured better)
+# on every block of page 1's top band; the other furniture is the reader's.
+#
+#   ptPath     the path of the PDF file
+#   returns    a list of texts
+func StzPdfFurnitureDecided(ptPath)
+	xO = StzPdfQ(ptPath)
+	StzPdfDeclareLetterhead([])
+	xTop = StzPdfTopBlocks(xO)
+	xRes = []
+	xFur = xO.Furniture()
+	for i = 1 to Len(xFur)
+		bTop = false
+		for j = 1 to Len(xTop)
+			if StzNumbersAreEqual(xTop[j][:text], xFur[i]) bTop = true end
+		end
+		if not bTop xRes + xFur[i] end
+	end
+	for i = 1 to Len(xTop)
+		xV = StzRunFaculty("letterhead", xTop[i], [], [], [], 0).Value()
+		if IsString(xV) and xV = "letterhead" xRes + xTop[i][:text] end
+	end
+	return xRes
+end
+func _StzLhFloor(pxRec, pxParams)
+	return pxRec[:reader]
+end
+func _StzLhModel(pxRec, pxParams)
+	tYes = "no"
+	if StzIsTrue(pxRec[:largest]) tYes = "yes" end
+	tSys = "You read the first page of a document. A LETTERHEAD is the sender's identity printed at the top: " +
+		 "an organisation's name or logo text, its slogan, address, phone, e-mail, website, registration or tax numbers. " +
+		 "The CONTENT is the document itself: its title (what kind of document it is, such as Invoice, Annual Report, " +
+		 "Lab results, Timetable), its dates, references, names of people it is about, and its text. " +
+		 "Answer with one word: letterhead or content."
+	tUser = "Block: " + pxRec[:text] + Char(10) + "Its size: " + StzRoundText(pxRec[:ratio]) + " times the body text; the largest text on the page: " +
+		  tYes + "; position: block " + StzRoundText(pxRec[:rank]) + " from the top of page 1."
+	xOpt = [ "letterhead", "content", "Letterhead", "Content" ]
+	xR = StzOptionProbabilities(StzChatPrompt(tSys, tUser), xOpt)
+	if Len(xR) = 0 StzRaise("no generative model is loaded") end
+	nL = StzPlus(xR[:probabilities][1][2], xR[:probabilities][3][2])
+	nC = StzPlus(xR[:probabilities][2][2], xR[:probabilities][4][2])
+	tAns = "content"
+	nP = 0.5
+	if StzIsLess(0, StzPlus(nL, nC)) nP = StzDivide(nC, StzPlus(nL, nC)) end
+	if StzIsLess(nC, nL)
+		tAns = "letterhead"
+		nP = StzDivide(nL, StzPlus(nL, nC))
+	end
+	$xStzImplNote = [ [:certainty, StzBandOfProbability(nP)], [:p, nP], [:detail, "read by probability"] ]
+	return tAns
+end

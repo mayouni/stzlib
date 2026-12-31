@@ -1,0 +1,63 @@
+# THE FILE CALLS THAT NEVER WORKED, and positions given as any number. Run from inside test/file on haro.exe:
+#   STZ_ENGINE_DIR=<engine> haro file_calls_repaired_narrated.haro
+#
+# Until 2026-12-30 the calls of the first three scenarios stopped with an error, each for a small reason: a class name
+# written two ways, a value asked of a call that gives none, a path that was not handed on. They were found by asking the
+# library's own answers for every call of the file classes, 5,374 of them, before the classes moved to .haro.
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+$tDir = StzReplace(SysGet("TEMP"), Char(92), "/") + "/stz_file_calls_" + String(Random(999999))
+StzDirCreatePath($tDir)
+$tFile = $tDir + "/a.txt"
+
+func Fresh
+	StzFileWrite($tFile, "one" + Char(10) + "two" + Char(10) + "three")
+end
+
+Scenario("one call replaces what a file holds")
+	Fresh()
+	Then("StzFileOverwrite answers 1", StzFileOverwrite($tFile, "new"), 1)
+	Then("... and the file holds the new text", StzFileRead($tFile), "new")
+EndScenario()
+
+Scenario("one call empties a file, one call keeps a copy first")
+	Fresh()
+	Then("StzFileErase answers 1", StzFileErase($tFile), 1)
+	Then("... and the file is there, empty", @@([ StzFileExists($tFile), StzFileSize($tFile) ]), @@([ 1, 0 ]))
+	Fresh()
+	Then("StzFileSafeOverwrite answers 1", StzFileSafeOverwrite($tFile, "new"), 1)
+	Then("... the file holds the new text", StzFileRead($tFile), "new")
+	Then("... and a copy stands beside it", Len(StzEngineDirListFiles($tDir)), 2)
+EndScenario()
+
+Scenario("is this path a whole one?")
+	Then("a path from the root is", IsAbsolutePath($tDir), 1)
+	Then("a name alone is not", IsAbsolutePath("a.txt"), 0)
+EndScenario()
+
+Scenario("a position may be an integer, a decimal or a float")
+	Fresh()
+	oRead = new stzFileReader($tFile)
+	Then("the second line", @@([ oRead.Line(2), oRead.Line(2.0), oRead.Line(2.0f) ]), @@([ "two", "two", "two" ]))
+	oJ = new stzJson('["a", "b", "c"]')
+	Then("the third item", @@([ oJ.At(3), oJ.At(3.0), oJ.At(3.0f) ]), @@([ "c", "c", "c" ]))
+	Then("the number behind it, whole", StzPlainNumber(2.0), 2)
+	Then("... and left as it is when it is not whole", StzPlainNumber(2.5), 2.5)
+EndScenario()
+
+Scenario("in JSON a text is not a number")
+	oJ = new stzJson('[1, "two", 0]')
+	Then("the empty text is not the number 0", oJ.Contains(""), 0)
+	Then("the text 1 is not the number 1", oJ.Contains("1"), 0)
+	Then("the number 1 is there, and the text two", @@([ oJ.Contains(1), oJ.Contains("two") ]), @@([ 1, 1 ]))
+EndScenario()
+
+vtLeft = StzEngineDirListFiles($tDir)
+for i = 1 to Len(vtLeft)
+	StzEngineFileDelete($tDir + "/" + vtLeft[i])
+end
+StzEngineDirDelete($tDir)
+
+Summary()
+Shutdown($nZstFail)

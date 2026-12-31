@@ -1,7 +1,7 @@
 # From symbols to names -- how a class of the library is converted
 
 Haro retires the symbol (`:Name`) in `.haro` files (HARO-SYMBOL-RETIRE-01, ruled 2026-12-22; Haro's
-`doc/SYMBOLS.md`). `stzCounter` is the first class converted, and this is what it taught. Keys and list items
+`doc/SYMBOLS.md`). `stzCounter` is the first class converted, then `stzFuncs` and `stzList`, and this is what they taught. Keys and list items
 (`[ :center, x ]`) are left to Haro's own converter. What a person must decide is below.
 
 ## The rule: both forms, the new one documented
@@ -61,6 +61,30 @@ The parameter keeps the letter `x` while it must also read the older list. Sever
   `StzBounds`, `StzCaseSensitive`, `StzIsCaseSensitive`). They go with the symbols.
 - Look for a result held in a name of the wrong letter (`nResult` given a list): five functions raised for that, or for
   another old fault, before anyone converted them.
+
+## What `stzList` added
+
+- **163 headers, by script.** `Of:`, `With:`, `And:`, `Or:`, `Nor:`, `Than:`, `As:`, `Using:`, `From:`,
+  `To:`, `Times:` and `Position:` are each the name of the parameter that used to be read as `[ :Of, x ]`.
+  The rename stays inside one method at a time: the same `pxItem` is `Of:` in `ReplaceNth` and `Item:` in `Find`.
+- **Keep each method's own words.** A first version read `[ "for", x ]` wherever `[ "of", x ]` was read. Then
+  `Find([ "for", 3 ])` looked for 3 and no longer for the pair. `StzUnworded(pxValue, [ "of" ])` takes the exact words.
+- **A list can still hold a pair that looks like a parameter.** `Find([ "item", 3 ])` looks for 3, as it always has. That
+  ends with the older form, and is a good reason to end it.
+- **`StzWalked`** says what a walk gives back: `.Positions`, `.Items`, `.LastPosition`, `.LastItem`. Eleven walkers had
+  their own copy of that reading; one method, `_Walked`, now holds it.
+- **`StzPlaceOf(pxNth, pnMany)`** reads a position, `StzPlace.First`, `StzPlace.Last` or the older words, and leaves
+  any other value as it is. `Section` keeps its own reading, since a text there may be an item of the list.
+- **Options in any order** (`AddWalker`, `ExtendXT`, `YieldXT`) keep their first places for the older form and gain one
+  named parameter for each option.
+- **Look for the parameters read without a helper.** A first scan found 47 methods; 32 more unwrap the pair by hand,
+  in seven different ways of writing it.
+- **Two faults hid behind the older form**, both from the day the class moved to Haro, and seven old tests stopped at one
+  or the other. A parameter lettered for a number (`pnStartingAt`) refuses the pair `[ :StartingAt, n ]` before the
+  method can read it: the letter must be `x` as long as the older form is read. And `xValue != ""` raises when the value
+  is a list or a number: ask `StzIsEmptyText(xValue)`.
+- **A result that changed.** `LastWalkedItem` answered the item whose place is the NUMBER of positions walked. It answers the
+  item at the last position now: `[a b c d e]` walked two at a time ends on `e`, and not on `c`.
 
 ## The order of work, per class
 

@@ -14,6 +14,7 @@ stz_audiodev	audiodev	x86_64-pc-windows-gnu
 stz_bits	bits	x86_64-pc-windows-gnu
 stz_bytes	bytes	x86_64-pc-windows-gnu
 stz_cache	cache	x86_64-pc-windows-gnu
+stz_camera	camera	x86_64-pc-windows-gnu
 stz_ccode	ccode	x86_64-pc-windows-gnu
 stz_codec	codec	x86_64-pc-windows-gnu
 stz_compress	compress	x86_64-pc-windows-gnu

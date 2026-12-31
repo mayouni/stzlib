@@ -789,19 +789,19 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
 
 # Loading files related to the FILE module
 
-    load "file/stzFile.ring"
-    load "file/stzZipFile.ring"
+    load "file/stzFile.haro"
+    load "file/stzZipFile.haro"
 
-    load "file/stzFolder.ring"
+    load "file/stzFolder.haro"
 
-    load "file/stzJson.ring"
+    load "file/stzJson.haro"
     load "file/stzJsonText.haro"
     load "file/stzXmlFuncs.haro"
     load "file/stzXml.haro"
     load "file/stzCSV.haro"
-    load "file/stzHtml.ring"     # Engine-backed HTML parser (Zig)
-    load "file/stzPdf.ring"      # Engine-backed PDF text-layer reader (Zig)
-    load "file/stzPdfLetterhead.ring"  # the letterhead decision, a measured faculty above the reader
+    load "file/stzHtml.haro"     # Engine-backed HTML parser (Zig)
+    load "file/stzPdf.haro"      # Engine-backed PDF text-layer reader (Zig)
+    load "file/stzPdfLetterhead.haro"  # the letterhead decision, a measured faculty above the reader
     load "file/stzDocLang.haro"        # a page read by a document model (DocLang), as blocks of the PDF reader
     # image/ -- the IMAGE PLANE (SOFTANZA_IMAGE_INTELLIGENCE.md, IM0): stzImage holds pixels
     # behind one engine handle (stz_image.dll); stzImageGrid holds what an analysis returns
@@ -823,7 +823,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "ocr/stzOcrInspect.ring"      # see what OCR read and where: the image and its reading, linked both ways
     load "ocr/stzScreenshotFacts.ring" # a screenshot reduced to the facts a legibility audit judges (zui-audit-facts 1.0)
 
-    load "file/stzFolderWatcher.ring"  # Engine-backed folder watcher (Zig)
+    load "file/stzFolderWatcher.haro"  # Engine-backed folder watcher (Zig)
 
 # Loading the YIELDER module (functional map/filter/reduce)
 

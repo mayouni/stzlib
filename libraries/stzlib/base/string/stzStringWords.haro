@@ -478,25 +478,25 @@ class stzStringWords from stzObject
 
 		@oString.Update(tResult)
 	end
-		def ReplaceWordCSQ(ptOldWord, ptNewWord, pxCaseSensitive)
-			this.ReplaceWordCS(ptOldWord, ptNewWord, pxCaseSensitive)
+		def ReplaceWordCSQ(ptOldWord, pxNewWord, pxCaseSensitive)
+			this.ReplaceWordCS(ptOldWord, pxNewWord, pxCaseSensitive)
 			return this
 		end
 	# Replaces every occurrence of a word by another, case-sensitively, in place.
 	#
 	#   ptOldWord   the word to replace
-	#   ptNewWord   the word to put
+	#   pxNewWord   the word to put
 	#   returns     nothing; use ReplaceWordQ to chain
 	#   note        ReplaceWordCS(old, new, 0) ignores case
 	#   warning     The text is rebuilt from its words, so all punctuation is lost and the spaces
 	#               are reset to single ones, even when nothing is replaced: ReplaceWord("zzz", "x")
 	#               on "Hello, world! It is 5.5 o clock." leaves "Hello world It is 5.5 o clock"
 	#   see         RemoveWord, ReplaceWordCS
-	def ReplaceWord(ptOldWord, ptNewWord)
-		this.ReplaceWordCS(ptOldWord, ptNewWord, 1)
+	def ReplaceWord(ptOldWord, pxNewWord)
+		this.ReplaceWordCS(ptOldWord, pxNewWord, 1)
 	end
-		def ReplaceWordQ(ptOldWord, ptNewWord)
-			this.ReplaceWord(ptOldWord, ptNewWord)
+		def ReplaceWordQ(ptOldWord, pxNewWord)
+			this.ReplaceWord(ptOldWord, pxNewWord)
 			return this
 		end
 	  #===============================#

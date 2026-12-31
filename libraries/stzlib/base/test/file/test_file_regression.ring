@@ -59,7 +59,7 @@ chk("Bad intent raises",             bRaisedBad = 1)
 
 # Path helpers (_FileName / _FileDirPath / _FileExtension /
 # _FileCompleteBaseName) are defined after the first class in
-# stzFile.ring -- Ring parses them as methods of stzFileXT rather
+# stzFile.haro -- Ring parses them as methods of stzFileXT rather
 # than global functions, so they're unreachable from outside the
 # class. Tracked as a separate fix (move definitions above class).
 

@@ -61,3 +61,21 @@ program and the screen arises was not measured; the lines were shown in the desk
 
 == P4 once more, the Rust libraries, in an ordinary PowerShell window, each line shown as a large banner
 P4 lines:  "With the beeps" -- confirmed
+
+
+== the staged files themselves, in an ordinary PowerShell window, haro v0.97.4, 2026-12-30 17:05
+window guard: 89 passed, 0 failed, 0 not run, of 89 assertions
+ALL GREEN: 89 of 89
+a11y guard: 55 passed, 0 failed, 0 not run, of 55 assertions
+ALL GREEN: 55 of 55
+   octave or more above the second, is the double-speed defect.)   measured: 22050 Hz ring: 22232 frames/s; 48000 Hz ring: 48260 frames/s; 
+   cut-ending defect.)   measured: the last frame read at 54016 of 53760, the device asked for 73472 before closing
+   highest? (Starting near the top, or starting again, is the restart defect.)   measured: 80000 frames read in 4942 ms
+   beep, and not clearly before it?   measured: NOW 1 printed at frame 1536, 53 ms behind what was written; NOW 2 printed at frame 24064, 74 ms behind what was written; NOW 3 printed at frame 48128, 85 ms behind what was written; 
+audiodev guard: 113 passed, 0 failed, 0 not run, of 113 assertions
+ALL GREEN: 113 of 113 -- the four questions are the listener's
+windows:   "All three"
+P1 tones:  "Same"
+P2 and P4: "Whole, lines with them"
+P3 notes:  "Once, low to high"
+Narrator was off in this run. stz_a11y is byte for byte the file it was heard on the night before ("Yes, both").

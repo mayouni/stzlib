@@ -12,7 +12,7 @@ else
 	return
 ok
 
-load "../../file/stzJson.ring"
+load "../../file/stzJson.haro"
 ? "=== StzJson Wrapper Function Tests ==="
 
 # Test 1: StzJsonIsValid

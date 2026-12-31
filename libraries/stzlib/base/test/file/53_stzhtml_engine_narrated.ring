@@ -2,7 +2,7 @@ load "../../stzBase.ring"
 load "../_narrated.ring"
 
 # Integration test for the engine-rewired stzHtml (M-DEP2 slice 2).
-# stzHtml.ring now talks to libraries/stzlib/engine/src/html_dom.zig
+# stzHtml.haro now talks to libraries/stzlib/engine/src/html_dom.zig
 # instead of the external html.ring extension.
 
 Scenario("HtmlQ constructs an engine-backed document")

@@ -118,7 +118,7 @@ end
 func StzModelReleaseStage(ptVersion, ptOutDir, pxRepos)
 	vOut = []
 	_StzReportDeclareShipped()      # the faculties' measurements and court, which the model cards quote
-	if not StzDirExists(ptOutDir) StzDirCreatePath(ptOutDir) end
+	if not StzIsTrue(StzDirExists(ptOutDir)) StzDirCreatePath(ptOutDir) end
 	vR = StzModelRepos()
 	for i = 1 to Len(vR)
 		xR = vR[i]
@@ -140,7 +140,7 @@ func _StzStageRepo(pvR, ptVersion, ptOutDir)
 			return [ [:repo, pvR[:repo]], [:staged, 0], [:reason, xP[k] + ": " + xS[:reason] + " -- a release publishes only the catalogued bytes"], [:dir, ""], [:bytes, 0] ]
 		end
 	end
-	if not StzDirExists(tDir) StzDirCreatePath(tDir) end
+	if not StzIsTrue(StzDirExists(tDir)) StzDirCreatePath(tDir) end
 	nB = 0
 	for k = 1 to Len(xP)
 		xE = StzModelCatalogEntry(xP[k])

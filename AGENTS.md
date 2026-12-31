@@ -23,7 +23,7 @@ field. `ALIGNMENT.md` says where this repository stands against the reference de
 | move substance into the engine | `libraries/stzlib/base/doc/design/SOFTANZA_ENGINE_ARCHITECTURE.md` | `libraries/stzlib/engine/src/json.zig` (one function) and `libraries/stzlib/engine/src/ring_bridge_json.zig` (its bridge and the registration table) |
 | write a guard | `libraries/stzlib/base/test/README.md` and `libraries/stzlib/base/test/_narrated.ring` | `libraries/stzlib/base/test/render/twin_coverage_narrated.ring` (positives and their negative siblings) |
 | add a code rule the court runs | `libraries/stzlib/base/meta/stzCodeRules.ring` (the rule list is the single source) | `libraries/stzlib/base/test/meta/coderule_narrated.ring` |
-| write text into HTML or JSON | `libraries/stzlib/base/file/SOFTANZA_RENDER_PLAN.md` | `libraries/stzlib/base/file/stzHtml.ring`: `StzHtmlEscaped`, `StzHtmlAttrEscaped`, `SetMarkup` the one raw door |
+| write text into HTML or JSON | `libraries/stzlib/base/file/SOFTANZA_RENDER_PLAN.md` | `libraries/stzlib/base/file/stzHtml.haro`: `StzHtmlEscaped`, `StzHtmlAttrEscaped`, `SetMarkup` the one raw door |
 | reduce the `#ERR` count of a test topic | `.claude/skills/grind-err/SKILL.md` | the loop in that skill |
 | run or write a tour | `libraries/stzlib/base/testoor/SOFTANZA_TESTOOR_PLAN.md` | `libraries/stzlib/base/testoor/testoor.ring` |
 | understand a world an application declares | `contracts/world-contract.md` and `contracts/world.schema.json` | `contracts/read-side.md` |

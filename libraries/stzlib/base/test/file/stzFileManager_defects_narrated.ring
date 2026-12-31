@@ -1,7 +1,7 @@
 load "../../stzBase.ring"
 load "../_narrated.ring"
 
-# stzFileManager and its neighbours in base/file/stzFile.ring -- the register rows, run on invented files.
+# stzFileManager and its neighbours in base/file/stzFile.haro -- the register rows, run on invented files.
 #
 # THE ROOT CAUSE this guard pins: the path helpers _FileName, _FileDirPath, _FileExtension and
 # _FileCompleteBaseName were written BETWEEN two classes, so Ring made them methods of stzFileXT and

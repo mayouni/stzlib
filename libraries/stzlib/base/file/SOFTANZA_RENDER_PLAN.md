@@ -22,7 +22,7 @@ escaped what it wrote, or did not, by itself. The plane settles four things:
 
 | sink | escaped on RX0 | callers passing text that could be untrusted |
 |---|---|---|
-| `stzHtmlBuildNode.SetText` / `SetAttr`, under `stzHtmlBuilder` (`base/file/stzHtml.ring`) | nothing | 0 outside its own file |
+| `stzHtmlBuildNode.SetText` / `SetAttr`, under `stzHtmlBuilder` (`base/file/stzHtml.haro`) | nothing | 0 outside its own file |
 | `stzUiDocument._Escape`, the `.panel` HTML projection (`base/gui`) | `& < >` | 0: a `.panel` is the application's own file, and its names are validated identifiers |
 | `stzAppResponse.ObjectToJson`, under `Json` (`base/appserver`) | nothing | 4 of 37 call sites echo request text (`stzAppServer` 1319, 1334: the URL's id; 1402: the URL's agent name; 1672: the signed-in user's name) |
 | `stzAppServer._RowJson` / `_RowsJson` | the quote only | every call: the rows are what clients posted through `/api` |
@@ -47,7 +47,7 @@ still escape in Ring (their desks).
 
 ### 3.1 Escape by construction -- **built** (RX1, 2026-10-22)
 
-- **The faces.** `StzHtmlEscaped(c)` and `StzHtmlAttrEscaped(c)` in `stzHtml.ring`
+- **The faces.** `StzHtmlEscaped(c)` and `StzHtmlAttrEscaped(c)` in `stzHtml.haro`
   are the engine's `html_encode` and `html_encode_attribute`; `StzJsonString(c)` in
   `stzJsonFuncs.ring` is the engine's `stz_json_encode_string` (`json.zig`), the text
   as a JSON string literal with its quotes, every control byte escaped, UTF-8 passed

@@ -1,6 +1,6 @@
 
 func stzFileError(pcError)
-	_cErrorMsg_ = "in file stzFile.ring:" + char(10)
+	_cErrorMsg_ = "in file stzFile.haro:" + char(10)
 
 	switch pcError
 	on :CanNotProceedWithOpeningMode
