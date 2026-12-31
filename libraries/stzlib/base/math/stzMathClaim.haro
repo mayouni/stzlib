@@ -135,6 +135,24 @@ end
 func StzLeanTimeoutMs
 	return 600000
 end
+# The import lines every emitted Lean file opens with: the parts of Mathlib the claim subset reaches,
+# never the whole library.
+#
+#   returns    a text of import lines, ending with an empty line
+#   note       the subset's functions (sqrt, exp, log, sin, cos, tan, pi) and the tactics the
+#              claims choose (norm_num, ring, nlinarith, decide); on this machine the whole of
+#              Mathlib took more than 8,000 MB to load and was stopped there, where these parts took
+#              3,840 MB and 22 s for nine claims (2026-12-31)
+#   see        StzLeanCheck, StzLeanDoor
+func StzLeanImports
+	vtM = [ "Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic", "Mathlib.Analysis.SpecialFunctions.Log.Basic",
+		"Mathlib.Analysis.Real.Sqrt", "Mathlib.Tactic.NormNum", "Mathlib.Tactic.Ring", "Mathlib.Tactic.Linarith" ]
+	tC = ""
+	for i = 1 to Len(vtM)
+		tC += "import " + vtM[i] + Char(10)
+	end
+	return tC + Char(10)
+end
 func _LcFirstLineWith(ptText, ptWord)
 	xAc = StzSplit(ptText, Char(10))
 	for i = 1 to Len(xAc)
@@ -658,7 +676,7 @@ class stzMathClaim from stzObject
 	#@ aka  through the door: a proof when Lean is here, the door's name when it is not; the floor's verdict rides along either way
 	def CheckWithLean
 		xF = this.Check()
-		xD = StzLeanCheck("import Mathlib" + Char(10) + Char(10) + this.ToLean() + Char(10), this.TheoremName())
+		xD = StzLeanCheck(StzLeanImports() + this.ToLean() + Char(10), this.TheoremName())
 		return [ [:floor, xF[:verdict]], [:route, xD[:route]], [:proved, xD[:proved]], [:because, xD[:because]], [:file, xD[:file]] ]
 	end
 	# Explains the claim in one sentence: its kind and domain, the numeric verdict with its evidence, and whether the Lean door is open.
@@ -772,7 +790,7 @@ class stzMathClaimSet from stzObject
 	def ToLean
 		tC = "-- " + @tLesson + ": " + String(ring_len(@voClaims)) + " claim(s) emitted by stzMathClaimSet (plane stzlib-math, M6)" + Char(10)
 		tC += "-- check with: lake env lean <this file>   inside a Lake project holding Mathlib" + Char(10)
-		tC += "import Mathlib" + Char(10) + Char(10)
+		tC += StzLeanImports()
 		for i = 1 to ring_len(@voClaims)
 			tT = @voClaims[i].ToLean()
 			tN = @voClaims[i].TheoremName()

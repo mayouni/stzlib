@@ -1,6 +1,11 @@
 -- an-identity-is-not-a-self-check: 6 claim(s) emitted by stzMathClaimSet (plane stzlib-math, M6)
 -- check with: lake env lean <this file>   inside a Lake project holding Mathlib
-import Mathlib
+import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
+import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import Mathlib.Analysis.Real.Sqrt
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Ring
+import Mathlib.Tactic.Linarith
 
 -- three four five: 3^2 + 4^2 = 5^2
 theorem c1_three_four_five : ((3^2 + 4^2 : ℕ) = 5^2) := by norm_num
