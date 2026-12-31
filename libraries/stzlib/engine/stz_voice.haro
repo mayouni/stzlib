@@ -48,6 +48,8 @@
 #   StzEngineVoiceLastBytes(nV)          -- the WAV, as a Ring string
 #   StzEngineVoiceLastBytesLen(nV)       -- its length
 #   StzEngineVoiceLastBytesPtr(nV)       -- the address; a DIAGNOSTIC, not the path
+#   StzEngineVoiceLastWords(nV)          -- where each word falls: [ first frame, last frame, place, length ];
+#                                           Rust only (RADAR-HEARDWORDS-01): an older library has no such name
 #   StzEngineVoiceInstalledCount()
 #   StzEngineVoiceInstalledName(n)       -- 1-BASED at this face
 #   StzEngineVoiceSelectVoice(nV, n)     -- 1-BASED

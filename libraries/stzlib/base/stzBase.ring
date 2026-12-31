@@ -137,6 +137,7 @@ ok
     load "sound/stzSpokenPart.haro"
     load "sound/stzPhrasePlayer.haro"
     load "sound/stzInstructionListener.haro"
+    load "sound/stzSpokenText.haro"
     load "sound/stzEarcons.ring"
     # MU1: one note of any of twenty instruments, as a stzSound
     load "sound/stzSoundInstrument.ring"
