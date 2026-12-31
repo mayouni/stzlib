@@ -1099,7 +1099,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "math/stzMathMotion.haro"
     load "math/stzMathStories.haro"
     load "math/stzMathClaim.haro"
-    load "math/stzTukey.ring"
+    load "math/stzTukey.haro"
     load "math/stzTukeyStory.haro"
 
     # refine/ -- REFINEMENT PROGRAMMING (R6): stzPolyCode comes home --
