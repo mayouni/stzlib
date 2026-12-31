@@ -82,7 +82,7 @@ func StzApprovalFormHead(tForm)
     if Len(vL) < 5
         return []
     end
-    if vL[1] != StzApprovalFormTitle() or Left(vL[2], 10) != "approver: " or Left(vL[3], 4) != "id: " or Left(vL[4], 7) != "until: "
+    if StzApprovalFormKind(tForm) = "" or Left(vL[2], 10) != "approver: " or Left(vL[3], 4) != "id: " or Left(vL[4], 7) != "until: "
         return []
     end
     tId = SubStr(vL[3], 5, Len(vL[3]) - 4)
@@ -103,6 +103,28 @@ end
 
 func StzApprovalFormTitle
     return "APPROVAL OF ONE PLAN, USED ONCE"
+end
+
+# the same kind of form for one request of an agent to a server (stzAgentDoor)
+func StzApprovalRequestTitle
+    return "APPROVAL OF ONE REQUEST OF AN AGENT, USED ONCE"
+end
+
+# What a form approves, by its first line: "plan", "request", or "" when it is no form.
+func StzApprovalFormKind(tForm)
+    tIn = "" + tForm
+    nLf = SubStr(tIn, Char(10))
+    if nLf < 2
+        return ""
+    end
+    tFirst = Left(tIn, nLf - 1)
+    if tFirst = StzApprovalFormTitle()
+        return "plan"
+    end
+    if tFirst = StzApprovalRequestTitle()
+        return "request"
+    end
+    return ""
 end
 
 # One line of a form: what could start a new line, or hide in one, is written as its code.
@@ -183,6 +205,14 @@ class stzApprovalDesk from stzObject
     #   see        Withdraw
     def Id
         return tId
+    end
+
+    # Returns the folder of the used approvals, where a server's agent door also keeps the agreements not used yet.
+    #
+    #   returns    a text, the path given when the desk was built
+    #   see        Id
+    def Folder
+        return tFolder
     end
 
     # Takes an approval back before it is used, as when the work it was for is cancelled.

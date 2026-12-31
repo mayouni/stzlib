@@ -659,6 +659,21 @@ class stzReactor from stzObject
 		ok
 		return []
 
+	# Returns the address the last event of a listener came from, as the operating system gave it.
+	#
+	#   returns    a text such as 203.0.113.9; empty after a :closed event, on a channel this program
+	#              dialed, and on an engine built before 2026-12-31
+	#   note       read it before the next ServerPoll or ServerAwait, of any listener
+	#   see        ServerPoll, ServerAwait
+	def LastCaller()
+		_cFrom_ = ""
+		try
+			_cFrom_ = StzEngineReactorServerLastPeer()
+		catch
+			_cFrom_ = ""
+		done
+		return "" + _cFrom_
+
 	# Queues bytes to a connection of a listener or channel, and closes it once they are sent when asked.
 	#
 	#   nServerId     the server id or channel id

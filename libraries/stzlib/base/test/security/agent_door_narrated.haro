@@ -1,0 +1,673 @@
+# WHICH AGENT IS CALLING, AND WHAT IT MAY ASK -- RADAR-AGENTDOOR-01 (a) and (b), narrated
+#
+# A shop opens its server to the agents people use. The name a caller writes in User-Agent proves nothing; a signature made
+# with a key the agent's owner publishes does, and, weaker, an address. The door (base/security/stzAgentDoor.haro) says
+# which it is, before any route of the shop runs, and a route nobody opened is closed.
+#
+#   Scene 1  the examples printed in RFC 9421: the text that is signed, and a signature made by someone else
+#   Scene 2  four answers: verified, matched, failed, unknown
+#   Scene 3  a signature that does not hold: another site, another time, another key, one character changed
+#   Scene 4  headers that two readers could take differently
+#   Scene 5  the address: ranges, IPv6, and a proxy the owner named
+#   Scene 6  the routes: closed until opened, each level, and paths written to be read twice
+#   Scene 7  an order: the method, the address and the body are signed, once
+#   Scene 8  a person agrees to one exact order, once, over every process
+#   Scene 9  the list of keys an agent publishes
+#   Scene 10 a whole server on loopback
+#   Scene 11 an acting agent does not open the door
+#
+# The signatures are made here by a signer that shares no code with the door. RUNS ON haro.exe with the library; nothing
+# leaves the machine. Writes a folder in TEMP, removed.
+
+load "../../stzBase.ring"
+$nPass = 0
+$vK4 = []
+$oGot = ""
+$xLast = ""
+$nFail = 0
+$tQ = Char(34)
+$tLf = Char(10)
+$tNl = Char(13) + Char(10)
+$tRoot = SubStr(SysGet("TEMP"), Char(92), "/") + "/stz_door_" + String(StzEngineProcessPid())
+StzEngineDirCreatePath($tRoot)
+StzCloseSecurityLedger()
+StzOpenSecurityLedger(500)
+
+$tAgent = "https://agent.example"
+$tOther = "https://other.example"
+$vK1 = StzSplit(StzEngineCryptoEs256KeyPair(""), "|")        # made here for the scenes: d, x, y
+$vK2 = StzSplit(StzEngineCryptoEs384KeyPair(""), "|")
+$vK3 = StzSplit(StzEngineCryptoEs256KeyPair(""), "|")
+$tP1 = "es256:" + $vK1[2] + "." + $vK1[3]
+$tP2 = "es384:" + $vK2[2] + "." + $vK2[3]
+$tP3 = "es256:" + $vK3[2] + "." + $vK3[3]
+$nNow = ApprovalNow() + 100                                   # the scenes' clock: past the door's first seconds
+
+Scenario("1. the examples printed in RFC 9421")
+$tB26 = '"date": Tue, 20 Apr 2021 02:07:55 GMT' + $tLf + '"@method": POST' + $tLf + '"@path": /foo' + $tLf + '"@authority": example.com' + $tLf +
+    '"content-type": application/json' + $tLf + '"content-length": 18' + $tLf +
+    '"@signature-params": ("date" "@method" "@path" "@authority" "content-type" "content-length");created=1618884473;keyid="test-key-ed25519"'
+$vHead = [["Host", "example.com"], ["Date", "Tue, 20 Apr 2021 02:07:55 GMT"], ["Content-Type", "application/json"], ["Content-Length", "18"]]
+$oB26 = new stzAppRequest("POST", "/foo?param=Value&Pet=dog", $vHead, '{"hello": "world"}')
+$vIn = DoorDictionary('sig-b26=("date" "@method" "@path" "@authority" "content-type" "content-length");created=1618884473;keyid="test-key-ed25519"')
+Then("B.2.6: the text to sign, character for character", BaseOf($oB26, $vIn), $tB26)
+$tB24 = '"@status": 200' + $tLf + '"content-type": application/json' + $tLf +
+    '"content-digest": sha-512=:mEWXIS7MaLRuGgxOBdODa3xqM1XdEvxoYhvlCFJ41QJgJc4GTsPp29l5oGX69wWdXymyU0rjJuahq4l5aGgfLQ==:' + $tLf + '"content-length": 23' + $tLf +
+    '"@signature-params": ("@status" "content-type" "content-digest" "content-length");created=1618884473;keyid="test-key-ecc-p256"'
+$tX24 = "qIVYZVLCrPZHGHjP17CTW0_-D9Lfw0EkjqF7xB4FivA"
+$tY24 = "Mc4nN9LTDOBhfoUeg8Ye9WedFRhnZXZJA12Qp0zZ6F0"
+$tS24 = DoorUrlForm("wNmSUAhwb5LxtOtOpNa6W5xj067m5hFrj0XQ4fvpaCLx0NKocgPquLgyahnzDnDAUy5eCdlYUEkLIj+32oiasw==")
+Then("B.2.4: the signature its authors made is right", StzVerifyWithKey($tB24, $tS24, $tX24, $tY24), 1)
+Then("...and not for another status", StzVerifyWithKey(StzReplace($tB24, "200", "201"), $tS24, $tX24, $tY24), 0)
+Then("the example key is refused as an agent's: anyone can sign with it", Raises("AddExampleKey"), true)
+Then("the query, as 2.2.7 writes it", BaseOf($oB26, DoorDictionary('s=("@query")')), '"@query": ?param=Value&Pet=dog' + $tLf + '"@signature-params": ("@query")')
+Then("...and none", BaseOf(new stzAppRequest("GET", "/foo", [], ""), DoorDictionary('s=("@query")')), '"@query": ?' + $tLf + '"@signature-params": ("@query")')
+Then("the whole address", BaseOf($oB26, DoorDictionary('s=("@target-uri")')), '"@target-uri": https://example.com/foo?param=Value&Pet=dog' + $tLf + '"@signature-params": ("@target-uri")')
+
+Scenario("2. four answers")
+Then("signed with a key of the agent", Says([]), "verified https://agent.example")
+Then("...with ES384", Says([["key", 2]]), "verified https://agent.example")
+Then("...without Signature-Agent, by the key alone", Says([["agent", ""]]), "verified https://agent.example")
+Then("...with the older form of that header", Says([["old", 1]]), "verified https://agent.example")
+Then("not signed, from an address the agent publishes", Says([["bare", 1], ["from", "203.0.113.77"]]), "matched https://agent.example")
+Then("not signed, from elsewhere", Says([["bare", 1]]), "unknown ")
+Then("signed by an agent nobody named", Says([["key", 3], ["agent", $tOther]]), "unknown ")
+Then("...what it calls itself is kept as a claim", Got([["key", 3], ["agent", $tOther]])["claims"], $tOther)
+Then("signed, and one character of the path changed since", Says([["later", "/pricEs/7"]]), "failed ")
+Then("a failed signature is not saved by a good address", Says([["later", "/pricEs/7"], ["from", "203.0.113.77"]]), "failed ")
+Then("a signature made for something else is not judged", Says([["tag", "other-use"]]), "unknown ")
+
+Scenario("3. a signature that does not hold")
+Then("another site's: sent on by who received it", Reason([["host", "bank.example"]]), "the request is for another site")
+Then("...with this site's name put in the header", Reason([["signedhost", "bank.example"]]), "its signature is not right for this request")
+Then("it does not cover the site", Reason([["covers", ["@method", "@path"]]]), "its signature does not say which site it is for")
+Then("ended a second ago", Reason([["created", $nNow - 61], ["expires", $nNow - 1]]), "its signature has ended")
+Then("ends this second", Reason([["created", $nNow - 60], ["expires", $nNow]]), "its signature has ended")
+Then("ends in one second", Says([["created", $nNow - 60], ["expires", $nNow + 1]]), "verified https://agent.example")
+Then("dated 31 seconds ahead", Reason([["created", $nNow + 31], ["expires", $nNow + 60]]), "its signature is dated ahead")
+Then("dated 30 seconds ahead, as a clock may be", Says([["created", $nNow + 30], ["expires", $nNow + 60]]), "verified https://agent.example")
+Then("valid for an hour and a second", Reason([["created", $nNow], ["expires", $nNow + 3601]]), "its signature is valid for longer than this server accepts")
+Then("ends before it begins", Reason([["created", $nNow + 20], ["expires", $nNow + 10]]), "its signature is valid for longer than this server accepts")
+Then("no end given", Reason([["drop", "expires"]]), "its signature does not say its key, when it was made and when it ends")
+Then("no beginning given", Reason([["drop", "created"]]), "its signature does not say its key, when it was made and when it ends")
+Then("the agent's name with another's key", Reason([["key", 3]]), "its key is not one of the agent's")
+Then("the agent's name, with a key another known agent has", Reason([["key", 4]]), "its key is not one of the agent's")
+Then("the key's name, signed with another key", Reason([["sign", 3]]), "its signature is not right for this request")
+Then("the name it gives is not covered", Reason([["uncovered", 1]]), "its signature does not cover the name it gives")
+Then("another algorithm named", Reason([["alg", "hmac-sha256"]]), "it names another algorithm than its key's")
+Then("its own algorithm named", Says([["alg", "ecdsa-p256-sha256"]]), "verified https://agent.example")
+Then("the body changed", Reason([["method", "POST"], ["body", "one"], ["bodylater", "two"]]), "the body is not the one that was signed")
+Then("a nonce, the first time", Says([["nonce", "n-1"]]), "verified https://agent.example")
+Then("...and again", Reason([["nonce", "n-1"]]), "its signature was used before")
+Then("a nonce of 257 characters", Reason([["nonce", Copy("n", 257)]]), "its nonce or its algorithm cannot be read")
+Then("...the first one, in the ledger", Len(StzSecurityLedgerQ().OfKind("sig.nonce.replayed")), 1)
+Then("...another agent may use the same", Says([["nonce", "n-1"], ["key", 4], ["agent", "https://third.example"]]), "verified https://third.example")
+
+Scenario("4. headers two readers could take differently")
+Then("Signature-Input without Signature", ReasonRaw([["Signature-Input", 's=("@authority");created=1;expires=2;keyid="k";tag="web-bot-auth"']]), "the signature it announces is not there")
+Then("a text that is no dictionary", Left(ReasonRaw([["Signature-Input", "((("], ["Signature", "s=:AA==:"]]), 30), "Signature-Input cannot be read")
+Then("a label given twice", Reason([["twice", 1]]), "Signature-Input cannot be read: 'sig1' is given twice")
+Then("a part covered twice", Reason([["covers", ["@authority", "@method", "@method"]]]), "its signature cannot be judged: it covers @method twice")
+Then("a part this server does not read", Reason([["covers", ["@authority", "@status"]]]), "its signature cannot be judged: it covers @status, which this server does not read")
+Then("a header the request does not have", Reason([["covers", ["@authority", "x-none"]]]), "its signature cannot be judged: it covers x-none, which the request does not have")
+Then("two Host lines", Reason([["morehost", "agent.example"]]), "the request does not say which site it is for")
+Then("a path in the Host line", Reason([["host", "shop.example/x"], ["signedhost", "shop.example"]]), "the request does not say which site it is for")
+Then("five signatures", ReasonRaw([["Signature-Input", Copy5('=("@authority");created=1;expires=2;keyid="k";tag="web-bot-auth"')], ["Signature", Copy5("=:AA==:")]]), "it carries more than four signatures")
+Then("9000 characters of it", ReasonRaw([["Signature-Input", Copy("a", 9000)], ["Signature", "s=:AA==:"]]), "its signature headers are too long")
+for tBad in ['a=(', 'a=("b"', 'a=("b""c")', 'a="b', 'a=1.5', 'a=1234567890123456', 'a=:A:', 'a=:QQ', 'A=1', '1=1', 'a=1,', 'a=1;', 'a=1;b=1;b=2', 'a=1 b=2', 'a=?2', 'a="' + Char(9) + '"', 'a="\b"', 'a=(1)']
+    Then("refused: " + tBad, DoorDictionary(tBad)[1], 0)
+end
+Then("read, and written again as the standard writes it", DoorDictionary('  a=( "b";key="c"   "d" );n=-5;t=?1;u;v=?0 ,  b')[2][1][5], '("b";key="c" "d");n=-5;t;u;v=?0')
+
+Scenario("5. the address")
+for vCase in [["203.0.113.0/24", "203.0.113.255", 1], ["203.0.113.0/24", "203.0.114.0", 0], ["203.0.113.8/29", "203.0.113.15", 1], ["203.0.113.8/29", "203.0.113.16", 0],
+              ["203.0.113.9", "203.0.113.9", 1], ["203.0.113.9", "203.0.113.8", 0], ["2001:db8::/32", "2001:db8:ffff::1", 1], ["2001:db8::/32", "2001:db9::1", 0],
+              ["2001:db8::/33", "2001:db8:8000::1", 0], ["203.0.113.0/24", "::ffff:203.0.113.4", 1], ["::/0", "203.0.113.4", 0], ["2001:db8::1", "2001:DB8:0:0:0:0:0:1", 1]]
+    Then(vCase[2] + " in " + vCase[1], DoorInRange(DoorAddress(vCase[2]), DoorRange(vCase[1])), vCase[3] = 1)
+end
+for tBad in ["203.0.113", "203.0.113.256", "203.0.113.09", "1.2.3.4.5", "", "a.b.c.d", "1::2::3", "1:2:3", "12345::", ":::", "203.0.113.0/33", "203.0.113.0/", "2001:db8::/129", "fe80::1%eth0", "1:2:3:4:5:6:7:8:9"]
+    Then("no address: '" + tBad + "'", Len(DoorRange(tBad)), 0)
+end
+$oDoor = NewDoor()
+$oDoor.AddAddresses($tOther, ["203.0.113.64/26"])
+Then("an address two agents publish names neither", Says([["bare", 1], ["same", 1], ["from", "203.0.113.77"]]), "unknown ")
+Then("...beside it, it still names the one", Says([["bare", 1], ["same", 1], ["from", "203.0.113.7"]]), "matched https://agent.example")
+$oDoor.NameProxies(["10.0.0.0/8"])
+Then("X-Forwarded-For from a caller that is no proxy says nothing", AddressOf("198.51.100.1", ["203.0.113.77"]), "198.51.100.1")
+Then("...from the named proxy, it is the last one the proxy wrote", AddressOf("10.0.0.5", ["203.0.113.77, 198.51.100.1"]), "198.51.100.1")
+Then("...past a second proxy of the owner's", AddressOf("10.0.0.5", ["203.0.113.77, 198.51.100.1, 10.0.0.6"]), "198.51.100.1")
+Then("...over two lines of it", AddressOf("10.0.0.5", ["203.0.113.77", "198.51.100.1"]), "198.51.100.1")
+Then("...and nothing when it wrote nothing", AddressOf("10.0.0.5", []), "")
+Then("...or no address", AddressOf("10.0.0.5", ["203.0.113.77, unknown"]), "")
+
+Scenario("6. the routes")
+$oDoor = NewDoor()
+Then("a route nobody opened", Passes("GET", "/admin", []), "403 this route is not open")
+Then("...also for a verified agent", PassesSigned([["target", "/admin"]]), "403 this route is not open")
+Then("one open to anyone", Passes("GET", "/catalogue", []), "200 ")
+Then("...HEAD goes with GET", Passes("HEAD", "/catalogue", []), "200 ")
+Then("...POST does not", Passes("POST", "/catalogue", []), "403 this route is not open")
+Then("...a deeper path does not", Passes("GET", "/catalogue/x", []), "403 this route is not open")
+Then("a route for agents, unsigned", Left(Passes("GET", "/prices/7", []), 45), "401 this route is for agents it knows: it is ")
+Then("...from the agent's address", Passes("GET", "/prices/7", ["203.0.113.77"]), "200 ")
+Then("...signed", PassesSigned([]), "200 ")
+Then("...signed by a known agent the route does not name", PassesSigned([["key", 4], ["agent", "https://third.example"]]), "403 this route is not open to this agent")
+Then("a route that asks for a signature, from the agent's address", Passes("GET", "/account", ["203.0.113.77"]), "401 this route asks for a signature")
+Then("...signed", PassesSigned([["target", "/account"]]), "200 ")
+$oDoor.OpenRoute("GET", "/files/*", "anyone", [])
+$oDoor.OpenRoute("GET", "/files/private/*", "verified", [$tAgent])
+Then("two rules fit: each has to be satisfied", Left(Passes("GET", "/files/private/a", []), 3), "401")
+$oDoor.OpenRoute("GET", "/papers/secret", "verified", [$tAgent])
+$oDoor.OpenRoute("GET", "/papers/*", "anyone", [])
+Then("...whichever was written first", Left(Passes("GET", "/papers/secret", []), 3), "401")
+Then("...in another letter case", Left(Passes("GET", "/Files/PRIVATE/a", []), 3), "401")
+Then("...the wider one alone", Passes("GET", "/files/public", []), "200 ")
+for tBad in ["/files/x/../private/a", "/files//private/a", "/files/./private/a", "/files/%70rivate/a", "/files%2Fprivate/a", "/files/%2e%2e/private", "/files/a%00", "/files/a%5cb", "/files/a%", "/files/a%2", "http://shop.example/files/a", "*", "/files/a" + Char(92) + "b", "/files/a#b"]
+    Then("not judged: " + tBad, Left(Passes("GET", tBad, []), 3), "400")
+end
+Then("an accent and a space in a query are plain", Passes("GET", "/files/caf%C3%A9?q=a%20b", []), "200 ")
+Then("a level that is none", Raises("OpenBadLevel"), true)
+Then("agents asked for and none named", Raises("OpenToNobody"), true)
+Then("an order without a desk", Raises("OpenOrderNoDesk"), true)
+
+Scenario("7. an order is signed whole, once")
+$oDoor = NewDoor()
+$oDoor.OpenRoute("POST", "/basket", "whole", [$tAgent])
+$vWhole = ["@method", "@authority", "@path", "content-digest"]
+Then("whole, with a nonce", PassesSigned(Basket([["nonce", "w-1"]])), "200 ")
+Then("...the same request again", PassesSigned(Basket([["nonce", "w-1"]])), "401 this route is for agents it knows: its signature was used before")
+Then("without a nonce", PassesSigned(Basket([])), "401 this route asks for a signature with a nonce")
+Then("without the method", PassesSigned(Basket([["nonce", "w-2"], ["covers", ["@authority", "@path", "content-digest"]]])), "401 this route asks for a signature that also covers the method")
+Then("without the path", PassesSigned(Basket([["nonce", "w-3"], ["covers", ["@authority", "@method", "content-digest"]]])), "401 this route asks for a signature that also covers the path")
+Then("without the body", PassesSigned(Basket([["nonce", "w-4"], ["covers", ["@authority", "@method", "@path"]]])), "401 this route asks for a signature that also covers the body")
+Then("without the query it has", PassesSigned(Basket([["nonce", "w-5"], ["target", "/basket?n=2"]])), "401 this route asks for a signature that also covers the query")
+Then("...with it", PassesSigned(Basket([["nonce", "w-6"], ["target", "/basket?n=2"], ["covers", ["@authority", "@method", "@path", "@query", "content-digest"]]])), "200 ")
+Then("the whole address in one part", PassesSigned(Basket([["nonce", "w-7"], ["target", "/basket?n=2"], ["covers", ["@method", "@target-uri", "content-digest"]]])), "200 ")
+Then("a body added to a request signed without one", PassesSigned(Basket([["nonce", "w-8"], ["body", ""], ["covers", ["@authority", "@method", "@path"]], ["bodylater", "x"]])), "401 this route asks for a signature that also covers the body")
+Then("made before this server knew which nonces were used", Left(PassesSigned(Basket([["nonce", "w-9"], ["created", $nNow - 80]])), 45), "401 the signature was made before this server")
+
+Scenario("8. a person agrees to one exact order")
+$vAmina = StzSplit(StzEngineCryptoEs384KeyPair(""), "|")
+$oDesk = new stzApprovalDesk($tRoot + "/desk")
+$oDesk.RegisterApprover("amina", $vAmina[2], $vAmina[3])
+$oDoor = NewDoor()
+$oDoor.RequireAgreements($oDesk)
+$oDoor.OpenRoute("POST", "/orders", "agreed", [$tAgent])
+$tOrder = '{"item": "lamp", "price": 40}'
+$tNone = "403 a person has to agree to this exact request first"
+Then("signed whole, and nobody agreed", PassesSigned(Order("o-1", $tOrder)), $tNone)
+$tForm = $oDoor.AgreementForm("amina", $tAgent, "POST", "/orders", $tOrder, 10)
+Then("the form shows the order", SubStr($tForm, 'body: ' + $tOrder) > 0, true)
+Then("a form nobody signed", $oDoor.GiveAgreement($tForm, "AAAA"), "the signature is not 'amina''s on this form")
+Then("...or changed after it was signed", $oDoor.GiveAgreement(StzReplace($tForm, "40", "90"), StzSignWithKey($tForm, $vAmina[1])), "the signature is not 'amina''s on this form")
+Then("amina signs it", $oDoor.GiveAgreement($tForm, StzSignWithKey($tForm, $vAmina[1])), "")
+Then("another price is another order", PassesSigned(Order("o-2", '{"item": "lamp", "price": 90}')), $tNone)
+Then("the order she read passes", PassesSigned(Order("o-3", $tOrder)), "200 ")
+Then("...the shop is told who agreed", $xLast["evidence"]["agreedby"], "amina")
+Then("...once", PassesSigned(Order("o-4", $tOrder)), $tNone)
+$oDoor.GiveAgreement($tForm, StzSignWithKey($tForm, $vAmina[1]))
+Then("...also when the same paper is handed in again", PassesSigned(Order("o-5", $tOrder)), $tNone + " (it was used before)")
+$tForm2 = $oDoor.AgreementForm("amina", $tAgent, "POST", "/orders", $tOrder, 10)
+$oDoor.GiveAgreement($tForm2, StzSignWithKey($tForm2, $vAmina[1]))
+$oFirst = $oDoor
+$oDoor = NewDoor()
+$oDoor.RequireAgreements(DeskAgain())
+$oDoor.OpenRoute("POST", "/orders", "agreed", [$tAgent])
+Then("a second process with the same folder accepts it", PassesSigned(Order("o-6", $tOrder)), "200 ")
+$oDoor = $oFirst
+Then("...and the first then does not", PassesSigned(Order("o-7", $tOrder)), $tNone)
+$tPlan = StzReplace($tForm2, StzApprovalRequestTitle(), StzApprovalFormTitle())
+Then("a yes to a plan is no yes to an order", $oDoor.GiveAgreement($tPlan, StzSignWithKey($tPlan, $vAmina[1])), "the text given is not an agreement form")
+$tLate = $oDoor.AgreementForm("amina", $tAgent, "POST", "/orders", $tOrder, 0)
+Then("a yes that ended", $oDoor.GiveAgreement($tLate, StzSignWithKey($tLate, $vAmina[1])), "the approval's time has passed")
+# whoever can write in the desk's folder still cannot agree for amina
+$tForm3 = $oDoor.AgreementForm("amina", $tAgent, "POST", "/orders", $tOrder, 10)
+$oDoor.GiveAgreement($tForm3, StzSignWithKey($tForm3, $vAmina[1]))
+$tDear = '{"item": "lamp", "price": 9000}'
+$tPut = Read(WaitsIn($tOrder))
+Write(WaitsIn($tDear), $tPut)
+Then("a real agreement moved under another order", PassesSigned(Order("o-8", $tDear)), $tNone + " (it is for another request)")
+$tForm4 = $oDoor.AgreementForm("amina", $tAgent, "POST", "/orders", $tDear, 10)
+Write(WaitsIn($tDear), StzSignWithKey($tForm4, $vK3[1]) + $tLf + $tForm4)
+Then("a form somebody else signed, put there by hand", PassesSigned(Order("o-9", $tDear)), $tNone + " (the signature is not 'amina''s on this form)")
+Then("the ledger tells the two uses", Len(StzSecurityLedgerQ().OfKind("approval.used")), 2)
+
+Scenario("9. the keys an agent publishes")
+$oDoor = NewDoor()
+$tName3 = StzAgentKeyName($tP3)
+Then("a name has 43 characters", Len($tName3), 43)
+Then("the names agree with RFC 7638's way, through the engine", StzEngineCryptoHexEncode(StzEngineCryptoB64UrlDecode($tName3)), DoorThumb("es256", $vK3[2], $vK3[3]))
+$tList = '{"keys":[' + Jwk($vK3, "P-256", '') + ',{"kty":"OKP","crv":"Ed25519","x":"JrQLj5P_89iXES9-vFgrIy29clF9CC_oPPsw3c5D0bs"},' + Jwk($vK2, "P-256", '') + ',' + Jwk($vK2, "P-384", ',"use":"enc"') + ',' + Jwk($vK2, "P-384", ',"kid":"wrong"') + ']}'
+$vRead = $oDoor.ReadKeys($tAgent, $tList)
+Then("one kept, four left out", String($vRead[1]) + " " + String($vRead[2]), "1 4")
+Then("the new key signs", Says([["key", 3], ["same", 1]]), "verified https://agent.example")
+Then("...the one it replaced does not", Reason([["same", 1]]), "its key is not one of the agent's")
+$oDoor.ReadKeys($tAgent, '{"keys":[' + Jwk($vK3, "P-256", ',"kid":"' + $tName3 + '","nbf":' + String($nNow - 5) + ',"exp":' + String($nNow)) + ']}')
+Then("a key that has ended", Reason([["key", 3], ["same", 1]]), "its key is not valid now")
+Then("a text that is no list leaves the keys", Raises("ReadNoList"), true)
+Then("...they are still there", Reason([["key", 3], ["same", 1]]), "its key is not valid now")
+$oDoor.ReadKeys($tAgent, '{"keys":[' + Jwk($vK3, "P-256", ',"nbf":' + String($nNow + 5)) + ']}')
+Then("a key that has not begun", Reason([["key", 3], ["same", 1]]), "its key is not valid now")
+$vRead = $oDoor.ReadKeys($tOther, '{"keys":[{"kty":"EC","crv":"P-256","x":"' + $tX24 + '","y":"' + $tY24 + '"}]}')
+Then("the example key of RFC 9421 is left out of a list", String($vRead[1]) + " " + String($vRead[2]), "0 1")
+Then("51 keys are too many", Raises("ReadMany"), true)
+Then("so are 65 KB", Raises("ReadLong"), true)
+$oTwo = NewDoor()
+$oTwo.AddKey($tOther, $tP1)
+Then("one key given to two agents, and no name", $oTwo.EvidenceAt(RequestOf([["agent", ""]]), "", $nNow)["why"], "two agents have this key, and it does not say which it is")
+Then("...with the name", $oTwo.EvidenceAt(RequestOf([["agent", $tOther]]), "", $nNow)["agent"], $tOther)
+Then("the list is asked for over https only", Raises("FetchHttp"), true)
+Then("...and never on this machine", Raises("FetchHere"), true)
+Then("...the engine refused the address, before it connected", SubStr(StzEngineHttpLastError(), StzNotPublicWords()) > 0, true)
+$oDoor.ForgetAgent($tAgent)
+Then("a forgotten agent is unknown", Says([["key", 3], ["same", 1]]), "unknown ")
+
+Scenario("10. a whole server on loopback")
+$oRe = new stzReactor()
+$oServer = new stzAppServer()
+$oServer.Get_("/prices/:id", "PriceOf")
+$oServer.Get_("/catalogue", "Catalogue")
+$oServer.Start(0, "127.0.0.1")
+Then("before the door, /health answers", Left(AskHttp("GET /health HTTP/1.1" + $tNl + "Host: h" + $tNl + $tNl), 12), "HTTP/1.1 200")
+$nNow = ApprovalNow()
+$oServer.MountAgentDoor(NewDoor())
+Then("with it, /health is closed until opened", Left(AskHttp("GET /health HTTP/1.1" + $tNl + "Host: h" + $tNl + $tNl), 12), "HTTP/1.1 403")
+Then("the open route answers anyone", Tail(AskHttp("GET /catalogue HTTP/1.1" + $tNl + "Host: h" + $tNl + $tNl)), "lamps for unknown")
+Then("an unsigned call for agents", Left(AskHttp("GET /prices/7 HTTP/1.1" + $tNl + "Host: shop.example" + $tNl + "User-Agent: Agent/1.0 (+https://agent.example)" + $tNl + $tNl), 12), "HTTP/1.1 401")
+Then("a signed one, and the handler reads who it is", Tail(AskHttp(Wire(Signed([])))), "7 costs 40 for verified https://agent.example")
+Then("a traveller's path", Left(AskHttp("GET /catalogue/../health HTTP/1.1" + $tNl + "Host: h" + $tNl + $tNl), 12), "HTTP/1.1 400")
+$bPeer = HasPeer()
+if $bPeer
+    $oHere = NewDoor()
+    $oHere.AddAddresses($tAgent, ["127.0.0.0/8"])
+    $oServer.MountAgentDoor($oHere)
+    Then("the connection's own address reaches the door", Tail(AskHttp("GET /prices/7 HTTP/1.1" + $tNl + "Host: shop.example" + $tNl + $tNl)), "7 costs 40 for matched https://agent.example")
+    Then("...a caller that writes X-Forwarded-For changes nothing", Tail(AskHttp("GET /prices/7 HTTP/1.1" + $tNl + "Host: shop.example" + $tNl + "X-Forwarded-For: 198.51.100.1" + $tNl + $tNl)), "7 costs 40 for matched https://agent.example")
+else
+    ? "  NOTE  this engine was built before the call that gives a caller's address: matching by address is off, and nothing was matched"
+    Then("without that call nobody is matched", $oServer.ReactorQ().LastCaller(), "")
+end
+$oServer.Stop()
+
+Scenario("11. an acting agent does not open the door")
+$oDoor = NewDoor()
+$tStzCaller = "helper"
+for tDo in ["AddAKey", "AddAnAddress", "NameAProxy", "OpenARoute", "MakeItLonger", "ChangeTheDesk", "ReadAList", "FetchHere"]
+    Then(tDo + " is refused while an agent acts", Raises(tDo), true)
+end
+$tStzCaller = ""
+Then("...and the ledger holds each", Len(StzSecurityLedgerQ().OfKind("grant.refused")), 8)
+
+StzEngineDirDeleteTree($tRoot)
+? ""
+? "TOTAL ASSERTIONS: " + String($nPass + $nFail) + "  FAILURES: " + String($nFail)
+
+# --- the scenes' tools --------------------------------------------------------------------------------------------------
+
+func NewDoor
+    oD = new stzAgentDoor("https://shop.example")
+    oD.AddKey($tAgent, $tP1)
+    oD.AddKey($tAgent, $tP2)
+    oD.AddKey("https://third.example", Third())
+    oD.AddAddresses($tAgent, ["203.0.113.0/24", "2001:db8:7::/48"])
+    oD.OpenRoute("GET", "/catalogue", "anyone", [])
+    oD.OpenRoute("GET", "/prices/:id", "matched", [$tAgent])
+    oD.OpenRoute("GET", "/account", "verified", [$tAgent])
+    return oD
+end
+
+func Third
+    if Len($vK4) = 0
+        $vK4 = StzSplit(StzEngineCryptoEs256KeyPair(""), "|")
+    end
+    return "es256:" + $vK4[2] + "." + $vK4[3]
+end
+
+func DeskAgain
+    oD = new stzApprovalDesk($tRoot + "/desk")
+    oD.RegisterApprover("amina", $vAmina[2], $vAmina[3])
+    return oD
+end
+
+func KeyNo(nWhich)
+    if nWhich = 2
+        return $vK2
+    elseif nWhich = 3
+        return $vK3
+    elseif nWhich = 4
+        Third()
+        return $vK4
+    end
+    return $vK1
+end
+
+func Opt(vOpt, tName, xElse)
+    xV = xElse
+    for i = 1 to Len(vOpt)
+        if vOpt[i][1] = tName
+            xV = vOpt[i][2]
+        end
+    end
+    return xV
+end
+
+func B64Of(tUrl)
+    tOut = StzReplace(StzReplace(tUrl, "-", "+"), "_", "/")
+    while Len(tOut) % 4 != 0
+        tOut = tOut + "="
+    end
+    return tOut
+end
+
+func DigestOf(tBody)
+    nB = StzEngineBytesFrom(StzEngineCryptoHexDecode(StzEngineCryptoSha256(tBody)))
+    return "sha-256=:" + StzEngineBytesToBase64(nB) + ":"
+end
+
+# A signed request: [ method, target, headers, body ]. The signer: it writes the text of RFC 9421 by itself.
+func Signed(vOpt)
+    tMethod = Opt(vOpt, "method", "GET")
+    tTarget = Opt(vOpt, "target", "/prices/7")
+    tBody = Opt(vOpt, "body", "")
+    tHost = Opt(vOpt, "host", "shop.example")
+    nKey = Opt(vOpt, "key", 1)
+    vKey = KeyNo(nKey)
+    vWith = KeyNo(Opt(vOpt, "sign", nKey))
+    tAsAgent = Opt(vOpt, "agent", $tAgent)
+    vCovers = Opt(vOpt, "covers", ["@authority", "@method", "@path"])
+    if tBody != "" and not IsList(Opt(vOpt, "covers", ""))
+        vCovers + "content-digest"
+    end
+    tKind = "es256:"
+    if nKey = 2
+        tKind = "es384:"
+    end
+    nMade = Opt(vOpt, "created", $nNow - 10)
+    nEnds = Opt(vOpt, "expires", $nNow + 60)
+    bOld = Opt(vOpt, "old", 0) = 1
+    tPath = tTarget
+    tQuery = "?"
+    if SubStr(tTarget, "?") > 0
+        tPath = Left(tTarget, SubStr(tTarget, "?") - 1)
+        tQuery = Right(tTarget, Len(tTarget) - Len(tPath))
+    end
+    tBase = ""
+    tList = ""
+    for i = 1 to Len(vCovers)
+        tC = vCovers[i]
+        tV = "(none)"
+        if tC = "@authority"
+            tV = Opt(vOpt, "signedhost", tHost)
+        elseif tC = "@method"
+            tV = tMethod
+        elseif tC = "@path"
+            tV = tPath
+        elseif tC = "@query"
+            tV = tQuery
+        elseif tC = "@target-uri"
+            tV = "https://" + tHost + tTarget
+        elseif tC = "content-digest"
+            tV = DigestOf(tBody)
+        end
+        tBase = tBase + $tQ + tC + $tQ + ": " + tV + $tLf
+        if i > 1
+            tList = tList + " "
+        end
+        tList = tList + $tQ + tC + $tQ
+    end
+    if tAsAgent != "" and Opt(vOpt, "uncovered", 0) = 0
+        tPart = $tQ + "signature-agent" + $tQ
+        if not bOld
+            tPart = tPart + ";key=" + $tQ + "sig1" + $tQ
+        end
+        tBase = tBase + tPart + ": " + $tQ + tAsAgent + $tQ + $tLf
+        tList = tList + " " + tPart
+    end
+    tParams = "(" + tList + ")"
+    if Opt(vOpt, "drop", "") != "created"
+        tParams = tParams + ";created=" + String(nMade)
+    end
+    if Opt(vOpt, "drop", "") != "expires"
+        tParams = tParams + ";expires=" + String(nEnds)
+    end
+    tParams = tParams + ";keyid=" + $tQ + StzAgentKeyName(tKind + vKey[2] + "." + vKey[3]) + $tQ
+    if Opt(vOpt, "nonce", "") != ""
+        tParams = tParams + ";nonce=" + $tQ + Opt(vOpt, "nonce", "") + $tQ
+    end
+    if Opt(vOpt, "alg", "") != ""
+        tParams = tParams + ";alg=" + $tQ + Opt(vOpt, "alg", "") + $tQ
+    end
+    tParams = tParams + ";tag=" + $tQ + Opt(vOpt, "tag", "web-bot-auth") + $tQ
+    tBase = tBase + $tQ + "@signature-params" + $tQ + ": " + tParams
+    tSig = B64Of(StzSignWithKey(tBase, vWith[1]))
+    vH = [["Host", tHost]]
+    if Opt(vOpt, "morehost", "") != ""
+        vH + ["Host", Opt(vOpt, "morehost", "")]
+    end
+    if tAsAgent != ""
+        if bOld
+            vH + ["Signature-Agent", $tQ + tAsAgent + $tQ]
+        else
+            vH + ["Signature-Agent", "sig1=" + $tQ + tAsAgent + $tQ]
+        end
+    end
+    if tBody != ""
+        vH + ["Content-Digest", DigestOf(tBody)]
+    end
+    vH + ["Signature-Input", "sig1=" + tParams]
+    if Opt(vOpt, "twice", 0) = 1
+        vH + ["Signature-Input", "sig1=" + tParams]
+    end
+    vH + ["Signature", "sig1=:" + tSig + ":"]
+    return [tMethod, Opt(vOpt, "later", tTarget), vH, Opt(vOpt, "bodylater", tBody)]
+end
+
+func RequestOf(vOpt)
+    if Opt(vOpt, "bare", 0) = 1
+        return new stzAppRequest("GET", "/prices/7", [["Host", "shop.example"]], "")
+    end
+    vS = Signed(vOpt)
+    return new stzAppRequest(vS[1], vS[2], vS[3], vS[4])
+end
+
+func Got(vOpt)
+    if Opt(vOpt, "same", 0) = 0
+        if not IsObject($oGot)
+            $oGot = NewDoor()
+        end
+        return $oGot.EvidenceAt(RequestOf(vOpt), Opt(vOpt, "from", "198.51.100.1"), $nNow)
+    end
+    return $oDoor.EvidenceAt(RequestOf(vOpt), Opt(vOpt, "from", "198.51.100.1"), $nNow)
+end
+
+func Says(vOpt)
+    xE = Got(vOpt)
+    return xE["answer"] + " " + xE["agent"]
+end
+
+func Reason(vOpt)
+    xE = Got(vOpt)
+    if xE["answer"] != "failed"
+        return "(" + xE["answer"] + ") " + xE["why"]
+    end
+    return xE["why"]
+end
+
+func ReasonRaw(vHeaders)
+    vH = [["Host", "shop.example"]]
+    for i = 1 to Len(vHeaders)
+        vH + vHeaders[i]
+    end
+    return NewDoor().EvidenceAt(new stzAppRequest("GET", "/prices/7", vH, ""), "198.51.100.1", $nNow)["why"]
+end
+
+func Copy5(tWhat)
+    tOut = ""
+    for i = 1 to 5
+        if i > 1
+            tOut = tOut + ", "
+        end
+        tOut = tOut + "s" + String(i) + tWhat
+    end
+    return tOut
+end
+
+func BaseOf(oReq, vDict)
+    return DoorBase(oReq, vDict[2][1][3], vDict[2][1][5], "https", "example.com")[2]
+end
+
+func AddressOf(tFrom, vLines)
+    vH = []
+    for i = 1 to Len(vLines)
+        vH + ["X-Forwarded-For", vLines[i]]
+    end
+    return $oDoor.CallerAddress(new stzAppRequest("GET", "/", vH, ""), tFrom)
+end
+
+func Told(oReq, tFrom)
+    $xLast = $oDoor.JudgeAt(oReq, tFrom, $nNow)
+    return String($xLast["status"]) + " " + $xLast["why"]
+end
+
+func Passes(tMethod, tTarget, vFrom)
+    tFrom = "198.51.100.1"
+    if Len(vFrom) > 0
+        tFrom = vFrom[1]
+    end
+    return Told(new stzAppRequest(tMethod, tTarget, [["Host", "shop.example"]], ""), tFrom)
+end
+
+func PassesSigned(vOpt)
+    return Told(RequestOf(vOpt), "198.51.100.1")
+end
+
+func Basket(vMore)
+    vOpt = [["method", "POST"], ["target", "/basket"], ["body", "lamp=1"], ["covers", $vWhole], ["created", $nNow - 10]]
+    for i = 1 to Len(vMore)
+        vOpt + vMore[i]
+    end
+    return vOpt
+end
+
+func Order(tNonce, tBody)
+    return [["method", "POST"], ["target", "/orders"], ["body", tBody], ["covers", $vWhole], ["nonce", tNonce]]
+end
+
+func Jwk(vKey, tCurve, tMore)
+    return '{"kty":"EC","crv":"' + tCurve + '","x":"' + vKey[2] + '","y":"' + vKey[3] + '"' + tMore + '}'
+end
+
+func Wire(vS)
+    tOut = vS[1] + " " + vS[2] + " HTTP/1.1" + $tNl
+    for i = 1 to Len(vS[3])
+        tOut = tOut + vS[3][i][1] + ": " + vS[3][i][2] + $tNl
+    end
+    return tOut + $tNl + vS[4]
+end
+
+func AskHttp(tText)
+    nJob = $oRe.SubmitTcp("127.0.0.1", $oServer.Port(), StzReplace(tText, " HTTP/1.1" + $tNl, " HTTP/1.1" + $tNl + "Connection: close" + $tNl))
+    $oServer.ServeOne(3000)
+    return $oRe.AwaitTcp(nJob, 3000)
+end
+
+func Tail(tAnswer)
+    nAt = SubStr(tAnswer, $tNl + $tNl)
+    return Right(tAnswer, Len(tAnswer) - nAt - 3)
+end
+
+func PriceOf(oReq, oResp)
+    xE = oReq.Agent()
+    oResp.Text(oReq.Param("id") + " costs 40 for " + xE["answer"] + " " + xE["agent"])
+end
+
+func Catalogue(oReq, oResp)
+    oResp.Text("lamps for " + oReq.Agent()["answer"])
+end
+
+func HasPeer
+    try
+        StzEngineReactorServerLastPeer()
+        return true
+    catch
+        return false
+    end
+end
+
+func AddExampleKey
+    NewDoor().AddKey($tAgent, "es256:" + $tX24 + "." + $tY24)
+end
+func OpenBadLevel
+    $oDoor.OpenRoute("GET", "/x", "trusted", [$tAgent])
+end
+func OpenToNobody
+    $oDoor.OpenRoute("GET", "/x", "verified", [])
+end
+func OpenOrderNoDesk
+    $oDoor.OpenRoute("POST", "/x", "agreed", [$tAgent])
+end
+func WaitsIn(tBody)
+    return $tRoot + "/desk/request-" + StzEngineCryptoSha256("agent: " + $tAgent + $tLf + "site: https://shop.example" + $tLf + "method: POST" + $tLf + "address: /orders" + $tLf + "body length: " + String(Len(tBody)) + $tLf + "body digest: " + StzEngineCryptoSha256(tBody) + $tLf) + ".agreed"
+end
+func ReadMany
+    $oDoor.ReadKeys($tAgent, '{"keys":[' + Copy(Jwk($vK3, "P-256", '') + ",", 50) + Jwk($vK3, "P-256", '') + ']}')
+end
+func ReadLong
+    $oDoor.ReadKeys($tAgent, '{"keys":[],"more":"' + Copy("x", 65536) + '"}')
+end
+func ReadNoList
+    $oDoor.ReadKeys($tAgent, '{"keys":"none"}')
+end
+func FetchHttp
+    $oDoor.FetchKeys("http://agent.example")
+end
+func FetchHere
+    $oDoor.FetchKeys("https://127.0.0.1")
+end
+func AddAKey
+    $oDoor.AddKey($tOther, $tP3)
+end
+func AddAnAddress
+    $oDoor.AddAddresses($tOther, ["198.51.100.1"])
+end
+func NameAProxy
+    $oDoor.NameProxies(["198.51.100.1"])
+end
+func OpenARoute
+    $oDoor.OpenRoute("GET", "/admin", "anyone", [])
+end
+func MakeItLonger
+    $oDoor.SetLongest(86400)
+end
+func ChangeTheDesk
+    $oDoor.RequireAgreements($oDesk)
+end
+func ReadAList
+    $oDoor.ReadKeys($tAgent, '{"keys":[]}')
+end
+
+func Raises(xWhat)
+    try
+        call xWhat()
+        return false
+    catch
+        return true
+    end
+end
+
+func Scenario(tName)
+    ? ""
+    ? "SCENARIO: " + tName
+end
+
+func Then(tWhat, xGot, xExpected)
+    if String(xGot) = String(xExpected)
+        $nPass = $nPass + 1
+        ? "  THEN  " + tWhat + "  [PASS]"
+    else
+        $nFail = $nFail + 1
+        ? "  THEN  " + tWhat + "  [FAIL]"
+        ? "    expected: " + String(xExpected)
+        ? "    got:      " + String(xGot)
+    end
+end

@@ -30,20 +30,20 @@ $tNo = "the address is not public"
 $tLf = Char(10)
 
 Scenario("1. the engine refuses")
-Then("without the option, this machine is reached", Ask($tBase + "/status/200", ""), "200")
+Then("without the option, this machine is reached", AskEngine($tBase + "/status/200", ""), "200")
 for tHost in ["127.0.0.1", "localhost", "[::1]", "[::ffff:127.0.0.1]", "0.0.0.0", "10.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "[fe80::1]", "[fd00::1]", "[64:ff9b::7f00:1]", "[2002:7f00:1::]"]
-    Then(tHost + " is refused", Ask("http://" + tHost + ":" + $tPort + "/status/200", "public=1"), $tNo)
+    Then(tHost + " is refused", AskEngine("http://" + tHost + ":" + $tPort + "/status/200", "public=1"), $tNo)
 end
 
 Scenario("2. the one place allowed")
 $tHome = "public=1" + $tLf + "publicexcept=127.0.0.1:" + $tPort
-Then("the allowed host and port answer", Ask($tBase + "/status/200", $tHome), "200")
-Then("...with a redirect inside that place", Ask($tBase + "/redirect/2", $tHome), "200")
-Then("another port of the same machine is refused", Ask("http://127.0.0.1:1/", $tHome), $tNo)
-Then("another name of the same machine is refused", Ask("http://localhost:" + $tPort + "/status/200", $tHome), $tNo)
-Then("a later line does not turn the rule off", Ask($tBase + "/status/200", "public=1" + $tLf + "public=0"), $tNo)
+Then("the allowed host and port answer", AskEngine($tBase + "/status/200", $tHome), "200")
+Then("...with a redirect inside that place", AskEngine($tBase + "/redirect/2", $tHome), "200")
+Then("another port of the same machine is refused", AskEngine("http://127.0.0.1:1/", $tHome), $tNo)
+Then("another name of the same machine is refused", AskEngine("http://localhost:" + $tPort + "/status/200", $tHome), $tNo)
+Then("a later line does not turn the rule off", AskEngine($tBase + "/status/200", "public=1" + $tLf + "public=0"), $tNo)
 for tBad in ["public=yes", "public=", "publicexcept=127.0.0.1:80", "public=1" + $tLf + "publicexcept=127.0.0.1", $tHome + $tLf + "publicexcept=localhost:80"]
-    Then("an option that cannot be read fails the request", Has("the option public", Ask($tBase + "/status/200", tBad)), true)
+    Then("an option that cannot be read fails the request", Has("the option public", AskEngine($tBase + "/status/200", tBad)), true)
 end
 
 Scenario("3. application code")
@@ -192,7 +192,7 @@ func Has(tNeedle, tText)
 end
 
 # the status, or the engine's words
-func Ask(tUrl, tOpts)
+func AskEngine(tUrl, tOpts)
     tB = StzEngineHttpRequestEx(0, tUrl, "", "", "", 1000, 3000, tOpts)
     nS = StzEngineHttpLastStatus()
     if nS > 0
