@@ -1,10 +1,10 @@
 # engine/vendor/DIGESTS -- written by engine/tools/vendor_digest.py --write
 # name | version | files | sha256 of the tree (sorted paths and bytes)
-# recorded: 2026-12-15T05:24:13Z
+# recorded: 2026-12-31T19:37:06Z
 accesskit | accesskit-c 0.22.3 (official prebuilt, Windows x86_64 MSVC shared release) | 6 | 74b8d7193b911ed006f816fb23958efe4024fad3028ca57b96245f3f7084a7d1
 clingo | clingo 5.8.3 -- answer set programming: the grounder gringo and the solver clasp (MIT, see LICENSE.md) | 250 | 45252ac7b74a80dbe3b84fd0029f479abf10077e7b55f71d956230e41e8fce5f
 curl | curl 8.24.0 (libcurl only) | 414 | 686c95ccdb10896ed90c603585c3f27108cbe64d902f2463aaeea809cf8325e3
-ggml | ggml 0.29.0 (upstream commit 57e2c2ca2a7cae756b1c4dfafa0cdfef9051d234, 2026-11-04), built as 0.0.0-stz | 101 | cae68ab4e4a7a5cbd8a2bd2f1ca3b36ed39edae2e6835fe812543b5cf689ce01
+ggml | ggml 0.29.0 (upstream commit 57e2c2ca2a7cae756b1c4dfafa0cdfef9051d234, 2026-11-04), built as 0.0.0-stz | 101 | 6dede4bc263fdf316b18304972be76abd6761e92b7a2de2b71c217e68157eed8
 glfw | GLFW 3.4 -- windowing and input (zlib/libpng licence, see LICENSE.md) | 63 | 272c458ee6fc55ae3e813d31ca8ab92f50571ab8b8aa0b42ff2d0855de1295a1
 harfbuzz | HarfBuzz 14.3.0 -- the text SHAPER (MIT-style, see COPYING) | 449 | 12ca3c5e572bf5fff25cc73baaea4dfa117c56c64cc370f06b5f00d4990ac0f3
 highs | HiGHS 1.16.0 -- linear, mixed-integer and quadratic programming (MIT, see LICENSE.txt) | 540 | 24e2b9042fc7379d24938c5a05c5278438a4292728e53d2895474ddb23bc128d
@@ -15,7 +15,7 @@ mbedtls | Mbed TLS 3.6.8 (the 3.6 LTS line) | 278 | bb2c78fd34374eb6ceffc8ca8faa
 miniaudio | miniaudio 0.11.25 -- audio device I/O + wav/flac/mp3 decode | 5 | 8996fff0acd2d8c5f3cc38d355b28c20c97a174e9e09759c627cd6248d20f04f
 nghttp2 | nghttp2 1.69.0 | 66 | c6e440ad6056aaf368c7328e80824a348da47542dd127f19237e69ac7756c5ba
 pcre2 | PCRE2 10.47 | 472 | 74d922e3f556435ce624c790560d261aa93eb73aff8fc11a28f16b1a06e8384f
-quirc | quirc 1.2 -- the QR-code reader | 8 | 920d92065fe6c4e70f4d8265e01f10238dc5c6f6e8a73450423786864def3da1
+quirc | quirc 1.2 and the 16 commits after it -- the QR-code reader | 8 | f66ba3fccb677af3539a5b94b4b39240e119b809d3ec2337446a456c881e3d32
 rmlui | RmlUi 6.2 -- the LAYOUT and MARKUP engine (MIT, see LICENSE.txt) | 431 | ad3b7c314955597f40170c0ebbffaa8ddada9b91622822125e77c530aaffdf8c
 sheenbidi | SheenBidi 3.0.0 -- UAX#9 bidirectional algorithm (Apache-2.0, see LICENSE) | 100 | f4dad64cb7aad62cdde3e59542e7cd2a6d0764814b8971a25b2fbaa20561f913
 snowball | Snowball (libstemmer) unknown | 56 | 16aa8ed8d07834da1dd08889f4243154040747a60dbbbdcf45d513ccd8e4d005
