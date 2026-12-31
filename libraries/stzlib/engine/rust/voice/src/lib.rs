@@ -4,6 +4,7 @@
 mod com;
 pub mod listen;
 pub mod voice;
+mod words;
 
 /// The natives and the table `NATIVES`, generated from seam.decl.
 pub mod bridge {

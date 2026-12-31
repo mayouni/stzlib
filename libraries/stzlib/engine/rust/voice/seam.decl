@@ -41,3 +41,5 @@ stzenginelisteninstalledname       listen::installed_name(i64) -> bytes
 stzenginelisteninstalledlanguage   listen::installed_language(i64) -> bytes
 stzenginelistencounter             listen::counter(usize) -> f64
 stzenginelistencountersreset       listen::counters_reset() -> zero
+# RADAR-HEARDWORDS-01 (2026-12-31), the Rust library's own, after the Reg tables' 37 (PORTING.md section 5):
+stzenginevoicelastwords            voice::last_words(i64) -> list

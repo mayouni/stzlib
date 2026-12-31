@@ -15,6 +15,7 @@
 //!   answers a fallback refusal text, or nothing, past them.
 
 use crate::com::{self, Hresult};
+use crate::words;
 use std::ffi::{c_int, c_void};
 use std::sync::{Mutex, MutexGuard};
 
@@ -47,6 +48,8 @@ struct Voice {
     handle: usize,
     /// the last synthesis, a whole WAV
     pcm: Vec<u8>,
+    /// where its words fall (words.rs)
+    words: Vec<[i64; 4]>,
 }
 
 struct State {
@@ -149,11 +152,12 @@ pub fn open() -> i64 {
         slot.live = true;
         slot.handle = com::addr(v);
         slot.pcm = Vec::new();
+        slot.words = Vec::new();
         let generation = slot.generation;
         st.counters[CTR_VOICES_LIVE] += 1.0;
         return id_of(i, generation);
     }
-    st.voices.push(Voice { live: true, generation: 1, handle: com::addr(v), pcm: Vec::new() });
+    st.voices.push(Voice { live: true, generation: 1, handle: com::addr(v), pcm: Vec::new(), words: Vec::new() });
     st.counters[CTR_VOICES_LIVE] += 1.0;
     id_of(st.voices.len() - 1, 1)
 }
@@ -165,6 +169,7 @@ pub fn free(id: i64) -> i32 {
     let v = &mut st.voices[s];
     com::release(com::ptr(v.handle));
     v.pcm = Vec::new();
+    v.words = Vec::new();
     v.handle = 0;
     v.live = false;
     // the generation moves on, so the number that just worked never works again
@@ -272,6 +277,7 @@ fn speak_as(id: i64, text: &[u8], is_ssml: bool) -> i64 {
     }
     if text.is_empty() {
         st.voices[s].pcm = build_wav(&[]);
+        st.voices[s].words = Vec::new();
         return 44;
     }
     let mut base: *mut c_void = std::ptr::null_mut();
@@ -343,11 +349,13 @@ fn speak_through(st: &mut State, s: usize, iv: *mut c_void, base: *mut c_void, s
         }
     }
     let flags = if is_ssml { SPF_IS_XML } else { SPF_DEFAULT };
+    words::ask(iv);
     // SAFETY: iv is a live ISpVoice; Speak(This, LPCWSTR, DWORD, ULONG*); wtext is NUL-terminated.
     let hr = unsafe {
         let f: unsafe extern "system" fn(*mut c_void, *const u16, u32, *mut u32) -> Hresult = com::method(iv, com::ispvoice::SPEAK);
         f(iv, wtext.as_ptr(), flags, std::ptr::null_mut())
     };
+    let events = words::take(iv);
     if hr < 0 {
         let hint = if is_ssml { " (SSML: check the markup is well-formed)" } else { "" };
         refuse(st, format!("voice: Speak -> 0x{}{hint}", com::hex(hr)));
@@ -379,6 +387,7 @@ fn speak_through(st: &mut State, s: usize, iv: *mut c_void, base: *mut c_void, s
     // SAFETY: hg was locked above.
     unsafe { com::GlobalUnlock(hg) };
     st.voices[s].pcm = build_wav(&raw);
+    st.voices[s].words = words::rows(&events, utf8, &raw);
     st.counters[CTR_SYNTHESES] += 1.0;
     let frames = raw.len() / usize::from(VOICE_BITS / 8) / usize::from(VOICE_CHANNELS);
     st.counters[CTR_FRAMES] += com::count_f64(u64::try_from(frames).unwrap_or(u64::MAX));
@@ -422,6 +431,12 @@ pub fn last_bytes_ptr(id: i64) -> i64 {
 pub fn last_bytes_len(id: i64) -> i64 {
     let mut st = state();
     slot_of(&mut st, id).map_or(0, |s| i64::try_from(st.voices[s].pcm.len()).unwrap_or(i64::MAX))
+}
+
+/// stzenginevoicelastwords: where each word of the last synthesis falls, [ first frame, last frame, place, length ].
+pub fn last_words(id: i64) -> Vec<Vec<i64>> {
+    let mut st = state();
+    slot_of(&mut st, id).map_or_else(Vec::new, |s| st.voices[s].words.iter().map(|w| w.to_vec()).collect())
 }
 
 // ---- the voices ----------------------------------------------------------------------------------------------------------
