@@ -57,3 +57,175 @@ func StzRealPathTextUnder(tPath, tFolder)
     end
     return Left(tP, Len(tF) + 1) = tF + "/"
 end
+
+# ---- a path that may not exist yet, for a plan about to write it (RADAR-TOOLCASES-01 (a)) ----
+
+# The path the system would open or make for tPath, with / as separator: the real path of the deepest folder that
+# exists, then the names that do not exist yet. "" when a name on the way exists and cannot be followed (a link whose
+# target is gone), because nobody can say then where a write would go.
+func StzRealSpelling(tPath)
+    tP = SubStr("" + tPath, Char(92), "/")
+    if tP = ""
+        return ""
+    end
+    tRest = ""
+    tFirst = ""
+    while true
+        tR = StzRealPathOf(tP)
+        if tR != ""
+            exit
+        end
+        while Len(tP) > 1 and Right(tP, 1) = "/"
+            tP = Left(tP, Len(tP) - 1)
+            tRest = "/" + tRest
+        end
+        nAt = 0
+        for i = Len(tP) to 1 step -1
+            if tP[i] = "/"
+                nAt = i
+                exit
+            end
+        end
+        tFirst = SubStr(tP, nAt + 1, Len(tP) - nAt)
+        tRest = tFirst + tRest
+        if nAt = 0
+            # a relative path: the folder the program runs in
+            tP = "."
+            tR = StzRealPathOf(tP)
+            exit
+        elseif nAt = 1
+            tP = "/"
+            tR = StzRealPathOf(tP)
+            exit
+        end
+        tP = Left(tP, nAt - 1)
+        if Right(tP, 1) = ":"
+            tP = tP + "/"
+            tR = StzRealPathOf(tP)
+            exit
+        end
+        tRest = "/" + tRest
+    end
+    if tR = ""
+        return ""
+    end
+    if tFirst != "" and StzNameIsListed(tR, tFirst)
+        return ""
+    end
+    tR = SubStr(tR, Char(92), "/")
+    while Len(tR) > 0 and Right(tR, 1) = "/"
+        tR = Left(tR, Len(tR) - 1)
+    end
+    while Left(tRest, 1) = "/"
+        tRest = SubStr(tRest, 2, Len(tRest) - 1)
+    end
+    if tRest = "" and Right("" + tPath, 1) != "/" and Right("" + tPath, 1) != Char(92)
+        return tR
+    end
+    return tR + "/" + tRest
+end
+
+# TRUE when the folder lists that name, whatever its case: it exists, even if it cannot be opened.
+func StzNameIsListed(tFolder, tName)
+    tN = StzLower(StzBareName(tName))
+    for vNames in [StzEngineDirListFiles(tFolder), StzEngineDirListDirs(tFolder)]
+        if IsList(vNames)
+            for tOne in vNames
+                if StzLower("" + tOne) = tN
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+# A name as the system reads it: Windows drops the dots and blanks at its end, and what follows a : is a stream of the file.
+func StzBareName(tName)
+    tN = "" + tName
+    nAt = SubStr(tN, ":")
+    if nAt > 1
+        tN = Left(tN, nAt - 1)
+    end
+    while Len(tN) > 0 and (Right(tN, 1) = "." or Right(tN, 1) = " ")
+        tN = Left(tN, Len(tN) - 1)
+    end
+    return tN
+end
+
+# Why a write to tPath would leave the allowed prefixes once links are followed, or "". A prefix is text, as
+# stzCommitScope reads it; it is resolved the same way, so an allowed folder that is itself behind a link still works.
+func StzLinkRefusal(tPath, vPrefixes)
+    if StzRealPathCallable() = 0
+        return ""
+    end
+    tReal = StzRealSpelling(tPath)
+    if tReal = ""
+        return "path '" + tPath + "' goes through a link that cannot be followed"
+    end
+    tLow = StzLower(tReal)
+    for tPre in vPrefixes
+        tAllowed = StzLower(StzRealSpelling(tPre))
+        if tAllowed != "" and Left(tLow, Len(tAllowed)) = tAllowed
+            return ""
+        end
+    end
+    return "path '" + tPath + "' leads outside the allowed scope, to '" + tReal + "'"
+end
+
+# ---- files that run later, or steer what runs later (RADAR-RUNSLATER-01) ----
+
+# Names inside a project whose text is run, or read as instructions, by another program with the person's own rights:
+# version control hooks and settings, editors, shells, agents.
+func StzRunsLaterNames
+    return [".git", ".hg", ".svn", ".husky", ".github", ".gitattributes", ".gitmodules", ".claude", ".mcp.json", ".cursor", ".codex", ".vscode", ".idea", ".devcontainer", ".envrc", "claude.md", "agents.md"]
+end
+
+# The first part of tPath that is such a name, or "". The short name Windows gives .git (GIT~1) counts.
+func StzRunsLater(tPath)
+    tP = StzLower(SubStr("" + tPath, Char(92), "/"))
+    vNames = StzRunsLaterNames()
+    for tPart in StzSplit(tP, "/")
+        tN = StzBareName(tPart)
+        for tOne in vNames
+            if tN = tOne
+                return tOne
+            end
+        end
+        if tN = "git~1"
+            return ".git"
+        end
+    end
+    return ""
+end
+
+# Every such file or folder in a tree, by its path; one is named and not entered. A link to a folder is not entered. The
+# walk stops after nMost folders and says so in the list, so an unfinished look is never taken for a clean one.
+func StzRunsLaterIn(tFolder, nMost)
+    vOut = []
+    vTodo = [SubStr("" + tFolder, Char(92), "/")]
+    nSeen = 0
+    while Len(vTodo) > 0
+        tD = vTodo[Len(vTodo)]
+        Del(vTodo, Len(vTodo))
+        nSeen++
+        if nSeen > nMost
+            vOut + ("(not finished: more than " + String(nMost) + " folders in " + tFolder + ")")
+            return vOut
+        end
+        for tF in StzEngineDirListFiles(tD)
+            if StzRunsLater(tF) != ""
+                vOut + (tD + "/" + tF)
+            end
+        end
+        for tS in StzEngineDirListDirs(tD)
+            tP = tD + "/" + tS
+            if StzRunsLater(tS) != ""
+                vOut + tP
+            elseif StzRealPathUnder(tP, tD) = 1
+                vTodo + tP
+            end
+        end
+    end
+    return vOut
+end

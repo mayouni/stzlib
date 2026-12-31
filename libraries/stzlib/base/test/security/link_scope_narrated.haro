@@ -1,0 +1,212 @@
+# A PLAN BOUND TO A FOLDER IS NOT LED OUT OF IT BY A LINK -- RADAR-TOOLCASES-01 (a), RADAR-RUNSLATER-01 (a), narrated
+#
+# A folder on Windows can hold a junction: it is listed as a folder, and it opens another one. The commit scope read
+# names, so a plan bound to /in/ wrote through /in/jx/ into /out/. And inside an allowed project some files are run later
+# by another program with the person's own rights, such as .git/hooks.
+#
+#   Scene 1  the real spelling of a path that may not exist yet
+#   Scene 2  a junction that leads outside: every operation is refused, and one that stays inside is not
+#   Scene 3  a junction whose target is gone; an allowed folder that is itself a junction
+#   Scene 4  a junction made after the plan was written
+#   Scene 5  files that run later, however they are spelled
+#   Scene 6  what is unchanged
+#   Scene 7  finding such files in a tree, for a node's boundary
+#
+# RUNS ON haro.exe with the library and an engine that has StzEngineFileRealPath and StzEngineDirMakeJunction. A link to a
+# file needs a right this machine does not give, so only junctions are made; the gate reads both through the same call.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+StzCloseSecurityLedger()
+StzOpenSecurityLedger(500)
+$tW = StzRealSpelling(SysGet("TEMP")) + "/stz_link_scope"
+Unlink()
+StzEngineDirCreatePath($tW + "/in/sub")
+StzEngineDirCreatePath($tW + "/out/deep")
+StzEngineDirCreatePath($tW + "/gone")
+Write($tW + "/in/a.txt", "a")
+Write($tW + "/out/kept.txt", "kept")
+Write($tW + "/out/b.txt", "b")
+nMade = StzEngineDirMakeJunction($tW + "/in/jx", $tW + "/out")
+nMade = nMade + StzEngineDirMakeJunction($tW + "/in/jin", $tW + "/in/sub")
+nMade = nMade + StzEngineDirMakeJunction($tW + "/in/jgone", $tW + "/gone")
+nMade = nMade + StzEngineDirMakeJunction($tW + "/door", $tW + "/in")
+StzEngineDirDelete($tW + "/gone")
+
+Scenario("1. the real spelling")
+Then("four junctions were made", nMade, 4)
+Then("a file that exists", Spelled("/in/a.txt"), "/in/a.txt")
+Then("one that does not exist yet", Spelled("/in/new/deep/x.txt"), "/in/new/deep/x.txt")
+Then("through the junction, one that exists", Spelled("/in/jx/kept.txt"), "/out/kept.txt")
+Then("...and one that does not", Spelled("/in/jx/new/x.txt"), "/out/new/x.txt")
+Then("with backslashes and a dot at the end", Spelled("\in\jx.\x.txt"), "/out/x.txt")
+Then("an allowed folder keeps its last slash", Spelled("/in/new/"), "/in/new/")
+Then("through a junction whose target is gone: nobody can say", StzRealSpelling($tW + "/in/jgone/x.txt"), "")
+Then("a relative path begins where the program runs", StzRealSpelling("_no_such_name/x"), StzRealSpelling(".") + "/_no_such_name/x")
+
+Scenario("2. a junction that leads outside")
+Then("a file is not created", Run("create_file", "/in/jx/new.txt", ""), "leads outside")
+Then("...nor written over", Run("write_file", "/in/jx/kept.txt", ""), "leads outside")
+Then("...nor deleted", Run("delete_file", "/in/jx/kept.txt", ""), "leads outside")
+Then("...nor copied out", Run("copy_file", "/in/a.txt", "/in/jx/a.txt"), "leads outside")
+Then("...nor brought in from there", Run("copy_file", "/in/jx/b.txt", "/in/b.txt"), "leads outside")
+Then("...nor moved out", Run("move_file", "/in/a.txt", "/in/jx/a.txt"), "leads outside")
+Then("a folder is not created", Run("create_folder", "/in/jx/made", ""), "leads outside")
+Then("...nor deleted", Run("delete_folder", "/in/jx/deep", ""), "leads outside")
+Then("the folder outside is as it was", Outside(), "b.txt kept.txt | deep")
+Then("the refusals are in the ledger", Len(StzSecurityLedgerQ().OfKind("scope.refused")), 8)
+Then("through a junction that stays inside, it is written", Run("create_file", "/in/jin/ok.txt", ""), "committed")
+Then("...in the folder it leads to", FExists($tW + "/in/sub/ok.txt"), true)
+
+Scenario("3. a target that is gone, and an allowed folder that is a junction")
+Then("a broken junction is refused", Run("create_file", "/in/jgone/x.txt", ""), "cannot be followed")
+Then("the allowed folder may be a junction itself", RunIn("/door/", "create_file", "/door/two.txt"), "committed")
+Then("...and is not left through another", RunIn("/door/", "create_file", "/door/jx/two.txt"), "leads outside")
+
+Scenario("4. a junction made after the plan")
+oTwin = new stzVirtualFileSystem()
+oTwin.CreateFile($tW + "/in/later/x.txt", "x")
+oPlan = oTwin.GenerateUpdatePlan()
+oPlan.SetScope(ScopeOf("/in/"))
+Then("the scope admits the plan as written", ScopeOf("/in/").Allows(oPlan.Operations()[1]), true)
+StzEngineDirMakeJunction($tW + "/in/later", $tW + "/out")
+Then("the commit looks again, and refuses", Has("leads outside", @@(oPlan.Execute())), true)
+Then("nothing was written outside", Outside(), "b.txt kept.txt | deep")
+
+Scenario("5. files that run later")
+StzEngineDirCreatePath($tW + "/in/.git/hooks")
+StzEngineDirCreatePath($tW + "/in/.vscode")
+for tPath in ["/in/.git/hooks/pre-commit", "/in/.GIT/config", "/in/.git./config", "/in/git~1/config", "/in/.git::$INDEX_ALLOCATION/config", "/in/sub/.git/config", "/in/.vscode/tasks.json", "/in/.mcp.json", "/in/.envrc", "/in/.claude/settings.json", "/in/CLAUDE.md", "/in/AGENTS.md. "]
+    Then("not written: " + tPath, Run("create_file", tPath, ""), "runs later")
+end
+Then("nothing is in the hooks folder", Len(StzEngineDirListFiles($tW + "/in/.git/hooks")), 0)
+for tPath in ["/in/git.txt", "/in/x.git", "/in/.gitignore", "/in/claude.txt", "/in/sub/hooks"]
+    Then("an ordinary name is written: " + tPath, Run("create_file", tPath, ""), "committed")
+end
+Then("a prefix that ends inside the name does not hide it", RunIn("/in/.g", "create_file", "/in/.git/config2"), "runs later")
+Then("a folder that code allowed by its own name is written", RunIn("/in/.git/hooks/", "create_file", "/in/.git/hooks/named"), "committed")
+oScope = ScopeOf("/in/")
+oScope.AllowRunsLater()
+Then("code may allow them all", RunWith(oScope, "create_file", "/in/.vscode/tasks.json", ""), "committed")
+Then("...and links are still followed", RunWith(oScope, "create_file", "/in/jx/x.txt", ""), "leads outside")
+
+Scenario("6. what is unchanged")
+oFree = new stzCommitScope()
+oFree.AllowType("create_file")
+Then("a scope with no folder does not judge paths", RunWith(oFree, "create_file", "/in/jx/free.txt", ""), "committed")
+oEnv = new stzCommitScope()
+oEnv.AllowUnder("STZ_OK")
+Then("a variable is no path", oEnv.LinkReason(new stzVirtualOperation("set_var", [ [ "name", "STZ_OK_1" ], [ "value", "x" ] ])), "")
+
+Scenario("7. finding them in a tree")
+StzEngineDirMakeJunction($tW + "/in/sub/round", $tW + "/in")
+vF = StzRunsLaterIn($tW + "/in", 500)
+Then("the two folders are named, and a junction that turns back is not followed", Names(vF), ".git .vscode ")
+Then("a clean tree holds none", Len(StzRunsLaterIn($tW + "/out", 500)), 0)
+StzEngineDirCreatePath($tW + "/out/deep/a/b")
+Write($tW + "/out/deep/a/b/.envrc", "x")
+Then("one deep in the tree is found", Names(StzRunsLaterIn($tW + "/out", 500)), ".envrc ")
+Then("an unfinished walk says so", Has("not finished", @@(StzRunsLaterIn($tW + "/out", 2))), true)
+Unlink()
+Then("the test folder is gone", StzEngineDirExists($tW), 0)
+
+? ""
+? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
+if $nFail > 0
+    Shutdown(1)
+end
+
+func Scenario(tT)
+    ? ""
+    ? "== " + tT
+end
+
+func Then(tWhat, xGot, xWant)
+    if xGot = xWant
+        $nPass++
+        ? "  ok   " + tWhat
+    else
+        $nFail++
+        ? "  FAIL " + tWhat + " -- got [" + @@(xGot) + "], wanted [" + @@(xWant) + "]"
+    end
+end
+
+func Has(tNeedle, tText)
+    return SubStr("" + tText, tNeedle) > 0
+end
+
+# the real spelling, without the test folder in front
+func Spelled(tPath)
+    tR = StzRealSpelling($tW + tPath)
+    if StzLower(Left(tR, Len($tW))) = StzLower($tW)
+        return SubStr(tR, Len($tW) + 1, Len(tR) - Len($tW))
+    end
+    return "elsewhere: " + tR
+end
+
+func ScopeOf(tPrefix)
+    oS = new stzCommitScope()
+    oS.AllowUnder($tW + tPrefix)
+    return oS
+end
+
+func Run(tType, tOne, tTwo)
+    return RunWith(ScopeOf("/in/"), tType, tOne, tTwo)
+end
+
+func RunIn(tPrefix, tType, tOne)
+    return RunWith(ScopeOf(tPrefix), tType, tOne, "")
+end
+
+# "committed", or the part of the refusal that says why
+func RunWith(oScope, tType, tOne, tTwo)
+    if tTwo = ""
+        vP = [ [ "path", $tW + tOne ], [ "content", "x" ] ]
+    else
+        vP = [ [ "from", $tW + tOne ], [ "to", $tW + tTwo ] ]
+    end
+    oPlan = new stzUpdatePlan([ new stzVirtualOperation(tType, vP) ], new stzFileSystemBridge(""))
+    oPlan.SetScope(oScope)
+    vR = oPlan.Execute()
+    if vR[1][2] = 1
+        return "committed"
+    end
+    tLog = @@(vR)
+    for tWhy in ["leads outside", "cannot be followed", "runs later", "is outside the allowed scope"]
+        if Has(tWhy, tLog)
+            return tWhy
+        end
+    end
+    return tLog
+end
+
+# the last name of each path, sorted
+func Names(vPaths)
+    tOut = ""
+    for tP in Sort(vPaths)
+        vP = StzSplit(tP, "/")
+        tOut = tOut + vP[Len(vP)] + " "
+    end
+    return tOut
+end
+
+func Outside
+    tOut = ""
+    for tF in Sort(StzEngineDirListFiles($tW + "/out"))
+        tOut = tOut + tF + " "
+    end
+    tOut = tOut + "|"
+    for tD in Sort(StzEngineDirListDirs($tW + "/out"))
+        tOut = tOut + " " + tD
+    end
+    return tOut
+end
+
+# the junctions first, so that nothing is deleted through one
+func Unlink
+    for tJ in ["/in/jx", "/in/jin", "/in/jgone", "/in/later", "/in/sub/round", "/door"]
+        StzEngineDirDelete($tW + tJ)
+    end
+    StzEngineDirDeleteTree($tW)
+end

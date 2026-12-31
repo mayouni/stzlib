@@ -4,7 +4,8 @@
 # trusted library outside the boundary and warms the node inside it, then leaves the node's image cache read-only.
 # StzBoundaryRemove revokes every path and walks every tree to count what still names the container.
 #
-#   Scene 1  a plan whose cache lies under a write path is refused before anything is made
+#   Scene 1  a plan whose cache lies under a write path, or whose write path holds files that run later, is refused
+#            before anything is made
 #   Scene 2  the install: profile, grants, prefix, a warm start inside that ends well
 #   Scene 3  the next start is warm under a 256 MB ceiling and writes no rule
 #   Scene 4  the node cannot rewrite its own image or the library prefix
@@ -62,6 +63,15 @@ vR = StzBoundaryInstall(vBad)
 Then("the install answers not ok", vR[:ok], 0)
 Then("...and says why", Has(vR[:error], "rewrite its own image"), true)
 Then("...before making the profile", vR[:profile], -1)
+tProject = tWork + tBS + "project"
+StzMakeDir(tProject)
+StzMakeDir(tProject + tBS + ".vscode")
+vBad = [[:name, tName], [:reads, [tBin]], [:writes, [tProject]], [:cache, tCache]]
+vR = StzBoundaryInstall(vBad)
+Then("a write path that holds what runs later is refused", Has(vR[:error], "runs later, outside the boundary"), true)
+Then("...before making the profile", vR[:profile], -1)
+Then("...and the family is named for a plan", Len(StzBoundaryRunsLater(vBad)), 1)
+Then("...none for a plan whose tree is clean", Len(StzBoundaryRunsLater([[:writes, [tRuns]]])), 0)
 
 Scenario("2. the install")
 vR = StzBoundaryInstall(vPlan)
