@@ -38,10 +38,11 @@ func StzWLower(ptExpr)
 end
 # The positions of aItems where the condition holds, judged by the engine.
 func StzWPositions(pxItems, ptCondition)
-	if not IsList(pxItems) or Len(pxItems) = 0  return []  end
+	if not IsList(pxItems)  return []  end
 	if not IsString(ptCondition) or ring_trim(ptCondition) = ""  return []  end
 	xC = StzWLower(ptCondition)
 	if StzIsTrue(StzIsQueryCondition(xC))
+		if Len(pxItems) = 0  return []  end
 		return _StzWCheckedPositions(pxItems, xC)
 	end
 	oW = new stzList(pxItems)
@@ -54,6 +55,8 @@ end
 func _StzWCheckedPositions(pxItems, ptCond)
 	xR = []
 	nN = Len(pxItems)
+	tGiven = ptCond
+	nRaised = 0
 	# The condition names the engine's @item and @i; here they are _item_ and
 	# _i_, the loop's own locals -- an @name in a plain function is refused
 	# under Ring++'s Rule A. Rewritten before the eval, as FirstNPrimesW does.
@@ -68,8 +71,13 @@ func _StzWCheckedPositions(pxItems, ptCond)
 			Eval("xW = " + ptCond)
 		catch
 			xW = false
+			nRaised++
 		end
 		if StzIsTrue(xW)  xR + i  end
+	end
+	# An item that cannot answer is one that does not pass. When NO item could answer, the question is at fault.
+	if nN > 0 and nRaised = nN
+		StzRaise("This condition cannot be read: '" + tGiven + "'. No item can answer the question it asks.")
 	end
 	return xR
 end

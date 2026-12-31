@@ -9635,7 +9635,7 @@ class stzString from stzObject
 					"and a list in a string is read as data, never run.")
 			end
 			vTlRes = []
-			tTlCode = "_aTlRes_ = " + this.Content()
+			tTlCode = "vTlRes = " + this.Content()
 			Eval(tTlCode)
 			return vTlRes
 		end
@@ -10995,6 +10995,7 @@ class stzString from stzObject
 		# Returns the positions of the substrings that meet the W condition.
 		#
 		#   returns    a list of positions
+		#   warning    a condition that cannot be read raises an error; [ ] means that nothing was found
 		#   see        StringsW
 		#@ aka  The positions of the substrings satisfying the W condition.
 		def FindSubStringsW(ptWhere)
@@ -11017,7 +11018,7 @@ class stzString from stzObject
 		end
 	# --- shared substring-enumeration helpers ---
 	def _FindSubStringSectionsW(ptWhere)
-		tExpr = _StzNormalizeSubStringCond(ptWhere)
+		tExpr = _StzReadSubStringCond(ptWhere)
 		tTxt = this.Content()
 		nLen = this._EngineCount(tTxt)
 		vSubs = []
@@ -22479,8 +22480,7 @@ class stzString from stzObject
 		   IsString(pxWhere[1]) and Lower(pxWhere[1]) = "where"
 			xExpr = pxWhere[2]
 		end
-		if not IsString(xExpr) return [] end
-		xExpr = _StzNormalizeSubStringCond(xExpr)
+		xExpr = _StzReadSubStringCond(xExpr)
 		tTxt = this.Content()
 		nLen = this._EngineCount(tTxt)
 		vSubs = []

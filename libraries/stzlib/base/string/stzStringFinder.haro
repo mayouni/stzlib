@@ -731,12 +731,13 @@ class stzStringFinder from stzObject
 	#   returns          a list of 1-based positions, each listed once; [ ] when none
 	#   note             FindW picks this one when the condition names @substring, and FindCharsW
 	#                    otherwise; it tests every substring, so keep texts short
+	#   warning          a condition that cannot be read raises an error; [ ] means nothing was found
 	#   warning          the case flag is ignored: aAbAB with @substring = 'A' gives [ 2, 4 ] for 0
 	#                    and for 1
 	#   see              FindCharsW, SubStrings
 	#@ aka  FindSubStringsWCS: the START positions of every SUBSTRING satisfying an @substring W-predicate. Enumerates all substrings (with their start pos), rewrites @substring -> @item (via _StzNormalizeSubStringCond) and filters with the list W-DSL, then maps the matching indices back to positions.
 	def FindSubStringsWCS(pxCondition, pxCaseSensitive)
-		tNorm = _StzNormalizeSubStringCond(pxCondition)
+		tNorm = _StzReadSubStringCond(pxCondition)
 		nN = this._Str().NumberOfChars()
 		if nN = 0 return [] end
 		# ENGINE-BACKED enumeration: SubStrings() returns every substring in

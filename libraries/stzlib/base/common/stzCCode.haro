@@ -453,7 +453,7 @@ class stzCCode from stzObject
 
 		viNumbers = []
 		for i = 1 to nLenAfter
-			viNumbers + (Decimal(vtNumbersAfter[i]))
+			viNumbers + Integer(vtNumbersAfter[i])
 		end
 
 		oNumbers = new stzList(viNumbers)
@@ -474,11 +474,11 @@ class stzCCode from stzObject
 			nMin = oNumbers.Smallest()
 			xMax = oNumbers.Greatest()
 	
-			if BothAreNegative( nMin, xMax )
-				nMin = Abs( nMin )
+			if nMin < 0 and xMax < 0
+				nMin = Abs( nMin ) + 1
 				xMax = :last
 	
-			elseif BothArePositive( nMin, xMax )
+			elseif nMin > 0 and xMax > 0
 				nMin = 1
 				xMax = - xMax
 
@@ -556,7 +556,7 @@ class stzCCode from stzObject
 
 		viNumbers = []
 		for i = 1 to nLenAfter
-			viNumbers + (Decimal(vtNumbersAfter[i]))
+			viNumbers + Integer(vtNumbersAfter[i])
 		end
 
 		oNumbers = new stzList(viNumbers)
@@ -577,11 +577,11 @@ class stzCCode from stzObject
 			nMin = oNumbers.Smallest()
 			xMax = oNumbers.Greatest()
 	
-			if BothAreNegative( nMin, xMax )
-				nMin = Abs( nMin )
+			if nMin < 0 and xMax < 0
+				nMin = Abs( nMin ) + 1
 				xMax = :last
 	
-			elseif BothArePositive( nMin, xMax )
+			elseif nMin > 0 and xMax > 0
 				nMin = 1
 				xMax = - xMax
 

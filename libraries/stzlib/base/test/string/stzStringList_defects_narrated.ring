@@ -277,7 +277,7 @@ try
 	Then("StringsW by @string", SlSame(@@($oSl.StringsW("len(@string) = 4")), @@([ "pear", "kiwi", "date" ])), 1)
 	Then("StringsW by @item", SlSame(@@($oSl.StringsW("len(@item) = 4")), @@([ "pear", "kiwi", "date" ])), 1)
 	Then("Yield lines up with the list", SlSame(@@($oSl.Yield("len(@string) = 4")), @@([ 1, 0, 0, 1, 0, 0, 1 ])), 1)
-	Then("a condition that cannot be judged is false, not an error", SlSame(@@($oSl.StringsW("foo(@string)")), @@([])), 1)
+	Then("a condition that cannot be judged is refused, never taken for false", WsHasSl(SlRaised('$oSl.StringsW("foo(@string)")'), "cannot be read"), 1)
 	Then("the list is as it was", SlSame(@@($oSl.Content()), @@($aSlBase)), 1)
 	Then("SortInAscending still orders by code point", SlSame(@@($oSl.SortedInAscending()),
 		@@([ "Banana", "apple", "cherry", "date", "fig", "kiwi", "pear" ])), 1)

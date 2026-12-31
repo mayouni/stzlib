@@ -18,9 +18,11 @@ CleanUp()
 
 Scenario("stzList.StringsW and ItemsWhere")
 	o = new stzList([ "ab", "kiwi", 12, "xy" ])
-	o.StringsW($cInj)
+	bR = 0  try  o.StringsW($cInj)  catch  bR = 1  done
+	Then("StringsW refuses a condition it cannot read", bR, 1)
 	Then("StringsW did not run the injected call", fexists($cMark), 0)
-	o.ItemsWhere($cInj)
+	bR = 0  try  o.ItemsWhere($cInj)  catch  bR = 1  done
+	Then("ItemsWhere refuses it too", bR, 1)
 	Then("ItemsWhere did not run it", fexists($cMark), 0)
 	Then("StringsW still filters (negative sibling)", @@(o.StringsW("len(@string) = 2")), @@([ "ab", "xy" ]))
 	Then("...skipping non-strings", @@(o.StringsW("@i > 2")), @@([ "xy" ]))
@@ -30,7 +32,8 @@ EndScenario()
 
 Scenario("stzString.Check")
 	o = new stzString("abc")
-	o.Check($cInj)
+	bR = 0  try  o.Check($cInj)  catch  bR = 1  done
+	Then("Check refuses a condition it cannot read", bR, 1)
 	Then("Check did not run it", fexists($cMark), 0)
 	Then("Check still answers TRUE when the condition holds everywhere", o.Check("@char != 'z'"), 1)
 	Then("...and FALSE when it does not", o.Check("@char = 'a'"), 0)
@@ -39,8 +42,10 @@ EndScenario()
 
 Scenario("stzStringList.StringsW, Yield and SortBy")
 	o = new stzStringList([ "watch", "see", "go" ])
-	o.StringsW($cInj)
-	o.Yield($cInj)
+	bR = 0  try  o.StringsW($cInj)  catch  bR = 1  done
+	Then("StringsW refuses a condition it cannot read", bR, 1)
+	bR = 0  try  o.Yield($cInj)  catch  bR = 1  done
+	Then("Yield refuses it too", bR, 1)
 	Then("StringsW and Yield did not run it", fexists($cMark), 0)
 	bR = 0  try  o.SortBy($cInj)  catch  bR = 1  done
 	Then("SortBy refuses a key it cannot compute -- it does not run it", bR, 1)
@@ -65,9 +70,11 @@ Scenario("a query method with arguments still works -- and cannot carry a call")
 	o = new stzStringList([ "WATCH", "see", "Watch", "watch" ])
 	Then("Q(@string).IsEqualToCS(..., :CS = FALSE) is judged per string",
 		@@(o.StringsW('Q(@string).IsEqualToCS("watch", :CS = FALSE)')), @@([ "WATCH", "Watch", "watch" ]))
-	o.StringsW('Q(@string).IsEqualToCS("watch", :CS = FALSE) StzFileWrite("' + $cMark + '", "ran")')
+	bR = 0  try  o.StringsW('Q(@string).IsEqualToCS("watch", :CS = FALSE) StzFileWrite("' + $cMark + '", "ran")')  catch  bR = 1  done
+	Then("the same shape with a call after it is refused", bR, 1)
 	Then("the same shape with a call after it does not run", fexists($cMark), 0)
-	o.StringsW('Q(@string).IsEqualToCS(StzFileWrite("' + $cMark + '", "ran"))')
+	bR = 0  try  o.StringsW('Q(@string).IsEqualToCS(StzFileWrite("' + $cMark + '", "ran"))')  catch  bR = 1  done
+	Then("a call inside its arguments is refused", bR, 1)
 	Then("...nor a call inside its arguments", fexists($cMark), 0)
 	Then("a method that does not ASK is not admitted", StzIsQueryCondition('Q(@item).WriteToFile("x")'), 0)
 	Then("...nor a method of the list itself", StzIsQueryCondition('This.Clear()'), 0)

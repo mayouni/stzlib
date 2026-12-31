@@ -8588,6 +8588,163 @@ func _StzIsIdentChar(xC)
 	# membership against an explicit ASCII alphabet instead.
 	return SubStr("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_", xC) > 0
 end
+# The part of a condition that stands outside quotes, in small letters: where its words are looked for.
+func _StzBareCond(tCond)
+	tBare = ""
+	tQuote = ""
+	nLen = Len(tCond)
+	for iC = 1 to nLen
+		tC = tCond[iC]
+		if tQuote != ""
+			if tC = tQuote tQuote = "" end
+		elseif tC = '"' or tC = "'"
+			tQuote = tC
+		else
+			tBare += tC
+		end
+	end
+	return Lower(tBare)
+end
+# The other words for the item, said the way the engine reads them: @string, @char, @number, @list and @pair are @item,
+# @position is @i, and StzCharQ( is Q(. What stands between quotes is left as it is.
+func _StzItemCondWords(tCond)
+	tBare = _StzBareCond(tCond)
+	vtFrom = [ "@string", "@char", "@number", "@list", "@pair", "@position", "stzcharq" ]
+	vtTo   = [ "@item", "@item", "@item", "@item", "@item", "@i", "Q" ]
+	bAny = false
+	for iW = 1 to 7
+		if ring_len( StzFind(vtFrom[iW], tBare) ) > 0 bAny = true end
+	end
+	if not bAny
+		return tCond
+	end
+	tRes = ""
+	tQuote = ""
+	nLen = Len(tCond)
+	iC = 1
+	while iC <= nLen
+		tC = tCond[iC]
+		if tQuote != ""
+			if tC = tQuote tQuote = "" end
+			tRes += tC
+			iC++
+			loop
+		end
+		if tC = '"' or tC = "'"
+			tQuote = tC
+			tRes += tC
+			iC++
+			loop
+		end
+		bSaid = false
+		if StzIsTrue(_StzWBoundaryBefore(tCond, iC))
+			for iW = 1 to 7
+				nWord = Len(vtFrom[iW])
+				if Lower(SubStr(tCond, iC, nWord)) = vtFrom[iW]
+					tNext = " "
+					if iC + nWord <= nLen tNext = tCond[iC + nWord] end
+					bWhole = not StzIsTrue(_StzIsIdentChar(tNext)) and tNext != "("
+					if iW = 7 bWhole = ( tNext = "(" ) end
+					if bWhole
+						tRes += vtTo[iW]
+						iC += nWord
+						bSaid = true
+						exit
+					end
+				end
+			end
+		end
+		if not bSaid
+			tRes += tC
+			iC++
+		end
+	end
+	return tRes
+end
+# TRUE when a condition uses the words for a neighbour: @NextItem, @PreviousItem and the like.
+func _StzCondNamesNeighbour(pxWhere)
+	if IsList(pxWhere)
+		pxWhere = StzUnworded(pxWhere, [ "where" ])
+	end
+	if not IsString(pxWhere) return false end
+	return ring_len( StzFindCS("@Next", pxWhere, 1) ) > 0 or ring_len( StzFindCS("@Previous", pxWhere, 1) ) > 0
+end
+# A condition on the items of a list, as the engine reads it: the older pair [ :Where, x ] opened, the braces taken off, the
+# words for a neighbour and the questions Q(@item).IsX() rewritten.
+func _StzListCond(pxWhere)
+	if IsList(pxWhere)
+		pxWhere = StzUnworded(pxWhere, [ "where" ])
+	end
+	if not IsString(pxWhere)
+		StzRaise("This condition cannot be read: it is a text, such as '@item > 2', and was given something else.")
+	end
+	tRead = pxWhere
+	if _StzCondNamesNeighbour(tRead)
+		tRead = StzCCodeQ(tRead).Transpiled()
+	end
+	tRead = _StzItemCondWords(_StzStripBraces(tRead))
+	if ring_len( StzFind("q(", Lower(tRead)) ) > 0
+		tRead = _StzLowerWPredicates(tRead)
+	end
+	return tRead
+end
+# Raises when the engine cannot read a condition on items. It is asked only after a search that found nothing: the engine
+# answers "nothing found" for a condition it cannot read, and the two must not look alike.
+#
+#   ptRead     the condition as it was handed to the engine
+#   pxGiven    the condition as the caller wrote it, for the message
+func _StzRequireListCond(ptRead, pxGiven)
+	if ring_trim(ptRead) = "" return end
+	tGiven = ptRead
+	if IsList(pxGiven)
+		pxGiven = StzUnworded(pxGiven, [ "where" ])
+	end
+	if IsString(pxGiven)
+		tGiven = pxGiven
+	end
+	tBare = _StzBareCond(ptRead)
+	if ring_len( StzFind("@accumulator", tBare) ) + ring_len( StzFind("@value", tBare) ) > 0
+		StzRaise("This condition cannot be read: '" + tGiven + "'. @value and @accumulator belong to Reduce().")
+	end
+	nColon = SubStr(tBare, ":")
+	if nColon > 0 and nColon < Len(tBare) and StzIsTrue(_StzIsIdentChar(tBare[nColon + 1]))
+		StzRaise("This condition cannot be read: '" + tGiven + "'. A text is written between quotes: @item = " + '"milk"' + ", not :milk.")
+	end
+	xProbe = StzEngineStringMapChars("a", ptRead)
+	if StzIsNullValue(xProbe)
+		StzRaise("This condition cannot be read: '" + tGiven + "'. It may compare @item with a value, or ask " +
+			"Q(@item).IsUppercase() and the like. For any other question, FindWF(...) takes a function.")
+	end
+	StzEngineListFree(xProbe)
+end
+# A condition on items that is certain to be read, for a method that negates it or adds to it.
+func _StzReadListCond(pxWhere)
+	tRead = _StzListCond(pxWhere)
+	_StzRequireListCond(tRead, pxWhere)
+	return tRead
+end
+# A condition on substrings that is certain to be read, @SubString said as the item of the list that holds them.
+func _StzReadSubStringCond(pxWhere)
+	if IsList(pxWhere)
+		pxWhere = StzUnworded(pxWhere, [ "where" ])
+	end
+	if not IsString(pxWhere)
+		StzRaise("This substring condition cannot be read: it is a text, such as '@SubString = " + '"ab"' + "', and was given something else.")
+	end
+	tBare = _StzBareCond(pxWhere)
+	if ring_len( StzFind("@char", tBare) ) + ring_len( StzFind("@string", tBare) ) > 0
+		StzRaise("This substring condition cannot be read: '" + pxWhere + "'. The substring is named @SubString.")
+	end
+	tRead = _StzNormalizeSubStringCond(pxWhere)
+	if ring_trim(tRead) = "" return tRead end
+	xProbe = StzEngineStringMapChars("a", tRead)
+	if StzIsNullValue(xProbe)
+		StzRaise("This substring condition cannot be read: '" + pxWhere + "'. It may compare @SubString with a text, or ask " +
+			"Q(@SubString).IsUppercase() and the like. For any other question, FindSubStringsWF(...) takes a function.")
+	end
+	StzEngineListFree(xProbe)
+	return tRead
+end
 func _StzWBoundaryBefore(tCode, xI)
 	if xI <= 1
 		return 1
@@ -8637,6 +8794,8 @@ func _StzMapWPredicate(xMeth, xExpr, xArg)
 	case "isodd"         return "isodd(" + tE + ")"
 	case "ispositive"    return "ispositive(" + tE + ")"
 	case "isnegative"    return "isnegative(" + tE + ")"
+	case "isempty"       return "((isString(" + tE + ") or isList(" + tE + ")) and len(" + tE + ") = 0)"
+	case "isnotempty"    return "(NOT ((isString(" + tE + ") or isList(" + tE + ")) and len(" + tE + ") = 0))"
 	end
 
 	# --- one-argument numeric predicates ---
