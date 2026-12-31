@@ -1,0 +1,284 @@
+# THE GUARD OF MATH-TRIG-CUT-01: stzComplex's trigonometric and hyperbolic functions
+# and their inverses, under a written branch-cut policy.
+#
+# FROZEN BEFORE THE ENGINE CODE IT JUDGES. The policy is C99 Annex G's and Python's
+# cmath's, the one the logarithm and the square root already follow
+# (MATH-BRANCH-CUT-01), so the library never guesses one:
+#   - sin, cos, tan, sinh, cosh and tanh have no cut;
+#   - asin and acos cut the real axis outside [-1, 1]; asin's real part lies in
+#     [-pi/2, pi/2], acos's in [0, pi];
+#   - atan and asinh cut the imaginary axis outside [-i, i]; atan's real part and
+#     asinh's imaginary part lie in [-pi/2, pi/2];
+#   - acosh cuts the real axis left of 1; its real part is at least 0, its
+#     imaginary part in [-pi, pi];
+#   - atanh cuts the real axis outside [-1, 1]; its imaginary part lies in
+#     [-pi/2, pi/2];
+#   - on a cut, the SIGN OF ZERO of the other part says which side a point lies on;
+#   - atan(i), atan(-i), atanh(1) and atanh(-1) have no value, and a result past the
+#     largest float has none either: each is refused by name.
+# _gen_complex_trig_reference.py beside this file gives the expected values from
+# cmath (SAMENESS), and the bound of the round trips: more than 100 times the
+# largest error cmath itself makes on the same grid (6.7e-16 of max(1, |z|)). The
+# closed forms -- pi/2, pi, pi/4, i pi/2, i sinh 1 -- are worked by hand (RIGHTNESS).
+#
+#   cd libraries/stzlib/base/test/math
+#   haro complex_trig_narrated.haro          (STZ_ENGINE_DIR names the engine root)
+load "../../stzBase.ring"
+
+$nPass = 0
+$nFail = 0
+$fPi = 3.141592653589793f
+$fH = 1.5707963267948966f
+
+? "-- 1. CMATH'S VALUES: TWELVE FUNCTIONS AT 0.5 + 0.25i, THE SIX INVERSES AT 3 + 4i"
+vtF = [ "sin", "cos", "tan", "sinh", "cosh", "tanh", "asin", "acos", "atan", "asinh", "acosh", "atanh" ]
+vvA = [ [ 0.494485780933195f, 0.22168816414957482f ], [ 0.9051501505596068f, -0.12110879604381165f ],
+	[ 0.504500702698564f, 0.31242069250258875f ], [ 0.504895714387995f, 0.2789791283502615f ],
+	[ 1.0925708047319176f, 0.12892104172809826f ], [ 0.4854872810241353f, 0.19805544995134958f ],
+	[ 0.5016088532755008f, 0.28139605624529274f ], [ 1.069187473519396f, -0.28139605624529274f ],
+	[ 0.4842544903299662f, 0.20058661813123432f ], [ 0.49267568342077056f, 0.2243284526346675f ],
+	[ 0.28139605624529274f, 1.069187473519396f ], [ 0.5003700000525311f, 0.3143981432077165f ] ]
+tBad = ""
+for i = 1 to 12
+	if not _IsRel(_F(vtF[i], 0.5f, 0.25f), vvA[i][1], vvA[i][2])
+		tBad = tBad + " " + vtF[i]
+	end
+end
+chk("all twelve at 0.5 + 0.25i are cmath's, each part to 1e-15 of max(1, |part|)" + _Off(tBad), tBad = "")
+vvB = [ [ 0.6339838656391766f, 2.305509031243477f ], [ 0.9368124611557198f, -2.305509031243477f ],
+	[ 1.4483069952314644f, 0.15899719167999918f ], [ 2.2999140408792695f, 0.9176168533514787f ],
+	[ 2.305509031243477f, 0.9368124611557198f ], [ 0.1175009073114339f, 1.4099210495965755f ] ]
+tBad = ""
+for i = 1 to 6
+	if not _IsRel(_F(vtF[i + 6], 3.0f, 4.0f), vvB[i][1], vvB[i][2])
+		tBad = tBad + " " + vtF[i + 6]
+	end
+end
+chk("the six inverses at 3 + 4i are cmath's, to the same bound" + _Off(tBad), tBad = "")
+
+? "-- 2. EACH CUT HAS TWO SIDES, AND THE SIGN OF ZERO NAMES THE SIDE"
+chk("asin(2 + 0i) = pi/2 + 1.3169578969248166i, from above; asin(2 - 0i) = pi/2 - 1.3169578969248166i, from below", _IsRel(_F("asin", 2.0f, 0.0f), $fH, 1.3169578969248166f) and _IsRel(_F("asin", 2.0f, -0.0f), $fH, -1.3169578969248166f))
+chk("acos(2 + 0i) = -1.3169578969248166i; acos(2 - 0i) = +1.3169578969248166i", _IsRel(_F("acos", 2.0f, 0.0f), 0.0f, -1.3169578969248166f) and _IsRel(_F("acos", 2.0f, -0.0f), 0.0f, 1.3169578969248166f))
+chk("atan(0 + 2i) = pi/2 + 0.5493061443340549i, from the right; atan(-0 + 2i) = -pi/2 + 0.5493061443340549i, from the left", _IsRel(_F("atan", 0.0f, 2.0f), $fH, 0.5493061443340549f) and _IsRel(_F("atan", -0.0f, 2.0f), -$fH, 0.5493061443340549f))
+chk("asinh(0 + 2i) = 1.3169578969248166 + i pi/2; asinh(-0 + 2i) = -1.3169578969248166 + i pi/2", _IsRel(_F("asinh", 0.0f, 2.0f), 1.3169578969248166f, $fH) and _IsRel(_F("asinh", -0.0f, 2.0f), -1.3169578969248166f, $fH))
+chk("acosh(-2 + 0i) = 1.3169578969248166 + i pi; acosh(-2 - 0i) = 1.3169578969248166 - i pi", _IsRel(_F("acosh", -2.0f, 0.0f), 1.3169578969248166f, $fPi) and _IsRel(_F("acosh", -2.0f, -0.0f), 1.3169578969248166f, -$fPi))
+chk("acosh's cut runs on to 1: acosh(0.5 + 0i) = i pi/3, acosh(0.5 - 0i) = -i pi/3", _IsRel(_F("acosh", 0.5f, 0.0f), 0.0f, 1.0471975511965979f) and _IsRel(_F("acosh", 0.5f, -0.0f), 0.0f, -1.0471975511965979f))
+chk("atanh(2 + 0i) = 0.5493061443340549 + i pi/2; atanh(2 - 0i) = 0.5493061443340549 - i pi/2", _IsRel(_F("atanh", 2.0f, 0.0f), 0.5493061443340549f, $fH) and _IsRel(_F("atanh", 2.0f, -0.0f), 0.5493061443340549f, -$fH))
+
+? "-- 3. THE CLOSED FORMS, WORKED BY HAND"
+chk("asin 1 = pi/2, acos(-1) = pi, atan 1 = pi/4", _IsRel(_F("asin", 1.0f, 0.0f), $fH, 0.0f) and _IsRel(_F("acos", -1.0f, 0.0f), $fPi, 0.0f) and _IsRel(_F("atan", 1.0f, 0.0f), $fPi / 4.0f, 0.0f))
+chk("asinh i = i pi/2, acosh(-1) = i pi, atanh i = i pi/4", _IsRel(_F("asinh", 0.0f, 1.0f), 0.0f, $fH) and _IsRel(_F("acosh", -1.0f, 0.0f), 0.0f, $fPi) and _IsRel(_F("atanh", 0.0f, 1.0f), 0.0f, $fPi / 4.0f))
+chk("sin i = i sinh 1 = 1.1752011936438014i, cos pi = -1, tanh(i pi/4) = i", _IsRel(_F("sin", 0.0f, 1.0f), 0.0f, 1.1752011936438014f) and _IsRel(_F("cos", $fPi, 0.0f), -1.0f, 0.0f) and _IsRel(_F("tanh", 0.0f, $fPi / 4.0f), 0.0f, 1.0f))
+
+? "-- 4. THE ROUND TRIPS, ON BOTH SIDES OF EVERY CUT, AND THE RANGES"
+# the grid: every point of {-4, -2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2, 4} squared, the zero also
+# as -0 and pushed 1e-12 to either side, so each cut is met on it and on both of its sides
+vfV = [ -4.0f, -2.0f, -1.5f, -1.0f, -0.5f, 0.0f, 0.5f, 1.0f, 1.5f, 2.0f, 4.0f ]
+vfW = []
+for i = 1 to 11
+	vfW + vfV[i]
+	if vfV[i] >= 0.0f and vfV[i] <= 0.0f
+		vfW + -0.0f
+		vfW + 1.0e-12f
+		vfW + -1.0e-12f
+	end
+end
+vvGrid = []
+nW = Len(vfW)
+for i = 1 to nW
+	for j = 1 to nW
+		vvGrid + [ vfW[i], vfW[j] ]
+	end
+end
+vtFwd = [ "sin", "cos", "tan", "sinh", "cosh", "tanh" ]
+vtInv = [ "asin", "acos", "atan", "asinh", "acosh", "atanh" ]
+vnWant = [ 196, 196, 192, 196, 196, 192 ]
+for k = 1 to 6
+	vxR = _RoundTrip(vtFwd[k], vtInv[k], vvGrid)
+	chk(vtFwd[k] + "(" + vtInv[k] + " z) = z at " + String(vxR[1]) + " points of " + String(Len(vvGrid)) + ", to 1e-13 of max(1, |z|), each nonzero part back on its side" + _Refused(vxR[2]) + "  [largest " + StzTextOf(vxR[3]) + "]", Float(vxR[3]) <= 0.0000000000001f and vxR[1] = vnWant[k] and vxR[4] = 0)
+	chk(vtInv[k] + " stays in its interval at every point where it has a value" + _Off(vxR[5]), vxR[5] = "")
+end
+
+? "-- 5. NEGATIVE: CROSSING A CUT IS NOT CONTINUOUS"
+fJ = Float(_F("asin", 2.0f, 1.0e-12f)[2]) - Float(_F("asin", 2.0f, -1.0e-12f)[2])
+chk("asin jumps by 2.633915793849633 in its imaginary part between 2 + 1e-12i and 2 - 1e-12i  [" + StzTextOf(fJ) + "]", _Near(fJ, 2.633915793849633f, 0.000000001f))
+fJ = Float(_F("acosh", -2.0f, 1.0e-12f)[2]) - Float(_F("acosh", -2.0f, -1.0e-12f)[2])
+chk("acosh jumps by 2 pi in its imaginary part between -2 + 1e-12i and -2 - 1e-12i  [" + StzTextOf(fJ) + "]", _Near(fJ, 2.0f * $fPi, 0.000000001f))
+fJ = Float(_F("atan", 1.0e-12f, 2.0f)[1]) - Float(_F("atan", -1.0e-12f, 2.0f)[1])
+chk("atan jumps by pi in its real part between 1e-12 + 2i and -1e-12 + 2i  [" + StzTextOf(fJ) + "]", _Near(fJ, $fPi, 0.000000001f))
+
+? "-- 6. LARGE ARGUMENTS, WHERE THE PLAIN FORMULAS OVERFLOW"
+chk("asin(1e300 + 1e300i) = pi/4 + 691.8152486690535i", _IsRel(_F("asin", 1.0e300f, 1.0e300f), 0.7853981633974483f, 691.8152486690535f))
+chk("acosh(-1e300 + 0i) = 691.4686750787736 + i pi", _IsRel(_F("acosh", -1.0e300f, 0.0f), 691.4686750787736f, $fPi))
+vxT = _F("atanh", 1.0e300f, 1.0e300f)
+chk("atanh(1e300 + 1e300i) = 4.999999999999999e-301 + i pi/2, the real part to 1e-15 of itself", _Near(vxT[1], 4.999999999999999e-301f, 0.000000000000001f * 4.999999999999999e-301f) and _IsRel(vxT, 0.0f, $fH))
+chk("atanh(1 + 1e-200i) = 230.60508288968455 + i pi/4, beside the point with no value", _IsRel(_F("atanh", 1.0f, 1.0e-200f), 230.60508288968455f, $fPi / 4.0f))
+chk("tanh(800 + i) = 1", _IsRel(_F("tanh", 800.0f, 1.0f), 1.0f, 0.0f))
+chk("sinh(709.9 + 0.5i) = 8.869735975099369e307 + 4.845558847453826e307i, past where e^x alone overflows", _IsRel(_F("sinh", 709.9f, 0.5f), 8.869735975099369e307f, 4.845558847453826e307f))
+
+? "-- 7. WHAT HAS NO VALUE IS REFUSED BY NAME"
+chk("atanh(1) and atanh(-1) are refused", _Refuses("atanh", 1.0f, 0.0f, "atanh of 1") and _Refuses("atanh", -1.0f, 0.0f, "has no value"))
+chk("atan(i) and atan(-i) are refused", _Refuses("atan", 0.0f, 1.0f, "atan of i") and _Refuses("atan", 0.0f, -1.0f, "has no value"))
+chk("sinh(1000) and cos(1000i) are refused as past the largest float", _Refuses("sinh", 1000.0f, 0.0f, "past the largest float") and _Refuses("cos", 0.0f, 1000.0f, "past the largest float"))
+
+? "-- 8. THE Q FORMS ANSWER A stzComplex"
+tBad = ""
+for i = 1 to 6
+	oF = _FQ(vtFwd[i], new stzComplex(0.5f, 0.25f))
+	if not _IsRel(_FQ(vtInv[i], oF).Parts(), 0.5f, 0.25f)
+		tBad = tBad + " " + vtFwd[i]
+	end
+end
+chk("each forward Q form, then its inverse's, gives back 0.5 + 0.25i, inside every principal strip" + _Off(tBad), tBad = "")
+
+? "=============================================================="
+? " " + String($nPass) + " ok, " + String($nFail) + " failed"
+? "=============================================================="
+if $nFail > 0
+	Shutdown(1)
+end
+
+func chk(tLabel, bCond)
+	if bCond
+		$nPass++
+		? "   ok   " + tLabel
+	else
+		$nFail++
+		? "  FAIL  " + tLabel
+	end
+end
+
+func _Off(tBad)
+	if tBad = ""
+		return ""
+	end
+	return "  [off:" + tBad + "]"
+end
+
+func _Refused(nN)
+	if nN = 0
+		return ""
+	end
+	return ", the " + String(nN) + " where the inverse has no value refused"
+end
+
+func _Abs(pnX)
+	fX = Float(pnX)
+	if fX < 0.0f
+		return -fX
+	end
+	return fX
+end
+
+func _Max1(pnX)
+	fX = _Abs(pnX)
+	if fX < 1.0f
+		return 1.0f
+	end
+	return fX
+end
+
+func _Near(pnA, pnB, pnTol)
+	return _Abs(Float(pnA) - Float(pnB)) <= Float(pnTol)
+end
+
+# a pair [ re, im ] near (re, im), each part to 1e-15 of max(1, |expected part|)
+func _IsRel(vxZ, pnRe, pnIm)
+	return _Near(vxZ[1], pnRe, 0.000000000000001f * _Max1(pnRe)) and _Near(vxZ[2], pnIm, 0.000000000000001f * _Max1(pnIm))
+end
+
+# the face's twelve functions, by their cmath names
+func _F(tFn, pnRe, pnIm)
+	return _FQ(tFn, new stzComplex(pnRe, pnIm)).Parts()
+end
+
+func _FQ(tFn, oZ)
+	if tFn = "sin"
+		return oZ.SineQ()
+	elseif tFn = "cos"
+		return oZ.CosineQ()
+	elseif tFn = "tan"
+		return oZ.TangentQ()
+	elseif tFn = "sinh"
+		return oZ.HyperbolicSineQ()
+	elseif tFn = "cosh"
+		return oZ.HyperbolicCosineQ()
+	elseif tFn = "tanh"
+		return oZ.HyperbolicTangentQ()
+	elseif tFn = "asin"
+		return oZ.ArcSineQ()
+	elseif tFn = "acos"
+		return oZ.ArcCosineQ()
+	elseif tFn = "atan"
+		return oZ.ArcTangentQ()
+	elseif tFn = "asinh"
+		return oZ.InverseHyperbolicSineQ()
+	elseif tFn = "acosh"
+		return oZ.InverseHyperbolicCosineQ()
+	end
+	return oZ.InverseHyperbolicTangentQ()
+end
+
+func _InRange(tInv, vxW)
+	fRe = Float(vxW[1])
+	fIm = Float(vxW[2])
+	if tInv = "asin" or tInv = "atan"
+		return fRe >= -$fH and fRe <= $fH
+	elseif tInv = "acos"
+		return fRe >= 0.0f and fRe <= $fPi
+	elseif tInv = "acosh"
+		return fRe >= 0.0f and fIm >= -$fPi and fIm <= $fPi
+	end
+	return fIm >= -$fH and fIm <= $fH
+end
+
+# [ points done, points refused, largest error of max(1, |z|), points back on the wrong side, ranges off ]
+func _RoundTrip(tFwd, tInv, vvGrid)
+	nDone = 0
+	nRefused = 0
+	fWorst = 0.0f
+	nSide = 0
+	tOff = ""
+	nG = Len(vvGrid)
+	for i = 1 to nG
+		fRe = Float(vvGrid[i][1])
+		fIm = Float(vvGrid[i][2])
+		oW = new stzComplex(0.0f, 0.0f)
+		bHas = true
+		try
+			oW = _FQ(tInv, new stzComplex(fRe, fIm))
+		catch oErr
+			bHas = false
+		end
+		if bHas
+			nDone++
+			if not _InRange(tInv, oW.Parts())
+				tOff = tOff + " " + StzTextOf(fRe) + "," + StzTextOf(fIm)
+			end
+			vxB = _FQ(tFwd, oW).Parts()
+			fDr = Float(vxB[1]) - fRe
+			fDi = Float(vxB[2]) - fIm
+			fMod = Sqrt(fRe * fRe + fIm * fIm)
+			fE = Sqrt(fDr * fDr + fDi * fDi) / _Max1(fMod)
+			if fE > fWorst
+				fWorst = fE
+			end
+			if (fRe > 0.0f and not (Float(vxB[1]) > 0.0f)) or (fRe < 0.0f and not (Float(vxB[1]) < 0.0f)) or (fIm > 0.0f and not (Float(vxB[2]) > 0.0f)) or (fIm < 0.0f and not (Float(vxB[2]) < 0.0f))
+				nSide++
+			end
+		else
+			nRefused++
+		end
+	end
+	return [ nDone, nRefused, fWorst, nSide, tOff ]
+end
+
+func _Refuses(tFn, pnRe, pnIm, tWords)
+	tMsg = ""
+	try
+		_F(tFn, pnRe, pnIm)
+	catch oErr
+		tMsg = oErr.Message()
+	end
+	return StkFindFirst(tWords, tMsg) > 0
+end

@@ -1673,6 +1673,39 @@ axis, named "the cut of log and the square root", the points' notes kept clear o
 picture, `base/test/math/complex_cut.png`, names two points just above and just below the cut with their
 logarithms from stzComplex: imaginary parts +2.94 and -2.94, the cut seen. **M7 is complete: rows 1 to 6.**
 
+### MATH-TRIG-CUT-01 -- the trigonometric and hyperbolic functions and their inverses (policy written 2026-12-31)
+
+**Why**: row 6 left the inverse trigonometric functions absent, "their cuts are a policy of their own". The six
+inverses come with the six functions they invert, so a program can check an answer by sending it back, and a program
+moved from C or Python finds the twelve cmath functions it had.
+
+**The policy, written before any code**, again C99 Annex G's and Python's cmath's:
+- sin, cos, tan, sinh, cosh and tanh have no cut; a result past the largest float is refused, as exp's is;
+- asin and acos cut the real axis outside [-1, 1]; asin's real part lies in [-pi/2, pi/2], acos's in [0, pi];
+- atan and asinh cut the imaginary axis outside [-i, i]; atan's real part and asinh's imaginary part lie in
+  [-pi/2, pi/2];
+- acosh cuts the real axis left of 1, its real part at least 0 and its imaginary part in [-pi, pi];
+- atanh cuts the real axis outside [-1, 1], its imaginary part in [-pi/2, pi/2];
+- on a cut, the sign of zero of the other part names the side, as for log: asin(2 + 0i) = pi/2 + 1.317i, approached
+  from above, and asin(2 - 0i) = pi/2 - 1.317i, from below;
+- atan(i), atan(-i), atanh(1) and atanh(-1) have no value (each goes to infinity) and are refused by name.
+
+**How it is built**: in the engine beside row 6 (`engine/rust/stats/src/complexfn.rs`, twelve names at the end of
+`seam.decl`), each function CPython's cmathmodule.c for finite arguments: asin as -i asinh(iz), atan as -i atanh(iz),
+sin as -i sinh(iz), cos as cosh(iz), tan as -i tanh(iz); acos, acosh and asinh through two square roots of the cut
+policy already built, and their large-argument forms; atanh by log1p with its forms for a large argument and for a
+point beside 1. The face is `stzComplex`: Sine, Cosine, Tangent, HyperbolicSine, HyperbolicCosine,
+HyperbolicTangent (the names stzNumber gives the real ones), ArcSine, ArcCosine, ArcTangent, and
+InverseHyperbolicSine, InverseHyperbolicCosine, InverseHyperbolicTangent -- "inverse", the plain word, where "arc"
+would be wrong for a hyperbolic function -- each with a Q form.
+
+**Proof, frozen before the code**: `base/test/math/complex_trig_narrated.haro`, its values from
+`_gen_complex_trig_reference.py` (cmath, Python 3.13.15): the twelve at one point and the six inverses at another; the
+two sides of each cut; the closed forms by hand; the six round trips f(f^-1(z)) = z over a grid of 196 points that
+meets every cut on it and on both sides, to 1e-13 of max(1, |z|), more than 100 times the largest error cmath itself
+makes there (6.7e-16), each nonzero part back on its side, each inverse in its interval; the jump across three cuts;
+six large arguments; the four refusals and two overflows.
+
 ### The notation moves to .haro (2026-12-27)
 
 `base/math/stzMathNotation.ring` became `stzMathNotation.haro` (stzBase loads it), by Haro's converter and ten
