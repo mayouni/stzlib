@@ -9,6 +9,8 @@
 #   place, length   the word as it is written, in BYTES of the text given to speak, the place counted from 1. For SSML it
 #                   is the text with its markup
 # A number, a date or an amount is said as several words and written as one: it is one row, from the first to the last.
+# A voice can also report a part of a word again, inside it: the year of a date, a group of a long number. That part belongs
+# to the row it stands in: no row begins inside another.
 # The list is empty before any synthesis, for the empty text, for a stale number (counted, counter 4), and for a voice
 # that reports no words. A refused synthesis changes neither the last WAV nor its words. The WAV has the same bytes as
 # before this name existed: that is checked outside this guard, on the library built before it.
@@ -22,7 +24,7 @@
 
 $nPass = 0
 $nFail = 0
-$nExpected = 27
+$nExpected = 32
 $tDll = SysGet("STZ_VOICE_DLL")
 if $tDll = "" or not FExists($tDll)
 	? "GUARD CANNOT RUN: STZ_VOICE_DLL does not name a library"
@@ -72,6 +74,18 @@ func Scenes
 	Chk("the amount is one row", Written(tText, vW), "I|paid|$25.50|today|")
 	Chk("and it lasts longer than half a second", vW[3][2] - vW[3][1] > 11025, true)
 	Chk("the rows are in order", Ordered(vW, (StzEngineVoiceLastBytesLen(nV) - 44) / 2), "yes")
+
+	# which of these a voice reports in parts depends on its language, so each is asked in more than one form
+	vParts = ["31/12/2026", "12/31/2026", "1,234,567.89", "E=mc2"]
+	for i = 1 to 4
+		tText = "on " + vParts[i] + " at"
+		StzEngineVoiceSpeak(nV, tText)
+		vW = StzEngineVoiceLastWords(nV)
+		Chk(vParts[i] + " is one row", Written(tText, vW), "on|" + vParts[i] + "|at|")
+		if i = 1
+			Chk("the date lasts until its year is said: over a second", vW[2][2] - vW[2][1] > 22050, true)
+		end
+	end
 
 	? "-- 3. letters of several bytes --"
 	tText = "été naïve " + Char(240) + Char(159) + Char(152) + Char(128) + " noir"
