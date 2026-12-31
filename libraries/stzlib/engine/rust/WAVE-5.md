@@ -362,3 +362,6 @@ Built twice, the second time under another path, with the same bytes.
   dots, are refused in 50 ms or less.
 
 stz_gui opens no picture file.
+
+The four are in the shared engine since 22:25 the same day, the same bytes, after their guards were green on the staging folder
+(208, 258, 1,800 and 1,338). The S5 week does not start again: these files add limits and one name.
