@@ -954,7 +954,7 @@ class stzAgentDoor from stzObject
         return this
     end
 
-    # Names the proxies this server sits behind, so that the caller's address is the one they pass on.
+    # Tells the door which proxies this server sits behind, so that the caller's address is the one they pass on.
     #
     #   vRanges    a list of their addresses and ranges
     #   returns    the door itself, so calls chain
