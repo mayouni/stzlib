@@ -242,3 +242,6 @@ pxUsing	What to work with: a separator or a filler.
 pxWithCol	A column: its cells for every column, or the one to copy.
 pxWithRow	The cells of one row, put in every row.
 pxCells	The cells, first to last.
+pxBefore	What to work just before: a text or a position.
+pxAfter	What to work just after: a text or a position.
+pxSection	One section, as [ start, end ].

@@ -83,5 +83,4 @@ stzpairofnumbers.commonleastmultiplier
 stztable.findnthoccurrenceofvalueincellcs
 stztable.firstrowxt
 stztable.lastrowxt
-stztable.numberofoccurrencesincolumnscs
 stztable.sectiontohashlistq

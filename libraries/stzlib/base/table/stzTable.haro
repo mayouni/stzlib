@@ -2556,8 +2556,8 @@ end
 
 	# Returns the cells of one column between two row positions.
 	#
-	#   _n1_       the first row of the section
-	#   _n2_       the last row of the section
+	#   pxFrom      the first row of the section
+	#   pxTo        the last row of the section
 	#   returns    a list of cells
 	#   see        ColSectionAsPositions, RowSection
 	def ColSection(pxCol, pxFrom, pxTo)
@@ -2572,8 +2572,8 @@ end
 		end
 	# Returns the [ column, row ] positions of one column between two row positions.
 	#
-	#   _n1_       the first row of the section
-	#   _n2_       the last row of the section
+	#   pxFrom      the first row of the section
+	#   pxTo        the last row of the section
 	#   returns    a list of [ column, row ] pairs
 	#   see        ColSection
 	def ColSectionAsPositions(pxCol, pxFrom, pxTo)
@@ -2655,8 +2655,8 @@ end
 	# Returns the cells of one column between two row positions, each with its [ column, row ] position.
 	#
 	#   xCol       the column position
-	#   _n1_       the first row of the section
-	#   _n2_       the last row of the section
+	#   pxFrom      the first row of the section
+	#   pxTo        the last row of the section
 	#   returns    a list of [ cell, [ column, row ] ] pairs
 	#   see        ColSection
 	def CellsInColSectionZ(xCol, pxFrom, pxTo)
@@ -2673,8 +2673,8 @@ end
 	# Returns the cells of one row between two column positions.
 	#
 	#   xRow       the row position
-	#   _n1_       the first column of the section
-	#   _n2_       the last column of the section
+	#   pxFrom      the first column of the section
+	#   pxTo        the last column of the section
 	#   returns    a list of cells
 	#   see        RowSectionAsPositions, ColSection
 	def RowSection(xRow, pxFrom, pxTo)
@@ -2691,8 +2691,8 @@ end
 	# Returns the [ column, row ] positions of one row between two column positions.
 	#
 	#   xRow       the row position
-	#   _n1_       the first column of the section
-	#   _n2_       the last column of the section
+	#   pxFrom      the first column of the section
+	#   pxTo        the last column of the section
 	#   returns    a list of [ column, row ] pairs
 	#   see        RowSection
 		#>
@@ -5135,7 +5135,7 @@ end
 		# Inserts a new column so that it becomes column n, in place; its cells are padded or cut to the number of rows.
 		#
 		#   pxPosition          the position of the column
-		#   pxRowData   the new column as [ name, list of cells ]
+		#   pxColData   the new column as [ name, list of cells ]
 		#   returns     nothing; the table changes
 		#   see         AddColumn
 		#@ aka  ==
