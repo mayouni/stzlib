@@ -86,6 +86,7 @@ func StzNumberOfShutDoors()
 # reopens through stzExposureResponder.Reopen, which writes exposure.reopened.
 # The engine rows the responder wrote are reopened with them.
 func StzForgetShutDoors()
+	StzRequireNotActing("open a door that was shut")
 	_n_ = len($aStzShutDoors)
 	for _i_ = 1 to _n_
 		StzEngineSecLogDoorReopen($aStzShutDoors[_i_][3])

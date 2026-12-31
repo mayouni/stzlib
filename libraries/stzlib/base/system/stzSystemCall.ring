@@ -40,6 +40,7 @@ func StzOpenInDefaultApp(pcPath)
 	if NOT ( fexists(pcPath) or direxists(pcPath) )
 		stzraise("StzOpenInDefaultApp: '" + pcPath + "' is not an existing file or folder -- nothing is launched.")
 	ok
+	StzRequireProgram("StzOpenInDefaultApp", [ "open", pcPath ])
 	return StzEngineSystemOpenDefault(pcPath) = 0
 
 func StzSystemCallQ(pcProgram)
@@ -250,6 +251,18 @@ class stzSystemCall from stzObject
 		# program given its arguments as a list (see SetArgs)
 		if NOT @bArgvMode
 			This.UseShellIfNeeded()
+		ok
+
+		# While an agent acts, only a call that code allowed starts (stzProgramGate)
+		if @bArgvMode
+			_acAll_ = [ @cProgram ]
+			_nAll_ = len(@acArgs)
+			for i = 1 to _nAll_
+				_acAll_ + @acArgs[i]
+			next
+			StzRequireProgram("stzSystemCall", _acAll_)
+		else
+			StzRequireCommand("stzSystemCall", _BuildCommandLine())
 		ok
 
 		# Handle silent mode

@@ -195,6 +195,7 @@ class stzEnvironment from stzObject
 		if NOT (isString(pcName) and isString(pcValue))
 			StzRaise("Incorrect param type! pcName and pcValue must be strings.")
 		ok
+		StzRequireVariable("stzEnvironment", pcName)
 		return StzEngineSystemEnvSet(pcName, pcValue) = 1
 
 		def Assign(pcName, pcValue)
@@ -215,6 +216,7 @@ class stzEnvironment from stzObject
 		if NOT isString(pcName)
 			StzRaise("Incorrect param type! pcName must be a string.")
 		ok
+		StzRequireVariable("stzEnvironment", pcName)
 		return StzEngineSystemEnvUnset(pcName) = 1
 
 		def Unset(pcName)

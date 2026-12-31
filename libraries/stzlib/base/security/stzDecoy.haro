@@ -117,6 +117,7 @@ end
 
 # Forgets every decoy and every hold in this process; the files stay.
 func StzForgetDecoys
+    StzRequireNotActing("forget the decoys")
     $vStzDecoys = []
     $vStzDecoyHeld = []
 end

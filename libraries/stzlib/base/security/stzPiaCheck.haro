@@ -40,6 +40,7 @@
 $vStzPiaEndpointAllow = []
 
 func StzAllowPiaEndpoint(tHost)
+    StzRequireNotActing("allow an endpoint")
     tH = Lower(Trim("" + tHost))
     if tH = ""
         StzRaise("stzPiaCheck: an endpoint allowance names a host.")
@@ -311,6 +312,7 @@ $bStzPiaReviewRequired = false
 
 # Records a file as reviewed: its SHA-256 now, replacing an earlier one. Answers the digest.
 func StzReviewPiaFile(tPath)
+    StzRequireNotActing("review an agent file")
     if not FExists("" + tPath)
         StzRaise("stzPiaCheck: no file at '" + tPath + "' to review.")
     end
@@ -325,6 +327,7 @@ func StzRequirePiaReview(bOn)
 end
 
 func StzForgetPiaReviews
+    StzRequireNotActing("take the review of agent files away")
     $vStzPiaReviews = []
     $bStzPiaReviewRequired = false
 end

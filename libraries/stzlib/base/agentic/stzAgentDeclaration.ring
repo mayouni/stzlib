@@ -157,6 +157,7 @@
 $aStzAgentFnAllow = []	# [ nameLower, maxPosture ]
 
 func StzAllowAgentFunction(pcName, pcMaxPosture)
+	StzRequireNotActing("allow a function")
 	_cN_ = StzLower(ring_trim("" + pcName))
 	_cP_ = StzLower(ring_trim("" + pcMaxPosture))
 	if StzAgentPostureRank(_cP_) = 0

@@ -62,7 +62,7 @@ Scenario("4. an acting agent")
 $tStzCaller = "reader"
 Then("this machine is refused", Client($tBase + "/status/200"), "none")
 Then("...and noted once", Refusals(), 1)
-StzAllowTarget("host", "127.0.0.1")
+CodeAllows("host", "127.0.0.1")
 Then("allowed by code, it answers", Client($tBase + "/status/200"), "200")
 Then("...with its redirects", Client($tBase + "/redirect/2"), "200")
 Then("another name of it is still refused", Client("http://localhost:" + $tPort + "/status/200"), "none")
@@ -74,7 +74,7 @@ Scenario("5. an engine built before the rule, or a proxy")
 $nStzPublicEngine = 0
 Then("a host code did not allow is refused before sending", Client($tBase + "/status/200"), "refused")
 Then("...a public one too: nobody can judge it", Client("http://public.example/"), "refused")
-StzAllowTarget("host", "127.0.0.1")
+CodeAllows("host", "127.0.0.1")
 Then("an allowed host answers", Client($tBase + "/status/200"), "200")
 Then("...and its redirect is not followed", Client($tBase + "/redirect/2"), "302")
 for tBad in ["http://127.0.0.1'@localhost:" + $tPort + "/", "http://127.0.0.1\@localhost:" + $tPort + "/", "http://localhost:" + $tPort + "/?x=127.0.0.1", "ftp://127.0.0.1/", "127.0.0.1"]
@@ -134,7 +134,7 @@ nHad = Refusals()
 Then("an acting agent opens no WebSocket to a host its code did not allow", Socket($tWs, "salut"), "refused")
 Then("...nor a TCP connection", Tcp("127.0.0.1", ""), "refused")
 Then("...both noted", Refusals() - nHad, 2)
-StzAllowTarget("host", "127.0.0.1")
+CodeAllows("host", "127.0.0.1")
 Then("allowed by code, the WebSocket answers", Socket($tWs, "salut"), "salut")
 Then("...and the TCP connection opens", Tcp("127.0.0.1", ""), "open")
 Then("an allowed host before an @ is no allowance", Socket("ws://127.0.0.1@localhost:" + String($nWs) + "/", "salut"), "refused")
@@ -155,6 +155,14 @@ StzEngineTestServerStop()
 ? "TOTAL: " + String($nPass + $nFail) + " assertions, " + String($nPass) + " pass, " + String($nFail) + " fail"
 if $nFail > 0
     Shutdown(1)
+end
+
+# code gives the allowance, never the agent that is acting
+func CodeAllows(tKind, tValue)
+    tWas = $tStzCaller
+    $tStzCaller = ""
+    StzAllowTarget(tKind, tValue)
+    $tStzCaller = tWas
 end
 
 func Scenario(tT)

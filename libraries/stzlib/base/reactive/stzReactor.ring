@@ -229,6 +229,7 @@ class stzReactor from stzObject
 		else
 			StzRaise("Incorrect param type! acArgv must be a text, or a list of texts.")
 		ok
+		StzRequireProgram("stzReactor", _acArgs_)
 		cJoined = ""
 		_nLen_ = len(_acArgs_)
 		for i = 1 to _nLen_

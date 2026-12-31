@@ -134,6 +134,7 @@ class stzProcess from stzObject
 		if @trim(pcCommand) = ""
 			StzRaise("Can't spawn: the command is empty.")
 		ok
+		StzRequireCommand("stzProcess", pcCommand)
 		@pChildHandle = StzEngineProcessSpawn(pcCommand)
 		@bWaited = 0
 		@nCachedExit = -1
@@ -164,6 +165,8 @@ class stzProcess from stzObject
 		if NOT isList(pacArgv) or ring_len(pacArgv) = 0
 			StzRaise("Incorrect param type! pacArgv must be a non-empty list of strings.")
 		ok
+		StzRequireProgram("stzProcess", pacArgv)
+		StzRequireProgramFolder("stzProcess", pcDir)
 		_cPacked_ = "" + pacArgv[1]
 		_n_ = ring_len(pacArgv)
 		for _k_ = 2 to _n_

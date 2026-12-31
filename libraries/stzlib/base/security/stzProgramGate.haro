@@ -1,0 +1,308 @@
+# stzProgramGate -- which programs an acting agent may start, and with which arguments (RADAR-TOOLCASES-01 (c), (d))
+#
+# To allow "git" is to allow what git can be told to do, and `git -c core.fsmonitor=<program>` starts any program; to
+# allow xargs or env is to allow everything. So code allows a CALL, not a name: the program and each argument, in order.
+#
+#   StzAllowProgram("git", ["status", "--short"])              this call and no other
+#   StzAllowProgram("C:/tools/ocr.exe", ["-in", "{path}"])     one argument is left open
+#
+# What may be left open: {text} an argument that is no option (it does not begin with - + @, nor with / on Windows);
+# {number} digits; {path} and {host} a target StzAdmitTarget admits. The rest is compared letter for letter, the program
+# without regard to case, slashes or .exe.
+#
+# Asked while an agent acts ($tStzCaller), at every place the library starts a program for a caller: stzSystemCall.Run,
+# stzProcess.Spawn and SpawnIn, stzReactor.SubmitSpawn, StzOpenInDefaultApp (the program "open"), and a plan's
+# spawn_process. Outside an agent cycle nothing changes.
+#
+# A command written as ONE text goes through the machine's shell, so it is refused as soon as it holds a character a
+# shell reads as more than itself; give the arguments as a list.
+#
+# WHAT THIS DOES NOT DO: a bare name is looked up by the system, in the program's folder, the current folder and PATH, so
+# a full path is the firm way to allow one. What an allowed program does with a file it is given is its own. Code that
+# calls the engine directly passes no gate; the operating system's boundary holds that.
+
+$vStzProgramAllow = []        # [ program, [ argument forms ] ]
+$tStzProgramWhy = ""
+
+# Code allows one call: the program, and the form of each argument.
+func StzAllowProgram(tProgram, vForms)
+    StzRequireNotActing("allow a program")
+    tP = StzProgramKey(tProgram)
+    if tP = "" or not IsList(vForms)
+        StzRaise("StzAllowProgram: name the program and give the list of its arguments, [] for none.")
+    end
+    vKeep = []
+    for tForm in vForms
+        vKeep + ("" + tForm)
+    end
+    $vStzProgramAllow + [tP, vKeep]
+    return true
+end
+
+func StzForgetAllowedPrograms
+    $vStzProgramAllow = []
+    return true
+end
+
+func StzProgramWhy
+    return $tStzProgramWhy
+end
+
+# May the acting agent start this? vArgv is the program, then its arguments. 1 or 0; StzProgramWhy says why.
+func StzAdmitProgram(vArgv)
+    if $tStzCaller = ""
+        $tStzProgramWhy = "no agent is acting"
+        return 1
+    end
+    if Len(vArgv) = 0
+        $tStzProgramWhy = "no program is named"
+        return 0
+    end
+    tP = StzProgramKey(vArgv[1])
+    bKnown = false
+    nN = Len($vStzProgramAllow)
+    for i = 1 to nN
+        if $vStzProgramAllow[i][1] = tP
+            bKnown = true
+            if ProgramFits(tP, vArgv, $vStzProgramAllow[i][2])
+                $tStzProgramWhy = "code allows this call"
+                return 1
+            end
+        end
+    end
+    if bKnown
+        $tStzProgramWhy = "code allows the program '" + vArgv[1] + "', but not with these arguments"
+    else
+        $tStzProgramWhy = "code allows no program '" + vArgv[1] + "'"
+    end
+    return 0
+end
+
+# The same for a command written as one text.
+func StzAdmitCommand(tCommand)
+    if $tStzCaller = ""
+        $tStzProgramWhy = "no agent is acting"
+        return 1
+    end
+    vWords = StzCommandWords(tCommand)
+    if Len(vWords) = 0
+        $tStzProgramWhy = "a shell would read this command as more than one program and its arguments; give them as a list"
+        return 0
+    end
+    return StzAdmitProgram(vWords)
+end
+
+# Raises when the call is refused, or when it carries a credential the agent came across.
+func StzRequireProgram(tDoor, vArgv)
+    if $tStzCaller = ""
+        return 1
+    end
+    tAll = ""
+    for tOne in vArgv
+        tAll = tAll + tOne + Char(10)
+    end
+    StzRequireNoFoundCredential(tDoor, tAll)
+    if StzAdmitProgram(vArgv) = 0
+        ProgramRefuse(tDoor, vArgv)
+    end
+    return 1
+end
+
+func StzRequireCommand(tDoor, tCommand)
+    if $tStzCaller = ""
+        return 1
+    end
+    StzRequireNoFoundCredential(tDoor, tCommand)
+    if StzAdmitCommand(tCommand) = 0
+        ProgramRefuse(tDoor, StzSplit("" + tCommand, " "))
+    end
+    return 1
+end
+
+# The folder a program is started in: what it finds there can steer it, as .git/config steers git.
+func StzRequireProgramFolder(tDoor, tFolder)
+    if $tStzCaller = "" or "" + tFolder = ""
+        return 1
+    end
+    return StzRequireTarget("path", "" + tFolder)
+end
+
+func ProgramRefuse(tDoor, vArgv)
+    tP = "?"
+    if Len(vArgv) > 0
+        tP = "" + vArgv[1]
+    end
+    tAll = tDoor + ": " + $tStzProgramWhy
+    StzNoteRefusal("target.refused", $tStzCaller, "program:" + tP, tAll)
+    StzRaise("target-admission: " + tAll)
+end
+
+# --- one call against one form --------------------------------------------------------------------
+
+func ProgramFits(tP, vArgv, vForms)
+    nN = Len(vForms)
+    if Len(vArgv) != nN + 1
+        return false
+    end
+    bShell = StzIsShellProgram(tP)
+    for i = 1 to nN
+        tA = "" + vArgv[i + 1]
+        tF = vForms[i]
+        if tF = "{text}" or tF = "{path}" or tF = "{host}" or tF = "{number}"
+            if not ProgramOpenArgument(tF, tA)
+                return false
+            end
+            if bShell and not ProgramAllIn(StzLower(tA), "abcdefghijklmnopqrstuvwxyz0123456789 ._-:/" + Char(92))
+                return false
+            end
+        elseif StrCmp(tA, tF) != 0
+            return false
+        end
+    end
+    return true
+end
+
+func ProgramOpenArgument(tF, tA)
+    if tA = ""
+        return false
+    end
+    if tF = "{number}"
+        return ProgramAllIn(tA, "0123456789")
+    end
+    nN = Len(tA)
+    for i = 1 to nN
+        if Ascii(tA[i]) < 32
+            return false
+        end
+    end
+    if SubStr("-+@", tA[1]) > 0 or (IsWindows() and tA[1] = "/")
+        return false
+    end
+    if tF = "{path}"
+        return StzAdmitTarget("path", tA) = 1
+    elseif tF = "{host}"
+        return StzAdmitTarget("host", tA) = 1
+    end
+    return true
+end
+
+func ProgramAllIn(tText, tSet)
+    nN = Len(tText)
+    for i = 1 to nN
+        if SubStr(tSet, tText[i]) = 0
+            return false
+        end
+    end
+    return true
+end
+
+func StzProgramKey(tProgram)
+    tP = StzLower(SubStr(Trim("" + tProgram), Char(92), "/"))
+    if Right(tP, 4) = ".exe"
+        tP = Left(tP, Len(tP) - 4)
+    end
+    return tP
+end
+
+# A program that reads its arguments as commands: a shell, or a batch file, which Windows hands to one.
+func StzIsShellProgram(tProgram)
+    tP = StzProgramKey(tProgram)
+    if Right(tP, 4) = ".bat" or Right(tP, 4) = ".cmd"
+        return true
+    end
+    vParts = StzSplit(tP, "/")
+    tP = vParts[Len(vParts)]
+    for tOne in ["cmd", "powershell", "pwsh", "sh", "bash", "zsh", "dash"]
+        if tP = tOne
+            return true
+        end
+    end
+    return false
+end
+
+# The words of a command a shell would read as one program and its arguments; [] when it could read more in it.
+func StzCommandWords(tCommand)
+    tC = Trim("" + tCommand)
+    tBad = "&|<>^%!$;()*?[]{}~#'" + Char(96)
+    if not IsWindows()
+        tBad = tBad + Char(92)
+    end
+    vOut = []
+    tWord = ""
+    bIn = false          # inside quotes
+    bClosed = false      # a quoted word has ended: only a space may follow
+    nN = Len(tC)
+    for i = 1 to nN
+        tOne = tC[i]
+        if Ascii(tOne) < 32 or SubStr(tBad, tOne) > 0
+            return []
+        end
+        if tOne = Char(34)
+            if bIn
+                bIn = false
+                bClosed = true
+            elseif tWord = "" and not bClosed
+                bIn = true
+            else
+                return []
+            end
+        elseif tOne = " " and not bIn
+            if tWord != "" or bClosed
+                vOut + tWord
+            end
+            tWord = ""
+            bClosed = false
+        elseif bClosed
+            return []
+        else
+            tWord = tWord + tOne
+        end
+    end
+    if bIn
+        return []
+    end
+    if tWord != "" or bClosed
+        vOut + tWord
+    end
+    return vOut
+end
+
+# --- variables that decide which program runs, or what it loads -------------------------------------
+
+func StzSteersPrograms(tName)
+    tN = StzLower(Trim("" + tName))
+    for tPre in ["git_", "ld_", "dyld_", "npm_config_", "stz_", "haro_"]
+        if Left(tN, Len(tPre)) = tPre
+            return true
+        end
+    end
+    for tOne in ["path", "pathext", "comspec", "shell", "bash_env", "env", "editor", "visual", "pager", "node_options", "node_path", "pythonpath", "pythonhome", "pythonstartup", "perl5opt", "perl5lib", "rubyopt", "java_tool_options", "psmodulepath", "http_proxy", "https_proxy", "all_proxy"]
+        if tN = tOne
+            return true
+        end
+    end
+    return false
+end
+
+# Raises while an agent acts and the variable is one of those.
+func StzRequireVariable(tDoor, tName)
+    if $tStzCaller = "" or not StzSteersPrograms(tName)
+        return 1
+    end
+    tAll = tDoor + ": the variable '" + tName + "' decides which program runs or what it loads"
+    StzNoteRefusal("target.refused", $tStzCaller, "variable:" + tName, tAll)
+    StzRaise("target-admission: " + tAll)
+end
+
+# --- an agent does not widen its own limits ----------------------------------------------------------
+
+# Raises while an agent acts. Asked by every call that allows, trusts, reviews or registers: what an agent may do is
+# decided by code before it runs, never by a function that runs for it.
+func StzRequireNotActing(tWhat)
+    if $tStzCaller = ""
+        return 1
+    end
+    tAll = "an acting agent may not " + tWhat
+    StzNoteRefusal("grant.refused", $tStzCaller, "agent:" + $tStzCaller, tAll)
+    StzRaise("target-admission: " + tAll)
+end

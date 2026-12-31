@@ -22,6 +22,7 @@
 $vStzTextTriggers = []
 
 func StzAllowTextTrigger(tAction)
+    StzRequireNotActing("let text trigger an action")
     tA = StzLower(Trim("" + tAction))
     if not PiaInList($vStzTextTriggers, tA)
         $vStzTextTriggers + tA

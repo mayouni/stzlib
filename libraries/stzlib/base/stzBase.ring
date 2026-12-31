@@ -1048,6 +1048,7 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "agentic/stzAgentMind.haro"            # a Softanzuter thinking over an agent's memory (SOFTANZUTER S2b-2)
     load "agentic/stzAgentGuard.haro"           # the guard of an agent's acts (SOFTANZUTER SG)
     load "security/stzTargetAdmission.haro"     # may an acting agent's effect go to this target (SPILLWAY part C)
+    load "security/stzProgramGate.haro"         # which programs an acting agent may start (RADAR-TOOLCASES-01 (c), (d))
     load "security/stzPublicAddress.haro"       # an acting agent's requests stay out of private networks (RADAR-AGENTDOOR-01)
     load "agentic/stzTriggerAdmission.haro"    # untrusted text sets off no governed act (RADAR-DECIDEDREUSE-02)
     load "agentic/stzTargetClause.haro"         # the target named before the gate, pia 3 (SPILLWAY part B)

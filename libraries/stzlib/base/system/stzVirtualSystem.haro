@@ -907,7 +907,7 @@ class stzUpdatePlan from stzObject
 		if tWho = "" or StzApprovalLine(tWho) != tWho
 			StzRaise("stzUpdatePlan.ApprovalForm: name the approver as registered at the desk.")
 		end
-		return this._FormFor(tWho, StzLower(StzEngineCryptoRandomHex(16)), ApprovalNow() + Floor(pnMinutes * 60))
+		return this._FormFor(tWho, StzLower(StzEngineCryptoRandomHex(16)), ApprovalNow() + Floor(pnMinutes * 60), this._ApprovalDesk())
 	end
 
 	# Hands the plan the form a person signed; the next Execute judges it and uses it up.
@@ -1135,19 +1135,43 @@ class stzUpdatePlan from stzObject
 		return vOut
 	end
 
+	# The desk that judges the approvals of this plan: its own, else the one its makers or its executor need; "" for none.
+	def _ApprovalDesk
+		if IsObject(@oDesk)
+			return @oDesk
+		end
+		vNames = this._Makers()
+		if IsObject(@oExecutor)
+			vNames + StzLower(ring_trim("" + @oExecutor.Name()))
+		end
+		nAt = StzApprovalDeskIndex(vNames)
+		if nAt = 0
+			return ""
+		end
+		return $vStzApprovalDesks[nAt][2]
+	end
+
+	# How far the executor is trusted, and what the plan acts on: a yes given for a rehearsal is no yes outside it.
+	def _FormPlace
+		tPosture = "none"
+		if IsObject(@oExecutor)
+			tPosture = "" + @oExecutor.Posture()
+			if IsObject(@oGov)
+				tPosture = tPosture + " " + @oGov.PostureOf(@oExecutor.Name())
+			end
+		end
+		tOn = "nothing"
+		if IsObject(@oBridge)
+			tOn = StzApprovalPlace(@oBridge)
+		end
+		return [ tPosture, tOn ]
+	end
+
 	# Why this plan may not start, or "". An approval that was given is used up here, whatever the answer.
 	def _ApprovalRefusal
-		oJudge = @oDesk
+		oJudge = this._ApprovalDesk()
 		if not IsObject(oJudge)
-			vNames = this._Makers()
-			if IsObject(@oExecutor)
-				vNames + StzLower(ring_trim("" + @oExecutor.Name()))
-			end
-			nAt = StzApprovalDeskIndex(vNames)
-			if nAt = 0
-				return ""
-			end
-			oJudge = $vStzApprovalDesks[nAt][2]
+			return ""
 		end
 		if not this._HasWorkLeft()
 			return ""
@@ -1171,7 +1195,7 @@ class stzUpdatePlan from stzObject
 		if PiaInList(this._Makers(), vHead[1])
 			return "'" + vHead[1] + "' cannot approve a plan of their own"
 		end
-		if this._FormFor(vHead[1], vHead[2], vHead[3]) != tForm
+		if this._FormFor(vHead[1], vHead[2], vHead[3], oJudge) != tForm
 			return "the approval is for another plan, or this one changed since"
 		end
 		tMoved = this._MovedSinceRead()
@@ -1218,12 +1242,20 @@ class stzUpdatePlan from stzObject
 	end
 
 	# The form of this plan as it is now. It is compared whole with the one signed, so every line of it is checked.
-	def _FormFor(ptApprover, ptId, pnUntil)
+	def _FormFor(ptApprover, ptId, pnUntil, poDesk)
+		tAt = "none"
+		if IsObject(poDesk)
+			tAt = poDesk.Id()
+		end
+		vPlace = this._FormPlace()
 		tOut = StzApprovalFormTitle() + Char(10) +
 			"approver: " + ptApprover + Char(10) +
 			"id: " + ptId + Char(10) +
 			"until: " + String(pnUntil) + Char(10) +
+			"desk: " + tAt + Char(10) +
 			"executor: " + StzApprovalLine(this._ActorName()) + Char(10) +
+			"trusted as: " + StzApprovalLine(vPlace[1]) + Char(10) +
+			"acts on: " + StzApprovalLine(vPlace[2]) + Char(10) +
 			"plan: sha256:" + this._Print() + Char(10)
 		nN = Len(@xOps)
 		for i = 1 to nN
