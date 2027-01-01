@@ -96,6 +96,9 @@ through every guard that loads it, and the week of S5 has passed with no differe
 group's `.zig` sources, its entry in `build.zig`, and its bridge. The 25 vendored C and C++ trees stay: the Rust links
 them. Last, `build.zig` itself and the Zig path in `build_engine.py` (the Haro desk's).
 
+The list, what still uses the Zig, and an order: `S6-LIST.md` (2027-01-01). It corrects two lines above: three vendored
+trees are linked by the Zig alone, and one deletion is proposed in place of one for each group.
+
 ## What waits on the Principal
 
 - **RULED: COMPASS-RUSTMOVE-01 (a), no new Zig in the engine**, by the Principal in the compass chat on 2026-12-28, as the
