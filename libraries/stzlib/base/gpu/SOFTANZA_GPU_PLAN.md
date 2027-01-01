@@ -5650,6 +5650,32 @@ and `:Device = :CPU` keeps it on the processor; 5,000 nodes 4.46 s against 0.17 
 in it is under the line). Not run: `gg_layout_binding.ring` and `graph_plane_narrated.ring` stop before their first
 check on Haro's Rule A refusal in their own `chk` helper, on either engine.
 
+## RADAR-SLOPEKERNEL-01 (b) BUILT — the checker's band follows the output's scale (2027-01-01)
+
+**The defect** (Radar, 2027-01-01): the band was an absolute difference alone (`d <= band`), so a right kernel whose
+values reach the thousands was refused with the default band of 0.000001 for one f32 rounding step (at 4,694 a step
+is 0.000488).
+
+**The rule now**: an element passes when its gap is within `band + 4 * 2^-23 * max |reference|`, the band plus four
+rounding steps of the output's SCALE, its largest reference value at that shape. **Not the element's own value**: the
+first build used the element's, and Radar's right kernel was still refused, at element 78 instead of 2 -- an element
+near 50 made by large terms that cancel carries those terms' rounding. Result slot 22, and `:steps` in the face's
+report, give the largest gap in rounding steps of that scale: a right kernel reads about one, a wrong one thousands.
+
+Built in the Rust checker (`rust/gpu/ops/src/verify.rs`, compiled into stz_gpu, stz_stats and stz_neural) and, the
+same lines, in the Zig one kept for the S5 comparison (`src/gpu_verify.zig`), each with a unit test of the cases:
+one step at 4,694 passes, ten steps is refused, 1 against 1.00001 is refused in an output of small values, a small
+element beside large ones passes within their rounding, 1 against 1.01 there is refused. The host contract states
+the rule (sections 3 and 5).
+
+**Checked** on stz_gpu built from Rust (this desk's engine, D:/stz_spmv2) and haro.exe v0.103: Radar's probe --
+the right kernel on large values now `verified` at the default band, the wrong kernel against the right one still
+`mismatch` at element 1; and the checker's guards, **240 of 240**: verify 39, puzzles 95, foundry 27, foundry
+matmul 31, fuzz 23, sanitizer 25. The broken siblings are wrong by 1.0 (matmul) and by 0.1% of the value
+(attention), far outside four steps. **Not run**: gpu_foundry_attention_narrated.haro and
+gpu_umap_knn_foundry_narrated.haro, which load the neural and stats libraries -- not rebuilt here, because D: had
+10.3 GB free against the builder's 11 GB floor; they run when the shared engine takes the change.
+
 ## NEXT — after the charge (written 2026-10-28): from a checked teaching tool to a production GPU layer
 
 **Where the plane stands.** The charge GK3 to KP3 is through. A kernel can
