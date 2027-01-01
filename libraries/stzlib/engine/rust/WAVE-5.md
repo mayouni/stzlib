@@ -380,3 +380,5 @@ Built twice, the second time under another path, with the same bytes, which are 
 - 2,399 points, beside 1, -1, i and -i, on both sides of every cut, very small and very large, against values computed to 140
   digits or more without Python's cmath: the worst error of a result is 6.6e-16 of its size; no result is on the wrong side of
   a cut; 1,016 zero parts have cmath's sign; the refusals are those the exact values call for.
+
+It is in the shared engine since 01:54 the same day, the same bytes, after the guard was green on the staging folder (1,262 of 1,262).
