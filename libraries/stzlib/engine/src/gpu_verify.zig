@@ -72,6 +72,9 @@ pub const R_FLOPS = 18; // GK3: the FLOPs the caller declared for the candidate 
 pub const R_MIN_MS_COMPUTE = 19; // GK3: the compute-only floor for those FLOPs, ms
 pub const R_PEAK_WARM = 20; // GK3: dispatches of the peak kernel until its time stopped improving
 pub const R_MARGIN = 21; // GK6: floats of NaN margin after the output region (0 = none)
+/// RADAR-SLOPEKERNEL-01 (b), 2027-01-01: the largest gap of the last check measured in f32 rounding steps of its
+/// reference (gap / (2^-23 * |reference|)); a right kernel reads a few, a wrong one thousands
+pub const R_STEPS = 22;
 // KP3: a kernel under the two roofs (stz_gpu_verify_roofline)
 pub const R_ROOF_MS = 24; // best dispatch+sync wall time, the floor's own instrument
 pub const R_ROOF_GPU_MS = 25; // best GPU-clock time, -1 without timestamps
@@ -825,7 +828,26 @@ fn readF32(id: i64, out: []f32) bool {
     return gpu.stz_gpu_buffer_read(id, bytes, @floatFromInt(out.len * 4)) == gpu.OK;
 }
 
-const Compare = struct { maxabs: f64, first_bad: i64 };
+const Compare = struct { maxabs: f64, first_bad: i64, maxsteps: f64 };
+
+/// One f32 rounding step of a value of size 1 (2^-23): the step of |x| is at most this times |x|.
+const F32_STEP: f64 = 1.1920928955078125e-7;
+/// How many rounding steps of the reference a gap may take on top of the band (RADAR-SLOPEKERNEL-01 (b)).
+/// The band was an absolute difference alone, so a right kernel whose values reach the thousands was refused
+/// for ONE rounding step (at 4,694 a step is 0.000488 against a default band of 0.000001). The Rust twin,
+/// rust/gpu/ops/src/verify.rs, says the same; the two are kept equal for the S5 comparison.
+pub const BAND_STEPS: f64 = 4.0;
+
+/// The gap an element may have: the caller's band, and BAND_STEPS rounding steps of the reference's size.
+fn allowed(band: f64, reference: f32) f64 {
+    return band + BAND_STEPS * F32_STEP * @abs(@as(f64, reference));
+}
+
+/// A gap counted in rounding steps of its reference; infinity for NaN.
+fn steps(d: f64, reference: f32) f64 {
+    if (d != d) return std.math.inf(f64);
+    return d / @max(F32_STEP * @abs(@as(f64, reference)), 1.4e-45);
+}
 
 /// GK6/KP0: the compare with the interpreter's written mask. An element the
 /// reference's guard left unwritten (mask 0) must still be the NaN fill in
@@ -841,6 +863,7 @@ fn compareMasked(ref: []const f32, cand: []const f32, mask: []const u8, band: f6
 fn compareMaskedW(ref: []const f32, cand: []const f32, mask: []const u8, band: f64, w: usize) Compare {
     var maxabs: f64 = 0;
     var first_bad: i64 = -1;
+    var maxsteps: f64 = 0;
     for (ref, cand, 0..) |x, y, k| {
         const i = k / w;
         if (mask[i] == 0) {
@@ -848,22 +871,27 @@ fn compareMaskedW(ref: []const f32, cand: []const f32, mask: []const u8, band: f
             continue;
         }
         const d: f64 = @abs(@as(f64, x) - @as(f64, y));
-        if (!(d <= band) and first_bad < 0) first_bad = @intCast(i);
+        if (!(d <= allowed(band, x)) and first_bad < 0) first_bad = @intCast(i);
         if (d > maxabs or d != d) maxabs = if (d != d) std.math.inf(f64) else d;
+        const st = steps(d, x);
+        if (st > maxsteps) maxsteps = st;
     }
-    return .{ .maxabs = maxabs, .first_bad = first_bad };
+    return .{ .maxabs = maxabs, .first_bad = first_bad, .maxsteps = maxsteps };
 }
 
 fn compare(a: []const f32, b: []const f32, band: f64) Compare {
     var maxabs: f64 = 0;
     var first_bad: i64 = -1;
+    var maxsteps: f64 = 0;
     for (a, b, 0..) |x, y, i| {
         const d: f64 = @abs(@as(f64, x) - @as(f64, y));
         // NaN fails the band by construction: !(d <= band)
-        if (!(d <= band) and first_bad < 0) first_bad = @intCast(i);
+        if (!(d <= allowed(band, x)) and first_bad < 0) first_bad = @intCast(i);
         if (d > maxabs or d != d) maxabs = if (d != d) std.math.inf(f64) else d;
+        const st = steps(d, x);
+        if (st > maxsteps) maxsteps = st;
     }
-    return .{ .maxabs = maxabs, .first_bad = first_bad };
+    return .{ .maxabs = maxabs, .first_bad = first_bad, .maxsteps = maxsteps };
 }
 
 /// Run ref and cand at one shape and compare their outputs. ids_ref's last
@@ -885,6 +913,7 @@ fn checkShape(kref: i64, kcand: i64, params: []const u8, ids_ref: []const i64, c
     if (!readF32(cand_out, ca)) return null;
     const cmp = compare(ra, ca, band);
     result[slot_maxabs] = cmp.maxabs;
+    result[R_STEPS] = @max(result[R_STEPS], cmp.maxsteps);
     return cmp;
 }
 
@@ -1128,6 +1157,7 @@ fn checkSpecShape(kcand: i64, params: []const u8, ids: []const i64, n: usize, wx
     defer if (atomic) alloc.free(ones);
     const cmp = if (atomic) compareMaskedW(ref[0..nout], cand[0..nout], ones, band, 1) else compareMaskedW(ref[0 .. n * w], cand[0 .. n * w], mask, band, w);
     result[slot_maxabs] = cmp.maxabs;
+    result[R_STEPS] = @max(result[R_STEPS], cmp.maxsteps);
     return .{ .outside = outside, .cmp = cmp, .cpu_ms = cpu_ms, .flops = flops };
 }
 
@@ -1352,6 +1382,21 @@ test "KP0: the masked compare wants an unwritten element untouched and a written
     const b = [_]f32{ 1, 2, 3.5, 4 };
     try std.testing.expectEqual(@as(i64, 2), compareMasked(&a, &b, &mask_all, 1e-6).first_bad);
     try std.testing.expectEqual(@as(i64, -1), compareMasked(&a, &a, &mask_all, 0).first_bad);
+}
+
+test "RADAR-SLOPEKERNEL-01 (b): one rounding step passes at large values and a real error does not" {
+    const a = [_]f32{ 4694.0, 1.0 };
+    const b = [_]f32{ 4694.0005, 1.0 };
+    const r = compare(&a, &b, 1e-6);
+    try std.testing.expectEqual(@as(i64, -1), r.first_bad);
+    try std.testing.expect(r.maxsteps > 0.5 and r.maxsteps < 1.5);
+    const ten = [_]f32{ 4694.0 + 10.0 * 0.00048828125, 1.0 };
+    const r2 = compare(&a, &ten, 1e-6);
+    try std.testing.expectEqual(@as(i64, 0), r2.first_bad);
+    try std.testing.expect(r2.maxsteps > 8.0);
+    const one = [_]f32{1.0};
+    const near = [_]f32{1.00001};
+    try std.testing.expectEqual(@as(i64, 0), compare(&one, &near, 1e-6).first_bad);
 }
 
 test "compare names the FIRST out-of-band element and treats NaN as bad" {

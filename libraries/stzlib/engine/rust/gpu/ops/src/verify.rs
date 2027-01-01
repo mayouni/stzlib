@@ -91,6 +91,9 @@ pub const R_MIN_MS_COMPUTE: usize = 19;
 pub const R_PEAK_WARM: usize = 20;
 /// GK6: floats of NaN margin after the output region (0 = none)
 pub const R_MARGIN: usize = 21;
+/// RADAR-SLOPEKERNEL-01 (b), 2027-01-01: the largest gap of the last check measured in f32 rounding steps of its
+/// reference (gap / (2^-23 * |reference|)); a right kernel reads a few, a wrong one thousands
+pub const R_STEPS: usize = 22;
 /// KP3: best dispatch + sync wall time, the floor's own instrument
 pub const R_ROOF_MS: usize = 24;
 /// best GPU-clock time, -1 without timestamps
@@ -938,6 +941,27 @@ fn read_f32(id: i64, n: usize) -> Option<Vec<f32>> {
 struct Compare {
     maxabs: f64,
     first_bad: i64,
+    maxsteps: f64,
+}
+
+/// One f32 rounding step of a value of size 1 (2^-23): the step of |x| is at most this times |x|.
+const F32_STEP: f64 = 1.192_092_895_507_812_5e-7;
+/// How many rounding steps of the reference a gap may take on top of the band (RADAR-SLOPEKERNEL-01 (b)).
+/// The band was an absolute difference alone, so a right kernel whose values reach the thousands was refused
+/// for ONE rounding step (at 4,694 a step is 0.000488 against a default band of 0.000001).
+pub const BAND_STEPS: f64 = 4.0;
+
+/// The gap an element may have: the caller's band, and BAND_STEPS rounding steps of the reference's size.
+fn allowed(band: f64, reference: f32) -> f64 {
+    band + BAND_STEPS * F32_STEP * f64::from(reference).abs()
+}
+
+/// A gap counted in rounding steps of its reference; infinity for NaN.
+fn steps(d: f64, reference: f32) -> f64 {
+    if d.is_nan() {
+        return f64::INFINITY;
+    }
+    d / (F32_STEP * f64::from(reference).abs()).max(1.4e-45)
 }
 
 /// Names the FIRST out-of-band element (NaN fails the band by construction) and the largest difference (infinity
@@ -945,16 +969,21 @@ struct Compare {
 fn compare(a: &[f32], b: &[f32], band: f64) -> Compare {
     let mut maxabs: f64 = 0.0;
     let mut first_bad: i64 = -1;
+    let mut maxsteps: f64 = 0.0;
     for (i, (&x, &y)) in a.iter().zip(b.iter()).enumerate() {
         let d = (f64::from(x) - f64::from(y)).abs();
-        if !(d <= band) && first_bad < 0 {
+        if !(d <= allowed(band, x)) && first_bad < 0 {
             first_bad = i64::try_from(i).unwrap_or(i64::MAX);
         }
         if d > maxabs || d.is_nan() {
             maxabs = if d.is_nan() { f64::INFINITY } else { d };
         }
+        let st = steps(d, x);
+        if st > maxsteps {
+            maxsteps = st;
+        }
     }
-    Compare { maxabs, first_bad }
+    Compare { maxabs, first_bad, maxsteps }
 }
 
 /// GK6/KP0: the compare with the interpreter's written mask, `w` floats per element and one mask byte per element. An
@@ -963,6 +992,7 @@ fn compare(a: &[f32], b: &[f32], band: f64) -> Compare {
 fn compare_masked_w(r: &[f32], cand: &[f32], mask: &[u8], band: f64, w: usize) -> Compare {
     let mut maxabs: f64 = 0.0;
     let mut first_bad: i64 = -1;
+    let mut maxsteps: f64 = 0.0;
     for (k, (&x, &y)) in r.iter().zip(cand.iter()).enumerate() {
         let i = k / w;
         let at = i64::try_from(i).unwrap_or(i64::MAX);
@@ -974,14 +1004,18 @@ fn compare_masked_w(r: &[f32], cand: &[f32], mask: &[u8], band: f64, w: usize) -
             continue;
         }
         let d = (f64::from(x) - f64::from(y)).abs();
-        if !(d <= band) && first_bad < 0 {
+        if !(d <= allowed(band, x)) && first_bad < 0 {
             first_bad = at;
         }
         if d > maxabs || d.is_nan() {
             maxabs = if d.is_nan() { f64::INFINITY } else { d };
         }
+        let st = steps(d, x);
+        if st > maxsteps {
+            maxsteps = st;
+        }
     }
-    Compare { maxabs, first_bad }
+    Compare { maxabs, first_bad, maxsteps }
 }
 
 /// Run ref and cand at one shape and compare their outputs. ids_ref's last buffer is the reference output; the
@@ -1001,6 +1035,7 @@ fn check_shape(kref: i64, kcand: i64, params: &[u8], ids_ref: &[i64], cand_out: 
     let Some(ca) = read_f32(cand_out, n) else { return Ok(None) };
     let cmp = compare(&ra, &ca, band);
     set_result(slot_maxabs, cmp.maxabs);
+    set_result(R_STEPS, cmp.maxsteps.max(result(R_STEPS)));
     Ok(Some(cmp))
 }
 
@@ -1271,6 +1306,7 @@ fn check_spec_shape(kcand: i64, params: &[u8], ids: &[i64], n: usize, wx: f64, b
         compare_masked_w(&reference[..n * w], &cand[..n * w], &mask, band, w)
     };
     set_result(slot_maxabs, cmp.maxabs);
+    set_result(R_STEPS, cmp.maxsteps.max(result(R_STEPS)));
     Ok(Some(SpecShape { outside, cmp, cpu_ms, flops }))
 }
 
@@ -1572,6 +1608,23 @@ mod tests {
     fn the_peak_kernel_is_the_dense_one() {
         assert_eq!(peak_wgsl().matches("= fma(").count(), 256);
         assert_eq!(peak_flops(), 1048576.0 * 16.0 * 2.0 * 1024.0);
+    }
+
+    #[test]
+    fn a_gap_of_one_rounding_step_passes_at_large_values_and_a_real_error_does_not() {
+        // RADAR-SLOPEKERNEL-01 (b): at 4,694 one f32 step is 0.000488, which the absolute band of 1e-6 refused alone
+        let a = [4694.0f32, 1.0];
+        let b = [4694.000_5f32, 1.0];
+        let r = compare(&a, &b, 1e-6);
+        assert_eq!(r.first_bad, -1);
+        assert!(r.maxsteps > 0.5 && r.maxsteps < 1.5, "one step, read {}", r.maxsteps);
+        // ten steps is not rounding: refused, and counted as such
+        let c = [4694.0f32 + 10.0 * 0.000_488_281_25, 1.0];
+        let r = compare(&a, &c, 1e-6);
+        assert_eq!(r.first_bad, 0);
+        assert!(r.maxsteps > 8.0);
+        // a small value keeps the band's own strictness: 1 against 1.00001 is 84 steps
+        assert_eq!(compare(&[1.0f32], &[1.000_01f32], 1e-6).first_bad, 0);
     }
 
     #[test]
