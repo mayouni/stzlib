@@ -365,3 +365,18 @@ stz_gui opens no picture file.
 
 The four are in the shared engine since 22:25 the same day, the same bytes, after their guards were green on the staging folder
 (208, 258, 1,800 and 1,338). The S5 week does not start again: these files add limits and one name.
+
+## stz_stats gains twelve complex functions (2027-01-01, MATH-TRIG-CUT-01)
+
+**Cleared**, from stzlib 2f535aee4 (the code is 44d4b3865, by stzlib-math):
+
+    d5ec95374a3b3d8981ef87072bbbc9064f1a0743326dfeee85b9365f79d29094  stz_stats.dll  1,584,640 bytes
+
+Built twice, the second time under another path, with the same bytes, which are also those of stzlib-math's build.
+
+- Twelve names added after the 217 of before, which keep their order: sin, cos, tan, sinh, cosh, tanh of a complex number and
+  their six inverses. The Zig library never had them.
+- Frozen guard 1,262 of 1,262, the graphics-card scene included; 185 unit tests; the four complex programs 37, 25, 12 and 13.
+- 2,399 points, beside 1, -1, i and -i, on both sides of every cut, very small and very large, against values computed to 140
+  digits or more without Python's cmath: the worst error of a result is 6.6e-16 of its size; no result is on the wrong side of
+  a cut; 1,016 zero parts have cmath's sign; the refusals are those the exact values call for.
