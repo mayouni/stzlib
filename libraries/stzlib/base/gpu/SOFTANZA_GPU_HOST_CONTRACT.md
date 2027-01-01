@@ -30,7 +30,7 @@ host that spells one of them itself is wrong by definition. The guard
 | workgroups for n elements | ceil(n / 256) | `stz_gpu_host_groups(n)` | `StzEngineGpuHostGroups(n)` |
 | NaN margin after the output's region | 256 floats | `stz_gpu_host_margin()` | `StzEngineGpuHostMargin()` |
 | default band (allowed difference, the absolute part; see 5) | 0.000001 | `stz_gpu_host_default_band()` | `StzEngineGpuHostDefaultBand()` |
-| rounding steps of the reference allowed on top of the band | 4 | -- | -- |
+| rounding steps of the output's largest reference value allowed on top of the band | 4 | -- | -- |
 | default timed repetitions | 7 | `stz_gpu_host_default_reps()` | `StzEngineGpuHostDefaultReps()` |
 | hidden shape's element count | see 4 | `stz_gpu_host_hidden_count(n)` | `StzEngineGpuHostHiddenCount(n)` |
 | elements of an input the hidden shape keeps | see 4 | `stz_gpu_host_hidden_len(len, n, nb)` | `StzEngineGpuHostHiddenLen(len, n, nb)` |
@@ -110,14 +110,17 @@ learner wrote, never a float's index.
 2. **Then the region.** For each element: the reference left it unwritten
    (the guard refused it) and the device wrote it, or the reference wrote it
    and the difference exceeds the band plus 4 f32 rounding steps of the
-   reference (`band + 4 * 2^-23 * |reference|`; or either is NaN), is
+   output's scale, its largest reference value at that shape
+   (`band + 4 * 2^-23 * max |reference|`; or either is NaN), is
    `mismatch at element K`; the hidden shape's is `mismatch-hidden at
    element K`. An atomic output compares **every** counter.
 3. `refused: ...` for a description the engine refuses, `race at line L`
    before anything runs, `verified` otherwise.
 4. **The gap in rounding steps.** Beside the largest difference, the check
-   reports the largest gap counted in f32 rounding steps of its reference
-   (result slot 22): a right kernel reads a few, a wrong one thousands. Since
+   reports the largest gap counted in f32 rounding steps of the output's
+   scale (result slot 22): a right kernel reads a few, a wrong one thousands.
+   The scale is the output's, not the element's, because an element that is
+   small because large terms cancelled in it carries those terms' rounding. Since
    2027-01-01 (RADAR-SLOPEKERNEL-01 (b)): the band was an absolute difference
    alone until then, so a right kernel whose values reached the thousands was
    refused for one rounding step (at 4,694 one step is 0.000488). A host that

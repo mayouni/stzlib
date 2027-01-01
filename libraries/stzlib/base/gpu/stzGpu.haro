@@ -624,8 +624,8 @@ class stzGpu from stzObject
 	#   returns      a hashlist report: :verdict among verified, mismatch, mismatch-hidden,
 	#                write-outside, impossible and error, :verified, :firstbad (1-based), :outsideat
 	#                (1-based index of the first store past the region, 0 if none), :maxdiff,
-	#                :maxdiffhidden, :steps (the largest gap in f32 rounding steps of its reference; an
-	#                element passes within the band plus 4 of them), :candms, :candgpums, :cpums (the interpreter's time at the visible
+	#                :maxdiffhidden, :steps (the largest gap in f32 rounding steps of the output's largest
+	#                value; an element passes within the band plus 4 of them), :candms, :candgpums, :cpums (the interpreter's time at the visible
 	#                shape), :speedup (cpu over candidate), :flops (the description's operation count
 	#                times n), :peakgflops, :minms, :margin, :clocks, :reps, :hiddensize
 	#   note         the check uses the same inputs, a hidden second shape over different data, a NaN margin

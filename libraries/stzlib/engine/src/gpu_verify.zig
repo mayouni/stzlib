@@ -832,21 +832,36 @@ const Compare = struct { maxabs: f64, first_bad: i64, maxsteps: f64 };
 
 /// One f32 rounding step of a value of size 1 (2^-23): the step of |x| is at most this times |x|.
 const F32_STEP: f64 = 1.1920928955078125e-7;
-/// How many rounding steps of the reference a gap may take on top of the band (RADAR-SLOPEKERNEL-01 (b)).
+/// How many rounding steps of the output's SCALE a gap may take on top of the band (RADAR-SLOPEKERNEL-01 (b)).
 /// The band was an absolute difference alone, so a right kernel whose values reach the thousands was refused
-/// for ONE rounding step (at 4,694 a step is 0.000488 against a default band of 0.000001). The Rust twin,
-/// rust/gpu/ops/src/verify.rs, says the same; the two are kept equal for the S5 comparison.
+/// for ONE rounding step (at 4,694 a step is 0.000488 against a default band of 0.000001). The scale is the
+/// largest reference value of the checked output, not the element's own: an element that is small because large
+/// intermediate terms cancel carries the rounding of those terms. The Rust twin, rust/gpu/ops/src/verify.rs,
+/// says the same; the two are kept equal for the S5 comparison.
 pub const BAND_STEPS: f64 = 4.0;
 
-/// The gap an element may have: the caller's band, and BAND_STEPS rounding steps of the reference's size.
-fn allowed(band: f64, reference: f32) f64 {
-    return band + BAND_STEPS * F32_STEP * @abs(@as(f64, reference));
+/// The output's scale: the largest finite |reference| of the elements that are judged (mask null: all).
+fn scaleOf(r: []const f32, mask: ?[]const u8, w: usize) f64 {
+    var sc: f64 = 0;
+    for (r, 0..) |x, k| {
+        if (mask) |m| {
+            if (m[k / w] == 0) continue;
+        }
+        const a = @abs(@as(f64, x));
+        if (a == a and a != std.math.inf(f64) and a > sc) sc = a;
+    }
+    return sc;
 }
 
-/// A gap counted in rounding steps of its reference; infinity for NaN.
-fn steps(d: f64, reference: f32) f64 {
+/// The gap an element may have: the caller's band, and BAND_STEPS rounding steps of the output's scale.
+fn allowed(band: f64, scale: f64) f64 {
+    return band + BAND_STEPS * F32_STEP * scale;
+}
+
+/// A gap counted in rounding steps of the output's scale; infinity for NaN.
+fn steps(d: f64, scale: f64) f64 {
     if (d != d) return std.math.inf(f64);
-    return d / @max(F32_STEP * @abs(@as(f64, reference)), 1.4e-45);
+    return d / @max(F32_STEP * scale, 1.4e-45);
 }
 
 /// GK6/KP0: the compare with the interpreter's written mask. An element the
@@ -861,6 +876,7 @@ fn compareMasked(ref: []const f32, cand: []const f32, mask: []const u8, band: f6
 /// GL0 (typed buffers): w floats per element, one mask byte per element; the
 /// first bad one is named as an ELEMENT, the unit a learner wrote.
 fn compareMaskedW(ref: []const f32, cand: []const f32, mask: []const u8, band: f64, w: usize) Compare {
+    const scale = scaleOf(ref, mask, w);
     var maxabs: f64 = 0;
     var first_bad: i64 = -1;
     var maxsteps: f64 = 0;
@@ -871,24 +887,25 @@ fn compareMaskedW(ref: []const f32, cand: []const f32, mask: []const u8, band: f
             continue;
         }
         const d: f64 = @abs(@as(f64, x) - @as(f64, y));
-        if (!(d <= allowed(band, x)) and first_bad < 0) first_bad = @intCast(i);
+        if (!(d <= allowed(band, scale)) and first_bad < 0) first_bad = @intCast(i);
         if (d > maxabs or d != d) maxabs = if (d != d) std.math.inf(f64) else d;
-        const st = steps(d, x);
+        const st = steps(d, scale);
         if (st > maxsteps) maxsteps = st;
     }
     return .{ .maxabs = maxabs, .first_bad = first_bad, .maxsteps = maxsteps };
 }
 
 fn compare(a: []const f32, b: []const f32, band: f64) Compare {
+    const scale = scaleOf(a, null, 1);
     var maxabs: f64 = 0;
     var first_bad: i64 = -1;
     var maxsteps: f64 = 0;
     for (a, b, 0..) |x, y, i| {
         const d: f64 = @abs(@as(f64, x) - @as(f64, y));
         // NaN fails the band by construction: !(d <= band)
-        if (!(d <= allowed(band, x)) and first_bad < 0) first_bad = @intCast(i);
+        if (!(d <= allowed(band, scale)) and first_bad < 0) first_bad = @intCast(i);
         if (d > maxabs or d != d) maxabs = if (d != d) std.math.inf(f64) else d;
-        const st = steps(d, x);
+        const st = steps(d, scale);
         if (st > maxsteps) maxsteps = st;
     }
     return .{ .maxabs = maxabs, .first_bad = first_bad, .maxsteps = maxsteps };
@@ -1397,6 +1414,10 @@ test "RADAR-SLOPEKERNEL-01 (b): one rounding step passes at large values and a r
     const one = [_]f32{1.0};
     const near = [_]f32{1.00001};
     try std.testing.expectEqual(@as(i64, 0), compare(&one, &near, 1e-6).first_bad);
+    const small = [_]f32{ 4694.0, 1.0005 };
+    try std.testing.expectEqual(@as(i64, -1), compare(&a, &small, 1e-6).first_bad);
+    const wrong = [_]f32{ 4694.0, 1.01 };
+    try std.testing.expectEqual(@as(i64, 1), compare(&a, &wrong, 1e-6).first_bad);
 }
 
 test "compare names the FIRST out-of-band element and treats NaN as bad" {

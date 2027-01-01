@@ -946,39 +946,60 @@ struct Compare {
 
 /// One f32 rounding step of a value of size 1 (2^-23): the step of |x| is at most this times |x|.
 const F32_STEP: f64 = 1.192_092_895_507_812_5e-7;
-/// How many rounding steps of the reference a gap may take on top of the band (RADAR-SLOPEKERNEL-01 (b)).
+/// How many rounding steps of the output's SCALE a gap may take on top of the band (RADAR-SLOPEKERNEL-01 (b)).
 /// The band was an absolute difference alone, so a right kernel whose values reach the thousands was refused
-/// for ONE rounding step (at 4,694 a step is 0.000488 against a default band of 0.000001).
+/// for ONE rounding step (at 4,694 a step is 0.000488 against a default band of 0.000001). The scale is the
+/// largest reference value of the checked output, not the element's own: an element that is small because large
+/// intermediate terms cancel carries the rounding of those terms (measured: a right kernel refused at element 78,
+/// value about 50, when the allowance followed the element).
 pub const BAND_STEPS: f64 = 4.0;
 
-/// The gap an element may have: the caller's band, and BAND_STEPS rounding steps of the reference's size.
-fn allowed(band: f64, reference: f32) -> f64 {
-    band + BAND_STEPS * F32_STEP * f64::from(reference).abs()
+/// The output's scale: the largest finite |reference| of the elements that are judged.
+fn scale_of(r: &[f32], mask: Option<(&[u8], usize)>) -> f64 {
+    let mut s: f64 = 0.0;
+    for (k, &x) in r.iter().enumerate() {
+        if let Some((m, w)) = mask {
+            if m.get(k / w).copied().unwrap_or(0) == 0 {
+                continue;
+            }
+        }
+        let a = f64::from(x).abs();
+        if a.is_finite() && a > s {
+            s = a;
+        }
+    }
+    s
 }
 
-/// A gap counted in rounding steps of its reference; infinity for NaN.
-fn steps(d: f64, reference: f32) -> f64 {
+/// The gap an element may have: the caller's band, and BAND_STEPS rounding steps of the output's scale.
+fn allowed(band: f64, scale: f64) -> f64 {
+    band + BAND_STEPS * F32_STEP * scale
+}
+
+/// A gap counted in rounding steps of the output's scale; infinity for NaN.
+fn steps(d: f64, scale: f64) -> f64 {
     if d.is_nan() {
         return f64::INFINITY;
     }
-    d / (F32_STEP * f64::from(reference).abs()).max(1.4e-45)
+    d / (F32_STEP * scale).max(1.4e-45)
 }
 
 /// Names the FIRST out-of-band element (NaN fails the band by construction) and the largest difference (infinity
 /// when one is NaN).
 fn compare(a: &[f32], b: &[f32], band: f64) -> Compare {
+    let scale = scale_of(a, None);
     let mut maxabs: f64 = 0.0;
     let mut first_bad: i64 = -1;
     let mut maxsteps: f64 = 0.0;
     for (i, (&x, &y)) in a.iter().zip(b.iter()).enumerate() {
         let d = (f64::from(x) - f64::from(y)).abs();
-        if !(d <= allowed(band, x)) && first_bad < 0 {
+        if !(d <= allowed(band, scale)) && first_bad < 0 {
             first_bad = i64::try_from(i).unwrap_or(i64::MAX);
         }
         if d > maxabs || d.is_nan() {
             maxabs = if d.is_nan() { f64::INFINITY } else { d };
         }
-        let st = steps(d, x);
+        let st = steps(d, scale);
         if st > maxsteps {
             maxsteps = st;
         }
@@ -990,6 +1011,7 @@ fn compare(a: &[f32], b: &[f32], band: f64) -> Compare {
 /// element the reference's guard left unwritten (mask 0) must still be the NaN fill in the candidate; a written one
 /// follows the band, NaN agreeing with nothing. The first bad one is named as an ELEMENT.
 fn compare_masked_w(r: &[f32], cand: &[f32], mask: &[u8], band: f64, w: usize) -> Compare {
+    let scale = scale_of(r, Some((mask, w)));
     let mut maxabs: f64 = 0.0;
     let mut first_bad: i64 = -1;
     let mut maxsteps: f64 = 0.0;
@@ -1004,13 +1026,13 @@ fn compare_masked_w(r: &[f32], cand: &[f32], mask: &[u8], band: f64, w: usize) -
             continue;
         }
         let d = (f64::from(x) - f64::from(y)).abs();
-        if !(d <= allowed(band, x)) && first_bad < 0 {
+        if !(d <= allowed(band, scale)) && first_bad < 0 {
             first_bad = at;
         }
         if d > maxabs || d.is_nan() {
             maxabs = if d.is_nan() { f64::INFINITY } else { d };
         }
-        let st = steps(d, x);
+        let st = steps(d, scale);
         if st > maxsteps {
             maxsteps = st;
         }
@@ -1623,8 +1645,12 @@ mod tests {
         let r = compare(&a, &c, 1e-6);
         assert_eq!(r.first_bad, 0);
         assert!(r.maxsteps > 8.0);
-        // a small value keeps the band's own strictness: 1 against 1.00001 is 84 steps
+        // an output of small values keeps the band's own strictness: 1 against 1.00001 is 84 steps
         assert_eq!(compare(&[1.0f32], &[1.000_01f32], 1e-6).first_bad, 0);
+        // a small element beside large ones carries the rounding of the large terms that cancelled into it
+        assert_eq!(compare(&a, &[4694.0f32, 1.000_5], 1e-6).first_bad, -1);
+        // and a real error there is still refused: 1 against 1.01 is 18 steps of 4,694
+        assert_eq!(compare(&a, &[4694.0f32, 1.01], 1e-6).first_bad, 1);
     }
 
     #[test]
