@@ -1378,16 +1378,18 @@ inside the one-harmonic tolerance, and it is stated here rather than rounded
 away. The five first formants fall from open **a** to closed **i**: five
 vowels, not one timbre.
 
-### (c) Sing() — OPEN for the retuned voice, by the author's word
+### (c) Sing() — OPEN for both voices, by the author's word
 
 `StzSoundSingingVerdict()` has one entry per candidate voice. **`:retuned`
 reads SINGING**: *"the retuned voice is somehow singing, open Sing()"*, from
 Mansour Ayouni (the Principal), 2026-09-27. Its `Sing("la la la", "c4 e4 g4")`
 now sings, and the guard holds what it sings to the same bar the voice was
 measured by: each note within **9.4 cents** under a 20-cent vibrato, against
-20. **`:formant` still reads UNPERCEIVED**, and its `Sing()` stays shut; its
-reason carries the SAPI measurement, so (a) is not tried again blind. The
-author's word was *"somehow"*, and it is recorded as said: the gate is open,
+20. **`:formant` reads SINGING since 2026-12-30**: asked whether the voice in
+`mu5_02` to `mu5_05` sings, the Principal said *"yes"*. Its `Sing()` sings each
+syllable as its vowel, each note within **15.5 cents** under a 25-cent vibrato,
+against the same 20. `StzMusicQ().Sing` still uses the
+retuned voice, which says the words. The author's word on the retuned voice was *"somehow"*, and it is recorded as said: the gate is open,
 and how well it sings is still an open question. One line per voice changes
 a verdict:
 
@@ -1457,8 +1459,8 @@ a verdict:
 - **SAPI retuned (`mu5_06` to `mu5_08`): HEARD 2026-09-27** by the author:
   *"the retuned voice is somehow singing, open Sing()"*. **Sing() is open.**
   Still owed: in `mu5_08`, where does it stop sounding human?
-- **The formant voice (`mu5_02` to `mu5_05`): UNPERCEIVED.** Its `Sing()`
-  stays shut until the author rules on it.
+- **The formant voice (`mu5_02` to `mu5_05`): HEARD 2026-12-30** by the
+  author, asked whether it sings: *"yes"*. **Its `Sing()` is open.**
 
 
 ---
@@ -1733,8 +1735,7 @@ the record saying who."*
   - the Tunisian examples: *"far from being qualified"*.
 
   Still UNPERCEIVED: MU0's swing and pluck, MU1's twenty instrument names,
-  MU2's swing, MU3's liveness, the other seven universes, the formant voice,
-  and the talking drum. The record says so, by phase.
+  MU2's swing, MU3's liveness, the other seven universes, and the talking drum. The record says so, by phase.
 
 ---
 

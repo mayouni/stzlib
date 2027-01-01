@@ -48,56 +48,56 @@
  #  FUNCTIONS  #
 #=============#
 
-func StzPlatformProfileQ()
+func StzPlatformProfileQ
 	return new stzPlatformProfile("")
-
-func StzAppProfileQ()
+end
+func StzAppProfileQ
 	return new stzAppProfile("")
-
-func StzLoweringBridgeQ()
+end
+func StzLoweringBridgeQ
 	return new stzLoweringBridge()
-
+end
 # Map a friendly deployment target to a declared stzSystemProfile, reusing the
 # Phase 1b class-default capability sets. An already-built profile passes through.
-func _StzSystemProfileForTarget(pTarget)
-	if isObject(pTarget)
-		return pTarget
-	ok
-	_c_ = StzLower(ring_trim("" + pTarget))
-	_oP_ = new stzSystemProfile("" + pTarget)
-	_oP_.SetRole("deployment")
-	if _c_ = "esp32" or _c_ = "espidf" or _c_ = "esp-idf"
-		_oP_.SetOSName("espidf")
-		_oP_.SetArchitecture("arm")
-		_oP_.SetBitSize(32)
-		_oP_.SetCapabilityList([ "gpio", "network", "clock", "threads" ])
-	but _c_ = "android"
-		_oP_.SetOSName("android")
-		_oP_.SetArchitecture("arm64")
-		_oP_.SetBitSize(64)
-		_oP_.SetCapabilityList(_StzDefaultCapsForClass("mobile"))
-	but _c_ = "ios"
-		_oP_.SetOSName("ios")
-		_oP_.SetArchitecture("arm64")
-		_oP_.SetBitSize(64)
-		_oP_.SetCapabilityList(_StzDefaultCapsForClass("mobile"))
-	but _c_ = "linuxserver" or _c_ = "linux-server" or _c_ = "linux"
-		_oP_.SetOSName("linux")
-		_oP_.SetArchitecture("x64")
-		_oP_.SetBitSize(64)
-		_oP_.SetCapabilityList(_StzDefaultCapsForClass("desktop"))
-	but _c_ = "windows"
-		_oP_.SetOSName("windows")
-		_oP_.SetArchitecture("x64")
-		_oP_.SetBitSize(64)
-		_oP_.SetCapabilityList(_StzDefaultCapsForClass("desktop"))
+func _StzSystemProfileForTarget(pxTarget)
+	if IsObject(pxTarget)
+		return pxTarget
+	end
+	xC = StzLower(ring_trim(String(pxTarget)))
+	oP = new stzSystemProfile(String(pxTarget))
+	oP.SetRole("deployment")
+	if xC = "esp32" or xC = "espidf" or xC = "esp-idf"
+		oP.SetOSName("espidf")
+		oP.SetArchitecture("arm")
+		oP.SetBitSize(32)
+		oP.SetCapabilityList([ "gpio", "network", "clock", "threads" ])
+	elseif xC = "android"
+		oP.SetOSName("android")
+		oP.SetArchitecture("arm64")
+		oP.SetBitSize(64)
+		oP.SetCapabilityList(_StzDefaultCapsForClass("mobile"))
+	elseif xC = "ios"
+		oP.SetOSName("ios")
+		oP.SetArchitecture("arm64")
+		oP.SetBitSize(64)
+		oP.SetCapabilityList(_StzDefaultCapsForClass("mobile"))
+	elseif xC = "linuxserver" or xC = "linux-server" or xC = "linux"
+		oP.SetOSName("linux")
+		oP.SetArchitecture("x64")
+		oP.SetBitSize(64)
+		oP.SetCapabilityList(_StzDefaultCapsForClass("desktop"))
+	elseif xC = "windows"
+		oP.SetOSName("windows")
+		oP.SetArchitecture("x64")
+		oP.SetBitSize(64)
+		oP.SetCapabilityList(_StzDefaultCapsForClass("desktop"))
 	else
 		# unknown: treat the token as an OS name and default by class
-		_oP_.SetOSName(_c_)
-		_oP_.SetCapabilityList(_StzDefaultCapsForClass(_StzSystemClassOf(_c_)))
-	ok
-	return _oP_
-
+		oP.SetOSName(xC)
+		oP.SetCapabilityList(_StzDefaultCapsForClass(_StzSystemClassOf(xC)))
+	end
+	return oP
+end
 
   #==================#
  #  STZSYSTEMSCOPE  #
@@ -131,7 +131,7 @@ class stzSystemScope from stzObject
 
 	@oProfile = ""     # the system this scope resolves to (the target)
 	@oHost = ""        # the live dev machine (for the two-worlds decision)
-	@aChecked = []       # [ capability, description, status ]
+	@vChecked = []       # [ capability, description, status ]
 
 	# Builds a scope over a target system profile and reads the live machine to compare it with.
 	#
@@ -142,44 +142,44 @@ class stzSystemScope from stzObject
 	def init(poProfile)
 		@oProfile = poProfile
 		@oHost = DevelopmentSystem()
-
+	end
 	# Returns the target system profile this scope resolves to.
 	#
 	#   returns    a stzSystemProfile
 	#   see        OSName, Can
-	def System()
+	def System
 		return @oProfile
-
+	end
 	# Returns the operating-system name of the target.
 	#
 	#   returns    a text such as espidf or linux
 	#   see        System
-	def OSName()
+	def OSName
 		return @oProfile.OSName()
-
+	end
 	# TRUE if the target has the capability.
 	#
-	#   pCap       the capability name, such as gpio, process, filesystem, network, environment,
+	#   pxCap      the capability name, such as gpio, process, filesystem, network, environment,
 	#              dynamic_load, threads or clock
 	#   returns    TRUE or FALSE
 	#   see        Lacks, Allows
-	def Can(pCap)
-		return @oProfile.Can(pCap)
-
+	def Can(pxCap)
+		return @oProfile.Can(pxCap)
+	end
 	# TRUE if the target does not have the capability.
 	#
-	#   pCap       the capability name
+	#   pxCap      the capability name
 	#   returns    TRUE or FALSE
 	#   see        Can, Forbids
-	def Lacks(pCap)
-		return @oProfile.Lacks(pCap)
-
+	def Lacks(pxCap)
+		return @oProfile.Lacks(pxCap)
+	end
 	# Checks one capability-tagged operation against the target and the live machine, and records it.
 	#
-	#   pcCap      the capability the operation needs, matched without regard to case
-	#   pcVerb     the operation's verb, such as read_pin, kept for lowering
-	#   paArgs     the arguments, or a single value turned into a list
-	#   pcDesc     what it does, in words
+	#   ptCap      the capability the operation needs, matched without regard to case
+	#   ptVerb     the operation's verb, such as read_pin, kept for lowering
+	#   pxArgs     the arguments, or a single value turned into a list
+	#   ptDesc     what it does, in words
 	#   returns    a text: native when the live machine can do it, rehearsed when only the target
 	#              can
 	#   note       the record is [ capability, verb, arguments, description, status ]
@@ -187,74 +187,74 @@ class stzSystemScope from stzObject
 	#              performed, only classified and recorded
 	#   see        Use, WouldRehearse, RehearsedOperations
 	#@ aka  THE CORE. A capability-tagged, STRUCTURED operation (verb + args, so it can be lowered to target code later) in this scope. Three outcomes: forbidden by the scope -> RAISE (down-constrain, caught in dev) allowed, host can do it -> "native" (runs directly) allowed, host cannot -> "rehearsed" (up-enable, captured to deploy) A record is [ capability, verb, args, description, status ].
-	def UseOp(pcCap, pcVerb, paArgs, pcDesc)
-		_c_ = StzLower(ring_trim("" + pcCap))
-		if @oProfile.Lacks(_c_)
+	def UseOp(ptCap, ptVerb, pxArgs, ptDesc)
+		xC = StzLower(ring_trim(String(ptCap)))
+		if @oProfile.Lacks(xC)
 			StzRaise("scope '" + @oProfile.Name() + "' (" + @oProfile.OSName() +
-				") forbids '" + _c_ + "' -- " + pcDesc +
+				") forbids '" + xC + "' -- " + ptDesc +
 				". This target has no such capability.")
-		ok
-		_cStatus_ = "native"
-		if @oHost.Lacks(_c_)
-			_cStatus_ = "rehearsed"
-		ok
-		_aArgs_ = paArgs
-		if NOT isList(_aArgs_)
-			_aArgs_ = [ _aArgs_ ]
-		ok
-		@aChecked + [ _c_, "" + pcVerb, _aArgs_, "" + pcDesc, _cStatus_ ]
-		return _cStatus_
-
+		end
+		tStatus = "native"
+		if @oHost.Lacks(xC)
+			tStatus = "rehearsed"
+		end
+		xArgs = pxArgs
+		if not IsList(xArgs)
+			xArgs = [ xArgs ]
+		end
+		@vChecked + [ xC, String(ptVerb), xArgs, String(ptDesc), tStatus ]
+		return tStatus
+	end
 	# Checks and records the use of a capability with no structured verb.
 	#
-	#   pcCap      the capability name
-	#   pcDesc     what it is used for
+	#   ptCap      the capability name
+	#   ptDesc     what it is used for
 	#   returns    a text: native or rehearsed
 	#   note       lowered later as a comment
 	#   warning    the same error as UseOp
 	#   see        UseOp
 	#@ aka  Generic capability use (no structured verb -- lowered as a comment).
-	def Use(pcCap, pcDesc)
-		return This.UseOp(pcCap, "use", [], pcDesc)
-
+	def Use(ptCap, ptDesc)
+		return this.UseOp(ptCap, "use", [], ptDesc)
+	end
 	# TRUE if the target allows the capability.
 	#
-	#   pCap       the capability name
+	#   pxCap      the capability name
 	#   returns    TRUE or FALSE
 	#   see        Can, Forbids
 	#@ aka  A non-raising check: does this scope ALLOW the capability?
-	def Allows(pCap)
-		return @oProfile.Can(pCap)
-
+	def Allows(pxCap)
+		return @oProfile.Can(pxCap)
+	end
 	# TRUE if the target forbids the capability.
 	#
-	#   pCap       the capability name
+	#   pxCap      the capability name
 	#   returns    TRUE or FALSE
 	#   see        Allows, Lacks
-	def Forbids(pCap)
-		return @oProfile.Lacks(pCap)
-
+	def Forbids(pxCap)
+		return @oProfile.Lacks(pxCap)
+	end
 	# TRUE if using the capability would be rehearsed: the target has it and the live machine does not.
 	#
-	#   pCap       the capability name
+	#   pxCap      the capability name
 	#   returns    TRUE or FALSE
 	#   note       the answer depends on the machine the code runs on
 	#   see        UseOp, Allows
 	#@ aka  Would using it be UP-ENABLED (allowed by the target, absent on the host)?
-	def WouldRehearse(pCap)
-		return @oProfile.Can(pCap) and @oHost.Lacks(pCap)
-
+	def WouldRehearse(pxCap)
+		return @oProfile.Can(pxCap) and @oHost.Lacks(pxCap)
+	end
 	# Checks and records the start of a process, which needs the process capability.
 	#
-	#   pcCmd      the command to start
+	#   pxCmd      the command to start
 	#   returns    a text: native or rehearsed
 	#   note       nothing is started
 	#   warning    a target without processes, such as an ESP32, raises an error
 	#   see        UseOp
 	#@ aka  -- capability-tagged verbs (the design's ergonomic surface) --
-	def Spawn(pcCmd)
-		return This.UseOp("process", "spawn", [ "" + pcCmd ], "spawn '" + pcCmd + "'")
-
+	def Spawn(pxCmd)
+		return this.UseOp("process", "spawn", [ String(pxCmd) ], "spawn '" + pxCmd + "'")
+	end
 	# Checks and records the reading of a pin, which needs the gpio capability.
 	#
 	#   pnPin      the pin number
@@ -263,8 +263,8 @@ class stzSystemScope from stzObject
 	#   warning    a target without gpio raises an error
 	#   see        WritePin, UseOp
 	def ReadPin(pnPin)
-		return This.UseOp("gpio", "read_pin", [ pnPin ], "read pin " + pnPin)
-
+		return this.UseOp("gpio", "read_pin", [ pnPin ], "read pin " + StzRoundText(pnPin))
+	end
 	# Checks and records the writing of a value to a pin, which needs the gpio capability.
 	#
 	#   pnPin      the pin number
@@ -273,120 +273,120 @@ class stzSystemScope from stzObject
 	#   warning    a target without gpio raises an error
 	#   see        ReadPin
 	def WritePin(pnPin, pnVal)
-		return This.UseOp("gpio", "write_pin", [ pnPin, pnVal ], "write pin " + pnPin + " = " + pnVal)
-
+		return this.UseOp("gpio", "write_pin", [ pnPin, pnVal ], "write pin " + StzRoundText(pnPin) + " = " + StzRoundText(pnVal))
+	end
 	# Checks and records the writing of a file, which needs the filesystem capability.
 	#
-	#   pcPath      the file path
-	#   pcContent   the content, accepted and not recorded
+	#   ptPath      the file path
+	#   pxContent   the content, accepted and not recorded
 	#   returns     a text: native or rehearsed
 	#   note        no file is written
 	#   warning     a target without a filesystem raises an error
 	#   see         ReadFile
-	def WriteFile(pcPath, pcContent)
-		return This.UseOp("filesystem", "write_file", [ "" + pcPath ], "write file '" + pcPath + "'")
-
+	def WriteFile(ptPath, pxContent)
+		return this.UseOp("filesystem", "write_file", [ String(ptPath) ], "write file '" + ptPath + "'")
+	end
 	# Checks and records the reading of a file, which needs the filesystem capability.
 	#
-	#   pcPath     the file path
+	#   pxPath     the file path
 	#   returns    a text: native or rehearsed
 	#   note       no file is read
 	#   warning    a target without a filesystem raises an error
 	#   see        WriteFile
-	def ReadFile(pcPath)
-		return This.UseOp("filesystem", "read_file", [ "" + pcPath ], "read file '" + pcPath + "'")
-
+	def ReadFile(pxPath)
+		return this.UseOp("filesystem", "read_file", [ String(pxPath) ], "read file '" + pxPath + "'")
+	end
 	# Checks and records a network connection, which needs the network capability.
 	#
-	#   pcHost     the host to connect to
+	#   pxHost     the host to connect to
 	#   returns    a text: native or rehearsed
 	#   note       no connection is made
 	#   warning    a target without network raises an error
 	#   see        UseOp
-	def Connect(pcHost)
-		return This.UseOp("network", "connect", [ "" + pcHost ], "connect to '" + pcHost + "'")
-
+	def Connect(pxHost)
+		return this.UseOp("network", "connect", [ String(pxHost) ], "connect to '" + pxHost + "'")
+	end
 	# Checks and records the setting of an environment variable, which needs the environment capability.
 	#
-	#   pcName     the variable's name
-	#   pcVal      its value
+	#   ptName     the variable's name
+	#   pxVal      its value
 	#   returns    a text: native or rehearsed
 	#   note       nothing is set
 	#   warning    a target without an environment raises an error
 	#   see        UseOp
-	def SetEnv(pcName, pcVal)
-		return This.UseOp("environment", "set_env", [ "" + pcName, "" + pcVal ], "set env '" + pcName + "'")
-
+	def SetEnv(ptName, pxVal)
+		return this.UseOp("environment", "set_env", [ String(ptName), StzRoundText(pxVal) ], "set env '" + ptName + "'")
+	end
 	# Checks and records the loading of a dynamic library, which needs the dynamic_load capability.
 	#
-	#   pcName     the library's name
+	#   ptName     the library's name
 	#   returns    a text: native or rehearsed
 	#   note       nothing is loaded
 	#   warning    a target without dynamic loading raises an error
 	#   see        UseOp
-	def LoadLibrary(pcName)
-		return This.UseOp("dynamic_load", "load_library", [ "" + pcName ], "load library '" + pcName + "'")
-
+	def LoadLibrary(ptName)
+		return this.UseOp("dynamic_load", "load_library", [ String(ptName) ], "load library '" + ptName + "'")
+	end
 	# Checks and records the use of threads, which needs the threads capability.
 	#
 	#   returns    a text: native or rehearsed
 	#   see        UseOp
-	def UseThreads()
-		return This.UseOp("threads", "use_threads", [], "use threads")
-
+	def UseThreads
+		return this.UseOp("threads", "use_threads", [], "use threads")
+	end
 	# Returns every operation recorded so far, in order.
 	#
 	#   returns    a list of [ capability, verb, arguments, description, status ] rows
 	#   see        NativeOperations, RehearsedOperations
 	#@ aka  -- the two-worlds report ------------------------------
-	def CheckedOperations()
-		return @aChecked
-
+	def CheckedOperations
+		return @vChecked
+	end
 	# Returns how many operations were recorded.
 	#
 	#   returns    a number
 	#   see        CheckedOperations
-	def NumberOfChecked()
-		return len(@aChecked)
-
-	def _ByStatus(pcStatus)
-		_a_ = []
-		_n_ = len(@aChecked)
-		for _i_ = 1 to _n_
-			if @aChecked[_i_][5] = pcStatus
-				_a_ + @aChecked[_i_]
-			ok
-		next
-		return _a_
-
+	def NumberOfChecked
+		return Len(@vChecked)
+	end
+	def _ByStatus(ptStatus)
+		xA = []
+		nN = Len(@vChecked)
+		for i = 1 to nN
+			if @vChecked[i][5] = ptStatus
+				xA + @vChecked[i]
+			end
+		end
+		return xA
+	end
 	# Returns the recorded operations the live machine can perform.
 	#
 	#   returns    a list of rows
 	#   see        RehearsedOperations
 	#@ aka  The operations that RUN natively on the dev host.
-	def NativeOperations()
-		return This._ByStatus("native")
-
+	def NativeOperations
+		return this._ByStatus("native")
+	end
 	# Returns the recorded operations only the target can perform, the candidates for deploy-time lowering.
 	#
 	#   returns    a list of rows
 	#   see        NativeOperations, stzLoweringBridge
 	#@ aka  The operations UP-ENABLED -- rehearsed for the target because the dev host cannot perform them. These are the deploy-time lowering candidates.
-	def RehearsedOperations()
-		return This._ByStatus("rehearsed")
-
+	def RehearsedOperations
+		return this._ByStatus("rehearsed")
+	end
 	# Prints the scope's target and one line per recorded operation with its status.
 	#
 	#   returns    nothing; it prints
 	#   see        CheckedOperations
-	def Show()
+	def Show
 		? "Scope: " + @oProfile.Name() + " (" + @oProfile.OSName() + ")"
-		_n_ = len(@aChecked)
-		for _i_ = 1 to _n_
-			? "  [" + @aChecked[_i_][5] + "] " + @aChecked[_i_][4]
-		next
-
-
+		nN = Len(@vChecked)
+		for i = 1 to nN
+			? "  [" + @vChecked[i][5] + "] " + @vChecked[i][4]
+		end
+	end
+end
   #=====================#
  #  STZLOWERINGBRIDGE  #
 #=====================#
@@ -420,12 +420,12 @@ class stzLoweringBridge from stzObject
 	#
 	#   returns    nothing; the object is built
 	#   see        LowerOps, Lower
-	def init()
-
+	def init
+	end
 	# Turns rehearsed operations into the artifact text of a target: firmware source for a microcontroller, else a manifest.
 	#
-	#   paOps      a list of [ capability, verb, arguments, description ] rows
-	#   pcOs       the target's operating-system name
+	#   pxOps      a list of [ capability, verb, arguments, description ] rows
+	#   ptOs       the target's operating-system name
 	#   returns    a text; for espidf, esp32, arduino and rtos a firmware sketch where read_pin
 	#              gives digitalRead and write_pin gives digitalWrite, else a manifest line per
 	#              operation
@@ -433,12 +433,12 @@ class stzLoweringBridge from stzObject
 	#   warning    in firmware, an operation other than the two pin verbs becomes a comment
 	#   see        Lower, ExtensionFor, stzSystemScope
 	#@ aka  Lower a list of rehearsed operations to the target's artifact (source text). Each op is [ capability, verb, args, description ]. This is the copy-safe core: it takes PLAIN DATA, not a live object.
-	def LowerOps(paOps, pcOs)
-		if This._IsMcu(pcOs)
-			return This._FirmwareFor(paOps, pcOs)
-		ok
-		return This._ManifestFor(paOps, pcOs)
-
+	def LowerOps(pxOps, ptOs)
+		if this._IsMcu(ptOs)
+			return this._FirmwareFor(pxOps, ptOs)
+		end
+		return this._ManifestFor(pxOps, ptOs)
+	end
 	# Lowers the rehearsed operations of a scope straight into its target's artifact.
 	#
 	#   poScope    the stzSystemScope whose rehearsed operations are lowered
@@ -448,65 +448,65 @@ class stzLoweringBridge from stzObject
 	#   see        LowerOps, RehearsedOperations
 	#@ aka  Convenience: lower a scope's rehearsed operations directly.
 	def Lower(poScope)
-		_aOps_ = []
-		_aR_ = poScope.RehearsedOperations()
-		_n_ = len(_aR_)
-		for _i_ = 1 to _n_
-			_aOps_ + [ _aR_[_i_][1], _aR_[_i_][2], _aR_[_i_][3], _aR_[_i_][4] ]
-		next
-		return This.LowerOps(_aOps_, poScope.OSName())
-
+		xOps = []
+		xR = poScope.RehearsedOperations()
+		nN = Len(xR)
+		for i = 1 to nN
+			xOps + [ xR[i][1], xR[i][2], xR[i][3], xR[i][4] ]
+		end
+		return this.LowerOps(xOps, poScope.OSName())
+	end
 	# Returns the file extension the artifact of a target takes.
 	#
-	#   pcOs       the target's operating-system name, matched without regard to case
+	#   ptOs       the target's operating-system name, matched without regard to case
 	#   returns    a text: .ino for espidf, esp32, arduino and rtos, else .txt
 	#   see        LowerOps
 	#@ aka  The file extension a target's lowered artifact takes.
-	def ExtensionFor(pcOs)
-		if This._IsMcu(pcOs)
+	def ExtensionFor(ptOs)
+		if this._IsMcu(ptOs)
 			return ".ino"
-		ok
+		end
 		return ".txt"
-
-	def _IsMcu(pcOs)
-		_c_ = StzLower(ring_trim("" + pcOs))
-		return _c_ = "espidf" or _c_ = "esp32" or _c_ = "arduino" or _c_ = "rtos"
-
+	end
+	def _IsMcu(ptOs)
+		xC = StzLower(ring_trim(String(ptOs)))
+		return xC = "espidf" or xC = "esp32" or xC = "arduino" or xC = "rtos"
+	end
 	# MCU firmware: a gpio ReadPin(4) lowers to digitalRead(4); WritePin(2,1) to
 	# digitalWrite(2, 1). The rehearsal becomes real firmware.
-	def _FirmwareFor(paOps, pcOs)
-		_nl_ = char(10)
-		_c_ = "// firmware generated by the Softanza lowering bridge" + _nl_
-		_c_ += "// target: " + pcOs + _nl_
-		_c_ += "void setup() {}" + _nl_
-		_c_ += "void loop() {" + _nl_
-		_n_ = len(paOps)
-		for _i_ = 1 to _n_
-			_cVerb_ = paOps[_i_][2]
-			_aArgs_ = paOps[_i_][3]
-			if _cVerb_ = "read_pin"
-				_c_ += "  digitalRead(" + _aArgs_[1] + ");" + _nl_
-			but _cVerb_ = "write_pin"
-				_c_ += "  digitalWrite(" + _aArgs_[1] + ", " + _aArgs_[2] + ");" + _nl_
+	def _FirmwareFor(pxOps, ptOs)
+		tNl = Char(10)
+		tC = "// firmware generated by the Softanza lowering bridge" + tNl
+		tC += "// target: " + ptOs + tNl
+		tC += "void setup() {}" + tNl
+		tC += "void loop() {" + tNl
+		nN = Len(pxOps)
+		for i = 1 to nN
+			tVerb = pxOps[i][2]
+			xArgs = pxOps[i][3]
+			if tVerb = "read_pin"
+				tC += "  digitalRead(" + String(xArgs[1]) + ");" + tNl
+			elseif tVerb = "write_pin"
+				tC += "  digitalWrite(" + StzRoundText(xArgs[1]) + ", " + StzRoundText(xArgs[2]) + ");" + tNl
 			else
-				_c_ += "  // " + paOps[_i_][4] + _nl_
-			ok
-		next
-		_c_ += "}" + _nl_
-		return _c_
-
+				tC += "  // " + StzRoundText(pxOps[i][4]) + tNl
+			end
+		end
+		tC += "}" + tNl
+		return tC
+	end
 	# Any other target: a manifest of the operations to be provided there.
-	def _ManifestFor(paOps, pcOs)
-		_nl_ = char(10)
-		_c_ = "# deploy manifest (Softanza lowering bridge)" + _nl_
-		_c_ += "# target: " + pcOs + _nl_
-		_n_ = len(paOps)
-		for _i_ = 1 to _n_
-			_c_ += "- " + paOps[_i_][1] + ": " + paOps[_i_][4] + _nl_
-		next
-		return _c_
-
-
+	def _ManifestFor(pxOps, ptOs)
+		tNl = Char(10)
+		tC = "# deploy manifest (Softanza lowering bridge)" + tNl
+		tC += "# target: " + ptOs + tNl
+		nN = Len(pxOps)
+		for i = 1 to nN
+			tC += "- " + pxOps[i][1] + ": " + pxOps[i][4] + tNl
+		end
+		return tC
+	end
+end
   #==================#
  #  STZAPPPROFILE   #
 #==================#
@@ -534,142 +534,142 @@ class stzLoweringBridge from stzObject
 class stzAppProfile from stzObject
 
 	@tName = ""
-	@cKind = "app"        # app / server / superapp / ...
+	@tKind = "app"        # app / server / superapp / ...
 	@oDeploySystem = ""
 	@oScope = ""        # the scope its feature code is written in (retained,
 	                      # so the rehearsed operations survive to deploy-time)
 	@tLanguage = ""       # c / cpp / zig / ring -- so Build() compiles it via stzBuilder
-	@aSources = []        # the part's source files
+	@vSources = []        # the part's source files
 
 	# Builds a part of a solution with a name, the kind app, no language, no source and no deployment target.
 	#
-	#   pcName     the part's name, kept in lower case
+	#   pxName     the part's name, kept in lower case
 	#   returns    nothing; the object is built
 	#   note       usually made by WithPart of the profile that owns it
 	#   see        To, SetKind, stzPlatformProfile
-	def init(pcName)
-		@tName = StzLower(ring_trim("" + pcName))
-
+	def init(pxName)
+		@tName = StzLower(ring_trim(String(pxName)))
+	end
 	# Returns the part's name, in lower case.
 	#
 	#   returns    a text
 	#   see        SetName
-	def Name()
+	def Name
 		return @tName
-
+	end
 	# Sets the part's name, kept in lower case.
 	#
-	#   pcName     the new name
+	#   pxName     the new name
 	#   returns    the part itself, so calls chain
 	#   see        Name
-	def SetName(pcName)
-		@tName = StzLower(ring_trim("" + pcName))
-		return This
-
+	def SetName(pxName)
+		@tName = StzLower(ring_trim(String(pxName)))
+		return this
+	end
 	# Returns the kind of part: app, server, superapp or another word.
 	#
 	#   returns    a text, app by default
 	#   see        SetKind
 	#@ aka  The kind of constituent this is (app / server / superapp / ...).
-	def Kind()
-		return @cKind
-
+	def Kind
+		return @tKind
+	end
 	# Sets the kind of part, kept in lower case.
 	#
-	#   pcKind     the kind, such as server or superapp
+	#   ptKind     the kind, such as server or superapp
 	#   returns    the part itself, so calls chain
 	#   see        Kind
-	def SetKind(pcKind)
-		@cKind = StzLower(ring_trim("" + pcKind))
-		return This
-
+	def SetKind(ptKind)
+		@tKind = StzLower(ring_trim(String(ptKind)))
+		return this
+	end
 	# Sets the language the part's code is written in, so a platform build can compile it.
 	#
-	#   pcLang     the language, such as c, cpp, zig or ring, kept in lower case
+	#   pxLang     the language, such as c, cpp, zig or ring, kept in lower case
 	#   returns    the part itself, so calls chain
 	#   see        Language, AddSource
 	#@ aka  the LANGUAGE this part's code is written in + its source files, so stzPlatform.Build() compiles it via stzBuilder for its deployment target.
-	def SetLanguage(pcLang)
-		@tLanguage = StzLower(ring_trim("" + pcLang))
-		return This
-
+	def SetLanguage(pxLang)
+		@tLanguage = StzLower(ring_trim(String(pxLang)))
+		return this
+	end
 	# Returns the language of the part's code.
 	#
 	#   returns    a text; the empty text when none is set
 	#   see        SetLanguage, HasLanguage
-	def Language()
+	def Language
 		return @tLanguage
-
+	end
 	# TRUE if a language is set.
 	#
 	#   returns    TRUE or FALSE
 	#   see        SetLanguage
-	def HasLanguage()
+	def HasLanguage
 		return @tLanguage != ""
-
+	end
 	# Adds one source file to the part.
 	#
-	#   pcFile     the source file path
+	#   ptFile     the source file path
 	#   returns    the part itself, so calls chain
 	#   see        AddSources, Sources
-	def AddSource(pcFile)
-		@aSources + ("" + pcFile)
-		return This
-
+	def AddSource(ptFile)
+		@vSources + (String(ptFile))
+		return this
+	end
 	# Adds several source files to the part.
 	#
-	#   paFiles    a list of file paths
+	#   pxFiles    a list of file paths
 	#   returns    the part itself, so calls chain
 	#   see        AddSource, Sources
-	def AddSources(paFiles)
-		if isList(paFiles)
-			_n_ = len(paFiles)
-			for _i_ = 1 to _n_
-				@aSources + ("" + paFiles[_i_])
-			next
-		ok
-		return This
-
+	def AddSources(pxFiles)
+		if IsList(pxFiles)
+			nN = Len(pxFiles)
+			for i = 1 to nN
+				@vSources + (String(pxFiles[i]))
+			end
+		end
+		return this
+	end
 	# Returns the part's source files, in the order added.
 	#
 	#   returns    a list of text
 	#   see        AddSource
-	def Sources()
-		return @aSources
-
+	def Sources
+		return @vSources
+	end
 	# Declares the system the part deploys to.
 	#
-	#   pTarget    a token such as :ESP32, :Android, :iOS, :LinuxServer or :Windows, or a
+	#   pxTarget   a token such as :ESP32, :Android, :iOS, :LinuxServer or :Windows, or a
 	#              stzSystemProfile
 	#   returns    the part itself, so calls chain
 	#   note       DeployedTo is the same call
 	#   warning    an unknown token is taken as an operating-system name with default capabilities
 	#   see        DeploymentSystem, DeploymentOSName
 	#@ aka  Declare the deployment target (a friendly token or a stzSystemProfile).
-	def To(pTarget)
-		@oDeploySystem = _StzSystemProfileForTarget(pTarget)
-		return This
-
-		def DeployedTo(pTarget)
-			return This.To(pTarget)
-
+	def to(pxTarget)
+		@oDeploySystem = _StzSystemProfileForTarget(pxTarget)
+		return this
+	end
+		def DeployedTo(pxTarget)
+			return this.to(pxTarget)
+		end
 	# Returns the system profile the part deploys to.
 	#
 	#   returns    a stzSystemProfile; the empty text before To
 	#   see        To
-	def DeploymentSystem()
+	def DeploymentSystem
 		return @oDeploySystem
-
+	end
 	# Returns the operating-system name of the deployment target.
 	#
 	#   returns    a text; unknown before To
 	#   see        To
-	def DeploymentOSName()
-		if @oDeploySystem = ""
+	def DeploymentOSName
+		if not IsObject(@oDeploySystem)
 			return "unknown"
-		ok
+		end
 		return @oDeploySystem.OSName()
-
+	end
 	# Returns the scope the part's feature code is written in, creating it on first use.
 	#
 	#   returns    a stzSystemScope
@@ -679,34 +679,34 @@ class stzAppProfile from stzObject
 	#              see them; chain the call instead, as in System().ReadPin(4)
 	#   see        Scope, HasScope, stzSystemScope
 	#@ aka  The scope feature code for this constituent is written in -- RETAINED, so operations accumulate and survive to deploy-time lowering.
-	def System()
-		if @oScope = ""
+	def System
+		if not IsObject(@oScope)
 			@oScope = new stzSystemScope(@oDeploySystem)
-		ok
+		end
 		return @oScope
-
+	end
 	# Returns the retained scope, or the empty text before System was called.
 	#
 	#   returns    a stzSystemScope or the empty text
 	#   see        System, HasScope
-	def Scope()
+	def Scope
 		return @oScope
-
+	end
 	# TRUE if the scope was created.
 	#
 	#   returns    TRUE or FALSE
 	#   see        System, Scope
-	def HasScope()
-		return @oScope != ""
-
+	def HasScope
+		return IsObject(@oScope)
+	end
 	# Prints one line: the kind, the name and the deployment operating system.
 	#
 	#   returns    nothing; it prints
 	#   see        DeploymentOSName
-	def Show()
-		? @cKind + " '" + @tName + "' deploys to " + This.DeploymentOSName()
-
-
+	def Show
+		? @tKind + " '" + @tName + "' deploys to " + this.DeploymentOSName()
+	end
+end
   #=====================#
  #  STZPLATFORMPROFILE #
 #=====================#
@@ -743,49 +743,49 @@ class stzPlatformProfile from stzObject
 
 	@tName = ""
 	@oDevSystem = ""
-	@aApps = []
-	@aFeatureOps = []     # PLAIN-DATA feature operations authored per constituent
+	@vApps = []
+	@vFeatureOps = []     # PLAIN-DATA feature operations authored per constituent
 	# Builds a solution profile with a name, no development system and no part.
 	#
-	#   pcName     the solution's name, kept as given
+	#   pxName     the solution's name, kept as given
 	#   returns    nothing; the object is built
 	#   note       the profile only describes the solution; building and deploying belong to the
 	#              platform that owns it
 	#   see        DevelopedOn, WithApp, WithServer
 	#@ aka  [ appName, cap, verb, args, desc, status ] -- plain data so they survive the profile being copied into a stzPlatform, and can be lowered at deploy time.
-	def init(pcName)
-		@tName = "" + pcName
-
+	def init(pxName)
+		@tName = String(pxName)
+	end
 	# Returns the solution's name.
 	#
 	#   returns    a text
 	#   see        SetName
-	def Name()
+	def Name
 		return @tName
-
+	end
 	# Sets the solution's name.
 	#
-	#   pcName     the new name
+	#   pxName     the new name
 	#   returns    the profile itself, so calls chain
 	#   see        Name
-	def SetName(pcName)
-		@tName = "" + pcName
-		return This
-
+	def SetName(pxName)
+		@tName = String(pxName)
+		return this
+	end
 	# Declares the development system, from a friendly token or a system profile, and gives it the role development.
 	#
-	#   pTarget    a token such as :Windows, :LinuxServer, :Android, :ESP32, or a stzSystemProfile
+	#   pxTarget   a token such as :Windows, :LinuxServer, :Android, :ESP32, or a stzSystemProfile
 	#   returns    the profile itself, so calls chain
 	#   note       tokens map to a known operating system with its default capabilities: ESP32 gives
 	#              espidf
 	#   warning    an unknown token is taken as an operating-system name with default capabilities
 	#   see        DevelopmentSystem, WithPart
 	#@ aka  -- the development scope -------------------------------
-	def DevelopedOn(pTarget)
-		@oDevSystem = _StzSystemProfileForTarget(pTarget)
+	def DevelopedOn(pxTarget)
+		@oDevSystem = _StzSystemProfileForTarget(pxTarget)
 		@oDevSystem.SetRole("development")
-		return This
-
+		return this
+	end
 	# Returns the declared development system.
 	#
 	#   returns    a stzSystemProfile; the empty text before DevelopedOn
@@ -793,18 +793,18 @@ class stzPlatformProfile from stzObject
 	#              against the live one
 	#   see        DevelopedOn, CurrentSystem
 	#@ aka  The DECLARED development system. (The LIVE machine is the global DevelopmentSystem(); the two should agree, and up-enable is decided against the live one.)
-	def DevelopmentSystem()
+	def DevelopmentSystem
 		return @oDevSystem
-
+	end
 	# Returns a profile of the machine running this code now, with the role runtime.
 	#
 	#   returns    a stzSystemProfile
 	#   note       it reads the live machine, so its capabilities depend on where it runs
 	#   see        DevelopmentSystem
 	#@ aka  The live runtime scope -- resolves to wherever this code runs now. Calls the global helper directly: a bare CurrentSystem() here would resolve to THIS method (Ring name resolution) and recurse.
-	def CurrentSystem()
+	def CurrentSystem
 		return _StzLiveSystemProfile("runtime")
-
+	end
 	# Adds a ready-made part to the solution.
 	#
 	#   poApp      the stzAppProfile to add
@@ -815,138 +815,138 @@ class stzPlatformProfile from stzObject
 	#   see        WithPart, App
 	#@ aka  -- the apps -------------------------------------------
 	def AddApp(poApp)
-		@aApps + poApp
-		return This
-
+		@vApps + poApp
+		return this
+	end
 		def AddAppQ(poApp)
-			This.AddApp(poApp)
-			return This
-
+			this.AddApp(poApp)
+			return this
+		end
 	# Declares a part of the solution of a given kind and the system it deploys to.
 	#
-	#   pcKind     the kind, such as app, server or superapp, kept in lower case
-	#   pcName     the part's name, kept in lower case
-	#   pTarget    a deployment token such as :ESP32, or a stzSystemProfile
+	#   ptKind     the kind, such as app, server or superapp, kept in lower case
+	#   ptName     the part's name, kept in lower case
+	#   pxTarget   a deployment token such as :ESP32, or a stzSystemProfile
 	#   returns    the profile itself, so calls chain
 	#   note       a modelling act only: nothing is built
 	#   see        WithApp, WithServer, WithSuperApp, WithParts
-	#@ aka  DECLARE a constituent (a part of the solution) of a given kind, named pcName, whose deployment target is pTarget. This is a MODELLING act -- the profile only DESCRIBES the solution. Building and deploying are lifecycle operations on the stzPlatform that OWNS this profile, not on the profile.
-	def WithPart(pcKind, pcName, pTarget)
-		_oApp_ = new stzAppProfile(pcName)
-		_oApp_.SetKind(pcKind)
-		_oApp_.To(pTarget)
-		This.AddApp(_oApp_)
-		return This
-
+	#@ aka  DECLARE a constituent (a part of the solution) of a given kind, named ptName, whose deployment target is pxTarget. This is a MODELLING act -- the profile only DESCRIBES the solution. Building and deploying are lifecycle operations on the stzPlatform that OWNS this profile, not on the profile.
+	def WithPart(ptKind, ptName, pxTarget)
+		oApp = new stzAppProfile(ptName)
+		oApp.SetKind(ptKind)
+		oApp.to(pxTarget)
+		this.AddApp(oApp)
+		return this
+	end
 	# Declares a part of the kind app and the system it deploys to.
 	#
-	#   pcName     the part's name
-	#   pTarget    the deployment token or system profile
+	#   ptName     the part's name
+	#   pxTarget   the deployment token or system profile
 	#   returns    the profile itself, so calls chain
 	#   see        WithPart
-	def WithApp(pcName, pTarget)
-		return This.WithPart("app", pcName, pTarget)
-
+	def WithApp(ptName, pxTarget)
+		return this.WithPart("app", ptName, pxTarget)
+	end
 	# Declares a part of the kind server and the system it deploys to.
 	#
-	#   pcName     the part's name
-	#   pTarget    the deployment token or system profile
+	#   ptName     the part's name
+	#   pxTarget   the deployment token or system profile
 	#   returns    the profile itself, so calls chain
 	#   see        WithPart
-	def WithServer(pcName, pTarget)
-		return This.WithPart("server", pcName, pTarget)
-
+	def WithServer(ptName, pxTarget)
+		return this.WithPart("server", ptName, pxTarget)
+	end
 	# Declares a part of the kind superapp and the system it deploys to.
 	#
-	#   pcName     the part's name
-	#   pTarget    the deployment token or system profile
+	#   ptName     the part's name
+	#   pxTarget   the deployment token or system profile
 	#   returns    the profile itself, so calls chain
 	#   see        WithPart
-	def WithSuperApp(pcName, pTarget)
-		return This.WithPart("superapp", pcName, pTarget)
-
+	def WithSuperApp(ptName, pxTarget)
+		return this.WithPart("superapp", ptName, pxTarget)
+	end
 	# Declares several parts at once from a list of triples.
 	#
-	#   paTriples   a list of [ kind, name, target ] triples
+	#   pxTriples   a list of [ kind, name, target ] triples
 	#   returns     the profile itself, so calls chain
 	#   warning     a triple with fewer than three items is skipped without a message
 	#   see         WithPart
 	#@ aka  Declare several constituents at once: [ [ kind, name, target ], ... ].
-	def WithParts(paTriples)
-		if isList(paTriples)
-			_n_ = len(paTriples)
-			for _i_ = 1 to _n_
-				if isList(paTriples[_i_]) and len(paTriples[_i_]) >= 3
-					This.WithPart(paTriples[_i_][1], paTriples[_i_][2], paTriples[_i_][3])
-				ok
-			next
-		ok
-		return This
-
+	def WithParts(pxTriples)
+		if IsList(pxTriples)
+			nN = Len(pxTriples)
+			for i = 1 to nN
+				if IsList(pxTriples[i]) and Len(pxTriples[i]) >= 3
+					this.WithPart(pxTriples[i][1], pxTriples[i][2], pxTriples[i][3])
+				end
+			end
+		end
+		return this
+	end
 	# Returns the parts of the solution, in the order declared.
 	#
 	#   returns    a list of stzAppProfile objects
 	#   see        App, NumberOfApps
-	def Apps()
-		return @aApps
-
+	def Apps
+		return @vApps
+	end
 		# Returns the parts of the solution, in the order declared.
 		#
 		#   returns    a list of stzAppProfile objects
 		#   see        Apps
-		def Parts()
-			return @aApps
-
+		def Parts
+			return @vApps
+		end
 	# Returns how many parts the solution declares.
 	#
 	#   returns    a number
 	#   see        Apps, HasApp
-	def NumberOfApps()
-		return len(@aApps)
-
+	def NumberOfApps
+		return Len(@vApps)
+	end
 		# Returns how many parts the solution declares.
 		#
 		#   returns    a number
 		#   see        NumberOfApps
-		def NumberOfParts()
-			return len(@aApps)
-
+		def NumberOfParts
+			return Len(@vApps)
+		end
 	# TRUE if a part of that name is declared.
 	#
-	#   pcName     the part's name, matched without regard to case
+	#   ptName     the part's name, matched without regard to case
 	#   returns    TRUE or FALSE
 	#   see        App, Apps
-	def HasApp(pcName)
-		return This._IndexOfApp(pcName) > 0
-
-	def _IndexOfApp(pcName)
-		_c_ = StzLower(ring_trim("" + pcName))
-		_n_ = len(@aApps)
-		for _i_ = 1 to _n_
-			if @aApps[_i_].Name() = _c_
-				return _i_
-			ok
-		next
+	def HasApp(ptName)
+		return this._IndexOfApp(ptName) > 0
+	end
+	def _IndexOfApp(ptName)
+		xC = StzLower(ring_trim(String(ptName)))
+		nN = Len(@vApps)
+		for i = 1 to nN
+			if @vApps[i].Name() = xC
+				return i
+			end
+		end
 		return 0
-
+	end
 	# Returns the part of that name, the receiver of a deployment scope.
 	#
-	#   pcName     the part's name, matched without regard to case
+	#   ptName     the part's name, matched without regard to case
 	#   returns    a stzAppProfile
 	#   note       call System on the result in a chain: App(:x).System().ReadPin(4)
 	#   warning    an unknown name raises an error
 	#   see        HasApp, Apps
 	#@ aka  A constituent by name -- the receiver of a deployment scope: App(:x).System().
-	def App(pcName)
-		_i_ = This._IndexOfApp(pcName)
-		if _i_ = 0
-			StzRaise("No part '" + pcName + "' in platform '" + @tName + "'.")
-		ok
-		return @aApps[_i_]
-
-		def Part(pcName)
-			return This.App(pcName)
-
+	def App(ptName)
+		xI = this._IndexOfApp(ptName)
+		if xI = 0
+			StzRaise("No part '" + ptName + "' in platform '" + @tName + "'.")
+		end
+		return @vApps[xI]
+	end
+		def Part(ptName)
+			return this.App(ptName)
+		end
 	  #-- feature code, authored per part (persisted as PLAIN DATA so it
 	  #   survives to deploy-time lowering) -------------------
 
@@ -955,20 +955,20 @@ class stzPlatformProfile from stzObject
 	# up-enable status is recorded, and it is persisted as plain data. The
 	# rehearsed ones are what the deploy-time lowering bridge turns into real
 	# target artifacts.
-	def _RecordFeature(pcName, pcCap, pcVerb, paArgs, pcDesc)
-		_i_ = This._IndexOfApp(pcName)
-		if _i_ = 0
-			StzRaise("No part '" + pcName + "' in platform '" + @tName + "'.")
-		ok
-		_oScope_ = new stzSystemScope(@aApps[_i_].DeploymentSystem())
-		_cStatus_ = _oScope_.UseOp(pcCap, pcVerb, paArgs, pcDesc)
-		@aFeatureOps + [ StzLower(ring_trim("" + pcName)), pcCap, pcVerb,
-				 paArgs, pcDesc, _cStatus_ ]
-		return _cStatus_
-
+	def _RecordFeature(ptName, ptCap, ptVerb, pxArgs, ptDesc)
+		xI = this._IndexOfApp(ptName)
+		if xI = 0
+			StzRaise("No part '" + ptName + "' in platform '" + @tName + "'.")
+		end
+		oScope = new stzSystemScope(@vApps[xI].DeploymentSystem())
+		tStatus = oScope.UseOp(ptCap, ptVerb, pxArgs, ptDesc)
+		@vFeatureOps + [ StzLower(ring_trim(String(ptName))), ptCap, ptVerb,
+				 pxArgs, ptDesc, tStatus ]
+		return tStatus
+	end
 	# Authors a read of a pin in a part's feature code, checked against that part's target.
 	#
-	#   pcName     the part to author it in
+	#   ptName     the part to author it in
 	#   pnPin      the pin number
 	#   returns    a text: native when the live machine can do it, rehearsed when only the target
 	#              can
@@ -976,219 +976,221 @@ class stzPlatformProfile from stzObject
 	#   warning    a target without gpio raises an error naming the capability; an unknown part
 	#              raises an error
 	#   see        WritePinIn, FeatureOpsFor, RehearsedFeatureOpsFor
-	def ReadPinIn(pcName, pnPin)
-		return This._RecordFeature(pcName, "gpio", "read_pin", [ pnPin ], "read pin " + pnPin)
-
+	def ReadPinIn(ptName, pnPin)
+		return this._RecordFeature(ptName, "gpio", "read_pin", [ pnPin ], "read pin " + StzRoundText(pnPin))
+	end
 	# Authors a write of a value to a pin in a part's feature code, checked against that part's target.
 	#
-	#   pcName     the part to author it in
+	#   ptName     the part to author it in
 	#   pnPin      the pin number
 	#   pnVal      the value to write
 	#   returns    a text: native or rehearsed
 	#   note       recorded as plain data
 	#   warning    the same errors as ReadPinIn
 	#   see        ReadPinIn, FeatureOpsFor
-	def WritePinIn(pcName, pnPin, pnVal)
-		return This._RecordFeature(pcName, "gpio", "write_pin", [ pnPin, pnVal ], "write pin " + pnPin + " = " + pnVal)
-
+	def WritePinIn(ptName, pnPin, pnVal)
+		return this._RecordFeature(ptName, "gpio", "write_pin", [ pnPin, pnVal ], "write pin " + StzRoundText(pnPin) + " = " + StzRoundText(pnVal))
+	end
 	# Authors the start of a process in a part's feature code, checked against that part's target.
 	#
-	#   pcName     the part to author it in
-	#   pcCmd      the command, as text
+	#   ptName     the part to author it in
+	#   pxCmd      the command, as text
 	#   returns    a text: native or rehearsed
 	#   note       recorded as plain data and never run
 	#   warning    a target without processes, such as an ESP32, raises an error; an unknown part
 	#              raises an error
 	#   see        ReadPinIn, FeatureOpsFor
-	def SpawnIn(pcName, pcCmd)
-		return This._RecordFeature(pcName, "process", "spawn", [ "" + pcCmd ], "spawn '" + pcCmd + "'")
-
+	def SpawnIn(ptName, pxCmd)
+		return this._RecordFeature(ptName, "process", "spawn", [ String(pxCmd) ], "spawn '" + pxCmd + "'")
+	end
 	# Authors the writing of a file in a part's feature code, checked against that part's target.
 	#
-	#   pcName     the part to author it in
-	#   pcPath     the file path, as text
+	#   ptName     the part to author it in
+	#   ptPath     the file path, as text
 	#   returns    a text: native or rehearsed
 	#   note       recorded as plain data and never run
 	#   warning    a target without a filesystem raises an error; an unknown part raises an error
 	#   see        ReadPinIn, FeatureOpsFor
-	def WriteFileIn(pcName, pcPath)
-		return This._RecordFeature(pcName, "filesystem", "write_file", [ "" + pcPath ], "write file '" + pcPath + "'")
-
+	def WriteFileIn(ptName, ptPath)
+		return this._RecordFeature(ptName, "filesystem", "write_file", [ String(ptPath) ], "write file '" + ptPath + "'")
+	end
 	# Authors a network connection in a part's feature code, checked against that part's target.
 	#
-	#   pcName     the part to author it in
-	#   pcHost     the host to connect to, as text
+	#   ptName     the part to author it in
+	#   ptHost     the host to connect to, as text
 	#   returns    a text: native or rehearsed
 	#   note       recorded as plain data; no connection is made
 	#   warning    a target without network raises an error; an unknown part raises an error
 	#   see        ReadPinIn, FeatureOpsFor
-	def ConnectIn(pcName, pcHost)
-		return This._RecordFeature(pcName, "network", "connect", [ "" + pcHost ], "connect to '" + pcHost + "'")
-
+	def ConnectIn(ptName, ptHost)
+		return this._RecordFeature(ptName, "network", "connect", [ String(ptHost) ], "connect to '" + ptHost + "'")
+	end
 	# Authors the use of any named capability in a part's feature code, checked against that part's target.
 	#
-	#   pcName     the part to author it in
-	#   pcCap      the capability name, such as threads or clock
-	#   pcDesc     what it is used for
+	#   ptName     the part to author it in
+	#   ptCap      the capability name, such as threads or clock
+	#   ptDesc     what it is used for
 	#   returns    a text: native or rehearsed
 	#   note       the operation is recorded with the verb use
 	#   warning    a capability the target lacks raises an error; an unknown part raises an error
 	#   see        ReadPinIn, FeatureOpsFor
-	def UseIn(pcName, pcCap, pcDesc)
-		return This._RecordFeature(pcName, pcCap, "use", [], pcDesc)
-
+	def UseIn(ptName, ptCap, ptDesc)
+		return this._RecordFeature(ptName, ptCap, "use", [], ptDesc)
+	end
 	# Returns the feature operations authored for a part.
 	#
-	#   pcName     the part's name, matched without regard to case
+	#   ptName     the part's name, matched without regard to case
 	#   returns    a list of [ capability, verb, arguments, description, status ] rows; [ ] for an
 	#              unknown part
 	#   see        RehearsedFeatureOpsFor, ReadPinIn
 	#@ aka  All feature ops recorded for a part: [ cap, verb, args, desc, status ].
-	def FeatureOpsFor(pcName)
-		_c_ = StzLower(ring_trim("" + pcName))
-		_a_ = []
-		_n_ = len(@aFeatureOps)
-		for _i_ = 1 to _n_
-			if @aFeatureOps[_i_][1] = _c_
-				_a_ + [ @aFeatureOps[_i_][2], @aFeatureOps[_i_][3],
-					@aFeatureOps[_i_][4], @aFeatureOps[_i_][5], @aFeatureOps[_i_][6] ]
-			ok
-		next
-		return _a_
-
+	def FeatureOpsFor(ptName)
+		xC = StzLower(ring_trim(String(ptName)))
+		xA = []
+		nN = Len(@vFeatureOps)
+		for i = 1 to nN
+			if @vFeatureOps[i][1] = xC
+				xA + [ @vFeatureOps[i][2], @vFeatureOps[i][3],
+					@vFeatureOps[i][4], @vFeatureOps[i][5], @vFeatureOps[i][6] ]
+			end
+		end
+		return xA
+	end
 	# Returns the operations of a part that only the target can do, the ones a lowering bridge turns into artifacts.
 	#
-	#   pcName     the part's name
+	#   ptName     the part's name
 	#   returns    a list of [ capability, verb, arguments, description ] rows
 	#   see        FeatureOpsFor, stzLoweringBridge
 	#@ aka  The UP-ENABLED (rehearsed) ops for a part -- exactly what the bridge lowers into a target artifact. Each is [ cap, verb, args, desc ].
-	def RehearsedFeatureOpsFor(pcName)
-		_a_ = []
-		_aAll_ = This.FeatureOpsFor(pcName)
-		_n_ = len(_aAll_)
-		for _i_ = 1 to _n_
-			if _aAll_[_i_][5] = "rehearsed"
-				_a_ + [ _aAll_[_i_][1], _aAll_[_i_][2], _aAll_[_i_][3], _aAll_[_i_][4] ]
-			ok
-		next
-		return _a_
-
+	def RehearsedFeatureOpsFor(ptName)
+		xA = []
+		xAll = this.FeatureOpsFor(ptName)
+		nN = Len(xAll)
+		for i = 1 to nN
+			if xAll[i][5] = "rehearsed"
+				xA + [ xAll[i][1], xAll[i][2], xAll[i][3], xAll[i][4] ]
+			end
+		end
+		return xA
+	end
 	# Checks the solution as a whole: a development system, at least one part, and a deployment target for every part.
 	#
 	#   returns    a list of issue texts; [ ] when sound
 	#   see        IsSound
 	#@ aka  -- structural validation ------------------------------
-	def Validate()
-		_a_ = []
-		if @oDevSystem = ""
-			_a_ + "no development system declared (use DevelopedOn)"
-		ok
-		_n_ = len(@aApps)
-		if _n_ = 0
-			_a_ + "the solution deploys no apps"
-		ok
-		for _i_ = 1 to _n_
-			if @aApps[_i_].DeploymentSystem() = ""
-				_a_ + ("app '" + @aApps[_i_].Name() + "' has no deployment target")
-			ok
-		next
-		return _a_
-
+	def Validate
+		xA = []
+		if not IsObject(@oDevSystem)
+			xA + "no development system declared (use DevelopedOn)"
+		end
+		nN = Len(@vApps)
+		if nN = 0
+			xA + "the solution deploys no apps"
+		end
+		for i = 1 to nN
+			if not IsObject(@vApps[i].DeploymentSystem())
+				xA + ("app '" + @vApps[i].Name() + "' has no deployment target")
+			end
+		end
+		return xA
+	end
 	# TRUE if Validate finds no issue.
 	#
 	#   returns    TRUE or FALSE
 	#   see        Validate
-	def IsSound()
-		return len(This.Validate()) = 0
-
+	def IsSound
+		return Len(this.Validate()) = 0
+	end
 	# Returns the solution in the .stzplatform text format.
 	#
 	#   returns    a text: a header line, platform, developed_on and one line "kind: name -> target"
 	#              per part
 	#   see        Save, FromString
 	#@ aka  -- the .stzplatform format ----------------------------
-	def ToStzPlatform()
-		_nl_ = char(10)
-		_c_ = "# .stzplatform -- a Softanza solution profile" + _nl_
-		_c_ += "platform: " + @tName + _nl_
-		if @oDevSystem != ""
-			_c_ += "developed_on: " + @oDevSystem.OSName() + _nl_
-		ok
-		_n_ = len(@aApps)
-		for _i_ = 1 to _n_
-			_c_ += @aApps[_i_].Kind() + ": " + @aApps[_i_].Name() + " -> " +
-			       @aApps[_i_].DeploymentOSName() + _nl_
-		next
-		return _c_
-
+	def ToStzPlatform
+		tNl = Char(10)
+		tC = "# .stzplatform -- a Softanza solution profile" + tNl
+		tC += "platform: " + @tName + tNl
+		if IsObject(@oDevSystem)
+			tC += "developed_on: " + @oDevSystem.OSName() + tNl
+		end
+		nN = Len(@vApps)
+		for i = 1 to nN
+			tC += @vApps[i].Kind() + ": " + @vApps[i].Name() + " -> " +
+			       @vApps[i].DeploymentOSName() + tNl
+		end
+		return tC
+	end
 	# Writes the .stzplatform text to a file.
 	#
-	#   pcPath     the file to write
+	#   ptPath     the file to write
 	#   returns    the profile itself, so calls chain
 	#   warning    the feature operations are not part of the format and are not saved
 	#   see        LoadFrom, ToStzPlatform
-	def Save(pcPath)
-		_StzWriteTextFile(pcPath, This.ToStzPlatform())
-		return This
-
+	def Save(ptPath)
+		_StzWriteTextFile(ptPath, this.ToStzPlatform())
+		return this
+	end
 	# Reads a .stzplatform file into this profile.
 	#
-	#   pcPath     the file to read
+	#   ptPath     the file to read
 	#   returns    the profile itself, so calls chain
 	#   warning    it adds the parts to those already declared
 	#   see        FromString, Save
 	#@ aka  Read a .stzplatform file INTO this profile (the mirror of Save).
-	def LoadFrom(pcPath)
-		return This.FromString(_StzReadTextFile(pcPath))
-
+	def LoadFrom(ptPath)
+		return this.FromString(_StzReadTextFile(ptPath))
+	end
 	# Reads .stzplatform text into this profile: the name, the development system and the parts.
 	#
-	#   pcText     the text to read
+	#   ptText     the text to read
 	#   returns    the profile itself, so calls chain
 	#   warning    it adds the parts to those already declared; comment lines and lines it does not
 	#              understand are skipped
 	#   see        LoadFrom, ToStzPlatform
 	#@ aka  Parse .stzplatform text into this profile.
-	def FromString(pcText)
-		_cText_ = StzReplace(pcText, char(13), "")
-		_aLines_ = StzSplit(_cText_, char(10))
-		_nLines_ = len(_aLines_)
-		for _i_ = 1 to _nLines_
-			_cLine_ = ring_trim(_aLines_[_i_])
-			if _cLine_ = "" or StzLeft(_cLine_, 1) = "#"
+	def FromString(ptText)
+		tText = StzReplace(ptText, Char(13), "")
+		xLines = StzSplit(tText, Char(10))
+		nLines = Len(xLines)
+		for i = 1 to nLines
+			tLine = ring_trim(xLines[i])
+			if tLine = "" or StzLeft(tLine, 1) = "#"
 				loop
-			ok
-			_nColon_ = StzFindFirst(":", _cLine_)
-			if _nColon_ = 0
+			end
+			nColon = StzFindFirst(":", tLine)
+			if nColon = 0
 				loop
-			ok
-			_cKey_ = StzLower(ring_trim(StzLeft(_cLine_, _nColon_ - 1)))
-			_cVal_ = ring_trim(StzMidToEnd(_cLine_, _nColon_ + 1))
-			if _cKey_ = "platform"
-				This.SetName(_cVal_)
-			but _cKey_ = "developed_on"
-				This.DevelopedOn(_cVal_)
-			but StzFindFirst("->", _cVal_) > 0
+			end
+			tKey = StzLower(ring_trim(StzLeft(tLine, nColon - 1)))
+			tVal = ring_trim(StzMidToEnd(tLine, nColon + 1))
+			if tKey = "platform"
+				this.SetName(tVal)
+			elseif tKey = "developed_on"
+				this.DevelopedOn(tVal)
+			elseif StzFindFirst("->", tVal) > 0
 				# a constituent line: "<kind>: <name> -> <target>"
-				_nArrow_ = StzFindFirst("->", _cVal_)
-				_cAppName_ = ring_trim(StzLeft(_cVal_, _nArrow_ - 1))
-				_cTarget_ = ring_trim(StzMidToEnd(_cVal_, _nArrow_ + 2))
-				This.WithPart(_cKey_, _cAppName_, _cTarget_)
-			ok
-		next
-		return This
-
+				nArrow = StzFindFirst("->", tVal)
+				tAppName = ring_trim(StzLeft(tVal, nArrow - 1))
+				tTarget = ring_trim(StzMidToEnd(tVal, nArrow + 2))
+				this.WithPart(tKey, tAppName, tTarget)
+			end
+		end
+		return this
+	end
 	# Prints the solution: its name, development system and one line per part.
 	#
 	#   returns    nothing; it prints
 	#   see        ToStzPlatform
-	def Show()
+	def Show
 		? "Platform: " + @tName
-		if @oDevSystem != ""
+		if IsObject(@oDevSystem)
 			? "  developed on: " + @oDevSystem.OSName()
-		ok
-		_n_ = len(@aApps)
-		for _i_ = 1 to _n_
-			? "  " + @aApps[_i_].Kind() + " '" + @aApps[_i_].Name() + "' -> " +
-			  @aApps[_i_].DeploymentOSName()
-		next
+		end
+		nN = Len(@vApps)
+		for i = 1 to nN
+			? "  " + @vApps[i].Kind() + " '" + @vApps[i].Name() + "' -> " +
+			  @vApps[i].DeploymentOSName()
+		end
+	end
+end

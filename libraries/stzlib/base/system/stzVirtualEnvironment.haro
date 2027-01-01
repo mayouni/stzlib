@@ -29,9 +29,9 @@
  #  FUNCTIONS  #
 #=============#
 
-func StzVirtualEnvironmentQ()
+func StzVirtualEnvironmentQ
 	return new stzVirtualEnvironment()
-
+end
 
   #=======================#
  #  STZENVIRONMENTSTATE  #
@@ -61,163 +61,163 @@ func StzVirtualEnvironmentQ()
 #   see        stzVirtualEnvironment, stzEnvironmentBridge, stzFileTree
 class stzEnvironmentState from stzObject
 
-	@aVars = []
-	@cCwd = ""
-	@cCwdOrigin = ""
-	@aSpawns = []
+	@xVars = []
+	@tCwd = ""
+	@tCwdOrigin = ""
+	@xSpawns = []
 
 	# Builds an empty environment state: no variables, no working directory and no pending spawns.
 	#
 	#   returns    nothing; the state is built
 	#   see        Clone, stzVirtualEnvironment
-	def init()
-
-	def _IndexOf(pcName)
-		_n_ = len(@aVars)
-		for _i_ = 1 to _n_
-			if @aVars[_i_][1] = pcName
-				return _i_
-			ok
-		next
+	def init
+	end
+	def _IndexOf(ptName)
+		nN = Len(@xVars)
+		for i = 1 to nN
+			if @xVars[i][1] = ptName
+				return i
+			end
+		end
 		return 0
-
+	end
 	# TRUE if a variable of that exact name is in the state.
 	#
-	#   pcName     the variable name, matched with case
+	#   pxName     the variable name, matched with case
 	#   returns    TRUE or FALSE
 	#   see        VarValue, PutVar
-	def HasVar(pcName)
-		return This._IndexOf(pcName) > 0
-
+	def HasVar(pxName)
+		return this._IndexOf(pxName) > 0
+	end
 	# Returns the value of a variable.
 	#
-	#   pcName     the variable name, matched with case
+	#   ptName     the variable name, matched with case
 	#   returns    a text; an empty text when the variable is absent
 	#   see        HasVar, OriginOfVar
-	def VarValue(pcName)
-		_i_ = This._IndexOf(pcName)
-		if _i_ > 0
-			return @aVars[_i_][2]
-		ok
+	def VarValue(ptName)
+		xI = this._IndexOf(ptName)
+		if xI > 0
+			return @xVars[xI][2]
+		end
 		return ""
-
+	end
 	# Returns where a variable came from.
 	#
-	#   pcName     the variable name, matched with case
+	#   ptName     the variable name, matched with case
 	#   returns    mirrored for one read from reality, virtual for one born in the twin; an empty
 	#              text when absent
 	#   see        VarValue, PutVar
-	def OriginOfVar(pcName)
-		_i_ = This._IndexOf(pcName)
-		if _i_ > 0
-			return @aVars[_i_][3]
-		ok
+	def OriginOfVar(ptName)
+		xI = this._IndexOf(ptName)
+		if xI > 0
+			return @xVars[xI][3]
+		end
 		return ""
-
+	end
 	# Sets a variable, adding it or replacing its value.
 	#
-	#   pcName     the variable name
-	#   pcValue    the value, as text
-	#   pcOrigin   mirrored or virtual, kept only when the variable is new
+	#   ptName     the variable name
+	#   pxValue    the value, as text
+	#   ptOrigin   mirrored or virtual, kept only when the variable is new
 	#   returns    nothing
 	#   warning    an existing variable keeps the origin it first had, so a mirrored one stays
 	#              mirrored after its value changes
 	#   see        VarValue, RemoveVar
-	def PutVar(pcName, pcValue, pcOrigin)
-		_i_ = This._IndexOf(pcName)
-		if _i_ > 0
-			@aVars[_i_][2] = pcValue
+	def PutVar(ptName, pxValue, ptOrigin)
+		xI = this._IndexOf(ptName)
+		if xI > 0
+			@xVars[xI][2] = pxValue
 		else
-			@aVars + [ "" + pcName, "" + pcValue, "" + pcOrigin ]
-		ok
-
+			@xVars + [ String(ptName), StzRoundText(pxValue), String(ptOrigin) ]
+		end
+	end
 	# Removes a variable; an absent name changes nothing.
 	#
-	#   pcName     the variable name, matched with case
+	#   pxName     the variable name, matched with case
 	#   returns    nothing
 	#   see        PutVar, HasVar
-	def RemoveVar(pcName)
-		_aNew_ = []
-		_n_ = len(@aVars)
-		for _i_ = 1 to _n_
-			if @aVars[_i_][1] != pcName
-				_aNew_ + @aVars[_i_]
-			ok
-		next
-		@aVars = _aNew_
-
+	def RemoveVar(pxName)
+		xNew = []
+		nN = Len(@xVars)
+		for i = 1 to nN
+			if @xVars[i][1] != pxName
+				xNew + @xVars[i]
+			end
+		end
+		@xVars = xNew
+	end
 	# Returns the working directory of the state.
 	#
 	#   returns    a text; empty until one is set
 	#   see        SetCwd, CwdOrigin
-	def Cwd()
-		return @cCwd
-
+	def Cwd
+		return @tCwd
+	end
 	# Returns where the working directory came from.
 	#
 	#   returns    mirrored or virtual; an empty text until one is set
 	#   see        Cwd, SetCwd
-	def CwdOrigin()
-		return @cCwdOrigin
-
+	def CwdOrigin
+		return @tCwdOrigin
+	end
 	# Sets the working directory and where it came from.
 	#
-	#   pcPath     the directory, as text
-	#   pcOrigin   mirrored or virtual
+	#   ptPath     the directory, as text
+	#   ptOrigin   mirrored or virtual
 	#   returns    nothing
 	#   see        Cwd, CwdOrigin
-	def SetCwd(pcPath, pcOrigin)
-		@cCwd = "" + pcPath
-		@cCwdOrigin = "" + pcOrigin
-
+	def SetCwd(ptPath, ptOrigin)
+		@tCwd = String(ptPath)
+		@tCwdOrigin = String(ptOrigin)
+	end
 	# Returns the commands waiting to be run, in order.
 	#
 	#   returns    a list of text
 	#   see        AddSpawn, NumberOfPendingSpawns
-	def PendingSpawns()
-		return @aSpawns
-
+	def PendingSpawns
+		return @xSpawns
+	end
 	# Queues a command for a later run; nothing is run here.
 	#
-	#   pcCommand   the command line, as text
+	#   ptCommand   the command line, as text
 	#   returns     nothing
 	#   see         PendingSpawns
-	def AddSpawn(pcCommand)
-		@aSpawns + ("" + pcCommand)
-
+	def AddSpawn(ptCommand)
+		@xSpawns + (String(ptCommand))
+	end
 	# Returns every variable with its origin.
 	#
 	#   returns    a list of [ name, value, origin ] rows, in the order added
 	#   see        VarNames, VarsCopy
-	def Vars()
-		return @aVars
-
+	def Vars
+		return @xVars
+	end
 	# Returns the names of the variables, in the order added.
 	#
 	#   returns    a list of text
 	#   see        Vars, NumberOfVars
-	def VarNames()
-		_a_ = []
-		_n_ = len(@aVars)
-		for _i_ = 1 to _n_
-			_a_ + @aVars[_i_][1]
-		next
-		return _a_
-
+	def VarNames
+		xA = []
+		nN = Len(@xVars)
+		for i = 1 to nN
+			xA + @xVars[i][1]
+		end
+		return xA
+	end
 	# Returns how many variables the state holds.
 	#
 	#   returns    a number
 	#   see        VarNames
-	def NumberOfVars()
-		return len(@aVars)
-
+	def NumberOfVars
+		return Len(@xVars)
+	end
 	# Returns how many commands are queued.
 	#
 	#   returns    a number
 	#   see        PendingSpawns
-	def NumberOfPendingSpawns()
-		return len(@aSpawns)
-
+	def NumberOfPendingSpawns
+		return Len(@xSpawns)
+	end
 	# Applies one operation to the state: set or unset a variable, change the directory, or queue a spawn; other types change nothing.
 	#
 	#   oOp        the stzVirtualOperation to apply
@@ -226,87 +226,87 @@ class stzEnvironmentState from stzObject
 	#   see        stzVirtualEnvironment, Clone
 	#@ aka  The domain hook the generic twin calls to rehearse an operation.
 	def Apply(oOp)
-		_t_ = oOp.Type()
-		if _t_ = "set_var"
-			This.PutVar(oOp.Param("name"), oOp.Param("value"), "virtual")
-		but _t_ = "unset_var"
-			This.RemoveVar(oOp.Param("name"))
-		but _t_ = "change_dir"
-			This.SetCwd(oOp.Param("path"), "virtual")
-		but _t_ = "spawn_process"
-			This.AddSpawn(oOp.Param("command"))
-		ok
-
+		xT = oOp.Type()
+		if xT = "set_var"
+			this.PutVar(oOp.Param("name"), oOp.Param("value"), "virtual")
+		elseif xT = "unset_var"
+			this.RemoveVar(oOp.Param("name"))
+		elseif xT = "change_dir"
+			this.SetCwd(oOp.Param("path"), "virtual")
+		elseif xT = "spawn_process"
+			this.AddSpawn(oOp.Param("command"))
+		end
+	end
 	# Returns a copy of the variable rows, so a clone does not share them.
 	#
 	#   returns    a list of [ name, value, origin ] rows
 	#   see        Clone, SetVars
-	def VarsCopy()
-		_a_ = []
-		_n_ = len(@aVars)
-		for _i_ = 1 to _n_
-			_a_ + [ @aVars[_i_][1], @aVars[_i_][2], @aVars[_i_][3] ]
-		next
-		return _a_
-
+	def VarsCopy
+		xA = []
+		nN = Len(@xVars)
+		for i = 1 to nN
+			xA + [ @xVars[i][1], @xVars[i][2], @xVars[i][3] ]
+		end
+		return xA
+	end
 	# Returns a copy of the queued commands.
 	#
 	#   returns    a list of text
 	#   see        Clone, SetSpawns
-	def SpawnsCopy()
-		_a_ = []
-		_n_ = len(@aSpawns)
-		for _i_ = 1 to _n_
-			_a_ + @aSpawns[_i_]
-		next
-		return _a_
-
+	def SpawnsCopy
+		xA = []
+		nN = Len(@xSpawns)
+		for i = 1 to nN
+			xA + @xSpawns[i]
+		end
+		return xA
+	end
 	# Replaces all the variable rows at once.
 	#
-	#   paVars     a list of [ name, value, origin ] rows
+	#   pxVars     a list of [ name, value, origin ] rows
 	#   returns    nothing
 	#   see        VarsCopy, Clone
-	def SetVars(paVars)
-		@aVars = paVars
-
+	def SetVars(pxVars)
+		@xVars = pxVars
+	end
 	# Replaces all the queued commands at once.
 	#
-	#   paSpawns   a list of command lines
+	#   pxSpawns   a list of command lines
 	#   returns    nothing
 	#   see        SpawnsCopy, Clone
-	def SetSpawns(paSpawns)
-		@aSpawns = paSpawns
-
+	def SetSpawns(pxSpawns)
+		@xSpawns = pxSpawns
+	end
 	# Sets the working directory and its origin without any judgement, as Clone needs.
 	#
-	#   pcCwd      the directory
-	#   pcOrigin   mirrored or virtual
+	#   ptCwd      the directory
+	#   ptOrigin   mirrored or virtual
 	#   returns    nothing
 	#   see        SetCwd, Clone
-	def SetCwdRaw(pcCwd, pcOrigin)
-		@cCwd = pcCwd
-		@cCwdOrigin = pcOrigin
-
+	def SetCwdRaw(ptCwd, ptOrigin)
+		@tCwd = ptCwd
+		@tCwdOrigin = ptOrigin
+	end
 	# Returns an independent copy of the state, which a snapshot or a rebuild starts from.
 	#
 	#   returns    a new stzEnvironmentState
 	#   see        VarsCopy, SetVars
-	def Clone()
-		_o_ = new stzEnvironmentState()
-		_o_.SetVars(This.VarsCopy())
-		_o_.SetSpawns(This.SpawnsCopy())
-		_o_.SetCwdRaw(@cCwd, @cCwdOrigin)
-		return _o_
-
+	def Clone
+		oO = new stzEnvironmentState()
+		oO.SetVars(this.VarsCopy())
+		oO.SetSpawns(this.SpawnsCopy())
+		oO.SetCwdRaw(@tCwd, @tCwdOrigin)
+		return oO
+	end
 	# Prints one summary line: the number of variables, the directory and the queued commands.
 	#
 	#   returns    nothing; it prints
 	#   see        Vars, Cwd
-	def Show()
-		? "Environment state: " + len(@aVars) + " vars, cwd=[" + @cCwd + "], " +
-		  len(@aSpawns) + " pending spawn(s)"
-
-
+	def Show
+		? "Environment state: " + String(Len(@xVars)) + " vars, cwd=[" + @tCwd + "], " +
+		  String(Len(@xSpawns)) + " pending spawn(s)"
+	end
+end
   #========================#
  #  STZENVIRONMENTBRIDGE  #
 #========================#
@@ -336,64 +336,64 @@ class stzEnvironmentBridge from stzObject
 	#
 	#   returns    nothing; the bridge is built
 	#   see        ExecuteOperation, stzVirtualEnvironment
-	def init()
+	def init
 		@oEnv = new stzEnvironment()
-
+	end
 	# Returns the value of a variable of the live environment.
 	#
-	#   pcName     the variable name
+	#   ptName     the variable name
 	#   returns    a text; an empty text when the variable is not set
 	#   note       it reads the live environment and changes nothing
 	#   see        RealHasVar, CurrentRealityState
 	#@ aka  -- read reality (sensing) -----------------------------
-	def RealVar(pcName)
-		return @oEnv.Var(pcName)
-
+	def RealVar(ptName)
+		return @oEnv.Var(ptName)
+	end
 	# TRUE if the live environment has that variable.
 	#
-	#   pcName     the variable name
+	#   pxName     the variable name
 	#   returns    TRUE or FALSE
 	#   see        RealVar
-	def RealHasVar(pcName)
-		return @oEnv.Has(pcName)
-
+	def RealHasVar(pxName)
+		return @oEnv.Has(pxName)
+	end
 	# Returns the working directory of the running process.
 	#
 	#   returns    a text
 	#   see        CurrentRealityState, Constraints
-	def RealCwd()
+	def RealCwd
 		return @oEnv.Cwd()
-
+	end
 	# Returns a new state holding the live variables and directory, each marked as mirrored.
 	#
 	#   returns    a stzEnvironmentState
 	#   note       the live environment can hold secrets: show counts and names, never values
 	#   see        stzVirtualEnvironment, RealVar
 	#@ aka  Mirror the live environment (all vars + cwd) into a fresh state.
-	def CurrentRealityState()
-		_o_ = new stzEnvironmentState()
-		_aVars_ = @oEnv.Variables()
-		_n_ = len(_aVars_)
-		for _i_ = 1 to _n_
-			_o_.PutVar(_aVars_[_i_][1], _aVars_[_i_][2], "mirrored")
-		next
-		_o_.SetCwd(@oEnv.Cwd(), "mirrored")
-		return _o_
-
+	def CurrentRealityState
+		oO = new stzEnvironmentState()
+		xVars = @oEnv.Variables()
+		nN = Len(xVars)
+		for i = 1 to nN
+			oO.PutVar(xVars[i][1], xVars[i][2], "mirrored")
+		end
+		oO.SetCwd(@oEnv.Cwd(), "mirrored")
+		return oO
+	end
 	# Returns the facts that bound what the bridge acts on, which is the working directory.
 	#
 	#   returns    a list [ [ cwd, directory ] ]
 	#   see        Capabilities, RealCwd
-	def Constraints()
+	def Constraints
 		return [ [ "cwd", @oEnv.Cwd() ] ]
-
+	end
 	# Returns the operation types the bridge can commit.
 	#
 	#   returns    a list of text: set_var, unset_var, change_dir, spawn_process
 	#   see        ExecuteOperation, Constraints
-	def Capabilities()
+	def Capabilities
 		return [ "set_var", "unset_var", "change_dir", "spawn_process" ]
-
+	end
 	# Commits one operation to the live process: sets or removes a variable, changes the directory, or starts a command and waits for it.
 	#
 	#   oOp        the stzVirtualOperation to commit
@@ -405,22 +405,22 @@ class stzEnvironmentBridge from stzObject
 	#   see        VerifyOutcome, stzUpdatePlan
 	#@ aka  -- change reality (the ONE door) ----------------------
 	def ExecuteOperation(oOp)
-		_t_ = oOp.Type()
-		if _t_ = "set_var"
+		xT = oOp.Type()
+		if xT = "set_var"
 			return @oEnv.SetVar(oOp.Param("name"), oOp.Param("value"))
-		but _t_ = "unset_var"
+		elseif xT = "unset_var"
 			return @oEnv.UnsetVar(oOp.Param("name"))
-		but _t_ = "change_dir"
+		elseif xT = "change_dir"
 			return @oEnv.ChangeDirectory(oOp.Param("path"))
-		but _t_ = "spawn_process"
-			_oChild_ = SpawnProcess(oOp.Param("command"))
-			_cDrain_ = _oChild_.ReadOutputAll()
-			_oChild_.Wait()
-			_oChild_.Close()
+		elseif xT = "spawn_process"
+			oChild = SpawnProcess(oOp.Param("command"))
+			tDrain = oChild.ReadOutputAll()
+			oChild.Wait()
+			oChild.Close()
 			return 1
-		ok
+		end
 		return 0
-
+	end
 	# Checks after a commit that reality holds what the operation asked for.
 	#
 	#   oOp        the stzVirtualOperation that was committed
@@ -428,15 +428,15 @@ class stzEnvironmentBridge from stzObject
 	#              the other types
 	#   see        ExecuteOperation, RealVar
 	def VerifyOutcome(oOp)
-		_t_ = oOp.Type()
-		if _t_ = "set_var"
+		xT = oOp.Type()
+		if xT = "set_var"
 			return @oEnv.Var(oOp.Param("name")) = oOp.Param("value")
-		but _t_ = "unset_var"
-			return NOT @oEnv.Has(oOp.Param("name"))
-		ok
+		elseif xT = "unset_var"
+			return not @oEnv.Has(oOp.Param("name"))
+		end
 		return 1
-
-
+	end
+end
   #========================#
  #  STZVIRTUALENVIRONMENT #
 #========================#
@@ -471,62 +471,62 @@ class stzVirtualEnvironment from stzVirtualSystem
 	#
 	#   returns    nothing; the twin is built
 	#   see        MirrorReality, stzVirtualSystem
-	def init()
+	def init
 		@oState = new stzEnvironmentState()
 		@oBaseState = @oState.Clone()
 		@xHistory = []
-		@vSnapshots = []
+		@xSnapshots = []
 		@oBridge = new stzEnvironmentBridge()
 		@tActor = "human"
-
+	end
 	# Rehearses setting a variable; the real environment is not touched.
 	#
-	#   pcName     the variable name
-	#   pcValue    the value, as text
+	#   ptName     the variable name
+	#   pxValue    the value, as text
 	#   returns    the twin itself, so calls chain
 	#   note       a variable mirrored from reality keeps its mirrored origin after its value is set
 	#   see        UnsetVar, Var
 	#@ aka  -- rehearsal verbs (record; touch NOTHING real) -------
-	def SetVar(pcName, pcValue)
-		This.ExecuteOperation(new stzVirtualOperation("set_var",
-			[ [ "name", "" + pcName ], [ "value", "" + pcValue ] ]))
-		return This
-
+	def SetVar(ptName, pxValue)
+		this.ExecuteOperation(new stzVirtualOperation("set_var",
+			[ [ "name", String(ptName) ], [ "value", StzRoundText(pxValue) ] ]))
+		return this
+	end
 	# Rehearses removing a variable; the real environment is not touched.
 	#
-	#   pcName     the variable name
+	#   ptName     the variable name
 	#   returns    the twin itself, so calls chain
 	#   note       an absent name is recorded as an operation and changes nothing in the state
 	#   see        SetVar, HasVar
-	def UnsetVar(pcName)
-		This.ExecuteOperation(new stzVirtualOperation("unset_var",
-			[ [ "name", "" + pcName ] ]))
-		return This
-
+	def UnsetVar(ptName)
+		this.ExecuteOperation(new stzVirtualOperation("unset_var",
+			[ [ "name", String(ptName) ] ]))
+		return this
+	end
 	# Rehearses changing the working directory; no real directory is entered.
 	#
-	#   pcPath     the directory to move to, as text
+	#   ptPath     the directory to move to, as text
 	#   returns    the twin itself, so calls chain
 	#   see        Cwd, Spawn
-	def ChangeDirectory(pcPath)
-		This.ExecuteOperation(new stzVirtualOperation("change_dir",
-			[ [ "path", "" + pcPath ] ]))
-		return This
-
-		def Cd(pcPath)
-			return This.ChangeDirectory(pcPath)
-
+	def ChangeDirectory(ptPath)
+		this.ExecuteOperation(new stzVirtualOperation("change_dir",
+			[ [ "path", String(ptPath) ] ]))
+		return this
+	end
+		def Cd(pxPath)
+			return this.ChangeDirectory(pxPath)
+		end
 	# Rehearses starting a process by queueing its command; nothing is run.
 	#
-	#   pcCommand   the command line, as text
+	#   pxCommand   the command line, as text
 	#   returns     the twin itself, so calls chain
 	#   note        the command only runs if a plan holding it is executed through the real bridge
 	#   see         PendingSpawns, GenerateUpdatePlan
-	def Spawn(pcCommand)
-		This.ExecuteOperation(new stzVirtualOperation("spawn_process",
-			[ [ "command", "" + pcCommand ] ]))
-		return This
-
+	def Spawn(pxCommand)
+		this.ExecuteOperation(new stzVirtualOperation("spawn_process",
+			[ [ "command", String(pxCommand) ] ]))
+		return this
+	end
 	# Replaces the twin state with a copy of the live environment: its variables and its working directory.
 	#
 	#   returns    the twin itself, so calls chain
@@ -534,75 +534,77 @@ class stzVirtualEnvironment from stzVirtualSystem
 	#              never values
 	#   see        Var, Cwd
 	#@ aka  -- read reality INTO the twin -------------------------
-	def MirrorReality()
+	def MirrorReality
 		@oState = @oBridge.CurrentRealityState()
 		@oBaseState = @oState.Clone()
-		return This
-
+		return this
+	end
 	# Returns the value of a variable in the twin.
 	#
-	#   pcName     the variable name, matched with case
+	#   ptName     the variable name, matched with case
 	#   returns    a text; an empty text when the twin has no such variable
 	#   see        HasVar, SetVar
 	#@ aka  -- free inspection (reads the TWIN, not the real env) -
-	def Var(pcName)
-		return @oState.VarValue(pcName)
-
+	def Var(ptName)
+		return @oState.VarValue(ptName)
+	end
 	# TRUE if the twin holds a variable of that exact name.
 	#
-	#   pcName     the variable name, matched with case
+	#   pxName     the variable name, matched with case
 	#   returns    TRUE or FALSE
 	#   see        Var, OriginOfVar
-	def HasVar(pcName)
-		return @oState.HasVar(pcName)
-
+	def HasVar(pxName)
+		return @oState.HasVar(pxName)
+	end
 	# Returns where a variable of the twin came from.
 	#
-	#   pcName     the variable name, matched with case
+	#   ptName     the variable name, matched with case
 	#   returns    mirrored for one read from reality, virtual for one set in the twin; an empty
 	#              text when absent
 	#   see        Var, MirrorReality
-	def OriginOfVar(pcName)
-		return @oState.OriginOfVar(pcName)
-
+	def OriginOfVar(ptName)
+		return @oState.OriginOfVar(ptName)
+	end
 	# Returns the working directory of the twin.
 	#
 	#   returns    a text; empty until mirrored or changed
 	#   see        ChangeDirectory, MirrorReality
-	def Cwd()
+	def Cwd
 		return @oState.Cwd()
-
+	end
 	# Returns the commands queued by Spawn, in order.
 	#
 	#   returns    a list of text
 	#   see        Spawn, NumberOfPendingSpawns
-	def PendingSpawns()
+	def PendingSpawns
 		return @oState.PendingSpawns()
-
+	end
 	# Returns how many commands are queued.
 	#
 	#   returns    a number
 	#   see        PendingSpawns
-	def NumberOfPendingSpawns()
+	def NumberOfPendingSpawns
 		return @oState.NumberOfPendingSpawns()
-
+	end
 	# Returns every variable of the twin with its origin.
 	#
 	#   returns    a list of [ name, value, origin ] rows
 	#   see        NumberOfVars, Var
-	def Vars()
+	def Vars
 		return @oState.Vars()
-
+	end
 	# Returns how many variables the twin holds.
 	#
 	#   returns    a number
 	#   see        Vars
-	def NumberOfVars()
+	def NumberOfVars
 		return @oState.NumberOfVars()
-
+	end
 	# Prints one summary line of the twin state: variables, directory and queued commands.
 	#
 	#   returns    nothing; it prints
 	#   see        Vars, Cwd
-	def Show()
+	def Show
 		@oState.Show()
+	end
+end

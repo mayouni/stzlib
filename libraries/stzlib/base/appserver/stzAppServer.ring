@@ -130,6 +130,9 @@ class stzAppServer from stzObject
 	@nMaxSkewMs = 30000
 	@cAuthWhy = ""
 
+	# The door that says which agent is calling, and what it may ask (RADAR-AGENTDOOR-01)
+	@oAgentDoor = ""
+
 	# The mounted USER-authentication router (auth plan phase 6): stzAuth's whole
 	# surface -- password, 2FA, passwordless, the authz actor -- as HTTP endpoints.
 	@oAuth = ""             # the server's stzAuth (see MountAuth on copy semantics)
@@ -697,6 +700,29 @@ class stzAppServer from stzObject
 	def TrustsForwardedFor()
 		return @bTrustForwardedFor
 
+	# Puts a door before every route: a request passes only where a rule of the door opens the way to who sent it.
+	#
+	#   poDoor     a stzAgentDoor with its agents and its rules
+	#   returns    nothing; the server is changed in place
+	#   note       the whole server is behind it, /health, the tables, the login pages and the files included,
+	#              and a route without a rule answers 403. The server keeps a copy of the door
+	#   note       a handler reads who is calling in oReq.Agent()
+	#   warning    it does not count as a credential for listening beyond this machine: a rule may open a
+	#              route to anyone
+	#   see        AgentDoor, stzAgentDoor
+	def MountAgentDoor(poDoor)
+		if NOT isObject(poDoor)
+			stzraise("stzAppServer.MountAgentDoor: give a stzAgentDoor.")
+		ok
+		@oAgentDoor = poDoor
+
+	# Returns the door this server judges with, or an empty text when it has none.
+	#
+	#   returns    the stzAgentDoor, or ""
+	#   see        MountAgentDoor
+	def AgentDoor()
+		return @oAgentDoor
+
 	# tells the listener door what this server requires of callers, so it may bind beyond the loopback
 	def _DeclareCredential()
 		if This.RequiresSignedRequests()
@@ -1191,6 +1217,7 @@ class stzAppServer from stzObject
 			return 0   # accept/closed: connection registry only
 		ok
 		_nConn_ = aEv[2]
+		_cFrom_ = @oReactor.LastCaller()   # before anything polls again
 		@nRequestCount++
 		# Snapshot the reactor + server id BEFORE dispatch. A handler that
 		# re-enters objects (e.g. a Commons route calling into stzPlatform)
@@ -1210,6 +1237,7 @@ class stzAppServer from stzObject
 		_cReqMethod_ = ""
 		try
 			_oReq_ = This.ParseHttpRequest(aEv[3])
+			_oReq_.SetCaller(_cFrom_)
 			_bClose_ = _oReq_.WantsClose()
 			_cReqPath_ = This._BarePath(_oReq_.Path())
 			_cReqMethod_ = _oReq_.Method()
@@ -1292,6 +1320,18 @@ class stzAppServer from stzObject
 			if NOT This._RequestIsAuthorized(oReq)
 				oResp.Status(401, "Unauthorized").Json([ "error", @cAuthWhy ])
 				return
+			ok
+			# which agent is calling, judged before anything of the application runs
+			if isObject(@oAgentDoor)
+				_aSeen_ = @oAgentDoor.Judge(oReq, oReq.Caller())
+				oReq.SetAgent(_aSeen_["evidence"])
+				if _aSeen_["passes"] != 1
+					_cDoorText_ = "Forbidden"
+					if _aSeen_["status"] = 401  _cDoorText_ = "Unauthorized"  ok
+					if _aSeen_["status"] = 400  _cDoorText_ = "Bad Request"  ok
+					oResp.Status(_aSeen_["status"], _cDoorText_).Json([ "error", _aSeen_["why"] ])
+					return
+				ok
 			ok
 			# Middleware may run user code that re-enters other objects, so everything this
 			# method reads from the server afterwards is taken into locals first (the R24 trap

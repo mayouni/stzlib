@@ -10,7 +10,7 @@ load "../../stzBase.ring"
 pr()
 
 o1 = new stzList([ :Water, :Milk, :Cofee, :Tea, :Sugar, " ",:Honey ])
-? o1.WalkUntil('@Item = :Milk')
+? o1.WalkUntil('@Item = "milk"')	# a text is written between quotes; :Milk is refused
 #--> [ 1, 2 ]
 
 ? o1.WalkUntil('@Item = " "')

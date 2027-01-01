@@ -64,7 +64,9 @@ fn part_b_c() {
     let zrefs: Vec<&str> = zfiles.iter().map(String::as_str).collect();
     stz_cbuild::build(&stz_cbuild::CLib { name: "z", dir: "../../vendor/zlib", files: &zrefs, defines: &["HAVE_UNISTD_H=0"] });
 
-    let stb = stz_cbuild::CLib { name: "stb", dir: "../../vendor/stb", files: &["stz_stb_impl.c"], defines: &[] };
+    // through a wrapper that gives stb_image an allowance of memory, by the macros it offers for its own allocation
+    let budget = stz_cbuild::stb_with_budget(&out, &vendor.join("stb/stz_stb_impl.c"));
+    let stb = stz_cbuild::CLib { name: "stb", dir: "../../vendor/stb", files: &[&budget], defines: &[] };
     stz_cbuild::build_with(&stb, &stz_cbuild::READER_FLAGS);
 
     let w = nosan(&out, "stbw", &[vendor.join("stb/stz_stb_write_impl.c")]);

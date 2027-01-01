@@ -172,16 +172,28 @@ Chk("the voice glides ALONG the log curve: each reading within 2% of where the c
     fabs(nE / nWantE - 1) < 0.02 and fabs(nL / nWantL - 1) < 0.02 and nL > nE)
 
 ? ""
-? "-- Scene 5: (c) Sing() -- gated on the author: one voice opened, one still shut --"
+? "-- Scene 5: (c) Sing() -- gated on the author: both voices opened by their word --"
 aVer = StzSoundSingingVerdict()
 ? "   the verdicts, declared: formant " + Mu5Get(Mu5Get(aVer, :formant), :verdict) +
   ", retuned " + Mu5Get(Mu5Get(aVer, :retuned), :verdict)
+# THE AUTHOR OPENED THE FORMANT VOICE'S Sing() on 2026-12-30: asked whether the
+# voice in mu5_02 to mu5_05 sings, they said yes. This scene held the gate shut
+# until then; it now holds what the voice sings to its notes.
+aNs = [ 261.6256, 329.6276, 391.9954 ]
 oS2 = StzSoundFormantVoiceQ()
 oSung = oS2.Sing("la la la", "c4 e4 g4")
-? "   Sing(" + char(34) + "la la la" + char(34) + "): refused -- " + ring_left(oS2.LastError(), 120) + "..."
-Chk("while the formant verdict is UNPERCEIVED, its Sing() returns nothing and says why",
-    Mu5Get(Mu5Get(aVer, :formant), :verdict) = "UNPERCEIVED" and isNull(oSung) and
-    substr(oS2.LastError(), "not available YET") > 0)
+Chk("the formant voice's verdict is SINGING, by name, and its Sing() now SINGS",
+    Mu5Get(Mu5Get(aVer, :formant), :verdict) = "SINGING" and
+    substr(Mu5Get(Mu5Get(aVer, :formant), :by), "Mansour Ayouni") > 0 and isObject(oSung))
+nWf = 999
+if isObject(oSung)
+	nWf = Mu5WorstCents(oSung, aNs)
+ok
+? "   the formant voice, Sing(" + char(34) + "la la la" + char(34) + ", " + char(34) + "c4 e4 g4" +
+  char(34) + "): three notes, the worst " + nWf + " cents from its note (with a 25-cent vibrato)"
+Chk("and what it sings is ON the notes it was given: each within 20 cents", nWf < 20)
+Chk("a syllable with no vowel is refused, and named",
+    isNull(oS2.Sing("la mm la", "c4 e4 g4")) and substr(oS2.LastError(), "'mm' has no vowel") > 0)
 # THE AUTHOR OPENED THE RETUNED VOICE'S Sing() on 2026-09-27: "the retuned
 # voice is somehow singing, open Sing()". This scene said "shut" until then;
 # it now holds the OPEN gate to the same bar the voice was measured by.
@@ -191,27 +203,18 @@ if oS3.IsUsable()
 	Chk("the retuned voice's verdict is SINGING, by name, and its Sing() now SINGS",
 	    Mu5Get(Mu5Get(aVer, :retuned), :verdict) = "SINGING" and
 	    substr(Mu5Get(Mu5Get(aVer, :retuned), :by), "Mansour Ayouni") > 0 and isObject(oSung3))
-	nWs = 0
-	aNs = [ 261.6256, 329.6276, 391.9954 ]
-	for k = 1 to 3
-		nAt = floor(((k - 1) * 60 / 90 + 0.35) * 48000)
-		nG = StzEngineSoundMeasurePitch(oSung3.BufferId(), nAt, aNs[k], 0)
-		nC = fabs(1200 * log(nG / aNs[k]) / log(2))
-		if nC > nWs  nWs = nC ok
-	next
+	nWs = Mu5WorstCents(oSung3, aNs)
 	? "   Sing(" + char(34) + "la la la" + char(34) + ", " + char(34) + "c4 e4 g4" + char(34) +
 	  "): three notes, the worst " + nWs + " cents from its note (with a 20-cent vibrato)"
 	Chk("and what it sings is ON the notes it was given: each within 20 cents", nWs < 20)
-	Chk("the formant voice's gate stays SHUT -- its verdict is its own, and still unheard",
-	    Mu5Get(Mu5Get(aVer, :formant), :verdict) = "UNPERCEIVED")
 else
 	nSkip++
 	? "  [skip] no SAPI voice -- the retuned voice cannot sing here: " + oS3.LastError()
 ok
 Chk("and the author's words on SAPI's timbre are recorded in the verdict, by name",
     substr(Mu5Get(Mu5Get(aVer, :retuned), :timbre), "very close from real human voice") > 0)
-Chk("and its reason carries the SAPI measurement, so (a) is not tried again blind",
-    substr(oS2.LastError(), "407 cents") > 0)
+Chk("and the verdicts carry the SAPI measurement, so (a) is not tried again blind",
+    substr(Mu5Get(aVer, :sapi), "407 cents") > 0)
 Chk("the formant voice names its vowels in a syllable: la -> a, sky -> i, rhythm -> i",
     oS2._FirstVowel("la") = "a" and oS2._FirstVowel("sky") = "i" and oS2._FirstVowel("rhythm") = "i")
 
@@ -229,8 +232,8 @@ Chk("a breath above 1 is refused", oR2.Refusals() >= 3)
 ? "   (a) SAPI's pitch control: measured, and it cannot hold a note."
 ? "   (a') SAPI's voice, retuned: holds its notes, and the author HEARD it sing:"
 ? "        'the retuned voice is somehow singing' -- Sing() is open (2026-09-27)."
-? "   (b) the formant voice: on its pitch, its vowels the table's; whether it is"
-? "       a voice is still the author's -- UNPERCEIVED, and its Sing() shut."
+? "   (b) the formant voice: on its pitch, its vowels the table's, and the author"
+? "       HEARD it sing: 'yes' -- its Sing() is open (2026-12-30), on vowels only."
 
 ? ""
 ? "" + $nPass + " passed, " + $nFail + " failed, " + nSkip + " skipped"
@@ -240,6 +243,19 @@ ok
 shutdown($nFail)
 
 # ---- helpers --------------------------------------------------------------
+
+# The farthest of a sung line's notes from the pitch it was given, in cents, read
+# 0.35 s into each note, the notes a beat apart at 90 beats a minute.
+func Mu5WorstCents oSungLine, aHz
+	nWorst = 0
+	for k = 1 to len(aHz)
+		nAt = floor(((k - 1) * 60 / 90 + 0.35) * 48000)
+		nG = StzEngineSoundMeasurePitch(oSungLine.BufferId(), nAt, aHz[k], 0)
+		if nG <= 0  return 999 ok
+		nC = fabs(1200 * log(nG / aHz[k]) / log(2))
+		if nC > nWorst  nWorst = nC ok
+	next
+	return nWorst
 
 func Chk cLabel, bCond
 	if bCond

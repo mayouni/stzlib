@@ -254,7 +254,7 @@ of *unification*, not invention.
 - `system/stzProfiler.ring` — an executable *sketch* (top-level statements;
   loading it breaks the loader), not library code. A design fossil of
   "a function aware of its own execution". Retire; keep the idea.
-- `system/stzProfilingTimer.ring` — one global stopwatch whose
+- `system/stzProfilingTimer.haro` — one global stopwatch whose
   `StzElapsedTime()` returns a **formatted string** ("0.123 second(s)"),
   built on coarse `clock()`; `pf()` halts the process. Keep as the casual
   console idiom; the perf system supersedes it with numeric, nesting,

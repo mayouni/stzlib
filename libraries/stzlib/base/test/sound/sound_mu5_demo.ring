@@ -8,8 +8,10 @@
 # formant voice: five vowels low and high, a vocalise on maqam Rast (the
 # half-flat third), and a line of vowels with a glide.
 #
-# THE ONE VERDICT MU5 NEEDS, and it opens or closes Sing():
-#     is (b) SINGING?     -> "SINGING"      Sing() opens
+# THE VERDICT ON (b), which opened its Sing(): the Principal, 2026-12-30, asked
+# whether the voice in mu5_02 to mu5_05 sings: "yes". It is recorded in
+# base/perceptions.json as sound.formant-voice-sings. Another voice's verdict:
+#                         -> "SINGING"      Sing() opens
 #                         -> "NOT SINGING"  Sing() is deferred to the neural tier
 # It goes into StzSoundSingingVerdict() in stzSoundFormantVoice.ring, with
 # your name and your words.

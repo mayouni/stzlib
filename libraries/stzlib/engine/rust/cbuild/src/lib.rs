@@ -156,3 +156,33 @@ fn prefix_map() -> String {
     let engine = m.ancestors().find(|p| p.file_name().is_some_and(|n| n == "engine")).unwrap_or(&m).to_path_buf();
     format!("-ffile-prefix-map={}=engine", engine.display())
 }
+
+/// Writes the wrapper of stb_image's file: the vendored file unchanged, its allocations counted against what
+/// stz_stb_allow gave this thread; past it they answer null, which stb_image reports as "outofmem" (RADAR-READBOUND-01).
+pub fn stb_with_budget(out: &std::path::Path, src: &std::path::Path) -> String {
+    let shown = src.to_string_lossy().replace('\\', "/");
+    let path = out.join("stb_budget.c");
+    let text = format!(
+        "/* written by stz_cbuild: {shown}, unchanged, its memory counted */\n\
+         #include <stdlib.h>\n\
+         static _Thread_local size_t left = (size_t)-1;\n\
+         void stz_stb_allow(size_t bytes) {{ left = bytes; }}\n\
+         static int take(size_t n) {{\n\
+           if (left == (size_t)-1) return 1;\n\
+           if (n > left) return 0;\n\
+           left -= n;\n\
+           return 1;\n\
+         }}\n\
+         static void *stb_new(size_t n) {{ return take(n) ? malloc(n) : NULL; }}\n\
+         static void *stb_grow(void *p, size_t had, size_t n) {{ return take(n > had ? n - had : 0) ? realloc(p, n) : NULL; }}\n\
+         #define STBI_MALLOC(n) stb_new(n)\n\
+         #define STBI_REALLOC_SIZED(p, had, n) stb_grow(p, had, n)\n\
+         #define STBI_FREE(p) free(p)\n\
+         #include \"{shown}\"\n"
+    );
+    if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
+        std::fs::write(&path, text).expect("a wrapper");
+    }
+    println!("cargo::rerun-if-changed={}", src.display());
+    path.to_string_lossy().replace('\\', "/")
+}

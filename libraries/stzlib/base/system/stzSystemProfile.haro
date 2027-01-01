@@ -40,122 +40,122 @@
  #  FUNCTIONS  #
 #=============#
 
-func StzSystemProfileQ()
+func StzSystemProfileQ
 	return new stzSystemProfile("")
-
-func StzSystemCapabilitiesQ()
+end
+func StzSystemCapabilitiesQ
 	return new stzSystemCapabilities([])
-
+end
 # The two LIVE scopes are objects you instantiate: `new stzDevSystem()` and
 # `new stzCurrentSystem()` (defined below). These resolver globals are thin
 # sugar over them -- handy when you want the answer inline rather than a held
 # object.
 
 # The DEVELOPMENT scope: the machine the architect codes on, read live.
-func DevelopmentSystem()
+func DevelopmentSystem
 	return new stzDevSystem()
-
-	func DevSystem()
+end
+	func DevSystem
 		return new stzDevSystem()
-
+	end
 # The RUNTIME-CURRENT scope: whatever system this code runs on right now. During
 # development it is the dev machine; after deployment it is the target -- so it
 # always agrees, by construction, with the profile the code was written against.
-func CurrentSystem()
+func CurrentSystem
 	return new stzCurrentSystem()
-
-	func RuntimeSystem()
+end
+	func RuntimeSystem
 		return new stzCurrentSystem()
-
+	end
 # Start a DEPLOYMENT scope for a target the dev machine is not. Fill it with the
 # fluent setters, or read one from a .stzsystem file.
-func DeclareSystem(pcName)
-	_oP_ = new stzSystemProfile(pcName)
-	_oP_.SetRole("deployment")
-	return _oP_
-
+func DeclareSystem(ptName)
+	oP = new stzSystemProfile(ptName)
+	oP.SetRole("deployment")
+	return oP
+end
 # --- private helpers (file scope, so no class-scope builtin traps) ---
 
 # Fill a system profile with the LIVE facts of the machine this code runs on.
-func _StzPopulateLive(poProfile, pcRole)
-	_oOS_ = new stzOperatingSystem()
-	_oEnv_ = new stzEnvironment()
-	poProfile.SetRole(pcRole)
-	poProfile.SetOSName(_oOS_.Name())
-	poProfile.SetArchitecture(_oOS_.Architecture())
-	poProfile.SetBitSize(_oOS_.BitSize())
-	poProfile.SetEndianness(_oOS_.Endianness())
-	poProfile.SetCpuCount(_oEnv_.CpuCount())
+func _StzPopulateLive(poProfile, ptRole)
+	oOS = new stzOperatingSystem()
+	oEnv = new stzEnvironment()
+	poProfile.SetRole(ptRole)
+	poProfile.SetOSName(oOS.Name())
+	poProfile.SetArchitecture(oOS.Architecture())
+	poProfile.SetBitSize(oOS.BitSize())
+	poProfile.SetEndianness(oOS.Endianness())
+	poProfile.SetCpuCount(oEnv.CpuCount())
 	# The engine senses (perf P1): physical memory facts, live.
 	poProfile.SetMemTotalBytes(StzEnginePerfSysMemTotal())
 	poProfile.SetMemFreeBytes(StzEnginePerfSysMemFree())
 	poProfile.SetLanguageVersion(_StzHostLangVersion())
-	poProfile.SetCapabilityList(_StzDefaultCapsForClass(_StzSystemClassOf(_oOS_.Name())))
-
-func _StzLiveSystemProfile(pcRole)
-	_oP_ = new stzSystemProfile("this-machine")
-	_StzPopulateLive(_oP_, pcRole)
-	return _oP_
-
-func _StzHostLangVersion()
-	return version()
-
-func _StzSystemClassOf(pcOS)
-	_c_ = StzLower(ring_trim("" + pcOS))
-	if _c_ = "windows" or _c_ = "linux" or _c_ = "macos" or
-	   _c_ = "freebsd" or _c_ = "unix" or _c_ = "msdos"
+	poProfile.SetCapabilityList(_StzDefaultCapsForClass(_StzSystemClassOf(oOS.Name())))
+end
+func _StzLiveSystemProfile(ptRole)
+	oP = new stzSystemProfile("this-machine")
+	_StzPopulateLive(oP, ptRole)
+	return oP
+end
+func _StzHostLangVersion
+	return Version()
+end
+func _StzSystemClassOf(ptOS)
+	xC = StzLower(ring_trim(String(ptOS)))
+	if xC = "windows" or xC = "linux" or xC = "macos" or
+	   xC = "freebsd" or xC = "unix" or xC = "msdos"
 		return "desktop"
-	but _c_ = "android" or _c_ = "ios"
+	elseif xC = "android" or xC = "ios"
 		return "mobile"
-	but _c_ = "rtos" or _c_ = "freertos" or _c_ = "bare" or
-	   _c_ = "espidf" or _c_ = "zephyr"
+	elseif xC = "rtos" or xC = "freertos" or xC = "bare" or
+	   xC = "espidf" or xC = "zephyr"
 		return "embedded"
 	else
 		return "unknown"
-	ok
-
-func _StzDefaultCapsForClass(pcClass)
-	_c_ = StzLower(ring_trim("" + pcClass))
-	if _c_ = "desktop"
+	end
+end
+func _StzDefaultCapsForClass(ptClass)
+	xC = StzLower(ring_trim(String(ptClass)))
+	if xC = "desktop"
 		return [ "filesystem", "process", "network", "environment",
 			 "dynamic_load", "threads", "clock" ]
-	but _c_ = "mobile"
+	elseif xC = "mobile"
 		return [ "filesystem", "network", "threads", "clock" ]
-	but _c_ = "embedded"
+	elseif xC = "embedded"
 		return [ "gpio", "clock" ]
 	else
 		return [ "clock" ]
-	ok
-
-func _StzParseCapList(pcVal)
-	_a_ = []
-	_aParts_ = StzSplit(pcVal, ",")
-	_nParts_ = len(_aParts_)
-	for _i_ = 1 to _nParts_
-		_c_ = StzLower(ring_trim(_aParts_[_i_]))
-		if _c_ != ""
-			_a_ + _c_
-		ok
-	next
-	return _a_
-
-func _StzJoinComma(paList)
-	_c_ = ""
-	_n_ = len(paList)
-	for _i_ = 1 to _n_
-		if _i_ > 1
-			_c_ += ", "
-		ok
-		_c_ += "" + paList[_i_]
-	next
-	return _c_
-
-func _StzWriteTextFile(pcPath, pcContent)
-	write(pcPath, pcContent)
-
-func _StzReadTextFile(pcPath)
-	return read(pcPath)
-
+	end
+end
+func _StzParseCapList(ptVal)
+	xA = []
+	xParts = StzSplit(ptVal, ",")
+	nParts = Len(xParts)
+	for i = 1 to nParts
+		xC = StzLower(ring_trim(xParts[i]))
+		if xC != ""
+			xA + xC
+		end
+	end
+	return xA
+end
+func _StzJoinComma(pxList)
+	tC = ""
+	nN = Len(pxList)
+	for i = 1 to nN
+		if i > 1
+			tC += ", "
+		end
+		tC += String(pxList[i])
+	end
+	return tC
+end
+func _StzWriteTextFile(ptPath, ptContent)
+	Write(ptPath, ptContent)
+end
+func _StzReadTextFile(ptPath)
+	return Read(ptPath)
+end
 
   #=========================#
  #  STZSYSTEMCAPABILITIES  #
@@ -185,24 +185,24 @@ func _StzReadTextFile(pcPath)
 #   see        stzSystemActor, stzSystemProfile
 class stzSystemCapabilities from stzObject
 
-	@aCaps = []
+	@xCaps = []
 
 	# Creates a set of system capabilities from a list of names such as filesystem, clock or threads.
 	#
-	#   paInit     a list of capability names, each from the closed catalog
+	#   pxInit     a list of capability names, each from the closed catalog
 	#   returns    nothing; the object is built
 	#   warning    an unknown name raises an error
 	#   see        SetList, Grant
-	def init(paInit)
-		This.SetList(paInit)
-
+	def init(pxInit)
+		this.SetList(pxInit)
+	end
 	# Returns the closed catalog: nine pairs [ capability, lattice kind ], such as [ network, effectful ] and [ clock, sensing ].
 	#
 	#   returns    a list of pairs
 	#   warning    the kinds are effectful, sensing, compute and inference
 	#   see        KnownCapabilities, KindOf
 	#@ aka  The closed catalog: concrete capability -> abstract lattice kind.
-	def Catalog()
+	def Catalog
 		return [
 			[ "filesystem",   "effectful" ],
 			[ "process",      "effectful" ],
@@ -214,165 +214,165 @@ class stzSystemCapabilities from stzObject
 			[ "clock",        "sensing"   ],
 			[ "inference",    "inference" ]
 		]
-
+	end
 	# Returns the names of the nine capabilities the catalog knows.
 	#
 	#   returns    a list of texts
 	#   see        Catalog, IsKnown
-	def KnownCapabilities()
-		_a_ = []
-		_aCat_ = This.Catalog()
-		_n_ = len(_aCat_)
-		for _i_ = 1 to _n_
-			_a_ + _aCat_[_i_][1]
-		next
-		return _a_
-
+	def KnownCapabilities
+		xA = []
+		xCat = this.Catalog()
+		nN = Len(xCat)
+		for i = 1 to nN
+			xA + xCat[i][1]
+		end
+		return xA
+	end
 	# TRUE if a name is in the catalog, whatever the letter case.
 	#
-	#   pCap       the capability name to test
+	#   pxCap      the capability name to test
 	#   returns    TRUE or FALSE
 	#   see        KnownCapabilities, Grant
-	def IsKnown(pCap)
-		return This._InList(This._Norm(pCap), This.KnownCapabilities()) > 0
-
+	def IsKnown(pxCap)
+		return this._InList(this._Norm(pxCap), this.KnownCapabilities()) > 0
+	end
 	# Replaces the held capabilities with a list, granting them one by one.
 	#
-	#   paCaps     a list of capability names, each from the catalog
+	#   pxCaps     a list of capability names, each from the catalog
 	#   returns    the set itself, so calls chain
 	#   warning    an unknown name raises an error; a value that is not a list leaves the set empty
 	#   see        Grant, List
-	def SetList(paCaps)
-		@aCaps = []
-		if isList(paCaps)
-			_n_ = len(paCaps)
-			for _i_ = 1 to _n_
-				This.Grant(paCaps[_i_])
-			next
-		ok
-		return This
-
+	def SetList(pxCaps)
+		@xCaps = []
+		if IsList(pxCaps)
+			nN = Len(pxCaps)
+			for i = 1 to nN
+				this.Grant(pxCaps[i])
+			end
+		end
+		return this
+	end
 	# Adds a capability to the set; one it already holds changes nothing.
 	#
-	#   pCap       the capability name to add, matched without regard to case
+	#   pxCap      the capability name to add, matched without regard to case
 	#   returns    the set itself, so calls chain
 	#   warning    an unknown name raises an error that lists the known ones
 	#   see        Revoke, Can
 	#@ aka  EFFECTFUL on the envelope (a builder verb). Refuses an unknown capability -- the closed set is the contract.
-	def Grant(pCap)
-		_c_ = This._Norm(pCap)
-		if NOT This.IsKnown(_c_)
-			StzRaise("Unknown system capability: '" + _c_ +
-				 "'. Known: " + _StzJoinComma(This.KnownCapabilities()))
-		ok
-		if This._InList(_c_, @aCaps) = 0
-			@aCaps + _c_
-		ok
-		return This
-
-		def GrantQ(pCap)
-			This.Grant(pCap)
-			return This
-
+	def Grant(pxCap)
+		xC = this._Norm(pxCap)
+		if not this.IsKnown(xC)
+			StzRaise("Unknown system capability: '" + xC +
+				 "'. Known: " + _StzJoinComma(this.KnownCapabilities()))
+		end
+		if this._InList(xC, @xCaps) = 0
+			@xCaps + xC
+		end
+		return this
+	end
+		def GrantQ(pxCap)
+			this.Grant(pxCap)
+			return this
+		end
 	# Removes a capability from the set; one it does not hold changes nothing.
 	#
-	#   pCap       the capability name to remove, matched without regard to case
+	#   pxCap      the capability name to remove, matched without regard to case
 	#   returns    the set itself, so calls chain
 	#   see        Grant, Can
-	def Revoke(pCap)
-		_c_ = This._Norm(pCap)
-		_aNew_ = []
-		_n_ = len(@aCaps)
-		for _i_ = 1 to _n_
-			if @aCaps[_i_] != _c_
-				_aNew_ + @aCaps[_i_]
-			ok
-		next
-		@aCaps = _aNew_
-		return This
-
+	def Revoke(pxCap)
+		xC = this._Norm(pxCap)
+		xNew = []
+		nN = Len(@xCaps)
+		for i = 1 to nN
+			if @xCaps[i] != xC
+				xNew + @xCaps[i]
+			end
+		end
+		@xCaps = xNew
+		return this
+	end
 	# TRUE if the set holds a capability.
 	#
-	#   pCap       the capability name to test, matched without regard to case
+	#   pxCap      the capability name to test, matched without regard to case
 	#   returns    TRUE or FALSE
 	#   see        Lacks, Grant
-	def Can(pCap)
-		return This._InList(This._Norm(pCap), @aCaps) > 0
-
-		def Has(pCap)
-			return This.Can(pCap)
-
-		def Supports(pCap)
-			return This.Can(pCap)
-
+	def Can(pxCap)
+		return this._InList(this._Norm(pxCap), @xCaps) > 0
+	end
+		def Has(pxCap)
+			return this.Can(pxCap)
+		end
+		def Supports(pxCap)
+			return this.Can(pxCap)
+		end
 	# TRUE if the set does not hold a capability.
 	#
-	#   pCap       the capability name to test, matched without regard to case
+	#   pxCap      the capability name to test, matched without regard to case
 	#   returns    TRUE or FALSE
 	#   see        Can
-	def Lacks(pCap)
-		return NOT This.Can(pCap)
-
-		def Cannot(pCap)
-			return This.Lacks(pCap)
-
+	def Lacks(pxCap)
+		return not this.Can(pxCap)
+	end
+		def Cannot(pxCap)
+			return this.Lacks(pxCap)
+		end
 	# Returns the held capabilities, lower-cased, in the order granted.
 	#
 	#   returns    a list of texts
 	#   see        NumberOfCapabilities, Kinds
-	def List()
-		return @aCaps
-
+	def List
+		return @xCaps
+	end
 	# Returns how many capabilities the set holds.
 	#
 	#   returns    a number
 	#   see        List
-	def NumberOfCapabilities()
-		return len(@aCaps)
-
-		def Count()
-			return This.NumberOfCapabilities()
-
+	def NumberOfCapabilities
+		return Len(@xCaps)
+	end
+		def Count
+			return this.NumberOfCapabilities()
+		end
 	# Returns the lattice kind of a capability: effectful, sensing, compute or inference; unknown for a name outside the catalog.
 	#
-	#   pCap       the capability name, matched without regard to case
+	#   pxCap      the capability name, matched without regard to case
 	#   returns    a text
 	#   see        Catalog, Kinds
 	#@ aka  The abstract lattice kind (effectful / sensing / compute / inference) of a concrete capability -- the word stzAgentGraph speaks.
-	def KindOf(pCap)
-		_c_ = This._Norm(pCap)
-		_aCat_ = This.Catalog()
-		_n_ = len(_aCat_)
-		for _i_ = 1 to _n_
-			if _aCat_[_i_][1] = _c_
-				return _aCat_[_i_][2]
-			ok
-		next
+	def KindOf(pxCap)
+		xC = this._Norm(pxCap)
+		xCat = this.Catalog()
+		nN = Len(xCat)
+		for i = 1 to nN
+			if xCat[i][1] = xC
+				return xCat[i][2]
+			end
+		end
 		return "unknown"
-
+	end
 	# Returns the distinct lattice kinds of the held capabilities, in the order first met.
 	#
 	#   returns    a list of texts
 	#   see        KindOf, IsEffectful
 	#@ aka  The distinct kinds this envelope spans -- its "authority shape".
-	def Kinds()
-		_a_ = []
-		_n_ = len(@aCaps)
-		for _i_ = 1 to _n_
-			_k_ = This.KindOf(@aCaps[_i_])
-			if This._InList(_k_, _a_) = 0
-				_a_ + _k_
-			ok
-		next
-		return _a_
-
+	def Kinds
+		xA = []
+		nN = Len(@xCaps)
+		for i = 1 to nN
+			xK = this.KindOf(@xCaps[i])
+			if this._InList(xK, xA) = 0
+				xA + xK
+			end
+		end
+		return xA
+	end
 	# TRUE if any held capability is of the effectful kind.
 	#
 	#   returns    TRUE or FALSE
 	#   see        Kinds, Can
-	def IsEffectful()
-		return This._InList("effectful", This.Kinds()) > 0
-
+	def IsEffectful
+		return this._InList("effectful", this.Kinds()) > 0
+	end
 	# Returns the capabilities held here that another set does not hold.
 	#
 	#   poOther    another stzSystemCapabilities
@@ -381,56 +381,56 @@ class stzSystemCapabilities from stzObject
 	#   see        List, ForActorKinds
 	#@ aka  Capabilities in THIS envelope that are NOT in the other.
 	def Minus(poOther)
-		_a_ = []
-		_aOther_ = poOther.List()
-		_n_ = len(@aCaps)
-		for _i_ = 1 to _n_
-			if This._InList(@aCaps[_i_], _aOther_) = 0
-				_a_ + @aCaps[_i_]
-			ok
-		next
-		return _a_
-
+		xA = []
+		xOther = poOther.List()
+		nN = Len(@xCaps)
+		for i = 1 to nN
+			if this._InList(@xCaps[i], xOther) = 0
+				xA + @xCaps[i]
+			end
+		end
+		return xA
+	end
 	# Returns the held capabilities whose lattice kind an actor holds.
 	#
-	#   paActorKinds   the kinds the actor holds, a list from effectful, sensing, compute and
+	#   pxActorKinds   the kinds the actor holds, a list from effectful, sensing, compute and
 	#                  inference
 	#   returns        a list of texts
 	#   warning        the actor with an empty list may exercise none
 	#   see            KindOf, Minus
-	#@ aka  The subset of THESE capabilities an actor holding paActorKinds may exercise -- the system-envelope <-> agentic-authority bridge. An LLM actor (kinds = [ "inference" ]) may exercise NO effectful/sensing capability: the empty effect set, realised against a system.
-	def ForActorKinds(paActorKinds)
-		_a_ = []
-		_n_ = len(@aCaps)
-		for _i_ = 1 to _n_
-			_k_ = This.KindOf(@aCaps[_i_])
-			if This._InList(_k_, paActorKinds) > 0
-				_a_ + @aCaps[_i_]
-			ok
-		next
-		return _a_
-
-	def _Norm(pCap)
-		return StzLower(ring_trim("" + pCap))
-
-	def _InList(pItem, paList)
-		_n_ = len(paList)
-		for _i_ = 1 to _n_
-			if paList[_i_] = pItem
-				return _i_
-			ok
-		next
+	#@ aka  The subset of THESE capabilities an actor holding pxActorKinds may exercise -- the system-envelope <-> agentic-authority bridge. An LLM actor (kinds = [ "inference" ]) may exercise NO effectful/sensing capability: the empty effect set, realised against a system.
+	def ForActorKinds(pxActorKinds)
+		xA = []
+		nN = Len(@xCaps)
+		for i = 1 to nN
+			xK = this.KindOf(@xCaps[i])
+			if this._InList(xK, pxActorKinds) > 0
+				xA + @xCaps[i]
+			end
+		end
+		return xA
+	end
+	def _Norm(pxCap)
+		return StzLower(ring_trim(String(pxCap)))
+	end
+	def _InList(pxItem, pxList)
+		nN = Len(pxList)
+		for i = 1 to nN
+			if pxList[i] = pxItem
+				return i
+			end
+		end
 		return 0
-
+	end
 	# Prints two lines: the held capabilities with their number, and their kinds.
 	#
 	#   returns    nothing; it prints
 	#   see        List, Kinds
-	def Show()
-		? "Capabilities (" + This.NumberOfCapabilities() + "): " + _StzJoinComma(@aCaps)
-		? "  kinds: " + _StzJoinComma(This.Kinds())
-
-
+	def Show
+		? "Capabilities (" + String(this.NumberOfCapabilities()) + "): " + _StzJoinComma(@xCaps)
+		? "  kinds: " + _StzJoinComma(this.Kinds())
+	end
+end
   #====================#
  #  STZSYSTEMPROFILE  #
 #====================#
@@ -456,83 +456,83 @@ class stzSystemCapabilities from stzObject
 class stzSystemProfile from stzObject
 
 	@tName = ""
-	@cRole = "declared"
-	@cOSName = "unknown"
-	@cArch = "unknown"
+	@tRole = "declared"
+	@tOSName = "unknown"
+	@tArch = "unknown"
 	@nBits = 0
-	@cEndianness = "unknown"
+	@tEndianness = "unknown"
 	@nCpuCount = 0
 	@nMemTotalBytes = 0	# 0 = not populated (declared profile); live = engine fact
 	@nMemFreeBytes = 0	# snapshot at populate time, not a live gauge
-	@cLangVersion = ""
+	@tLangVersion = ""
 	@oCaps = ""
 
 	# Builds a profile with a name and nothing else known: role declared, operating system, architecture and byte order unknown, no capability.
 	#
-	#   pcName     the profile's name, as text
+	#   pxName     the profile's name, as text
 	#   returns    nothing; the object is built
 	#   see        DeclareSystem, SetOSName, SetCapabilityList
-	def init(pcName)
-		if isString(pcName)
-			@tName = pcName
-		ok
+	def init(pxName)
+		if IsString(pxName)
+			@tName = pxName
+		end
 		@oCaps = new stzSystemCapabilities([])
-
+	end
 	# Returns the name this profile carries, such as "this-machine" or the name of a target.
 	#
 	#   returns    a text
 	#   see        SetName, Role
 	#@ aka  -- identity / role ------------------------------------
-	def Name()
+	def Name
 		return @tName
-
+	end
 	# Sets the profile's name.
 	#
-	#   pcName     the new name
+	#   pxName     the new name
 	#   returns    the profile itself, so calls chain
 	#   see        Name
-	def SetName(pcName)
-		@tName = "" + pcName
-		return This
-
+	def SetName(pxName)
+		@tName = String(pxName)
+		return this
+	end
 	# Returns the role of this scope: development, runtime, deployment, or declared when none was set.
 	#
 	#   returns    a text
 	#   see        SetRole, IsDeclared
-	def Role()
-		return @cRole
-
+	def Role
+		return @tRole
+	end
 	# Sets the role of this scope, trimmed and put in lower case.
 	#
-	#   pcRole     the role word, usually development, runtime or deployment
+	#   ptRole     the role word, usually development, runtime or deployment
 	#   returns    the profile itself, so calls chain
 	#   note       any word is accepted; only development and runtime make a profile live
 	#   see        Role, IsLive
-	def SetRole(pcRole)
-		@cRole = StzLower(ring_trim("" + pcRole))
-		return This
-
+	def SetRole(ptRole)
+		@tRole = StzLower(ring_trim(String(ptRole)))
+		return this
+	end
 	# TRUE if the role is development, the machine the code is written on.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsRuntime, IsDeployment, Role
-	def IsDevelopment()
-		return @cRole = "development"
-
+	def IsDevelopment
+		return @tRole = "development"
+	end
 	# TRUE if the role is runtime, the machine the code runs on now.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsDevelopment, Role
-	def IsRuntime()
-		return @cRole = "runtime"
-
+	def IsRuntime
+		return @tRole = "runtime"
+	end
 	# TRUE if the role is deployment, a target the dev machine is not.
 	#
 	#   returns    TRUE or FALSE
 	#   see        IsDeclared, Role
-	def IsDeployment()
-		return @cRole = "deployment"
-
+	def IsDeployment
+		return @tRole = "deployment"
+	end
 	# TRUE if the profile is a declared target and not a live reading of this machine.
 	#
 	#   returns    TRUE or FALSE
@@ -540,18 +540,18 @@ class stzSystemProfile from stzObject
 	#              runtime are live
 	#   see        IsLive, IsDeployment
 	#@ aka  A declared profile is any scope that is NOT the live machine.
-	def IsDeclared()
-		return NOT (This.IsDevelopment() or This.IsRuntime())
-
+	def IsDeclared
+		return not (this.IsDevelopment() or this.IsRuntime())
+	end
 	# TRUE if the role is development or runtime, so the facts came from this machine.
 	#
 	#   returns    TRUE or FALSE
 	#   note       the role is a label: setting it to development on a hand-filled profile makes it
 	#              answer TRUE
 	#   see        IsDeclared, Role
-	def IsLive()
-		return This.IsDevelopment() or This.IsRuntime()
-
+	def IsLive
+		return this.IsDevelopment() or this.IsRuntime()
+	end
 	# Returns the stored operating system name, in lower case; unknown until set.
 	#
 	#   returns    a text such as "windows" or "android"
@@ -559,103 +559,103 @@ class stzSystemProfile from stzObject
 	#              machine
 	#   see        SetOSName, SystemClass
 	#@ aka  -- OS facet (STORED values -- a declared target never leaks its facts from the live machine) --------------------
-	def OSName()
-		return @cOSName
-
+	def OSName
+		return @tOSName
+	end
 		# Returns the stored operating system name, in lower case; unknown until set.
 		#
 		#   returns    a text such as "windows" or "android"
 		#   see        OSName, SystemClass
-		def OperatingSystem()
-			return @cOSName
-
+		def OperatingSystem
+			return @tOSName
+		end
 		# Returns the stored operating system name, in lower case; unknown until set.
 		#
 		#   returns    a text such as "windows" or "android"
 		#   see        OSName, SystemClass
-		def OS()
-			return @cOSName
-
+		def OS
+			return @tOSName
+		end
 	# Stores the operating system name, trimmed and put in lower case.
 	#
-	#   pc         the operating system name, such as windows, linux, macos, android
+	#   xPc        the operating system name, such as windows, linux, macos, android
 	#   returns    the profile itself, so calls chain
 	#   note       the name decides SystemClass and the IsWindows family
 	#   see        OSName, SystemClass
-	def SetOSName(pc)
-		@cOSName = StzLower(ring_trim("" + pc))
-		return This
-
+	def SetOSName(xPc)
+		@tOSName = StzLower(ring_trim(String(xPc)))
+		return this
+	end
 	# Returns the stored processor family, in lower case; unknown until set.
 	#
 	#   returns    a text such as "x64" or "arm64"
 	#   note       Arch is the same call
 	#   see        SetArchitecture, BitSize
-	def Architecture()
-		return @cArch
-
+	def Architecture
+		return @tArch
+	end
 		# Returns the stored processor family, in lower case; unknown until set.
 		#
 		#   returns    a text such as "x64" or "arm64"
 		#   see        Architecture, BitSize
-		def Arch()
-			return @cArch
-
+		def Arch
+			return @tArch
+		end
 	# Stores the processor family, trimmed and put in lower case.
 	#
-	#   pc         the architecture, such as x64 or arm64
+	#   xPc        the architecture, such as x64 or arm64
 	#   returns    the profile itself, so calls chain
 	#   see        Architecture
-	def SetArchitecture(pc)
-		@cArch = StzLower(ring_trim("" + pc))
-		return This
-
+	def SetArchitecture(xPc)
+		@tArch = StzLower(ring_trim(String(xPc)))
+		return this
+	end
 	# Returns the stored word width, in bits; 0 until set.
 	#
 	#   returns    a number such as 32 or 64
 	#   note       Bits is the same call
 	#   see        SetBitSize, AddressBits
-	def BitSize()
+	def BitSize
 		return @nBits
-
+	end
 		# Returns the stored word width, in bits; 0 until set.
 		#
 		#   returns    a number such as 32 or 64
 		#   see        BitSize, AddressBits
-		def Bits()
+		def Bits
 			return @nBits
-
+		end
 	# Stores the word width, in bits.
 	#
-	#   pn         the width in bits, such as 32 or 64
+	#   xPn        the width in bits, such as 32 or 64
 	#   returns    the profile itself, so calls chain
 	#   see        BitSize, Is64Bit
-	def SetBitSize(pn)
-		@nBits = pn
-		return This
-
+	def SetBitSize(xPn)
+		@nBits = xPn
+		return this
+	end
 	# Returns the stored byte order; unknown until set.
 	#
 	#   returns    a text, usually "little" or "big"
 	#   see        SetEndianness
-	def Endianness()
-		return @cEndianness
-
+	def Endianness
+		return @tEndianness
+	end
 	# Stores the byte order, trimmed and put in lower case.
 	#
-	#   pc         the byte order, little or big
+	#   xPc        the byte order, little or big
 	#   returns    the profile itself, so calls chain
 	#   see        Endianness
-	def SetEndianness(pc)
-		@cEndianness = StzLower(ring_trim("" + pc))
-		return This
-
-	def Is64Bit()
+	def SetEndianness(xPc)
+		@tEndianness = StzLower(ring_trim(String(xPc)))
+		return this
+	end
+	def Is64Bit
 		return @nBits = 64
-
-	def Is32Bit()
+	end
+	def Is32Bit
 		return @nBits = 32
-
+	end
 	# Returns the class of the stored operating system: desktop, mobile, embedded or unknown.
 	#
 	#   returns    a text
@@ -663,159 +663,159 @@ class stzSystemProfile from stzObject
 	#              mobile; rtos, freertos, bare, espidf and zephyr embedded
 	#   see        IsDesktop, IsMobile, IsEmbedded
 	#@ aka  -- OS class (from the STORED os name) ------------------
-	def SystemClass()
-		return _StzSystemClassOf(@cOSName)
-
+	def SystemClass
+		return _StzSystemClassOf(@tOSName)
+	end
 	# TRUE if the stored operating system is a desktop one.
 	#
 	#   returns    TRUE or FALSE
 	#   see        SystemClass, IsMobile
-	def IsDesktop()
-		return This.SystemClass() = "desktop"
-
+	def IsDesktop
+		return this.SystemClass() = "desktop"
+	end
 	# TRUE if the stored operating system is a mobile one.
 	#
 	#   returns    TRUE or FALSE
 	#   see        SystemClass, IsDesktop
-	def IsMobile()
-		return This.SystemClass() = "mobile"
-
+	def IsMobile
+		return this.SystemClass() = "mobile"
+	end
 	# TRUE if the stored operating system is an embedded one.
 	#
 	#   returns    TRUE or FALSE
 	#   see        SystemClass, IsDesktop
-	def IsEmbedded()
-		return This.SystemClass() = "embedded"
-
+	def IsEmbedded
+		return this.SystemClass() = "embedded"
+	end
 	# TRUE if the stored operating system name is windows.
 	#
 	#   returns    TRUE or FALSE
 	#   see        OSName, IsLinux
-	def IsWindows()
-		return @cOSName = "windows"
-
+	def IsWindows
+		return @tOSName = "windows"
+	end
 	# TRUE if the stored operating system name is linux.
 	#
 	#   returns    TRUE or FALSE
 	#   see        OSName, IsWindows
-	def IsLinux()
-		return @cOSName = "linux"
-
+	def IsLinux
+		return @tOSName = "linux"
+	end
 	# TRUE if the stored operating system name is macos.
 	#
 	#   returns    TRUE or FALSE
 	#   see        OSName, IsWindows
-	def IsMacOS()
-		return @cOSName = "macos"
-
+	def IsMacOS
+		return @tOSName = "macos"
+	end
 	# TRUE if the stored operating system name is android.
 	#
 	#   returns    TRUE or FALSE
 	#   see        OSName, IsMobile
-	def IsAndroid()
-		return @cOSName = "android"
-
+	def IsAndroid
+		return @tOSName = "android"
+	end
 	# Returns the language the code runs in, which is always "ring".
 	#
 	#   returns    a text, "ring"
 	#   see        LanguageVersion, Runtime
 	#@ aka  -- Runtime facet --------------------------------------
-	def Language()
+	def Language
 		return "ring"
-
+	end
 	# Returns the stored version of the language; an empty text until set.
 	#
 	#   returns    a text such as "1.27"
 	#   see        SetLanguageVersion, Runtime
-	def LanguageVersion()
-		return @cLangVersion
-
+	def LanguageVersion
+		return @tLangVersion
+	end
 	# Stores the language version.
 	#
-	#   pc         the version, as text
+	#   xPc        the version, as text
 	#   returns    the profile itself, so calls chain
 	#   see        LanguageVersion
-	def SetLanguageVersion(pc)
-		@cLangVersion = "" + pc
-		return This
-
+	def SetLanguageVersion(xPc)
+		@tLangVersion = String(xPc)
+		return this
+	end
 	# Returns the runtime facts together: language, its version, architecture, bits, byte order and operating system.
 	#
 	#   returns    a list of [ key, value ] pairs
 	#   see        Language, Resources
-	def Runtime()
+	def Runtime
 		return [
 			[ "language", "ring" ],
-			[ "language_version", @cLangVersion ],
-			[ "architecture", @cArch ],
+			[ "language_version", @tLangVersion ],
+			[ "architecture", @tArch ],
 			[ "bits", @nBits ],
-			[ "endianness", @cEndianness ],
-			[ "os", @cOSName ]
+			[ "endianness", @tEndianness ],
+			[ "os", @tOSName ]
 		]
-
+	end
 	# Returns the stored number of processors; 0 until set.
 	#
 	#   returns    a number
 	#   see        SetCpuCount, Resources
 	#@ aka  -- Resources facet ------------------------------------
-	def CpuCount()
+	def CpuCount
 		return @nCpuCount
-
+	end
 	# Stores the number of processors.
 	#
-	#   pn         the number of processors
+	#   xPn        the number of processors
 	#   returns    the profile itself, so calls chain
 	#   see        CpuCount
-	def SetCpuCount(pn)
-		@nCpuCount = pn
-		return This
-
+	def SetCpuCount(xPn)
+		@nCpuCount = xPn
+		return this
+	end
 	# Returns the width of an address in bits, which is the stored word width.
 	#
 	#   returns    a number such as 32 or 64
 	#   see        BitSize, Resources
 	#@ aka  The maximum address width -- a real resource ceiling.
-	def AddressBits()
+	def AddressBits
 		return @nBits
-
+	end
 	# Returns the stored total memory, in bytes; 0 for a declared profile.
 	#
 	#   returns    a number
 	#   see        SetMemTotalBytes, MemFreeBytes
-	def MemTotalBytes()
+	def MemTotalBytes
 		return @nMemTotalBytes
-
+	end
 	# Stores the total memory.
 	#
-	#   pn         the total memory, in bytes
+	#   xPn        the total memory, in bytes
 	#   returns    the profile itself, so calls chain
 	#   see        MemTotalBytes
-	def SetMemTotalBytes(pn)
-		@nMemTotalBytes = pn
-		return This
-
+	def SetMemTotalBytes(xPn)
+		@nMemTotalBytes = xPn
+		return this
+	end
 	# Returns the free memory stored when the profile was filled, in bytes.
 	#
 	#   returns    a number
 	#   note       a snapshot taken at that moment, not a live gauge; 0 for a declared profile
 	#   see        SetMemFreeBytes, MemTotalBytes
-	def MemFreeBytes()
+	def MemFreeBytes
 		return @nMemFreeBytes
-
+	end
 	# Stores the free memory.
 	#
-	#   pn         the free memory, in bytes
+	#   xPn        the free memory, in bytes
 	#   returns    the profile itself, so calls chain
 	#   see        MemFreeBytes
-	def SetMemFreeBytes(pn)
-		@nMemFreeBytes = pn
-		return This
-
+	def SetMemFreeBytes(xPn)
+		@nMemFreeBytes = xPn
+		return this
+	end
 	# Returns the resource facts together: processors, address width, total memory and free memory.
 	#
 	#   returns    a list of [ key, value ] pairs: cpu_count, address_bits, mem_total, mem_free
 	#   see        CpuCount, MemTotalBytes
-	def Resources()
+	def Resources
 		# memory arrived with the perf P1 engine senses (stz_perf.dll,
 		# SOFTANZA_PERF_SYSTEM.md): populated for LIVE profiles
 		# (DevelopmentSystem/CurrentSystem); 0 on a declared target, where
@@ -828,30 +828,30 @@ class stzSystemProfile from stzObject
 			[ "mem_total", @nMemTotalBytes ],
 			[ "mem_free", @nMemFreeBytes ]
 		]
-
+	end
 	# Returns the capabilities this system offers, as a plain list.
 	#
 	#   returns    a list of text; empty until some are set or granted
 	#   note       CapabilityList is the same call; CapabilitiesQ answers the chainable envelope
 	#   see        CapabilityList, Can, Grant
 	#@ aka  -- Capabilities facet (the KEYSTONE) ------------------
-	def Capabilities()
+	def Capabilities
 		return @oCaps.List()
-
+	end
 		# Returns the capabilities this system offers, as a plain list.
 		#
 		#   returns    a list of text; empty until some are set or granted
 		#   see        Capabilities, SetCapabilityList
-		def CapabilityList()
+		def CapabilityList
 			return @oCaps.List()
-
+		end
 	# The capability ENVELOPE as a chainable object (Q-convention).
-	def CapabilitiesQ()
+	def CapabilitiesQ
 		return @oCaps
-
+	end
 	# Replaces all the capabilities with the given list.
 	#
-	#   paCaps     a list of capability names such as filesystem, network, clock
+	#   pxCaps     a list of capability names such as filesystem, network, clock
 	#   returns    the profile itself, so calls chain
 	#   note       an unknown capability raises an error naming the known ones, and the profile then
 	#              keeps its previous list; names are lower-cased and a repeated name is kept once
@@ -860,60 +860,60 @@ class stzSystemProfile from stzObject
 	#              with [ network, foo, clock ] and with [ gpio, teleport ]); names are lower-cased
 	#              and a repeated name is kept once
 	#   see        Grant, Capabilities
-	def SetCapabilityList(paCaps)
-		@oCaps = new stzSystemCapabilities(paCaps)
-		return This
-
+	def SetCapabilityList(pxCaps)
+		@oCaps = new stzSystemCapabilities(pxCaps)
+		return this
+	end
 	# Adds one capability to the system.
 	#
-	#   pCap       the capability name, such as network
+	#   pxCap      the capability name, such as network
 	#   returns    the profile itself, so calls chain
 	#   note       an unknown capability raises an error naming the known ones: filesystem, process,
 	#              network, environment, dynamic_load, gpio, threads, clock, inference; granting it
 	#              twice changes nothing
 	#   see        Revoke, Can
-	def Grant(pCap)
-		@oCaps.Grant(pCap)
-		return This
-
-		def GrantQ(pCap)
-			This.Grant(pCap)
-			return This
-
+	def Grant(pxCap)
+		@oCaps.Grant(pxCap)
+		return this
+	end
+		def GrantQ(pxCap)
+			this.Grant(pxCap)
+			return this
+		end
 	# Removes one capability from the system; one it does not have changes nothing.
 	#
-	#   pCap       the capability name to remove
+	#   pxCap      the capability name to remove
 	#   returns    the profile itself, so calls chain
 	#   see        Grant, Lacks
-	def Revoke(pCap)
-		@oCaps.Revoke(pCap)
-		return This
-
+	def Revoke(pxCap)
+		@oCaps.Revoke(pxCap)
+		return this
+	end
 	# TRUE if the system offers the capability.
 	#
-	#   pCap       the capability name
+	#   pxCap      the capability name
 	#   returns    TRUE or FALSE
 	#   see        Lacks, Grant
-	def Can(pCap)
-		return @oCaps.Can(pCap)
-
+	def Can(pxCap)
+		return @oCaps.Can(pxCap)
+	end
 	# TRUE if the system does not offer the capability.
 	#
-	#   pCap       the capability name
+	#   pxCap      the capability name
 	#   returns    TRUE or FALSE
 	#   see        Can, Revoke
-	def Lacks(pCap)
-		return @oCaps.Lacks(pCap)
-
+	def Lacks(pxCap)
+		return @oCaps.Lacks(pxCap)
+	end
 	# Returns the kinds of authority the capabilities span: effectful, sensing, compute or inference.
 	#
 	#   returns    a list of text, each kind once
 	#   note       filesystem, process, network, environment, dynamic_load and gpio are effectful;
 	#              threads is compute; clock is sensing
 	#   see        Capabilities, CapabilitiesForActorKinds
-	def CapabilityKinds()
+	def CapabilityKinds
 		return @oCaps.Kinds()
-
+	end
 	# Returns the capabilities this system has that a target lacks: code that runs here but that the target forbids.
 	#
 	#   poTarget   the other profile, usually a declared target
@@ -922,7 +922,7 @@ class stzSystemProfile from stzObject
 	#@ aka  -- the TWO WORLDS (section 2.4): THIS (host/dev) vs a target
 	def Forbids(poTarget)
 		return @oCaps.Minus(poTarget.CapabilitiesQ())
-
+	end
 	# Returns the capabilities a target has that this system lacks: what the target needs and this machine cannot do.
 	#
 	#   poTarget   the other profile, usually a declared target
@@ -931,7 +931,7 @@ class stzSystemProfile from stzObject
 	#@ aka  Capabilities the TARGET has that THIS scope lacks -- what the target REQUIRES that this machine cannot do (up-enable candidates; the Virtual System twin rehearses these later).
 	def Requires(poTarget)
 		return poTarget.CapabilitiesQ().Minus(@oCaps)
-
+	end
 	# Returns what a target forbids and requires, compared with this system, in one list.
 	#
 	#   poTarget   the other profile, usually a declared target
@@ -939,20 +939,20 @@ class stzSystemProfile from stzObject
 	#   see        Forbids, Requires
 	def CompareTo(poTarget)
 		return [
-			[ "forbids", This.Forbids(poTarget) ],
-			[ "requires", This.Requires(poTarget) ]
+			[ "forbids", this.Forbids(poTarget) ],
+			[ "requires", this.Requires(poTarget) ]
 		]
-
+	end
 	# Returns the capabilities an actor holding the given kinds of authority may use.
 	#
-	#   paActorKinds   a list of kinds, such as [ "sensing", "compute" ]
+	#   pxActorKinds   a list of kinds, such as [ "sensing", "compute" ]
 	#   returns        a list of capability names; empty when no capability has a kind the actor
 	#                  holds
 	#   see            CapabilityKinds, Can
 	#@ aka  -- the system <-> agent bridge ------------------------
-	def CapabilitiesForActorKinds(paActorKinds)
-		return @oCaps.ForActorKinds(paActorKinds)
-
+	def CapabilitiesForActorKinds(pxActorKinds)
+		return @oCaps.ForActorKinds(pxActorKinds)
+	end
 	# Returns the profile as the text of a .stzsystem file: one key and value per line.
 	#
 	#   returns    a text with name, role, os, arch, bits, endianness, cpu_count, memory,
@@ -960,16 +960,16 @@ class stzSystemProfile from stzObject
 	#   note       the free memory line carries a comment saying it is a snapshot
 	#   see        Save, FromString
 	#@ aka  -- the .stzsystem format (Law 1: a domain has a format)
-	def ToStzSystem()
-		_nl_ = char(10)
-		_c_ = "# .stzsystem -- a Softanza system profile" + _nl_
-		_c_ += "name: " + @tName + _nl_
-		_c_ += "role: " + @cRole + _nl_
-		_c_ += "os: " + @cOSName + _nl_
-		_c_ += "arch: " + @cArch + _nl_
-		_c_ += "bits: " + @nBits + _nl_
-		_c_ += "endianness: " + @cEndianness + _nl_
-		_c_ += "cpu_count: " + @nCpuCount + _nl_
+	def ToStzSystem
+		tNl = Char(10)
+		tC = "# .stzsystem -- a Softanza system profile" + tNl
+		tC += "name: " + @tName + tNl
+		tC += "role: " + @tRole + tNl
+		tC += "os: " + @tOSName + tNl
+		tC += "arch: " + @tArch + tNl
+		tC += "bits: " + StzRoundText(@nBits) + tNl
+		tC += "endianness: " + @tEndianness + tNl
+		tC += "cpu_count: " + StzRoundText(@nCpuCount) + tNl
 
 		# MEMORY BELONGS IN THE FORMAT TOO. _StzPopulateLive() observes cpu count,
 		# memory and language version the same way and by the same call; the format
@@ -980,41 +980,41 @@ class stzSystemProfile from stzObject
 		# gauge -- it is written because Resources() presents it beside mem_total
 		# and a reader who gets one without the other cannot tell which. The note
 		# below travels with it; FromString() skips comment lines.
-		_c_ += "# mem_free is a snapshot from when this profile was taken" + _nl_
-		_c_ += "mem_total: " + @nMemTotalBytes + _nl_
-		_c_ += "mem_free: " + @nMemFreeBytes + _nl_
+		tC += "# mem_free is a snapshot from when this profile was taken" + tNl
+		tC += "mem_total: " + StzRoundText(@nMemTotalBytes) + tNl
+		tC += "mem_free: " + StzRoundText(@nMemFreeBytes) + tNl
 
-		_c_ += "language_version: " + @cLangVersion + _nl_
-		_c_ += "capabilities: " + _StzJoinComma(@oCaps.List()) + _nl_
-		return _c_
-
+		tC += "language_version: " + @tLangVersion + tNl
+		tC += "capabilities: " + _StzJoinComma(@oCaps.List()) + tNl
+		return tC
+	end
 	# Writes the profile to a file in the .stzsystem format, replacing the file.
 	#
-	#   pcPath     the file to write
+	#   ptPath     the file to write
 	#   returns    the profile itself, so calls chain
 	#   note       SaveQ is the same call
 	#   see        LoadFrom, ToStzSystem
-	def Save(pcPath)
-		_StzWriteTextFile(pcPath, This.ToStzSystem())
-		return This
-
-		def SaveQ(pcPath)
-			This.Save(pcPath)
-			return This
-
+	def Save(ptPath)
+		_StzWriteTextFile(ptPath, this.ToStzSystem())
+		return this
+	end
+		def SaveQ(ptPath)
+			this.Save(ptPath)
+			return this
+		end
 	# Reads a .stzsystem file into this profile, replacing the facts the file names.
 	#
-	#   pcPath     the .stzsystem file to read
+	#   ptPath     the .stzsystem file to read
 	#   returns    the profile itself, so calls chain
 	#   note       the role becomes deployment unless the file names one
 	#   see        FromString, Save
 	#@ aka  Read a .stzsystem file INTO this profile (the mirror of Save).
-	def LoadFrom(pcPath)
-		return This.FromString(_StzReadTextFile(pcPath))
-
+	def LoadFrom(ptPath)
+		return this.FromString(_StzReadTextFile(ptPath))
+	end
 	# Reads .stzsystem text into this profile, setting each fact a line names; the role defaults to deployment.
 	#
-	#   pcText     the .stzsystem text, one key: value per line
+	#   ptText     the .stzsystem text, one key: value per line
 	#   returns    the profile itself, so calls chain
 	#   note       facts the text does not name keep their value
 	#   warning    an unknown capability in the capabilities line raises an error, and the
@@ -1022,53 +1022,53 @@ class stzSystemProfile from stzObject
 	#              line, the capabilities become the default of the system class
 	#   see        LoadFrom, ToStzSystem
 	#@ aka  Parse .stzsystem text into this profile. Defaults the role to deployment (a declared target) unless the text says otherwise, and fills class-default capabilities when no capabilities line is present.
-	def FromString(pcText)
-		This.SetRole("deployment")
-		_cText_ = StzReplace(pcText, char(13), "")
-		_aLines_ = StzSplit(_cText_, char(10))
-		_bCapsSet_ = 0
-		_nLines_ = len(_aLines_)
-		for _i_ = 1 to _nLines_
-			_cLine_ = ring_trim(_aLines_[_i_])
-			if _cLine_ = "" or StzLeft(_cLine_, 1) = "#"
+	def FromString(ptText)
+		this.SetRole("deployment")
+		tText = StzReplace(ptText, Char(13), "")
+		xLines = StzSplit(tText, Char(10))
+		bCapsSet = false
+		nLines = Len(xLines)
+		for i = 1 to nLines
+			tLine = ring_trim(xLines[i])
+			if tLine = "" or StzLeft(tLine, 1) = "#"
 				loop
-			ok
-			_nColon_ = StzFindFirst(":", _cLine_)
-			if _nColon_ = 0
+			end
+			nColon = StzFindFirst(":", tLine)
+			if nColon = 0
 				loop
-			ok
-			_cKey_ = StzLower(ring_trim(StzLeft(_cLine_, _nColon_ - 1)))
-			_cVal_ = ring_trim(StzMidToEnd(_cLine_, _nColon_ + 1))
-			if _cKey_ = "name"
-				This.SetName(_cVal_)
-			but _cKey_ = "role"
-				This.SetRole(_cVal_)
-			but _cKey_ = "os"
-				This.SetOSName(_cVal_)
-			but _cKey_ = "arch"
-				This.SetArchitecture(_cVal_)
-			but _cKey_ = "bits"
-				This.SetBitSize(number(_cVal_))
-			but _cKey_ = "endianness"
-				This.SetEndianness(_cVal_)
-			but _cKey_ = "cpu_count"
-				This.SetCpuCount(number(_cVal_))
-			but _cKey_ = "mem_total"
-				This.SetMemTotalBytes(number(_cVal_))
-			but _cKey_ = "mem_free"
-				This.SetMemFreeBytes(number(_cVal_))
-			but _cKey_ = "language_version"
-				This.SetLanguageVersion(_cVal_)
-			but _cKey_ = "capabilities"
-				This.SetCapabilityList(_StzParseCapList(_cVal_))
-				_bCapsSet_ = 1
-			ok
-		next
-		if NOT _bCapsSet_
-			This.SetCapabilityList(_StzDefaultCapsForClass(_StzSystemClassOf(This.OSName())))
-		ok
-		return This
-
+			end
+			tKey = StzLower(ring_trim(StzLeft(tLine, nColon - 1)))
+			tVal = ring_trim(StzMidToEnd(tLine, nColon + 1))
+			if tKey = "name"
+				this.SetName(tVal)
+			elseif tKey = "role"
+				this.SetRole(tVal)
+			elseif tKey = "os"
+				this.SetOSName(tVal)
+			elseif tKey = "arch"
+				this.SetArchitecture(tVal)
+			elseif tKey = "bits"
+				this.SetBitSize(Number(tVal))
+			elseif tKey = "endianness"
+				this.SetEndianness(tVal)
+			elseif tKey = "cpu_count"
+				this.SetCpuCount(Number(tVal))
+			elseif tKey = "mem_total"
+				this.SetMemTotalBytes(Number(tVal))
+			elseif tKey = "mem_free"
+				this.SetMemFreeBytes(Number(tVal))
+			elseif tKey = "language_version"
+				this.SetLanguageVersion(tVal)
+			elseif tKey = "capabilities"
+				this.SetCapabilityList(_StzParseCapList(tVal))
+				bCapsSet = true
+			end
+		end
+		if not bCapsSet
+			this.SetCapabilityList(_StzDefaultCapsForClass(_StzSystemClassOf(this.OSName())))
+		end
+		return this
+	end
 	# Returns the profile's main facts as a list of [ key, value ] pairs.
 	#
 	#   returns    a list of pairs: name, role, os, arch, bits, endianness, cpu_count, class,
@@ -1077,32 +1077,32 @@ class stzSystemProfile from stzObject
 	#              them
 	#   see        Show, Resources
 	#@ aka  -- info / show ----------------------------------------
-	def Info()
+	def Info
 		return [
 			[ "name", @tName ],
-			[ "role", @cRole ],
-			[ "os", @cOSName ],
-			[ "arch", @cArch ],
+			[ "role", @tRole ],
+			[ "os", @tOSName ],
+			[ "arch", @tArch ],
 			[ "bits", @nBits ],
-			[ "endianness", @cEndianness ],
+			[ "endianness", @tEndianness ],
 			[ "cpu_count", @nCpuCount ],
-			[ "class", This.SystemClass() ],
+			[ "class", this.SystemClass() ],
 			[ "capabilities", @oCaps.List() ]
 		]
-
+	end
 	# Prints the profile on five lines: name and role, system, processors, capabilities and their kinds.
 	#
 	#   returns    nothing; it prints
 	#   see        Info
-	def Show()
-		? "System Profile: " + @tName + "  [role: " + @cRole + "]"
-		? "  os:    " + @cOSName + " (" + This.SystemClass() + "), " +
-		  @cArch + ", " + @nBits + "-bit, " + @cEndianness
-		? "  cpu:   " + @nCpuCount
+	def Show
+		? "System Profile: " + @tName + "  [role: " + @tRole + "]"
+		? "  os:    " + @tOSName + " (" + this.SystemClass() + "), " +
+		  @tArch + ", " + String(@nBits) + "-bit, " + @tEndianness
+		? "  cpu:   " + String(@nCpuCount)
 		? "  caps:  " + _StzJoinComma(@oCaps.List())
 		? "  kinds: " + _StzJoinComma(@oCaps.Kinds())
-
-
+	end
+end
   #=================#
  #  STZDEVSYSTEM   #
 #=================#
@@ -1136,11 +1136,11 @@ class stzDevSystem from stzSystemProfile
 	#   warning    the same live reading as stzCurrentSystem, with the role development in place of
 	#              runtime
 	#   see        Role, CapabilityList
-	def init()
-		This.SetName("this-machine")
-		_StzPopulateLive(This, "development")
-
-
+	def init
+		this.SetName("this-machine")
+		_StzPopulateLive(this, "development")
+	end
+end
   #=====================#
  #  STZCURRENTSYSTEM   #
 #=====================#
@@ -1171,6 +1171,8 @@ class stzCurrentSystem from stzSystemProfile
 	#   warning    the role is runtime, the name is this-machine, and the capabilities are the
 	#              defaults of the system class (windows, linux and macos give desktop)
 	#   see        Role, CapabilityList
-	def init()
-		This.SetName("this-machine")
-		_StzPopulateLive(This, "runtime")
+	def init
+		this.SetName("this-machine")
+		_StzPopulateLive(this, "runtime")
+	end
+end

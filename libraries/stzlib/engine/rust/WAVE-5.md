@@ -286,3 +286,82 @@ The seven of the first list are in the shared engine, compared the same day: the
 
 The Haro desk copied the last six at 19:11:37. This desk compared all thirteen shared files with the staged ones: the same
 bytes. 93 of the 94 libraries there are built from Rust; the 94th is the old stz_softanzuter. The week of S5 runs from here.
+
+## stz_voice says where each word falls (2026-12-31, VOICE-WORDS-SHARE-01)
+
+One name more, stzenginevoicelastwords, written by the sound desk. **Cleared at stzlib dff53df75**:
+
+    f9296dcec1e5d0ac93d0132a27921cd7461a06e2c6218d2cfbd689561ba57b28  stz_voice.dll  379,904 bytes
+
+It takes the place of 1c1a1e92... in the shared engine. Built twice here, in two folders, with the same bytes.
+
+- The first version, 6d6ee5a6f, was not cleared: a date could give two rows, its year inside it. The sound desk repaired it
+  and put both orders of a date, a long number and a formula into the guard first.
+- voice_words 32 of 32, voice_guard 143 of 143, seven unit tests; the seam gate: 37 names in place and 1 added.
+- 28 sounds, 14 texts by the two voices of this machine: the same bytes as the library before. A text of 400 words takes as
+  long as before.
+- 42 written forms, 21 by each voice: no row begins inside another.
+- Not run: cargo clippy and cargo fmt, absent from this toolchain.
+
+The voices themselves report some neighbours as one word ("3,14 et" in French, "100 1000000" in English), and no Arabic word.
+
+**On the staging folder, the same day**: the Haro desk's file has the published sum, voice_words 32 of 32 and voice_guard 143 of
+143, haro v0.97.6. It may be copied.
+
+It is in the shared engine since 16:53 the same day, the same bytes; sound_spoken_text_narrated passes there, 59 of 59.
+
+## Five libraries that refuse too much at once (2026-12-31, READBOUND-SHARE-01)
+
+The security desk gave each reader of outside bytes a limit (base/security/READ_LIMITS.md). Read here and **cleared at stzlib
+5e0e5c82c**:
+
+    abc56b98840650def202dc7f0faa171c1937cba09ce714a387ddeab20b097464  stz_http.dll  1,520,128 bytes
+    c6b8301601a1be864e9f85703a5a21230f6c2cbe7bc5b816bd9fc2a3ac940a8a  stz_pool.dll  1,305,600 bytes
+    3600658c7c5e59acfa030beefd6741a021b4e32434b89d884d16ae143243ab12  stz_reactor.dll  1,669,120 bytes
+    b63ab7d208e839b3bc60ef464e794de43ab29abd1fb59cdaa168d0bf7e20cbdf  stz_ws.dll  1,475,584 bytes
+    18b37f961d70de15608bb14716ab6f3ca537d0d6ec5e7cc2e4cede02a41d9e01  stz_image.dll  1,536,512 bytes
+
+Built twice, the second time under another path, with the same bytes.
+
+- Frozen guards: http 283, http_h2 107, pool 126, reactor 208, ws 258, image 558; 125 unit tests; read_bound_narrated 21 of
+  21, where the shared engine fails 13.
+- 733 pictures of this repository open to the same pixels. A web server answers eleven honest forms of request, 500 at once, a
+  body of almost 8 MB, one byte at a time and 400 requests of a node client as before. It turns away a length written "+5"
+  and a body in chunks, which the version before took for two requests.
+- 137 library programs that use the network or pictures: no difference but times, ports and identifiers. Twelve or so fail on
+  both engines alike, for reasons of their own or of the test copy, and show nothing.
+
+**What a program can notice**: a web request of the pool ends at 16 MB or two minutes, where it had no limit; the web server
+closes a request in chunks; a picture of more than 200 million dots is refused.
+
+The reactor crate had not built since 7c03267f4, which this desk had read and passed on 2026-12-30: it had built stz_http alone.
+A change to http/src is a change to stz_reactor, which compiles the same files.
+
+The five are in the shared engine since 20:45 the same day, the same bytes; the guards are green on the staging folder too.
+
+## Four libraries after them (2026-12-31, AGENTDOOR-READ-01 and the picture limits)
+
+**Cleared at the commit that adds this section**:
+
+    cca98aefe30b1dddb427de87bbd98f755447b0fe39b25d017c6d0c70b110993d  stz_reactor.dll  1,677,312 bytes
+    7f8ca8b550e1dcab9374753163f5f29e5636f635b2ee97b02f72d2f50b26dbfb  stz_ws.dll  1,475,584 bytes
+    064b0f122516a7086607962e3b9c5ee02f310d12b61fde6eb46ea464654f9ed0  stz_gpu.dll  3,633,664 bytes
+    732f11bfc49a54f2e99366935506e04f5d29a2689e78c643b34d00d9a000e952  stz_neural.dll  4,803,072 bytes
+
+Built twice, the second time under another path, with the same bytes.
+
+- **stz_reactor and stz_ws** (stzlib 3e8ba948d, the security desk) replace the two of the section above. The reactor gives a
+  caller's address with each event (stzenginereactorserverlastpeer, one name added, last), at most 64 MB wait over all the
+  connections of one listener, and a WebSocket whose send was cut answers that it is not open. Guards: reactor 208, ws 258;
+  64 unit tests; 115 library programs that use the network, no difference from the shared engine.
+- **stz_gpu and stz_neural** take stz_image's two limits: more than 200 million dots are refused from the header, and stb_image
+  has an allowance of memory from what the header declares. The wrapper that counts it is written once, by stz_cbuild. A refused
+  texture is the empty list, as an unreadable file was; the text reader says "the image is too large". Guards: gpu 1,800,
+  neural 1,338; 192 unit tests; 733 pictures open to the same pixels in stz_gpu; the five programs that read text from
+  pictures give the same answers. A PNG of 400 KB that opens into 400 MB, and a BMP of 54 bytes that declares 210 million
+  dots, are refused in 50 ms or less.
+
+stz_gui opens no picture file.
+
+The four are in the shared engine since 22:25 the same day, the same bytes, after their guards were green on the staging folder
+(208, 258, 1,800 and 1,338). The S5 week does not start again: these files add limits and one name.

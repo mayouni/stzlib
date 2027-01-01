@@ -39,6 +39,8 @@ use std::time::{Duration, Instant};
 
 /// Every bounded wait of this library is cut in slices of at most this, so a stop is seen within one.
 pub const SLICE: Duration = Duration::from_millis(50);
+/// The most bytes a TCP request reads back; past it the answer is ENOBUFS (RADAR-READBOUND-01).
+const TCP_MOST: usize = 16 * 1024 * 1024;
 /// Bytes a TCP request reads at a time (TCP_SCRATCH).
 const TCP_SCRATCH: usize = 16 * 1024;
 
@@ -446,7 +448,8 @@ fn c_text(b: &[u8]) -> &[u8] {
 }
 
 /// The request: the host's FIRST address, as reactor.zig connects to ai_addr only; the payload; then every byte to the
-/// end of the stream. (status, what was read): 0 at the end, else libuv's number for the error.
+/// end of the stream, TCP_MOST of them at most. (status, what was read): 0 at the end, else libuv's number for the
+/// error.
 fn tcp_exchange(inner: &Inner, host: &[u8], port: u16, payload: &[u8]) -> (i32, Vec<u8>) {
     let Ok(h) = std::str::from_utf8(c_text(host)) else { return (uv::EAI_NONAME, Vec::new()) };
     let addr = match (h, port).to_socket_addrs().map(|mut a| a.next()) {
@@ -474,6 +477,7 @@ fn tcp_exchange(inner: &Inner, host: &[u8], port: u16, payload: &[u8]) -> (i32, 
         }
         match s.read(&mut buf) {
             Ok(0) => return (0, resp),
+            Ok(n) if resp.len() + n > TCP_MOST => return (uv::ENOBUFS, Vec::new()),
             Ok(n) => resp.extend_from_slice(&buf[..n]),
             Err(e) if matches!(e.kind(), std::io::ErrorKind::Interrupted | std::io::ErrorKind::WouldBlock) => {}
             Err(e) => return (uv::code(&e), resp),
@@ -742,5 +746,136 @@ mod tests {
         let j = u64::try_from(submit_spawn(r, b"no-such-program-stz")).unwrap_or(0);
         let _ = spawn_await(r, j, 10_000);
         assert_eq!(spawn_last_status(), uv::ENOENT);
+    }
+
+    // ---- a client that declares too much, or sends without end (RADAR-READBOUND-01) ----
+
+    use crate::server;
+    use std::io::{Read, Write};
+    use std::time::{Duration, Instant};
+
+    fn dialled(r: Option<&Reactor>, mode: i32) -> (u64, std::net::TcpStream) {
+        let sid = u64::try_from(server::listen(r, b"127.0.0.1", 0, mode)).unwrap();
+        let port = u16::try_from(server::port(r, sid)).unwrap();
+        let s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.set_write_timeout(Some(Duration::from_millis(500))).unwrap();
+        s.set_read_timeout(Some(Duration::from_millis(1500))).unwrap();
+        (sid, s)
+    }
+
+    #[test]
+    fn an_answer_over_tcp_without_end_stops_at_the_limit() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let h = std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            let piece = [b'x'; 65536];
+            let mut sent = 0usize;
+            while sent < 64 << 20 && s.write_all(&piece).is_ok() {
+                sent += piece.len();
+            }
+            sent
+        });
+        let r = create();
+        let r = r.as_ref();
+        let id = u64::try_from(submit_tcp(r, b"127.0.0.1", port, b"hi")).unwrap();
+        let got = tcp_await(r, id, 8000);
+        assert_eq!((got.len(), tcp_last_status()), (0, uv::ENOBUFS));
+        let sent = h.join().unwrap();
+        assert!(sent < 32 << 20, "{sent} bytes were taken");
+    }
+
+    #[test]
+    fn a_frame_that_declares_too_much_is_turned_away_at_once() {
+        // a real frame's header, its length made 4 GB
+        let mut e = crate::stzm::Emit::default();
+        e.num(crate::stzm::Enc::Stzb, 1.0);
+        let mut f = crate::stzm::finish_pack(e, crate::stzm::Enc::Stzb, 0, 0).unwrap_or_default();
+        assert_eq!(crate::stzm::declared_len(&f), f.len());
+        f[6..10].copy_from_slice(&[0xF0, 0xFF, 0xFF, 0xFF]);
+        assert!(turned_away_by(2, &f));
+    }
+
+    /// Sends `bytes`; true when the server closed the connection within a second and a half and gave no request.
+    fn turned_away(bytes: &[u8]) -> bool {
+        turned_away_by(1, bytes)
+    }
+
+    fn turned_away_by(mode: i32, bytes: &[u8]) -> bool {
+        let r = create();
+        let r = r.as_ref();
+        let (sid, mut s) = dialled(r, mode);
+        let _ = s.write_all(bytes);
+        let closed = match s.read(&mut [0u8; 16]) {
+            Ok(n) => n == 0,
+            Err(e) => !matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut),
+        };
+        let mut data = false;
+        while server::poll(r, sid) > 0 {
+            data |= !server::last_data().is_empty();
+        }
+        closed && !data
+    }
+
+    #[test]
+    fn a_request_that_declares_too_much_is_turned_away_at_once() {
+        assert!(turned_away(b"POST / HTTP/1.1\r\nContent-Length: 9000000000\r\n\r\nfew"));
+        assert!(turned_away(b"POST / HTTP/1.1\r\nContent-Length: 9000000\r\n\r\nfew"));
+    }
+
+    #[test]
+    fn a_head_without_end_is_turned_away() {
+        let mut b = b"GET / HTTP/1.1\r\n".to_vec();
+        b.extend(b"X-More: 0123456789\r\n".iter().copied().cycle().take(400 * 1024));
+        assert!(turned_away(&b));
+    }
+
+    #[test]
+    fn a_body_whose_length_is_unsure_is_turned_away() {
+        for h in [
+            "Content-Length: 5\r\nContent-Length: 50\r\n",
+            "Content-Length: 99999999999999999999999\r\n",
+            "Content-Length: 5x\r\n",
+            "Transfer-Encoding: chunked\r\n",
+            "Content-Length: 5\r\nTransfer-Encoding: chunked\r\n",
+        ] {
+            assert!(turned_away(format!("POST / HTTP/1.1\r\n{h}\r\n5\r\nhello\r\n0\r\n\r\n").as_bytes()), "{h}");
+        }
+    }
+
+    #[test]
+    fn what_nobody_reads_is_not_taken_without_end() {
+        for (mode, piece) in [(0, vec![b'x'; 65536]), (1, b"GET / HTTP/1.1\r\nHost: h\r\n\r\n".repeat(2000))] {
+            let r = create();
+            let r = r.as_ref();
+            let (_, mut s) = dialled(r, mode);
+            let mut sent = 0usize;
+            let t = Instant::now();
+            while sent < 96 << 20 && t.elapsed() < Duration::from_secs(10) && s.write_all(&piece).is_ok() {
+                sent += piece.len();
+            }
+            assert!(sent < 40 << 20, "mode {mode}: {sent} bytes were taken");
+        }
+    }
+
+    #[test]
+    fn what_waits_is_read_once_the_caller_drains() {
+        let r = create();
+        let r = r.as_ref();
+        let (sid, mut s) = dialled(r, 0);
+        let total = 30usize << 20;
+        let h = std::thread::spawn(move || {
+            s.set_write_timeout(Some(Duration::from_secs(10))).unwrap();
+            s.write_all(&vec![b'x'; total]).is_ok()
+        });
+        std::thread::sleep(Duration::from_millis(300));
+        let mut got = 0usize;
+        let t = Instant::now();
+        while got < total && t.elapsed() < Duration::from_secs(10) {
+            if server::await_event(r, sid, 200) == server::DATA {
+                got += server::last_data().len();
+            }
+        }
+        assert_eq!((got, h.join().unwrap()), (total, true));
     }
 }

@@ -1,0 +1,128 @@
+#~~~~~~~~~~~~~~~~~~#
+#  PROFILING TIME  #
+#~~~~~~~~~~~~~~~~~~#
+
+# Module-level default so ElapsedTime() works without a prior
+# StartTimer() call (tests that just want a duration but didn't
+# bootstrap the timer trigger an R24 otherwise).
+$xTime0 = Clock()
+
+# Concat(aList): join string items into one string. Common helper
+# used by perf-narration tests; not living in a more specific file.
+func Concat(xList)
+	if not IsList(xList) return String(xList) end
+	nL = Len(xList)
+	tC = ""
+	for i = 1 to nL
+		if IsString(xList[i]) tC += xList[i] end
+	end
+	return tC
+end
+func StzStartTimer
+	$xTime0 = Clock()
+end
+	func StartTimer
+		StzStartTimer()
+	end
+func StzResetTimer
+	$xTime0 = Clock()
+end
+	func ResetTimer
+		StzResetTimer()
+	end
+	func ResetProfiler
+		StzResetTimer()
+	end
+func StzElapsedTime
+	return StzElapsedTimeXT([:in, :seconds])
+end
+	func ElapsedTime
+		return StzElapsedTime()
+	end
+	func ElpasedTime
+		return StzElapsedTime()
+	end
+func StzElapsedTimeXT(pxIn)
+
+	if IsList(pxIn) and Q(pxIn).IsInNamedParam()
+		pxIn = pxIn[2]
+	end
+
+	if not IsString(pxIn)
+		StzRaise("Incorrect param type! pIn must be a string.")
+	end
+
+	if StzFindFirst(pxIn, [ :clocks, :seconds, :minutes, :hours ]) = 0
+		#TODO // Future: Add days, weeks, months, years...
+
+		StzRaise("Incorrect value of pIn param! Allowed values are: " +
+		":Clocks, :Seconds, :Minutes and :Hours.")
+	end
+
+	switch pxIn
+	case :clocks
+		return StzRoundText(StzMinus(Clock(), $xTime0)) + " clocks"
+
+	case :seconds
+		nTime = StzDivide(Clock() - $xTime0, ClocksPerSecond())
+		tTime = StzRoundText(nTime)
+		return tTime + " second(s)"
+
+	case :minutes
+		nTime = StzDivide(StzDivide(StzMinus(Clock(), $xTime0), ClocksPerSecond()), 60)
+		tTime = StzRoundText(nTime)
+		return tTime + " minute(s)"
+
+	case :hours
+		nTime = StzDivide(StzDivide(StzMinus(Clock(), $xTime0), ClocksPerSecond()), 3600)
+		tTime = StzRoundText(nTime)
+		return tTime + " hour(s)"
+
+	end
+end
+	func ElapsedTimeXT(pxIn)
+		return StzElapsedTimeXT(pxIn)
+	end
+	func ElpasedTimeXT(pxIn)
+		return StzElapsedTimeXT(pxIn)
+	end
+func StzStartProfiler
+	pr() # From Softanza CORE layer
+end
+	func StartProfiler
+		StzStartProfiler()
+	end
+	func ProfilerOn
+		StzStartProfiler()
+	end
+	func pron
+		StzStartProfiler()
+	end
+	func profon
+		StzStartProfiler()
+	end
+
+func StzEndProfiler
+	pf() # From Softanza CORE layer
+end
+	func EndProfiler
+		StzEndProfiler()
+	end
+	func Profoff
+		StzEndProfiler()
+	end
+	func StopProfiler
+		StzEndProfiler()
+	end
+	func ProfilerOff
+		StzEndProfiler()
+	end
+	func prff
+		StzEndProfiler()
+	end
+	func Proff
+		StzEndProfiler()
+	end
+	func prf
+		StzEndProfiler()
+	end

@@ -1,0 +1,193 @@
+# A CONDITION ON ITEMS OR SUBSTRINGS IS READ, OR IT RAISES -- the engine finds nothing for a condition it cannot read, and
+# until 2026-12-31 the caller could not tell that from a true "nothing found". Expected values are worked out by hand.
+#
+#   cd libraries/stzlib/base/test/list
+#   haro list_condition_narrated.haro      (STZ_ENGINE_DIR names the engine root)
+
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+func Mixed
+	return new stzList([ "a", "B", 3, 4, "a" ])
+end
+func Refusal(ptError)
+	if Len(StzFind("cannot be read", ptError)) > 0 return "refused" end
+	return "another error: " + ptError
+end
+func SaidFind(pxCondition)
+	try
+		return @@(Mixed().FindW(pxCondition))
+	catch
+		return Refusal(cCatchError)
+	end
+end
+func SaidFindAll(pxCondition)
+	try
+		return @@(Mixed().FindAllItemsW(pxCondition))
+	catch
+		return Refusal(cCatchError)
+	end
+end
+func SaidCount(pxCondition)
+	try
+		return @@(Mixed().CountW(pxCondition))
+	catch
+		return Refusal(cCatchError)
+	end
+end
+func SaidFilter(pxCondition)
+	try
+		return @@(Mixed().Filter(pxCondition))
+	catch
+		return Refusal(cCatchError)
+	end
+end
+func SaidWalk(pxCondition)
+	oWalker = new stzListWalker(new stzList([ 5, 12, 7 ]))
+	try
+		return @@(oWalker.WalkWhile(pxCondition))
+	catch
+		return Refusal(cCatchError)
+	end
+end
+func SaidTrim(pxCondition)
+	oTrimmer = new stzListTrimmer([ 5, 12, 7 ])
+	try
+		return @@(oTrimmer.TrimmedW(pxCondition))
+	catch
+		return Refusal(cCatchError)
+	end
+end
+func SaidStrings(pxCondition)
+	try
+		return @@(Mixed().StringsW(pxCondition))
+	catch
+		return Refusal(cCatchError)
+	end
+end
+func SaidSub(pxCondition)
+	oText = new stzString("abab")
+	try
+		return @@(oText.FindSubStringsW(pxCondition))
+	catch
+		return Refusal(cCatchError)
+	end
+end
+func SaidPlaces(pxCondition)
+	oFinder = new stzStringFinder("abab")
+	try
+		return @@(oFinder.FindSubStringsWCS(pxCondition, 1))
+	catch
+		return Refusal(cCatchError)
+	end
+end
+func SaidSections(pxCondition)
+	oText = new stzString("abab")
+	try
+		return @@(oText.FindSubStringsAsSectionsW(pxCondition))
+	catch
+		return Refusal(cCatchError)
+	end
+end
+func SaidEmpty(pxCondition)
+	oNone = new stzList([])
+	try
+		return @@(oNone.FindW(pxCondition))
+	catch
+		return Refusal(cCatchError)
+	end
+end
+
+Scenario("1. a condition that is read answers as before")
+
+Then("a comparison", SaidFind('@item = "a"'), "[ 1, 5 ]")
+Then("the same between braces", SaidFind('{ @item = "a" }'), "[ 1, 5 ]")
+Then("the older pair", SaidFindAll([ :Where, '@item = "a"' ]), "[ 1, 5 ]")
+Then("a question", SaidFind("isNumber(@item)"), "[ 3, 4 ]")
+Then("the index", SaidFind("@i > 3"), "[ 4, 5 ]")
+Then("a neighbour", SaidFind("This[@i+1] = 4"), "[ 3 ]")
+Then("counted", SaidCount("isNumber(@item)"), "2")
+Then("kept", SaidFilter("isNumber(@item)"), "[ 3, 4 ]")
+
+Scenario("2. nothing found is still an answer")
+
+Then("find", SaidFind('@item = "z"'), "[ ]")
+Then("count", SaidCount('@item = "z"'), "0")
+Then("filter", SaidFilter('@item = "z"'), "[ ]")
+Then("an empty list, a good condition", SaidEmpty('@item = "z"'), "[ ]")
+
+Scenario("3. the other words for the item")
+
+Then("@string", SaidFind('@string = "a"'), "[ 1, 5 ]")
+Then("@char", SaidFind('@char = "a"'), "[ 1, 5 ]")
+Then("@position", SaidFind("@position > 3"), "[ 4, 5 ]")
+Then("@number", SaidFind("isNumber(@number)"), "[ 3, 4 ]")
+Then("@numberofitems is still the count", SaidFind("@i = @numberofitems"), "[ 5 ]")
+Then("the same words between quotes are text", SaidFind('@item = "@char"'), "[ ]")
+Then("count reads them too", SaidCount('@char = "a"'), "2")
+
+Scenario("3b. is it empty")
+
+func SaidHollow(ptCondition)
+	oHollow = new stzList([ "", [], "ab", [ 1 ], 0 ])
+	return @@(oHollow.FindW(ptCondition))
+end
+Then("empty: a text or a list with nothing in it", SaidHollow("Q(@item).IsEmpty()"), "[ 1, 2 ]")
+Then("not empty: all the others, 0 included", SaidHollow("Q(@item).IsNotEmpty()"), "[ 3, 4, 5 ]")
+
+Scenario("4. a condition that cannot be read raises")
+
+Then("find, an unknown name", SaidFind("nonsense(@item)"), "refused")
+Then("find, an unfinished comparison", SaidFind("@item = "), "refused")
+Then("find, an unknown question", SaidFind("Q(@item).IsFoo()"), "refused")
+Then("find, a value without quotes", SaidFind("@item = :a"), "refused")
+Then("find, a number in place of a text", SaidFindAll(5), "refused")
+Then("find, an empty list", SaidEmpty("nonsense(@item)"), "refused")
+Then("find, a word of Reduce", SaidFind("@accumulator > 2"), "refused")
+Then("count", SaidCount("nonsense(@item)"), "refused")
+Then("filter", SaidFilter("nonsense(@item)"), "refused")
+Then("strings", SaidStrings("nonsense(@item)"), "refused")
+
+Scenario("4b. the words for a neighbour keep the search where the neighbour exists")
+
+Then("the next", SaidFind("@NextItem = 4"), "[ 3 ]")
+Then("the next, last place left out", SaidFind("not isNumber(@NextItem)"), "[ 1, 4 ]")
+Then("the previous", SaidFind('@PreviousItem = "a"'), "[ 2 ]")
+Then("both at once: it used to stop", SaidFind("isNumber(@NextItem) and isString(@PreviousItem)"), "[ 2, 3 ]")
+Then("counted the same way", SaidCount("not isNumber(@NextItem)"), "2")
+Then("kept the same way", SaidFilter("not isNumber(@NextItem)"), '[ "a", 4 ]')
+Then("two looks behind start after the deepest", @@(StzCCodeQ("This[@i-2] = This[@i-1]").ExecutableSection()), '[ 3, "last" ]')
+Then("two looks ahead end before the deepest", @@(StzCCodeQ("This[@i+1] = This[@i+2]").ExecutableSection()), "[ 1, -2 ]")
+
+Scenario("5. a method that negates its condition")
+
+Then("walk while, read", SaidWalk("@item < 10"), "[ 1 ]")
+Then("walk while, unreadable: it used to walk the whole list", SaidWalk("nonsense(@item)"), "refused")
+Then("trim, read", SaidTrim("@item > 6"), "[ 5 ]")
+Then("trim, unreadable: it used to empty the list", SaidTrim("nonsense(@item)"), "refused")
+
+Scenario("6. substrings")
+
+Then("read", SaidSub('@SubString = "ab"'), '[ "ab", "ab" ]')
+Then("read, as places", SaidPlaces('@SubString = "ab"'), "[ 1, 3 ]")
+Then("read, as sections", SaidSections('@SubString = "ab"'), "[ [ 1, 2 ], [ 3, 4 ] ]")
+Then("nothing found", SaidSub('@SubString = "zz"'), "[ ]")
+Then("unreadable", SaidSub("nonsense(@SubString)"), "refused")
+Then("unreadable, as places", SaidPlaces("nonsense(@SubString)"), "refused")
+Then("unfinished", SaidSub("@SubString = "), "refused")
+Then("unknown question", SaidSub("Q(@SubString).IsFoo()"), "refused")
+Then("unreadable, as sections", SaidSections("nonsense(@SubString)"), "refused")
+Then("the wrong word", SaidSub('@char = "a"'), "refused")
+
+Scenario("7. the message quotes the condition and names a way out")
+
+tSaid = ""
+try
+	Mixed().FindW("nonsense(@item)")
+catch
+	tSaid = cCatchError
+end
+Then("the condition as written", Len(StzFind("nonsense(@item)", tSaid)) > 0, 1)
+Then("the form that takes a function", Len(StzFind("FindWF(", tSaid)) > 0, 1)
+
+Summary()

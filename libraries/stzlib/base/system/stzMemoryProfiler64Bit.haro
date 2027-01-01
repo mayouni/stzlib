@@ -1,0 +1,388 @@
+func SizeInBytes64(xItem)
+	if IsList(xItem) and Len(xItem) = 2 and IsString(xItem[1]) and xItem[1] = :of
+		xItem = xItem[2]
+	end
+    
+	if IsNumber(xItem) or Type(xItem) = "BOOLEAN"
+		return $iRING_NUMBER_CONTENT_SIZE
+
+	elseif IsString(xItem)
+		nContentSize = Len(xItem)
+		if nContentSize <= $iRING_STRING_ARRAYSIZE
+			return nContentSize + $iRING_STRING_ARRAYSIZE
+		else
+			return nContentSize + $iRING_64BIT_STRING_STRUCTURE_SIZE
+		end
+
+	elseif IsList(xItem)
+		nListAdditionalSize      = $iRING_64BIT_LIST_STRUCTURE_SIZE
+		nItemTotalAdditionalSize = $iRING_64BIT_ITEM_STRUCTURE_SIZE + $iRING_64BIT_ITEMS_STRUCTURE_SIZE
+
+		nLen = Len(xItem)
+		nResult = nListAdditionalSize + (nLen * nItemTotalAdditionalSize)
+		
+		nNum = 0
+
+		for i = 1 to nLen
+			if IsNumber(xItem[i])
+				nNum++ 
+			else
+				nResult += ContentSizeInBytes(xItem[i])
+			end
+		end
+
+		nResult += $iRING_NUMBER_CONTENT_SIZE * nNum
+
+		return nResult
+
+	elseif IsObject(xItem)
+		return SizeInBytes64(AttributesValues(xItem))
+
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func @SizeInBytes64(xP)
+		return SizeInBytes64(xP)
+	end
+	func NumberOfBytes64(xP)
+		if IsList(xP) and Len(xP) = 2 and IsString(xP[1]) and 
+		   (xP[1] = :in or xP[1] = :of)
+
+				xP = xP[2]
+		end
+
+		return SizeInBytes64(xP)
+	end
+	func @NumberOfBytes64(xP)
+		return NumberOfBytes64(xP)
+	end
+	func CountBytes64(xP)
+		return NumberOfBytes64(xP)
+	end
+	func @CountBytes64(xP)
+		return NumberOfBytes64(xP)
+	end
+	#--
+
+	func Size64(xP)
+		return SizeInBytes64(xP)
+	end
+		func @Size64(xP)
+			return SizeInBytes64(xP)
+		end
+	func MSize64(xP)
+		return SizeInBytes64(xP)
+	end
+		func @MSize64(xP)
+			return SizeInBytes64(xP)
+		end
+	func MemorySize64(xP)
+		return SizeInBytes64(xP)
+	end
+		func @MemorySize64(xP)
+			return SizeInBytes64(xP)
+		end
+	func MemSize64(xP)
+		return SizeInBytes64(xP)
+	end
+		func @MemSize64(xP)
+			return SizeInBytes64(xP)
+		end
+	#==
+
+	func MemorySizeInBytes64(xP)
+		return SizeInBytes64(xP)
+	end
+	func @MemorySizeInBytes64(xP)
+		return SizeInBytes64(xP)
+	end
+	func NumberOfMemoryBytes64(xP)
+		if IsList(xP) and Len(xP) = 2 and IsString(xP[1]) and 
+		   (xP[1] = :in or xP[1] = :of)
+				xP = xP[2]
+		end
+
+		return SizeInBytes64(xP)
+	end
+	func @NumberOfMemoryBytes64(xP)
+		return NumberOfBytes64(xP)
+	end
+	func CountMemoryBytes64(xP)
+		return NumberOfBytes64(xP)
+	end
+	func @CountMemoryBytes64(xP)
+		return NumberOfBytes64(xP)
+	end
+	#==
+
+	func MemSizeInBytes64(xP)
+		return SizeInBytes64(xP)
+	end
+	func @MemSizeInBytes64(xP)
+		return SizeInBytes64(xP)
+	end
+	func NumberOfMemBytes64(xP)
+		if IsList(xP) and Len(xP) = 2 and IsString(xP[1]) and
+		   (xP[1] = :in or xP[1] = :of)
+
+				xP = xP[2]
+		end
+
+		return SizeInBytes64(xP)
+	end
+	func @NumberOfMemBytes64(xP)
+		return SizeInBytes64(xP)
+	end
+	func CountMemBytes64(xP)
+		return SizeInBytes64(xP)
+	end
+	func @CountMemBytes64(xP)
+		return SizeInBytes64(xP)
+	end
+	#>
+
+func SizeInBytes64XT(xItem)
+    	xResult = []
+
+	if IsNumber(xItem) or Type(xItem) = "BOOLEAN"
+		return [ "RING_NUMBER_CONTENT_SIZE", $iRING_NUMBER_CONTENT_SIZE ]
+
+	elseif IsString(xItem)
+		nContentSize = Len(xItem)
+
+		if nContentSize <= $iRING_STRING_ARRAYSIZE
+			xResult + [ "RING_STRING_ARRAYSIZE", $iRING_STRING_ARRAYSIZE ]
+			xResult + [ "RING_STRING_CONTENT_SIZE", nContentSize ]
+	
+		else
+			xResult + [ "RING_64BIT_STRING_STRUCTURE_SIZE", $iRING_64BIT_STRING_STRUCTURE_SIZE ]
+			xResult + [ "RING_STRING_CONTENT_SIZE", nContentSize ]
+		end
+
+		return xResult
+	elseif IsList(xItem)
+		nLen = Len(xItem)
+
+		xResult + [ "RING_64BIT_LIST_STRUCTURE_SIZE", $iRING_64BIT_LIST_STRUCTURE_SIZE ]
+		xResult + [ "RING_64BIT_ITEM_STRUCTURE_SIZE * " + String(nLen), $iRING_64BIT_ITEM_STRUCTURE_SIZE * nLen ]
+		xResult + [ "RING_64BIT_ITEMS_STRUCTURE_SIZE * " + String(nLen), $iRING_64BIT_ITEMS_STRUCTURE_SIZE * nLen ]
+		xResult + [ "RING_64BIT_ITEMS_CONTENT_SIZE", ContentSize(xItem) ]
+
+		return xResult
+
+	elseif IsObject(xItem)
+		 return SizeInBytes64XT(AttributesValues(xItem))		
+	end
+end
+	#< @FunctionAlternativeForms
+
+	func @SizeInBytes64XT(xP)
+		return SizeInBytes64XT(xP)
+	end
+	func NumberOfBytes64XT(xP)
+		if IsList(xP) and Len(xP) = 2 and IsString(xP[1]) and
+		   (xP[1] = :in or xP[1] = :of)
+
+				xP = xP[2]
+		end
+
+		return SizeInBytes64XT(xP)
+	end
+	func @NumberOfBytes64XT(xP)
+		return NumberOfBytes64XT(xP)
+	end
+	func CountBytes64XT(xP)
+		return NumberOfBytes64XT(xP)
+	end
+	func @CountBytes64XT(xP)
+		return NumberOfBytes64XT(xP)
+	end
+	#--
+
+	func Size64XT(xP)
+		return SizeInBytes64XT(xP)
+	end
+		func @Size64XT(xP)
+			return SizeInBytes64XT(xP)
+		end
+	func MSize64XT(xP)
+		return SizeInBytes64XT(xP)
+	end
+		func @MSize64XT(xP)
+			return SizeInBytes64XT(xP)
+		end
+	func MemorySize64XT(xP)
+		return SizeInBytes64XT(xP)
+	end
+		func @MemorySize64XT(xP)
+			return SizeInBytes64XT(xP)
+		end
+	func MemSize64XT(xP)
+		return SizeInBytes64XT(xP)
+	end
+		func @MemSize64XT(xP)
+			return SizeInBytes64XT(xP)
+		end
+	#==
+
+	func MemorySizeInBytes64XT(xP)
+		return SizeInBytes64XT(xP)
+	end
+	func @MemorySizeInBytes64XT(xP)
+		return SizeInBytes64XT(xP)
+	end
+	func NumberOfMemoryBytes64XT(xP)
+		if IsList(xP) and Len(xP) = 2 and IsString(xP[1]) and 
+		   (xP[1] = :in or xP[1] = :of)
+				xP = xP[2]
+		end
+
+		return SizeInBytes64XT(xP)
+	end
+	func @NumberOfMemoryBytes64XT(xP)
+		return NumberOfBytes64XT(xP)
+	end
+	func CountMemoryBytes64XT(xP)
+		return NumberOfBytes64XT(xP)
+	end
+	func @CountMemoryBytes64XT(xP)
+		return NumberOfBytes64XT(xP)
+	end
+	#==
+
+	func MemSizeInBytes64XT(xP)
+		return SizeInBytes64XT(xP)
+	end
+	func @MemSizeInBytes64XT(xP)
+		return SizeInBytes64XT(xP)
+	end
+	func NumberOfMemBytes64XT(xP)
+		if IsList(xP) and Len(xP) = 2 and IsString(xP[1]) and 
+		   (xP[1] = :in or xP[1] = :of)
+				xP = xP[2]
+		end
+
+		return SizeInBytes64XT(xP)
+	end
+	func @NumberOfMemBytes64XT(xP)
+		return SizeInBytes64XT(xP)
+	end
+	func CountMemBytes64XT(xP)
+		return SizeInBytes64XT(xP)
+	end
+	func @CountMemBytes64XT(xP)
+		return SizeInBytes64XT(xP)
+	end
+	#>
+
+#----
+
+func SizeInBytesPerChar(pxChars)
+	if StzIsTrue(CheckParams())
+		if not (IsList(pxChars) and StzIsTrue(IsListOfChars(pxChars)))
+			StzRaise("Incorrect param type! pacChars must be a list of chars.")
+		end
+	end
+
+	vtChars = U(pxChars)
+	nLen = Len(vtChars)
+
+	xResult = []
+
+	for i = 1 to nLen
+		xResult + [ vtChars[i], SizeInBytes(vtChars[i]) ]
+	end
+
+	return xResult
+end
+func SizeInBytesPerChar32(pxChars)
+	if StzIsTrue(CheckParams())
+		if not (IsList(pxChars) and StzIsTrue(IsListOfChars(pxChars)))
+			StzRaise("Incorrect param type! pacChars must be a list of chars.")
+		end
+	end
+
+	vtChars = U(pxChars)
+	nLen = Len(vtChars)
+
+	xResult = []
+
+	for i = 1 to nLen
+		xResult + [ vtChars[i], SizeInBytes32(vtChars[i]) ]
+	end
+
+	return xResult
+end
+func SizeInBytesPerChar64(pxChars)
+	if StzIsTrue(CheckParams())
+		if not (IsList(pxChars) and StzIsTrue(IsListOfChars(pxChars)))
+			StzRaise("Incorrect param type! pacChars must be a list of chars.")
+		end
+	end
+
+	vtChars = U(pxChars)
+	nLen = Len(vtChars)
+
+	xResult = []
+
+	for i = 1 to nLen
+		xResult + [ vtChars[i], SizeInBytes64(vtChars[i]) ]
+	end
+
+	return xResult
+end
+func SizeInBytesPerCharXT(pxChars)
+	if StzIsTrue(CheckParams())
+		if not (IsList(pxChars) and StzIsTrue(IsListOfChars(pxChars)))
+			StzRaise("Incorrect param type! pacChars must be a list of chars.")
+		end
+	end
+
+	vtChars = U(pxChars)
+	nLen = Len(vtChars)
+
+	xResult = []
+
+	for i = 1 to nLen
+		xResult + [ vtChars[i], SizeInBytesXT(vtChars[i]) ]
+	end
+
+	return xResult
+end
+func SizeInBytesPerChar32XT(pxChars)
+	if StzIsTrue(CheckParams())
+		if not (IsList(pxChars) and StzIsTrue(IsListOfChars(pxChars)))
+			StzRaise("Incorrect param type! pacChars must be a list of chars.")
+		end
+	end
+
+	vtChars = U(pxChars)
+	nLen = Len(vtChars)
+
+	xResult = []
+
+	for i = 1 to nLen
+		xResult + [ vtChars[i], SizeInBytes32XT(vtChars[i]) ]
+	end
+
+	return xResult
+end
+func SizeInBytesPerChar64XT(pxChars)
+	if StzIsTrue(CheckParams())
+		if not (IsList(pxChars) and StzIsTrue(IsListOfChars(pxChars)))
+			StzRaise("Incorrect param type! pacChars must be a list of chars.")
+		end
+	end
+
+	vtChars = U(pxChars)
+	nLen = Len(vtChars)
+
+	xResult = []
+
+	for i = 1 to nLen
+		xResult + [ vtChars[i], SizeInBytes64XT(vtChars[i]) ]
+	end
+
+	return xResult
+end

@@ -3658,6 +3658,7 @@ class stzList from stzObject
 	#
 	#   ptExpr     the condition, as text, where @item stands for the current item
 	#   returns    a list of the items that pass
+	#   warning    a condition that cannot be read raises an error; [ ] means that nothing was found
 	#   see        Map
 	#   example    o1 = new stzList([ 3, 1, 4, 1, 5 ])
 	#              ? @@( o1.Filter("@item > 2") )
@@ -3667,11 +3668,17 @@ class stzList from stzObject
 		xList = this._Engine()
 		if StzIsTrue(StzIsNullValue(xList)) return [] end
 
-		ptExpr = _StzStripBraces(ptExpr)
-		xPResult = StzEngineListFilterExpr(xList, ptExpr)
+		tRead = _StzListCond(ptExpr)
+		if _StzCondNamesNeighbour(ptExpr)
+			return this.ItemsW(ptExpr)
+		end
+		xPResult = StzEngineListFilterExpr(xList, tRead)
 		xResult = StzEngineListContentToRingList(xPResult)
 
 		StzEngineListFree(xPResult)
+		if ring_len(xResult) = 0
+			_StzRequireListCond(tRead, ptExpr)
+		end
 		return xResult
 	end
 		def FilterQ(ptExpr)
@@ -3736,12 +3743,24 @@ class stzList from stzObject
 
 		return xResult
 	end
+	# Returns how many items meet a condition.
+	#
+	#   ptCondition   the condition, as text, where @item stands for the current item
+	#   returns       a number
+	#   warning       a condition that cannot be read raises an error; 0 means that nothing was found
+	#   see           FindW, Filter
 	def CountW(ptCondition)
 		xList = this._Engine()
 		if StzIsTrue(StzIsNullValue(xList)) return 0 end
 
-		ptCondition = _StzStripBraces(ptCondition)
-		nResult = StzEngineListCountW(xList, ptCondition)
+		tRead = _StzListCond(ptCondition)
+		if _StzCondNamesNeighbour(ptCondition)
+			return ring_len(this.FindAllItemsW(ptCondition))
+		end
+		nResult = StzEngineListCountW(xList, tRead)
+		if nResult = 0
+			_StzRequireListCond(tRead, ptCondition)
+		end
 
 		return nResult
 	end
@@ -5880,7 +5899,11 @@ class stzList from stzObject
 		# evaluator, never run as code (threat-model R17).
 		if not IsString(ptExpr) or ring_trim(ptExpr) = "" return [] end
 		xL = this.List()
-		xP = StzWPositions(xL, "isString(@item) and (" + StzWLower(ptExpr) + ")")
+		tAsked = StzWLower(ptExpr)
+		if not StzIsTrue(StzIsQueryCondition(tAsked))
+			tAsked = _StzReadListCond(tAsked)
+		end
+		xP = StzWPositions(xL, "isString(@item) and (" + tAsked + ")")
 		xR = []
 		nP = Len(xP)
 		for i = 1 to nP
@@ -6582,6 +6605,7 @@ class stzList from stzObject
 	# Returns the positions of the items that meet the W condition.
 	#
 	#   returns    a list of positions
+	#   warning    a condition that cannot be read raises an error; [ ] means that nothing was found
 	#   see        FindW, CheckW
 	def FindAllItemsW(pxWhere)
 		#-- W is the single performant + expressive engine DSL (no eval).
@@ -6594,33 +6618,18 @@ class stzList from stzObject
 		#-- need real Ring logic (calling methods, your own funcs) use the WF
 		#-- family (FindWF/ItemsWF/CheckWF/...), not a textual condition.
 
-		#-- Accept the :Where = '...' named-param form as well as a bare string.
-		if IsList(pxWhere)
-			pxWhere = StzUnworded(pxWhere, [ "where" ])
-		end
-
+		#-- A condition the engine cannot read raises; it used to answer "nothing found".
+		xGiven = pxWhere
+		pxWhere = _StzListCond(pxWhere)
 		nLen = this.NumberOfItems()
-		if nLen = 0 return [] end
-
-		#-- Transpile the expressive navigation keywords (@NextItem -> This[@i+1],
-		#-- etc.) only when present, so the simple path stays free of parse cost.
-		#-- Using a navigation keyword also opts in to executable-section
-		#-- bounding below (so neighbour access never steps out of range);
-		#-- raw This[@i+k] index math stays unbounded (you own the bounds).
-		bNavKeyword = false
-		if ring_len( StzFindCS("@Next", pxWhere, 1) ) > 0 or
-		   ring_len( StzFindCS("@Previous", pxWhere, 1) ) > 0
-			pxWhere = StzCCodeQ(pxWhere).Transpiled()
-			bNavKeyword = true
+		if nLen = 0
+			_StzRequireListCond(pxWhere, xGiven)
+			return []
 		end
 
-		pxWhere = _StzStripBraces(pxWhere)
-
-		#-- Lower any Softanza Q(EXPR).Method(...) predicate to engine DSL so
-		#-- conditions like Q(This[@i+1]).IsDoubleOf(This[@i-1]) evaluate.
-		if ring_len( StzFindCS("Q(", pxWhere, 1) ) > 0
-			pxWhere = _StzLowerWPredicates(pxWhere)
-		end
+		#-- The words @NextItem, @PreviousItem... opt in to the bounding below, so that a
+		#-- neighbour is never out of range; raw This[@i+k] is not bounded (you own the bounds).
+		bNavKeyword = _StzCondNamesNeighbour(xGiven)
 
 		#-- Executable-section bounds: keep neighbour indices in range (e.g. a
 		#-- +1 look-ahead excludes the last position, which has no successor).
@@ -6628,17 +6637,16 @@ class stzList from stzObject
 		nStart = 1
 		nEnd = nLen
 		if bNavKeyword and ring_len( StzFindCS("@i", pxWhere, 1) ) > 0
-			viSec = StzCCodeQ("{ " + pxWhere + " }").ExecutableSection()
-			nStart = viSec[1]
-			nEnd   = viSec[2]
-
-			if IsString(nEnd)
-				nEnd = nLen
-			elseif IsNumber(nEnd) and nEnd < 0
-				nEnd += nLen
+			# the section is two numbers, or a number and the text "last"
+			xSec = StzCCodeQ("{ " + pxWhere + " }").ExecutableSection()
+			if IsNumber(xSec[1])
+				nStart = xSec[1]
 			end
-			if IsString(nStart)
-				nStart = 1
+			if IsNumber(xSec[2])
+				nEnd = xSec[2]
+				if nEnd < 0
+					nEnd += nLen
+				end
 			end
 			if nStart < 1 nStart = 1 end
 			if nEnd > nLen nEnd = nLen end
@@ -6648,6 +6656,10 @@ class stzList from stzObject
 		if StzIsTrue(StzIsNullValue(xList)) return [] end
 		# Engine returns a ready list of 1-based positions (built Zig-side).
 		viAll = StzEngineListFindAllW(xList, pxWhere)
+		if ring_len(viAll) = 0
+			_StzRequireListCond(pxWhere, xGiven)
+			return []
+		end
 
 		#-- Fast path: no bounding needed.
 		if nStart = 1 and nEnd = nLen

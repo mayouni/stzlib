@@ -18,6 +18,9 @@
 #   :name        the profile, 1 to 64 letters, digits, '.', '-', '_'
 #   :reads       paths the node reads: the shared trees (library, engine, haro's folder) and its own program
 #   :writes      paths the node writes; each must exist
+#                and hold no file that runs later, such as .git or .vscode (stzRealPath.haro): what the node writes
+#                there would run with the person's own rights, outside the boundary (RADAR-RUNSLATER-01)
+#   :runsLater   1 allows such files under the write paths
 #   :cache       the node's own image folder (it must exist and lie under no write path)
 #   :library     the library root the prefix is compiled from (stzBase.ring), "" for none
 #   :haro        haro.exe, as the node runs it
@@ -137,6 +140,22 @@ func StzBoundaryInstall(vPlan)
         end
     end
 
+    if StzBoundaryPlanNumber(vPlan, :runsLater, 0) != 1
+        for tW in vWrites
+            tFound = StzRunsLater(StzRealSpelling(tW))
+            if tFound = ""
+                vFound = StzRunsLaterIn(tW, 20000)
+                if Len(vFound) > 0
+                    tFound = vFound[1]
+                end
+            end
+            if tFound != ""
+                vR[:error] = "the write path " + tW + " holds what runs later, outside the boundary: " + tFound + " (:runsLater = 1 allows it)"
+                return vR
+            end
+        end
+    end
+
     nT = Clock()
     vR[:profile] = StzEngineBoundaryProfile(tName)
     if vR[:profile] < 0
@@ -218,6 +237,18 @@ func StzBoundaryInstall(vPlan)
     end
     vR[:ok] = 1
     return vR
+end
+
+# After a run: the files under the plan's write paths that run later. The install refused a tree that held any, so each
+# one named here was written since, and a person reads it before the project is opened or built.
+func StzBoundaryRunsLater(vPlan)
+    vOut = []
+    for tW in StzBoundaryPlanList(vPlan, :writes)
+        for tF in StzRunsLaterIn(tW, 20000)
+            vOut + tF
+        end
+    end
+    return vOut
 end
 
 func StzBoundaryRemove(vPlan)

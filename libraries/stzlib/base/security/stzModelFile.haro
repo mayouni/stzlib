@@ -275,7 +275,7 @@ end
 
 # how many times nB goes into nA
 func StzMfWhole(nA, nB)
-    return (nA - nA % nB) / nB
+    return Integer((nA - nA % nB) / nB)
 end
 
 func StzMfUp(nV, nAlign)

@@ -42,7 +42,7 @@ An `LLMActor`'s **effect set is empty**. `IsEffectful()` is false. So an LLM (or
 - **File/system commit** — `stzUpdatePlan.Execute()` refuses any operation whose required kind the executor lacks (`base/system/stzVirtualSystem.haro`).
 - **Secret reveal** — `stzSecret.IsRevealableBy(actor)` = `actor.IsEffectful() and posture != sandboxed`; `Reveal()` raises otherwise (`base/security/stzSecret.ring`).
 - **Central secret store** — `stzSecretStore.Reveal(name, actor)` applies the same gate and *audits* the attempt (`base/security/stzSecretStore.ring`).
-- **Deployment** — `stzDeployment.ResolveAuth(actor)` and `MayCommit()` (`base/system/stzDeployment.ring`).
+- **Deployment** — `stzDeployment.ResolveAuth(actor)` and `MayCommit()` (`base/system/stzDeployment.haro`).
 - **Platform deploy** — `stzPlatform._DeployWith` refuses a non-effectful actor.
 - **Agentic guardrail** — `StzCheckNoLLMEffectful` flags, as an *error*, any agent-graph node that is both `llm_actor` and `effectful` (`base/meta/stzGovernanceChecks.ring`).
 

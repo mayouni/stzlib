@@ -24,6 +24,11 @@ use std::time::{Duration, Instant};
 
 pub const DEFAULT_MAX_MESSAGE: u64 = 16 * 1024 * 1024;
 const MAX_HANDSHAKE: usize = 16 * 1024;
+/// How long a recv with a shorter wait goes on while bytes keep coming and make no message (milliseconds).
+const MOST_HOLD_MS: i64 = 50;
+/// How long a send may stand still because the peer does not read. The Zig had no limit, so a peer that asked with pings
+/// and read no answer held its caller for ever (RADAR-READBOUND-01).
+const STALL: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 30 });
 const CHUNK: usize = 64 * 1024;
 /// Messages under this many bytes go out uncompressed: deflate cannot shrink them and each costs a flush.
 const COMPRESS_MIN: usize = 64;
@@ -333,9 +338,11 @@ impl Transport {
 
     pub fn write_all(&mut self, bytes: &[u8]) -> Result<(), ()> {
         match &mut self.s {
-            Wire::Plain(s) => s.write_all(bytes).map_err(|_| ()),
-            // ws_tls.zig's writeAll: no deadline
-            Wire::Tls(t) => t.write_all(bytes, None).map_err(|_| ()),
+            Wire::Plain(s) => {
+                s.set_write_timeout(Some(STALL)).map_err(|_| ())?;
+                s.write_all(bytes).map_err(|_| ())
+            }
+            Wire::Tls(t) => t.write_all(bytes, Instant::now().checked_add(STALL)).map_err(|_| ()),
         }
     }
 
@@ -924,6 +931,18 @@ impl Core {
 
     // ---- sending ----
 
+    /// A frame stopped part way: what follows on the wire would be read as its rest, so nothing follows.
+    fn cut(&mut self) {
+        if let Some(t) = self.tr.take() {
+            t.close();
+        }
+    }
+
+    /// Whether a message can still go through: a send cut part way took the transport, before recv has said so.
+    fn open(&self) -> bool {
+        self.state == State::Open && self.tr.is_some()
+    }
+
     fn send_frame(&mut self, fin: bool, rsv1: bool, opcode: u8, payload: &[u8]) -> bool {
         let masked = !self.server_side;
         let mut mask = [0u8; 4];
@@ -933,6 +952,7 @@ impl Core {
         let hdr = write_header(fin, rsv1, opcode, masked, u64::try_from(payload.len()).unwrap_or(u64::MAX), mask);
         let Some(tr) = self.tr.as_mut() else { return false };
         if tr.write_all(&hdr).is_err() {
+            self.cut();
             self.set_err("send failed");
             return false;
         }
@@ -946,6 +966,7 @@ impl Core {
             }
             let ok = self.tr.as_mut().is_some_and(|t| t.write_all(&chunk).is_ok());
             if !ok {
+                self.cut();
                 self.set_err("send failed");
                 return false;
             }
@@ -1150,7 +1171,12 @@ impl Core {
             return -1;
         }
         let start = now_ms();
+        let hold = i64::from(timeout_ms).max(MOST_HOLD_MS);
         loop {
+            // a peer that never stops sending has its turn too; what came is kept for the next call
+            if timeout_ms >= 0 && now_ms() - start > hold {
+                return 0;
+            }
             let avail_len = self.rbuf.len() - self.rpos;
             let parsed = parse_header(&self.rbuf[self.rpos..], self.server_side, self.max_message, self.deflate_active);
             let hdr = match parsed {
@@ -1485,7 +1511,7 @@ pub fn close(c: Option<&Client>, code: u16, reason: &[u8]) -> i32 {
 }
 
 pub fn is_open(c: Option<&Client>) -> i32 {
-    with(c, 0, |k| i32::from(k.state == State::Open))
+    with(c, 0, |k| i32::from(k.open()))
 }
 
 pub fn close_code(c: Option<&Client>) -> i32 {
@@ -1556,6 +1582,7 @@ pub fn pattern(len: usize, seed: u32) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::{OP_BINARY, OP_TEXT, ParseError, apply_mask, parse_header, pattern, write_header};
+    use std::time::{Duration, Instant};
 
     #[test]
     fn rfc_6455_frames() {
@@ -1573,5 +1600,119 @@ mod tests {
         assert_eq!(parse_header(&[0x82, 0x7F, 0, 0, 0, 1, 0, 0, 0, 0], false, 1 << 24, false).unwrap_err(), ParseError::TooLarge);
         assert_eq!(parse_header(&[0x82, 0x7E, 0x00, 0x05], false, 1 << 24, false).unwrap_err(), ParseError::BadLength);
         assert_eq!(pattern(8, 1), [66, 70, 116, 30, 43, 218, 145, 221]);
+    }
+
+    // ---- a peer that never lets go (RADAR-READBOUND-01) ----
+
+    /// A server-side connection whose client sends `frame` without end, and reads the answers or never does.
+    /// The longest a recv(`wait`) kept its caller, over four seconds or until the connection ended.
+    fn held_by(frame: &'static [u8], times: usize, reads: bool, wait: i32) -> (i32, Duration) {
+        use std::io::{Read, Write};
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let stop = std::sync::Arc::new(AtomicBool::new(false));
+        let halt = stop.clone();
+        let h = std::thread::spawn(move || {
+            let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+            s.set_write_timeout(Some(Duration::from_millis(100))).unwrap();
+            if reads {
+                let mut back = s.try_clone().unwrap();
+                std::thread::spawn(move || while back.read(&mut [0u8; 65536]).is_ok_and(|n| n > 0) {});
+            }
+            let piece = frame.repeat(times);
+            let mut whole = true;
+            let t = Instant::now();
+            // a write cut short leaves half a frame: from then on it only keeps the connection open
+            while !halt.load(Ordering::SeqCst) && t.elapsed() < Duration::from_secs(12) {
+                whole = whole && s.write_all(&piece).is_ok();
+                if !whole {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            }
+        });
+        let (s, _) = l.accept().unwrap();
+        let mut c = super::Core::accepted(s, 1 << 20, 1000, 100, false);
+        c.state = super::State::Open;
+        c.server_side = true;
+        std::thread::sleep(Duration::from_millis(100));
+        let whole = Instant::now();
+        let (mut r, mut most) = (0, Duration::ZERO);
+        while r == 0 && whole.elapsed() < Duration::from_secs(4) {
+            let t = Instant::now();
+            r = c.recv(wait);
+            most = most.max(t.elapsed());
+        }
+        stop.store(true, Ordering::SeqCst);
+        drop(c);
+        let _ = h.join();
+        (r, most)
+    }
+
+    const PING: &[u8] = &[0x89, 0x80, 0, 0, 0, 0];
+
+    #[test]
+    fn pings_without_end_do_not_hold_the_caller() {
+        for wait in [0, 200] {
+            let (r, d) = held_by(PING, 4000, true, wait);
+            assert!(d < Duration::from_millis(900), "recv({wait}) kept the caller {d:?}, answer {r}");
+            assert_eq!(r, 0);
+        }
+    }
+
+    #[test]
+    fn a_frame_that_trickles_does_not_hold_the_caller() {
+        // the head of a frame of 1,000,000 bytes, then zeros, one at a time
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            use std::io::Write;
+            let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+            s.set_nodelay(true).unwrap();
+            let _ = s.write_all(&[0x82, 0xFF, 0, 0, 0, 0, 0, 0x0F, 0x42, 0x40, 0, 0, 0, 0]);
+            let t = Instant::now();
+            // a send refused for want of buffers does not hang up
+            while t.elapsed() < Duration::from_secs(3) {
+                let _ = s.write_all(&[0]);
+            }
+        });
+        let (s, _) = l.accept().unwrap();
+        let mut c = super::Core::accepted(s, 1 << 20, 1000, 100, false);
+        c.state = super::State::Open;
+        c.server_side = true;
+        let t = Instant::now();
+        let r = c.recv(0);
+        assert!(t.elapsed() < Duration::from_millis(900), "recv(0) kept the caller {:?}, answer {r}", t.elapsed());
+        assert_eq!((r, String::from_utf8_lossy(&c.err).as_ref()), (0, ""));
+    }
+
+    #[test]
+    fn a_peer_that_reads_nothing_is_let_go() {
+        // the pongs fill its side until one cannot be sent
+        static LONG: [u8; 131] = {
+            let mut f = [0; 131];
+            f[0] = 0x89;
+            f[1] = 0xFD;
+            f
+        };
+        let (r, d) = held_by(&LONG, 500, false, 0);
+        assert_eq!(r, -1);
+        assert!(d < Duration::from_millis(2500), "recv(0) kept the caller {d:?}");
+    }
+
+    #[test]
+    fn a_connection_whose_send_was_cut_is_not_open() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let peer = std::net::TcpStream::connect(l.local_addr().unwrap()).unwrap();
+        let (s, _) = l.accept().unwrap();
+        let mut c = super::Core::accepted(s, 1 << 20, 1000, 100, false);
+        c.state = super::State::Open;
+        c.server_side = true;
+        assert!(c.open());
+        // its peer reads nothing: 64 MB do not fit in what the two sides hold
+        assert!(!c.send(2, &vec![0; 64 << 20]));
+        assert!(!c.open());
+        assert!(c.state == super::State::Open, "recv has still to tell the end");
+        drop(peer);
     }
 }

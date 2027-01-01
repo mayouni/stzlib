@@ -1,0 +1,148 @@
+# STZTABLE BY NAME -- each argument is named at the call, and the older form still answers (HARO-SYMBOL-RETIRE-01).
+#
+# The older form is written here as a program compiled from .ring gives it: a list of a word and a value.
+# The older tests of the class stay as they were. Expected values are worked out by hand from the table below.
+#
+#   cd libraries/stzlib/base/test/table
+#   haro named_table_narrated.haro      (STZ_ENGINE_DIR names the engine root)
+
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+#      name   job
+#  1   Andy   cook
+#  2   Ali    pilot
+#  3   Ali    cook
+func People
+	return new stzTable([ [ "name", "job" ], [ "Andy", "cook" ], [ "Ali", "pilot" ], [ "Ali", "cook" ] ])
+end
+
+Scenario("1. finding a cell, or a part of one")
+
+oT = People()
+Given("a table of three people, their name and their job")
+Then("the cells that are Ali, by name", @@(oT.FindAll(Value: "Ali")), "[ [ 1, 2 ], [ 1, 3 ] ]")
+Then("by place", @@(oT.FindAll("Ali")), "[ [ 1, 2 ], [ 1, 3 ] ]")
+Then("older form", @@(oT.FindAll([ "cell", "Ali" ])), "[ [ 1, 2 ], [ 1, 3 ] ]")
+Then("the cells that hold A, by name", @@(oT.FindAll(SubValue: "A")), "[ [ [ 1, 1 ], [ 1 ] ], [ [ 1, 2 ], [ 1 ] ], [ [ 1, 3 ], [ 1 ] ] ]")
+Then("older form", @@(oT.FindAll([ "subvalue", "A" ])), "[ [ [ 1, 1 ], [ 1 ] ], [ [ 1, 2 ], [ 1 ] ], [ [ 1, 3 ], [ 1 ] ] ]")
+Then("the case may be ignored", @@(oT.FindAllCS(Value: "ALI", CaseSensitive: 0)), "[ [ 1, 2 ], [ 1, 3 ] ]")
+Then("the second Ali", @@(oT.FindNth(2, Value: "Ali")), "[ 1, 3 ]")
+Then("the last one, by a choice", @@(oT.FindNth(StzPlace.Last, Value: "Ali")), "[ 1, 3 ]")
+Then("the first one, by a choice", @@(oT.FindNth(StzPlace.First, Value: "Ali")), "[ 1, 2 ]")
+Then("the first one, older word", @@(oT.FindNth("first", "Ali")), "[ 1, 2 ]")
+Then("FindFirst", @@(oT.FindFirst(Value: "Ali")), "[ 1, 2 ]")
+Then("FindLast", @@(oT.FindLast(Value: "Ali")), "[ 1, 3 ]")
+Then("in one column, as row numbers", @@(oT.FindInCol("job", Value: "cook")), "[ 1, 3 ]")
+Then("in one row", @@(oT.FindInRow(2, Value: "pilot")), "[ [ 2, 2 ] ]")
+
+Scenario("2. counting, in the table and in one part of it")
+
+Then("how many Ali", oT.Count(Value: "Ali"), 2)
+Then("how many i, by name", oT.Count(SubValue: "i"), 3)
+Then("older form", oT.Count([ "subvalue", "i" ]), 3)
+Then("cook in the column job", oT.CountInCol("job", Value: "cook"), 2)
+Then("i in the column name", oT.CountInCol("name", SubValue: "i"), 2)
+Then("Ali in the second row", oT.CountInRow(2, Value: "Ali"), 1)
+Then("oo in the first row", oT.CountInRow(1, SubValue: "oo"), 1)
+Then("one cell", oT.NumberOfOccurrenceInCell(1, 2, Value: "Ali"), 1)
+Then("a part of one cell", oT.NumberOfOccurrenceInCell(1, 2, SubValue: "l"), 1)
+Then("the area by name, a column", oT.NumberOfOccurrenceXT(InCol: "job", Value: "cook"), 2)
+Then("a row", oT.NumberOfOccurrenceXT(InRow: 1, SubValue: "oo"), 1)
+Then("a cell", oT.NumberOfOccurrenceXT(InCell: [ 1, 2 ], Value: "Ali"), 1)
+Then("several columns", oT.NumberOfOccurrenceXT(InCols: [ "name", "job" ], Value: "cook"), 2)
+Then("older form", oT.NumberOfOccurrenceXT([ "incol", "job" ], [ "ofvalue", "cook" ]), 2)
+
+Scenario("3. asking whether it is there")
+
+Then("a cell", oT.Contains(Value: "Ali"), 1)
+Then("a part of a cell", oT.Contains(SubValue: "pil"), 1)
+Then("a part of a cell is not a cell", oT.Contains(Value: "pil"), 0)
+Then("in the last column, by a choice", oT.ContainsInCol(StzPlace.Last, Value: "pilot"), 1)
+Then("a part, in one column", oT.ContainsInCol("job", SubValue: "pil"), 1)
+Then("a part, in the other column", oT.ContainsInCol("name", SubValue: "pil"), 0)
+Then("in one row", oT.ContainsInRow(1, Value: "cook"), 1)
+
+Scenario("4. replacing a row, a column, a cell")
+
+oT = People()
+oT.ReplaceRow(2, With: [ "Omar", "clerk" ])
+Then("a row, by name", @@(oT.Row(2)), '[ "Omar", "clerk" ]')
+oT.ReplaceRow(2, [ "with", [ "Zoe" ] ])
+Then("a shorter row changes only its own cells, older form", @@(oT.Row(2)), '[ "Zoe", "clerk" ]')
+oT.ReplaceRow(StzPlace.Last, With: [ "a", "b", "c" ])
+Then("a longer one is cut", @@(oT.Row(3)), '[ "a", "b" ]')
+oT = People()
+oT.ReplaceCol("job", With: [ "x", "y" ])
+Then("a column, with two cells of three", @@(oT.Col("job")), '[ "x", "y", "cook" ]')
+oT.ReplaceCol("job", [ "with", [ "1", "2", "3", "4" ] ])
+Then("a longer column is cut, older form", @@(oT.Col("job")), '[ "1", "2", "3" ]')
+oT.ReplaceCol("name", WithCol: "job")
+Then("a column by another one", @@(oT.Col("name")), '[ "1", "2", "3" ]')
+oT = People()
+oT.ReplaceCellsInRow(1, With: ".")
+Then("every cell of a row", @@(oT.Row(1)), '[ ".", "." ]')
+oT.ReplaceCell("name", 2, With: "Lea")
+Then("one cell", @@(oT.Row(2)), '[ "Lea", "pilot" ]')
+oT.ReplaceCells([ [ 1, 1 ], [ 2, 3 ] ], With: "-")
+Then("two cells", @@(oT.Row(1)) + @@(oT.Row(3)), '[ "-", "." ][ "Ali", "-" ]')
+oT.ReplaceCellsByMany([ [ 1, 1 ], [ 2, 1 ] ], With: [ "p", "q" ])
+Then("two cells by two values", @@(oT.Row(1)), '[ "p", "q" ]')
+oT.ReplaceEachOne(Of: [ [ 1, 1 ], [ 2, 1 ] ], With: "0")
+Then("each of these", @@(oT.Row(1)), '[ "0", "0" ]')
+oT.ReplaceCellsByManyXT([ [ 1, 1 ], [ 2, 1 ], [ 1, 2 ] ], With: [ "u", "v" ])
+Then("fewer values than cells: they repeat", @@(oT.Row(1)) + @@(oT.Row(2)), '[ "u", "v" ][ "u", "pilot" ]')
+oT.ReplaceCellsByManyXT([ [ 1, 1 ] ], With: [ "s", "t" ])
+Then("more values than cells: the last ones are not used", @@(oT.Row(1)), '[ "s", "v" ]')
+
+Scenario("5. filling")
+
+oT = People()
+oT.Fill(With: ".")
+Then("the same value everywhere", @@(oT.Row(1)) + @@(oT.Row(3)), '[ ".", "." ][ ".", "." ]')
+oT.Fill(WithRow: [ "A" ])
+Then("one row for all, its second cell not given", @@(oT.Row(1)) + @@(oT.Row(3)), '[ "A", "." ][ "A", "." ]')
+oT.Fill([ "withcol", [ "x", "y" ] ])
+Then("one column for all, older form", @@(oT.Col(1)) + @@(oT.Col(2)), '[ "x", "y", "A" ][ "x", "y", "." ]')
+
+Scenario("6. moving, swapping, adding, renaming")
+
+oT = People()
+oT.SwapRows(1, And: 2)
+Then("two rows", @@(oT.Row(1)) + @@(oT.Row(2)), '[ "Ali", "pilot" ][ "Andy", "cook" ]')
+oT.SwapRows([ "between", 1 ], [ "and", 2 ])
+Then("and back, older form", @@(oT.Row(1)) + @@(oT.Row(2)), '[ "Andy", "cook" ][ "Ali", "pilot" ]')
+oT.MoveCol(From: StzPlace.First, To: StzPlace.Last)
+Then("the first column goes last", @@(oT.ColNames()), '[ "job", "name" ]')
+oT.AddCol(Name: "age", Cells: [ 35, 58, 23 ])
+Then("a column more", @@(oT.ColNames()) + @@(oT.Col("age")), '[ "job", "name", "age" ][ 35, 58, 23 ]')
+oT.AddCol([ "id", [ 1, 2, 3 ] ])
+Then("the same as a pair", @@(oT.ColNames()), '[ "job", "name", "age", "id" ]')
+oT.InsertCol(Position: 1, ColData: [ "no", [ 7, 8, 9 ] ])
+Then("a column before the first", @@(oT.ColNames()), '[ "no", "job", "name", "age", "id" ]')
+oT.RenameCol(StzPlace.Last, "key")
+Then("the last one has another name", @@(oT.ColNames()), '[ "no", "job", "name", "age", "key" ]')
+oT.RenameNthCol(1, With: "rank")
+Then("and the first one", oT.NthColName(StzPlace.First), "rank")
+
+Scenario("7. from here to there")
+
+oT = People()
+Then("a part of a column", @@(oT.ColSection("job", From: StzPlace.First, To: 2)), '[ "cook", "pilot" ]')
+Then("older form", @@(oT.ColSection("job", [ "from", "firstrow" ], [ "to", 2 ])), '[ "cook", "pilot" ]')
+Then("a part of a row", @@(oT.RowSection(2, From: 1, To: StzPlace.Last)), '[ "Ali", "pilot" ]')
+Then("a block of cells", @@(oT.Section(From: [ 1, 1 ], To: [ 2, 2 ])), '[ "Andy", "cook", "Ali", "pilot" ]')
+Then("the whole table", @@(oT.SectionAsPositions(From: StzPlace.First, To: StzPlace.Last)), "[ [ 1, 1 ], [ 2, 1 ], [ 1, 2 ], [ 2, 2 ], [ 1, 3 ], [ 2, 3 ] ]")
+Then("older words", @@(oT.SectionAsPositions([ "from", "first" ], [ "to", "last" ])), "[ [ 1, 1 ], [ 2, 1 ], [ 1, 2 ], [ 2, 2 ], [ 1, 3 ], [ 2, 3 ] ]")
+Then("the name of the last column, older word", oT.NthColName("lastcol"), "job")
+
+Then("a block, older words", @@(oT.Section("firstcell", "lastcell")), '[ "Andy", "cook", "Ali", "pilot", "Ali", "cook" ]')
+Then("a column's name from its name", oT.ColName("job"), "job")
+
+Scenario("8. a column may be named first")
+
+oT = new stzTable([ [ "b", "first" ], [ 1, 2 ] ])
+Then("its name finds it", oT.FindCol("first"), 2)
+Then("the choice means the place", oT.FindCol(StzPlace.First), 1)
+
+Summary()

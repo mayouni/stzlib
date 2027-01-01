@@ -15,7 +15,7 @@
 #   oPlan.Execute()
 #
 # AN APPROVAL IS DROPPED when it is used, when the plan is not the one signed (an operation added, changed, rejected
-# or already done, another executor), when a file the plan names has changed since it was read, and when its time has
+# or already done, another executor, one trusted further, another desk, another kind of place), when a file the plan names has changed since it was read, and when its time has
 # passed. The whole plan is then refused with one row, REFUSED-BY-APPROVAL, and approval.refused is written.
 #
 # WHAT THIS DOES NOT DO: code running in this process can take the requirement away, as it can write a file without
@@ -27,6 +27,7 @@ $vStzApprovalDesks = []        # [ the agent in lower case, the desk ]
 # From now on a plan commits only with an approval when this name is its executor, the author of one of its
 # operations, or the agent acting at the commit. A second call for the same name replaces the desk.
 func StzRequirePlanApproval(tActor, oDesk)
+    StzRequireNotActing("change who approves its plans")
     tWho = Lower(Trim("" + tActor))
     if tWho = "" or not IsObject(oDesk)
         StzRaise("stzPlanApproval: name an agent and give a stzApprovalDesk.")
@@ -81,7 +82,7 @@ func StzApprovalFormHead(tForm)
     if Len(vL) < 5
         return []
     end
-    if vL[1] != StzApprovalFormTitle() or Left(vL[2], 10) != "approver: " or Left(vL[3], 4) != "id: " or Left(vL[4], 7) != "until: "
+    if StzApprovalFormKind(tForm) = "" or Left(vL[2], 10) != "approver: " or Left(vL[3], 4) != "id: " or Left(vL[4], 7) != "until: "
         return []
     end
     tId = SubStr(vL[3], 5, Len(vL[3]) - 4)
@@ -95,8 +96,35 @@ func StzApprovalFormHead(tForm)
     return [SubStr(vL[2], 11, Len(vL[2]) - 10), tId, Number(tEnd)]
 end
 
+# The class of what a plan acts on, by name. A function: inside a class of the library ClassName() is stzObject's own.
+func StzApprovalPlace(oBridge)
+    return Lower("" + ClassName(oBridge))
+end
+
 func StzApprovalFormTitle
     return "APPROVAL OF ONE PLAN, USED ONCE"
+end
+
+# the same kind of form for one request of an agent to a server (stzAgentDoor)
+func StzApprovalRequestTitle
+    return "APPROVAL OF ONE REQUEST OF AN AGENT, USED ONCE"
+end
+
+# What a form approves, by its first line: "plan", "request", or "" when it is no form.
+func StzApprovalFormKind(tForm)
+    tIn = "" + tForm
+    nLf = SubStr(tIn, Char(10))
+    if nLf < 2
+        return ""
+    end
+    tFirst = Left(tIn, nLf - 1)
+    if tFirst = StzApprovalFormTitle()
+        return "plan"
+    end
+    if tFirst = StzApprovalRequestTitle()
+        return "request"
+    end
+    return ""
 end
 
 # One line of a form: what could start a new line, or hide in one, is written as its code.
@@ -140,6 +168,7 @@ end
 class stzApprovalDesk from stzObject
 
     tFolder = ""
+    tId = ""
     vApprovers = []      # [ name in lower case, x, y ]
     nLongest = 1440      # minutes
 
@@ -159,6 +188,44 @@ class stzApprovalDesk from stzObject
                 StzRaise("stzApprovalDesk: '" + tFolder + "' could not be made.")
             end
         end
+        # the folder's own name for itself: a form signed for this desk is refused at another, whose folder does not
+        # know which approvals were used here
+        if StzEngineFileExists(tFolder + "/desk.id") != 1
+            StzEngineFileWrite(tFolder + "/desk.id", StzLower(StzEngineCryptoRandomHex(16)))
+        end
+        tId = StzEngineFileRead(tFolder + "/desk.id")
+        if Len(tId) != 32 or not ApprovalAllIn(tId, "0123456789abcdef")
+            StzRaise("stzApprovalDesk: '" + tFolder + "/desk.id' cannot be read.")
+        end
+    end
+
+    # Returns the desk's id, which every form made for it carries.
+    #
+    #   returns    a text of 32 characters, kept in the desk's folder
+    #   see        Withdraw
+    def Id
+        return tId
+    end
+
+    # Returns the folder of the used approvals, where a server's agent door also keeps the agreements not used yet.
+    #
+    #   returns    a text, the path given when the desk was built
+    #   see        Id
+    def Folder
+        return tFolder
+    end
+
+    # Takes an approval back before it is used, as when the work it was for is cancelled.
+    #
+    #   tForm      the form the person signed
+    #   returns    1 when it was still unused, 0 when it was used or withdrawn before, or is no form
+    #   see        Use
+    def Withdraw(tForm)
+        vHead = StzApprovalFormHead(tForm)
+        if Len(vHead) = 0
+            return 0
+        end
+        return this.Use(vHead[2])
     end
 
     # Registers the public key of a person who may approve plans.
@@ -172,6 +239,7 @@ class stzApprovalDesk from stzObject
     #              which keeps a copy of the desk
     #   see        Refusal
     def RegisterApprover(tName, tX, tY)
+        StzRequireNotActing("name who approves")
         tWho = Lower(Trim("" + tName))
         if tWho = "" or StzApprovalLine(tWho) != tWho or "" + tX = "" or "" + tY = ""
             StzRaise("stzApprovalDesk: an approver has a plain name and both halves of a public key.")

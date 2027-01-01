@@ -1,0 +1,21 @@
+
+# Wrappers functions and class for stkPointer class (from CORE layer)
+
+func StzPointerQ(pxParams)
+    return new stkPointer(pxParams)
+end
+func StzNullPointerQ
+    return new stzPointer("")
+end
+func StzStringPointerQ(tString, nBufferSize)
+	if IsEmpty(nBufferSize)
+		nBufferSize = 0
+	end
+    return new stzPointer([tString, "char", [nBufferSize, 1, "utf8"]])
+end
+func StzObjectPointerQ(pxObject)
+    return new stzPointer([pxObject, "object"])
+end
+
+class stzPointer from stkPointer
+end

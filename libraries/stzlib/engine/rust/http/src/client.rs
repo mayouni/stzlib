@@ -43,6 +43,13 @@ use std::time::{Duration, Instant};
 pub const USER_AGENT: &str = "Softanza-HTTP/2.0";
 /// CURLOPT_MAXREDIRS as curlcore.zig sets it.
 const MAX_REDIRS: u32 = 10;
+/// The most bytes of head one request may be answered with: its interim answers, the answer's own head, and again its
+/// trailers; the figure h2.rs has for a header block, which is libcurl's (RADAR-READBOUND-01).
+const MOST_HEAD: usize = 300 * 1024;
+/// The most bytes of a redirect's own body that are read past to keep its connection; past them another is opened.
+const MOST_DROPPED: usize = 1024 * 1024;
+/// The most bytes of the line that gives a chunk's size.
+const MOST_CHUNK_LINE: usize = 16 * 1024;
 /// How often a request the server refused unread is sent again (libcurl's CONN_MAX_RETRIES).
 const MAX_REFUSED: u32 = 5;
 /// How many idle connections the process keeps.
@@ -529,12 +536,21 @@ impl Conn {
         }
     }
 
-    /// One line, with its ending as received; None when the stream ends before any byte of it.
-    fn line(&mut self, clock: Clock) -> Result<Option<Vec<u8>>, Fail> {
+    /// One line, with its ending as received; None when the stream ends before any byte of it. `room` is what the peer
+    /// may still send in lines: a line past it ends the request.
+    fn line(&mut self, clock: Clock, room: &mut usize) -> Result<Option<Vec<u8>>, Fail> {
+        // the bytes already searched, so that a line that comes in pieces is searched once
+        let mut seen = 0;
         loop {
-            if let Some(i) = self.buf[self.pos..].iter().position(|&c| c == b'\n') {
-                let line = self.buf[self.pos..self.pos + i + 1].to_vec();
-                self.pos += i + 1;
+            let end = self.buf[self.pos + seen..].iter().position(|&c| c == b'\n').map(|i| seen + i + 1);
+            seen = self.buf.len() - self.pos;
+            if end.unwrap_or(seen) > *room {
+                return Err(curl("Failure when receiving data from the peer"));
+            }
+            if let Some(n) = end {
+                let line = self.buf[self.pos..self.pos + n].to_vec();
+                self.pos += n;
+                *room -= n;
                 return Ok(Some(line));
             }
             if self.fill(clock)? == 0 {
@@ -678,7 +694,7 @@ fn tunnel(conn: &mut Conn, t: &Target, opts: &Options, clock: Clock, capture: bo
     req.extend_from_slice(format!("User-Agent: {USER_AGENT}\r\nProxy-Connection: Keep-Alive\r\n\r\n").as_bytes());
     conn.send(&req, clock)?;
     let mut got_any = false;
-    let head = read_head(conn, clock, capture, &mut got_any)?;
+    let head = read_head(conn, clock, capture, &mut got_any, &mut { MOST_HEAD })?;
     if !(200..300).contains(&head.status) {
         return Err(curl("Could not connect to server"));
     }
@@ -733,8 +749,8 @@ impl Head {
 }
 
 /// Reads one answer's head; capture: append each line, as received, to the header block.
-fn read_head(conn: &mut Conn, clock: Clock, capture: bool, got_any: &mut bool) -> Result<Head, Fail> {
-    let first = conn.line(clock)?.ok_or_else(|| curl("Server returned nothing (no headers, no data)"))?;
+fn read_head(conn: &mut Conn, clock: Clock, capture: bool, got_any: &mut bool, room: &mut usize) -> Result<Head, Fail> {
+    let first = conn.line(clock, room)?.ok_or_else(|| curl("Server returned nothing (no headers, no data)"))?;
     *got_any = true;
     if capture {
         lock(&HEADERS).extend_from_slice(&first);
@@ -751,7 +767,7 @@ fn read_head(conn: &mut Conn, clock: Clock, capture: bool, got_any: &mut bool) -
         .ok_or_else(|| curl("Weird server reply"))?;
     let mut fields: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
     loop {
-        let line = conn.line(clock)?.ok_or_else(|| curl("Failure when receiving data from the peer"))?;
+        let line = conn.line(clock, room)?.ok_or_else(|| curl("Failure when receiving data from the peer"))?;
         if capture {
             lock(&HEADERS).extend_from_slice(&line);
         }
@@ -856,7 +872,7 @@ fn read_body(
         }
         Framing::Chunked => {
             loop {
-                let line = conn.line(clock)?.ok_or_else(|| curl("Transferred a partial file"))?;
+                let line = conn.line(clock, &mut { MOST_CHUNK_LINE })?.ok_or_else(|| curl("Transferred a partial file"))?;
                 let size_text = trim_end_crlf(&line);
                 let size_text = size_text.split(|&c| c == b';').next().unwrap_or(b"");
                 let size = std::str::from_utf8(trim(size_text))
@@ -865,8 +881,9 @@ fn read_body(
                     .ok_or_else(|| curl("Failure when receiving data from the peer"))?;
                 if size == 0 {
                     // trailers, then the empty line; libcurl hands trailers to the header callback too
+                    let mut room = MOST_HEAD;
                     loop {
-                        let t = conn.line(clock)?.ok_or_else(|| curl("Transferred a partial file"))?;
+                        let t = conn.line(clock, &mut room)?.ok_or_else(|| curl("Transferred a partial file"))?;
                         if trim_end_crlf(&t).is_empty() {
                             break;
                         }
@@ -889,7 +906,7 @@ fn read_body(
                     }
                 }
                 // the CRLF after the chunk's data
-                conn.line(clock)?;
+                conn.line(clock, &mut { MOST_CHUNK_LINE })?;
             }
         }
     }
@@ -1233,11 +1250,13 @@ fn run(
                 return Err(e);
             }
             let mut got_any = false;
-            let mut head = read_head(&mut conn, clock, capture, &mut got_any);
+            // one allowance for all of them: interim answers without end are a head without end
+            let mut room = MOST_HEAD;
+            let mut head = read_head(&mut conn, clock, capture, &mut got_any, &mut room);
             // a 100 Continue (or any 1xx) is followed by the real answer
             while let Ok(h) = &head {
                 if (100..200).contains(&h.status) {
-                    head = read_head(&mut conn, clock, capture, &mut got_any);
+                    head = read_head(&mut conn, clock, capture, &mut got_any, &mut room);
                 } else {
                     break;
                 }
@@ -1268,6 +1287,11 @@ fn run(
             None
         };
         *version = if conn.h2.is_some() { 2 } else { 1 };
+        // what the answer says its body weighs, as sent
+        let declared = match &fr {
+            Framing::Length(n) => Some(usize::try_from(*n).unwrap_or(usize::MAX)),
+            _ => None,
+        };
         let fr = if conn.h2.is_some() { Framing::Stream } else { fr };
         let keep = keeps_alive(&head);
         let redirect = opts.follow
@@ -1279,11 +1303,19 @@ fn run(
             }
             redirects += 1;
             let loc = String::from_utf8_lossy(head.get("location").unwrap_or(b"/")).into_owned();
-            // the answer's own body is read past and dropped
-            let mut drop_body = |_: &[u8]| true;
-            let at_boundary = match fr {
-                Framing::UntilClose => false,
-                _ => read_body(&mut conn, fr, clock, capture, &mut drop_body)?,
+            // the answer's own body is read past and dropped, a long one with its connection
+            let mut dropped = 0usize;
+            let mut drop_body = |piece: &[u8]| {
+                dropped = dropped.saturating_add(piece.len());
+                dropped <= MOST_DROPPED
+            };
+            let at_boundary = match (&fr, declared) {
+                (Framing::UntilClose, _) => false,
+                (_, Some(n)) if n > MOST_DROPPED => false,
+                _ => match read_body(&mut conn, fr, clock, capture, &mut drop_body) {
+                    Err(Fail::Sink) => false,
+                    r => r?,
+                },
             };
             if at_boundary && keep && !(via_proxy && t.secure) {
                 put_idle(&conn_host, conn_port, trust, conn);
@@ -1297,6 +1329,10 @@ fn run(
             }
             url = resolve_location(&t, &loc).into_bytes();
             continue;
+        }
+        // before a byte of it is waited for
+        if declared.is_some_and(|n| n > call.most) {
+            return Err(Fail::TooLarge);
         }
         let mut left = call.most;
         let mut too_large = false;
@@ -1651,5 +1687,111 @@ mod tests {
         assert!(matches!(r, Err(Fail::Curl(ref s)) if s == "Timeout was reached"), "{r:?}");
         let (r, _) = run(&call(0, b"http://127.0.0.1:1/", b"", 0));
         assert!(matches!(r, Err(Fail::Curl(_))));
+    }
+
+    // ---- heads and lines without end (RADAR-READBOUND-01) ----
+
+    /// Sends `first`, then `more` without end; the client must give up by itself, well before its own timeout.
+    fn gives_up(first: &'static [u8], more: &'static [u8]) {
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let h = std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            let mut b = [0u8; 4096];
+            let _ = s.read(&mut b);
+            let _ = s.write_all(first);
+            let piece: Vec<u8> = more.iter().copied().cycle().take(more.len() * (65536 / more.len()).max(1)).collect();
+            let mut sent = 0usize;
+            while sent < 24 << 20 && s.write_all(&piece).is_ok() {
+                sent += piece.len();
+            }
+            sent
+        });
+        let t = std::time::Instant::now();
+        let mut n = 0usize;
+        let u = format!("http://127.0.0.1:{port}/");
+        let call = Call { method: 0, url: u.as_bytes(), ct: b"", body: b"", headers: b"", connect_ms: 2000, request_ms: 20_000, opts: b"", most: MOST, download: false };
+        let r = perform(&call, &mut |p: &[u8]| {
+            n += p.len();
+            true
+        });
+        assert!(r.is_err(), "an answer without end was taken");
+        assert!(t.elapsed() < std::time::Duration::from_secs(4), "{:?}", t.elapsed());
+        let sent = h.join().unwrap();
+        assert!(sent < 8 << 20, "{sent} bytes were taken");
+    }
+
+    #[test]
+    fn a_head_without_end_is_given_up() {
+        gives_up(b"HTTP/1.1 200 OK\r\n", b"X-More: 01234567890123456789012345678901234567890123456789\r\n");
+    }
+
+    #[test]
+    fn a_header_line_without_end_is_given_up() {
+        gives_up(b"HTTP/1.1 200 OK\r\nX-Long: ", b"0123456789abcdef");
+    }
+
+    #[test]
+    fn interim_answers_without_end_are_given_up() {
+        gives_up(b"", b"HTTP/1.1 100 Continue\r\n\r\n");
+    }
+
+    #[test]
+    fn a_chunk_size_without_end_is_given_up() {
+        gives_up(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3;x=", b"0123456789abcdef");
+    }
+
+    #[test]
+    fn trailers_without_end_are_given_up() {
+        gives_up(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n", b"X-More: 0123456789\r\n");
+    }
+
+    #[test]
+    fn a_declared_length_over_the_limit_is_refused_at_once() {
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let port = says(vec![b"HTTP/1.1 200 OK\r\nContent-Length: 9000000000\r\n\r\nfew".to_vec()]);
+        let t = std::time::Instant::now();
+        assert!(matches!(asks(port), Err(Fail::TooLarge)));
+        assert!(t.elapsed() < std::time::Duration::from_secs(1), "{:?}", t.elapsed());
+    }
+
+    #[test]
+    fn a_redirect_with_a_long_body_is_followed_without_it() {
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let ok = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok".to_vec();
+        for h in ["Content-Length: 9000000000", "Transfer-Encoding: chunked"] {
+            let mut hop = format!("HTTP/1.1 302 Found\r\nLocation: /b\r\n{h}\r\n\r\n8000000\r\n").into_bytes();
+            hop.extend_from_slice(&vec![b'x'; 3 << 20]);
+            let port = says(vec![hop, ok.clone()]);
+            let t = std::time::Instant::now();
+            assert!(matches!(asks(port), Ok(200)), "{h}");
+            assert!(t.elapsed() < std::time::Duration::from_secs(2), "{:?}", t.elapsed());
+        }
+    }
+
+    /// A server that gives each connection one of `answers`, in turn, and then says nothing more and does not hang up.
+    fn says(answers: Vec<Vec<u8>>) -> u16 {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let mut open = Vec::new();
+            for a in answers {
+                let (mut s, _) = l.accept().unwrap();
+                let _ = s.read(&mut [0u8; 4096]);
+                let _ = s.set_write_timeout(Some(std::time::Duration::from_millis(500)));
+                let mut back = s.try_clone().unwrap();
+                open.push(s);
+                std::thread::spawn(move || back.write_all(&a));
+            }
+            std::thread::sleep(std::time::Duration::from_secs(5));
+        });
+        port
+    }
+
+    fn asks(port: u16) -> Result<i64, Fail> {
+        let u = format!("http://127.0.0.1:{port}/");
+        let call = Call { method: 0, url: u.as_bytes(), ct: b"", body: b"", headers: b"", connect_ms: 2000, request_ms: 4000, opts: b"", most: MOST, download: false };
+        perform(&call, &mut |_: &[u8]| true).map(i64::from)
     }
 }

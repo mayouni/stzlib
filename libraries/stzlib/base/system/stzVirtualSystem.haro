@@ -230,6 +230,7 @@ class stzCommitScope from stzObject
 	@vAllowedPrefixes = []
 	@vAllowedTypes = []
 	@nMaxOps = 0
+	@bRunsLater = false		# TRUE: files that run later may be written
 
 	# Builds an unlimited scope, which admits every operation until a bound is added.
 	#
@@ -244,7 +245,10 @@ class stzCommitScope from stzObject
 	#   warning    the match is on text, not on folders: /w also admits /work/z, so end a folder
 	#              prefix with a slash
 	#   note       a path that goes up a folder (..) after the prefix is refused: as text it begins
-	#              with the prefix, and the file it names is elsewhere (SECURITY-SCOPEUP-01)
+	#              with the prefix, and the file it names is elsewhere (SECURITY-SCOPEUP-01). When a plan
+	#              commits, links are followed too: a path that leads outside through one is refused
+	#   note       under a prefix, files that run later (.git, .vscode, .claude and the like) are
+	#              refused until AllowRunsLater
 	#   see        AllowedPrefixes, Reason
 	def AllowUnder(ptPrefix)
 		@vAllowedPrefixes + ("" + ptPrefix)
@@ -258,6 +262,43 @@ class stzCommitScope from stzObject
 	def AllowType(ptType)
 		@vAllowedTypes + StzLower(ring_trim("" + ptType))
 		return this
+	end
+	# Admits, under the allowed prefixes, the files that another program runs or obeys later, such as .git/hooks or .vscode.
+	#
+	#   returns    the scope itself, so calls chain
+	#   warning    such a file runs with the rights of the person who opens the project, not with
+	#              those of the agent that wrote it
+	#   see        AllowUnder, Reason
+	def AllowRunsLater
+		@bRunsLater = true
+		return this
+	end
+	# Returns why a file operation would leave the allowed prefixes once links are followed, or nothing when it stays inside.
+	#
+	#   oOp        the stzVirtualOperation to judge
+	#   returns    a text naming the path and where it leads; an empty text when it stays inside, when no
+	#              prefix is set, or for an operation that is not on a file or a folder
+	#   note       it asks the disk as it is now, so a plan asks it just before each commit
+	#   see        Reason, AllowUnder
+	def LinkReason(oOp)
+		if Len(@vAllowedPrefixes) = 0 or not this._OnFiles(oOp)
+			return ""
+		end
+		vPaths = oOp.Impact()
+		nM = Len(vPaths)
+		for k = 1 to nM
+			tWhy = StzLinkRefusal(vPaths[k], @vAllowedPrefixes)
+			if tWhy != ""
+				return tWhy
+			end
+			if not @bRunsLater
+				tName = StzRunsLater(StzRealSpelling(vPaths[k]))
+				if tName != "" and StzRunsLater(StzRealSpelling(this._PrefixOf(vPaths[k]))) = ""
+					return "path '" + vPaths[k] + "' is under '" + tName + "', which runs later"
+				end
+			end
+		end
+		return ""
 	end
 	# Sets the most operations one plan may commit under this scope.
 	#
@@ -302,6 +343,17 @@ class stzCommitScope from stzObject
 				if not this._HasAllowedPrefix(vPaths[k])
 					return "path '" + vPaths[k] + "' is outside the allowed scope"
 				end
+				if not @bRunsLater and this._OnFiles(oOp)
+					tPre = this._PrefixOf(vPaths[k])
+					tName = StzRunsLater(SubStr("" + vPaths[k], Len(tPre) + 1))
+					if tName = "" and StzRunsLater(tPre) = ""
+						# a prefix may end inside a name: C:/p/.g and C:/p/.git
+						tName = StzRunsLater(vPaths[k])
+					end
+					if tName != ""
+						return "path '" + vPaths[k] + "' is under '" + tName + "', which runs later (see AllowRunsLater)"
+					end
+				end
 			end
 		end
 		return ""
@@ -315,6 +367,20 @@ class stzCommitScope from stzObject
 	#   see        Reason
 	def Allows(oOp)
 		return this.Reason(oOp) = ""
+	end
+	# TRUE for an operation on files or folders; an environment variable is no path.
+	def _OnFiles(oOp)
+		return StzFindFirst("_file", oOp.Type()) > 0 or StzFindFirst("_folder", oOp.Type()) > 0
+	end
+	# The first allowed prefix the path begins with, or "".
+	def _PrefixOf(ptPath)
+		nN = Len(@vAllowedPrefixes)
+		for i = 1 to nN
+			if StzFindFirst(@vAllowedPrefixes[i], ptPath) = 1
+				return @vAllowedPrefixes[i]
+			end
+		end
+		return ""
 	end
 	def _HasAllowedPrefix(ptPath)
 		nN = Len(@vAllowedPrefixes)
@@ -841,7 +907,7 @@ class stzUpdatePlan from stzObject
 		if tWho = "" or StzApprovalLine(tWho) != tWho
 			StzRaise("stzUpdatePlan.ApprovalForm: name the approver as registered at the desk.")
 		end
-		return this._FormFor(tWho, StzLower(StzEngineCryptoRandomHex(16)), ApprovalNow() + Floor(pnMinutes * 60))
+		return this._FormFor(tWho, StzLower(StzEngineCryptoRandomHex(16)), ApprovalNow() + Floor(pnMinutes * 60), this._ApprovalDesk())
 	end
 
 	# Hands the plan the form a person signed; the next Execute judges it and uses it up.
@@ -1021,6 +1087,18 @@ class stzUpdatePlan from stzObject
 					"op:" + oOp.Type(), tStale)
 				loop
 			end
+			# LINK gate (RADAR-TOOLCASES-01 (a)): asked last, so that little time passes between the look at
+			# the disk and the write
+			if IsObject(@oScope)
+				tLink = @oScope.LinkReason(oOp)
+				if tLink != ""
+					nSkipped++
+					vLog + [ i, "REFUSED-BY-SCOPE", tLink ]
+					StzNoteRefusal("scope.refused", this._ActorName(),
+						"op:" + oOp.Type(), tLink)
+					loop
+				end
+			end
 			this._Note([ "begun", String(i) ])
 			if not StzIsTrue(@oBridge.ExecuteOperation(oOp))
 				this._Note([ "failed", String(i) ])
@@ -1057,19 +1135,43 @@ class stzUpdatePlan from stzObject
 		return vOut
 	end
 
+	# The desk that judges the approvals of this plan: its own, else the one its makers or its executor need; "" for none.
+	def _ApprovalDesk
+		if IsObject(@oDesk)
+			return @oDesk
+		end
+		vNames = this._Makers()
+		if IsObject(@oExecutor)
+			vNames + StzLower(ring_trim("" + @oExecutor.Name()))
+		end
+		nAt = StzApprovalDeskIndex(vNames)
+		if nAt = 0
+			return ""
+		end
+		return $vStzApprovalDesks[nAt][2]
+	end
+
+	# How far the executor is trusted, and what the plan acts on: a yes given for a rehearsal is no yes outside it.
+	def _FormPlace
+		tPosture = "none"
+		if IsObject(@oExecutor)
+			tPosture = "" + @oExecutor.Posture()
+			if IsObject(@oGov)
+				tPosture = tPosture + " " + @oGov.PostureOf(@oExecutor.Name())
+			end
+		end
+		tOn = "nothing"
+		if IsObject(@oBridge)
+			tOn = StzApprovalPlace(@oBridge)
+		end
+		return [ tPosture, tOn ]
+	end
+
 	# Why this plan may not start, or "". An approval that was given is used up here, whatever the answer.
 	def _ApprovalRefusal
-		oJudge = @oDesk
+		oJudge = this._ApprovalDesk()
 		if not IsObject(oJudge)
-			vNames = this._Makers()
-			if IsObject(@oExecutor)
-				vNames + StzLower(ring_trim("" + @oExecutor.Name()))
-			end
-			nAt = StzApprovalDeskIndex(vNames)
-			if nAt = 0
-				return ""
-			end
-			oJudge = $vStzApprovalDesks[nAt][2]
+			return ""
 		end
 		if not this._HasWorkLeft()
 			return ""
@@ -1093,7 +1195,7 @@ class stzUpdatePlan from stzObject
 		if PiaInList(this._Makers(), vHead[1])
 			return "'" + vHead[1] + "' cannot approve a plan of their own"
 		end
-		if this._FormFor(vHead[1], vHead[2], vHead[3]) != tForm
+		if this._FormFor(vHead[1], vHead[2], vHead[3], oJudge) != tForm
 			return "the approval is for another plan, or this one changed since"
 		end
 		tMoved = this._MovedSinceRead()
@@ -1140,12 +1242,20 @@ class stzUpdatePlan from stzObject
 	end
 
 	# The form of this plan as it is now. It is compared whole with the one signed, so every line of it is checked.
-	def _FormFor(ptApprover, ptId, pnUntil)
+	def _FormFor(ptApprover, ptId, pnUntil, poDesk)
+		tAt = "none"
+		if IsObject(poDesk)
+			tAt = poDesk.Id()
+		end
+		vPlace = this._FormPlace()
 		tOut = StzApprovalFormTitle() + Char(10) +
 			"approver: " + ptApprover + Char(10) +
 			"id: " + ptId + Char(10) +
 			"until: " + String(pnUntil) + Char(10) +
+			"desk: " + tAt + Char(10) +
 			"executor: " + StzApprovalLine(this._ActorName()) + Char(10) +
+			"trusted as: " + StzApprovalLine(vPlace[1]) + Char(10) +
+			"acts on: " + StzApprovalLine(vPlace[2]) + Char(10) +
 			"plan: sha256:" + this._Print() + Char(10)
 		nN = Len(@xOps)
 		for i = 1 to nN

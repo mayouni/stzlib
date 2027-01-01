@@ -1,0 +1,229 @@
+# A STRANGER CANNOT FILL THE MEMORY OR HOLD THE PROGRAM -- RADAR-READBOUND-01, narrated
+#
+# Whoever is at the other end of a connection chooses what it sends: a length far above what follows, a head that never
+# ends, a small packed body that opens into a very large one, bytes without end. Each reader of the network has a limit,
+# and refuses at once. This program is both ends: a raw listener plays the hostile server, a raw channel the hostile client.
+#
+#   Scene 1  the pool's web request
+#   Scene 2  the reactor's web request, which is stz_http's own client
+#   Scene 3  a Softanza web server and a hostile client
+#   Scene 4  the cluster's message frames
+#   Scene 5  what nobody has read yet
+#   Scene 6  the list of readers and limits (security/READ_LIMITS.md) says what the engine's sources say
+#
+# The crates' own tests count the bytes taken and play what this program cannot: a client that never stops sending, a
+# WebSocket flooded with pings. RUNS ON haro.exe with the library, on loopback; nothing leaves the machine.
+
+load "../../stzBase.ring"
+$nPass = 0
+$nFail = 0
+$oRe = new stzReactor()
+$tLf = Char(13) + Char(10)
+$tOk = "HTTP/1.1 200 OK" + $tLf
+$nLong = 6000
+
+Scenario("1. the pool's web request")
+$nPool = StzEnginePoolCreate(2)
+Then("an ordinary answer comes back", PoolGets($tOk + "Content-Length: 5" + $tLf + $tLf + "hello", ""), "200 hello")
+Then("9 GB declared is refused", PoolGets($tOk + "Content-Length: 9000000000" + $tLf + $tLf + "few", ""), "-1 ")
+Then("...so is a chunk of 4 GB", PoolGets($tOk + "Transfer-Encoding: chunked" + $tLf + $tLf + "fffffff0" + $tLf + "few", ""), "-1 ")
+Then("a head without end is refused", PoolGets($tOk, Copy("X-More: 0123456789" + $tLf, 20000)), "-1 ")
+Then("a trailer without end is refused", PoolGets($tOk + "Transfer-Encoding: chunked" + $tLf + $tLf + "0" + $tLf, Copy("X-More: 0123456789" + $tLf, 20000)), "-1 ")
+StzEnginePoolDestroy($nPool)
+
+Scenario("2. the reactor's web request")
+Then("an ordinary answer comes back", ReactorGets($tOk + "Content-Length: 5" + $tLf + $tLf + "hello", ""), "200 hello")
+Then("9 GB declared is refused", ReactorGets($tOk + "Content-Length: 9000000000" + $tLf + $tLf + "few", ""), "-2 ")
+Then("a head without end is refused", ReactorGets($tOk, Copy("X-More: 0123456789" + $tLf, 40000)), "-1 ")
+Then("a header line without end is refused", ReactorGets($tOk + "X-Long: ", Copy("0123456789abcdef", 40000)), "-1 ")
+Then("interim answers without end are refused", ReactorGets("", Copy("HTTP/1.1 100 Continue" + $tLf + $tLf, 20000)), "-1 ")
+
+Scenario("3. a Softanza web server")
+$tPost = "POST / HTTP/1.1" + $tLf + "Host: h" + $tLf
+Then("an ordinary request is read", ServerReads(:http, $tPost + "Content-Length: 5" + $tLf + $tLf + "hello"), "1 request")
+Then("...and one whose length is given twice, alike", ServerReads(:http, $tPost + "Content-Length: 5" + $tLf + "Content-Length: 5" + $tLf + $tLf + "hello"), "1 request")
+Then("9 GB declared is turned away", ServerReads(:http, $tPost + "Content-Length: 9000000000" + $tLf + $tLf + "few"), "closed")
+Then("...and 9 MB, past its 8", ServerReads(:http, $tPost + "Content-Length: 9000000" + $tLf + $tLf + "few"), "closed")
+Then("a head without end is turned away", ServerReads(:http, $tPost + Copy("X-More: 0123456789" + $tLf, 20000)), "closed")
+Then("two lengths that differ are turned away", ServerReads(:http, $tPost + "Content-Length: 0" + $tLf + "Content-Length: 34" + $tLf + $tLf + "GET /admin HTTP/1.1" + $tLf + "Host: h" + $tLf + $tLf), "closed")
+Then("...and a body in chunks, which it does not read", ServerReads(:http, $tPost + "Transfer-Encoding: chunked" + $tLf + $tLf + "0" + $tLf + $tLf + "GET /admin HTTP/1.1" + $tLf + "Host: h" + $tLf + $tLf), "closed")
+
+Scenario("4. the cluster's frames")
+Then("a frame that declares 4 GB is turned away", ServerReads(:stzm, BigFrame()), "closed")
+
+Scenario("5. what nobody has read yet")
+# 24 MB sent to a listener that takes no event: at most 8 MB wait in the program, the rest waits with the sender
+Then("everything arrives once it is read", Flood(24), 24 * 1048576)
+
+Scenario("6. the list of readers and limits")
+$tList = ReadFile("../../security/READ_LIMITS.md")
+$nRows = 0
+$nTrue = 0
+for tRow in StzSplit($tList, Char(10))
+    CheckRow(tRow)
+end
+Then("the list has its readers", $nRows >= 18, true)
+Then("every limit it gives stands in the source it names", $nTrue, $nRows)
+
+$oRe.Destroy()
+? ""
+? "TOTAL ASSERTIONS: " + String($nPass + $nFail) + "  FAILURES: " + String($nFail)
+
+#-- the hostile server: answers whoever connects with tFirst, then tMore ---------------------------------------
+
+func Hostile
+    return $oRe.Listen("127.0.0.1", 0)
+end
+
+func Address(nServer)
+    return "http://127.0.0.1:" + String($oRe.ServerPort(nServer)) + "/"
+end
+
+func Serve(nServer, tFirst, tMore)
+    vE = []
+    nT = NowMs()
+    while NowMs() - nT < $nLong
+        vE = $oRe.ServerAwait(nServer, 500)
+        if Len(vE) > 0 and vE[1] = :data
+            $oRe.ServerWrite(nServer, vE[2], tFirst + tMore, 0)
+            return
+        end
+    end
+end
+
+func PoolGets(tFirst, tMore)
+    nS = Hostile()
+    nJob = StzEnginePoolSubmit($nPool, 0, Address(nS))
+    Serve(nS, tFirst, tMore)
+    nT = NowMs()
+    xGot = StzEnginePoolPollWithDeadline($nPool, nJob, $nLong)
+    tBody = "" + xGot
+    tGot = String(StzEnginePoolLastStatus()) + " " + tBody
+    return Timely(nT, tGot, nS)
+end
+
+func ReactorGets(tFirst, tMore)
+    nS = Hostile()
+    nJob = $oRe.SubmitHttp(0, Address(nS), "")
+    Serve(nS, tFirst, tMore)
+    nT = NowMs()
+    tBody = $oRe.AwaitHttp(nJob, Float($nLong))
+    tGot = String($oRe.HttpLastStatus()) + " " + tBody
+    return Timely(nT, tGot, nS)
+end
+
+func NowMs
+    return Floor(StzEngineWatchTimestampMs())
+end
+
+# the answer, or how late it came
+func Timely(nT, tGot, nS)
+    nMs = NowMs() - nT
+    $oRe.ServerStop(nS)
+    if nMs > 1500
+        return "after " + String(nMs) + " ms: " + tGot
+    end
+    return tGot
+end
+
+#-- the hostile client -----------------------------------------------------------------------------------------
+
+func ServerReads(tMode, tBytes)
+    if tMode = :http
+        nS = $oRe.ListenHttp("127.0.0.1", 0)
+    else
+        nS = $oRe.ListenStzm("127.0.0.1", 0)
+    end
+    nC = $oRe.ConnectRaw("127.0.0.1", $oRe.ServerPort(nS))
+    $oRe.WaitLinkUp(nC, 2000)
+    nT = NowMs()
+    $oRe.ServerWrite(nC, 1, tBytes, 0)
+    nReq = 0
+    tEnd = "nothing in 1.5 s"
+    while NowMs() - nT < 1500
+        vE = $oRe.ServerAwait(nS, 100)
+        if Len(vE) > 0 and vE[1] = :data
+            nReq += 1
+            tEnd = String(nReq) + " request"
+        elseif Len(vE) > 0 and vE[1] = :closed
+            tEnd = "closed"
+            exit
+        elseif Len(vE) = 0 and nReq > 0
+            exit
+        end
+    end
+    $oRe.ServerStop(nC)
+    $oRe.ServerStop(nS)
+    return tEnd
+end
+
+func BigFrame
+    tF = StzEngineStzmPack([1], 0, 0, 0)
+    return Left(tF, 6) + Char(240) + Char(255) + Char(255) + Char(255) + StzMidBytes(tF, 11)
+end
+
+func StzMidBytes(tS, nFrom)
+    return SubStr(tS, nFrom, Len(tS) - nFrom + 1)
+end
+
+func Flood(nMb)
+    nS = $oRe.Listen("127.0.0.1", 0)
+    nC = $oRe.ConnectRaw("127.0.0.1", $oRe.ServerPort(nS))
+    $oRe.WaitLinkUp(nC, 2000)
+    tMb = Copy("x", 1048576)
+    for i = 1 to nMb
+        $oRe.ServerWrite(nC, 1, tMb, 0)
+    end
+    nT = NowMs()
+    nGot = 0
+    while nGot < nMb * 1048576 and NowMs() - nT < 8000
+        vE = $oRe.ServerAwait(nS, 200)
+        if Len(vE) > 0 and vE[1] = :data
+            nGot += Len(vE[3])
+        end
+    end
+    $oRe.ServerStop(nC)
+    $oRe.ServerStop(nS)
+    return nGot
+end
+
+#-- the list ---------------------------------------------------------------------------------------------------
+
+# a row of the list: | reader | limit | `source` | `the line that sets it` | what shows it |
+func CheckRow(tRow)
+    vC = StzSplit(tRow, "|")
+    if Len(vC) < 6
+        return
+    end
+    tSource = StzReplace(Trim(vC[4]), "`", "")
+    tLine = StzReplace(Trim(vC[5]), "`", "")
+    if Left(tSource, 7) != "engine/"
+        return
+    end
+    $nRows += 1
+    tFile = "../../../" + tSource
+    if FExists(tFile) and Len(StzFind(tLine, ReadFile(tFile))) > 0
+        $nTrue += 1
+    else
+        ? "    not in the source: " + tSource + " : " + tLine
+    end
+end
+
+func ReadFile(tPath)
+    return StzReplace(Read(tPath), Char(13), "")
+end
+
+func Scenario(tT)
+    ? ""
+    ? "== " + tT
+end
+
+func Then(tWhat, xGot, xWant)
+    if String(xGot) = String(xWant)
+        $nPass += 1
+        ? "  [ok]   " + tWhat
+    else
+        $nFail += 1
+        ? "  [FAIL] " + tWhat + " -- got [" + Left(String(xGot), 200) + "], wanted [" + String(xWant) + "]"
+    end
+end

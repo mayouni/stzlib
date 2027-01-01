@@ -1269,3 +1269,56 @@ item of this work is reported DONE on instrumental evidence alone"*.
 The verdict is about what the machine says. How well it understands a person is not measured yet: that needs a person
 speaking at the bench. The sounds stay beside the guard, `base/test/sound/bench_01_joined.wav` to
 `bench_04_told_apart.wav`, written by `sound_bench_hearing_demo.haro`.
+
+---
+
+## Where each word falls — 2026-12-31. RADAR-HEARDWORDS-01 (a) and (b), on the Principal's word
+
+*"yes, build the word positions and publish them."* A program that speaks and is stopped must remember what the person
+heard, and not all it had prepared to say.
+
+| | asked by | what answers it |
+|---|---|---|
+| the place of each word, kept with the sound | item (a) | `StzEngineVoiceLastWords`, Rust only; `stzSpokenText.ToWordList` |
+| the words heard up to a second, less the sound card's delay | item (b) | `stzSpokenText.TextHeardAt`, `WordsHeardAt`, `TextHeardFrom(transport)` |
+| the rule for interrupting | item (c) | a rule only; nothing here listens while it speaks |
+
+### How it is known
+
+Windows reports each word as the voice begins it, also when the voice speaks into memory. The engine asks for those
+reports, and the sound keeps the same bytes as without them. The trial, before any engine code: softanza,
+`dashboard/word-events-2026-12-31.py`; every word reported, in French and English, at three speeds.
+
+- **A word ends at its last audible sound**, looked for in steps of 5 ms, above one fiftieth of the sound's peak. The
+  silence after a full stop belongs to no word.
+- **A word is what is written.** "$25.50" is reported in three pieces, "25" several times at one place, and the year of
+  "31/12/2026" a second time inside the date; each is one word here, heard when all of it was said. The date was found
+  by the Rust desk's read of the change: the first version gave two rows.
+- **A place is counted in bytes of the text**, as `SubStr` counts it, so accents and signs do not shift the words after
+  them.
+
+### The delay of the sound card
+
+A transport's position counts the sound the device has taken. What remains until the ear is what S.5 of the sound plan
+calls the pipeline: 0.09 seconds on the machine measured. `TextHeardFrom` takes 0.09 away, and not 0.42: the other 0.33
+is sound waiting in the ring, which the position has not counted. `SetOutputDelay` changes it, for a wireless headset.
+
+### Guards
+
+`engine/rust/guard/voice_words.haro`, 32 assertions written before the code; `voice_guard.haro`, 143, unchanged and
+green; `base/test/sound/sound_spoken_text_narrated.haro`, 59 assertions in English and French. On an engine whose
+stz_voice is older than the call, that guard checks that the class says so, and that the sound is still there.
+
+### What this does NOT show
+
+- **No person has stopped it yet.** The delay is the one measured on the sound path, not at a person's ear.
+- **A word's beginning is early when it starts with a closed mouth** (p, t, c): up to 0.12 seconds before its first
+  sound, at the normal speed.
+- **At volume 0 a silence cannot be told from a word**: each word then lasts until the next.
+- **What a voice reports as one word is one word here**: Hortense gives "3,14 et" as one; "01 23 45 67 89" is one
+  word with Hortense and five with Zira.
+- **A word in a script the voice does not read has no place**: Arabic with either voice of this machine. It is counted
+  as heard with the next word that has one, or at the end.
+- **Windows voices only**, as for the whole plane; a voice that reports no word gives a sound and no places.
+- **Marked-up text (SSML)** has its places in the engine, counted in the text with its markup; `stzSpokenText` takes
+  plain text.

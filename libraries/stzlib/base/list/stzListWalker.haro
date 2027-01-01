@@ -548,13 +548,14 @@ class stzListWalker from stzObject
 	#   returns       a list of positions
 	#   note          the walk stops before the first item that fails the test and gives [ ] when
 	#                 the first item fails; on 5, 12, 7 the test "@item < 10" gives 1
+	#   warning       a condition that cannot be read raises an error
 	#   see           WalkUntil, WalkWhen
 	#@ aka  Walk the items WHILE the given condition holds.
 	def WalkWhile(pxCondition)
 		xWwList = @oList._EngineListFromContent()
 		if StzIsTrue(StzIsNullValue(xWwList)) return [] end
 
-		tWwNegated = "not (" + _StzStripBraces(pxCondition) + ")"
+		tWwNegated = "not (" + _StzReadListCond(pxCondition) + ")"
 		nWwFirst = StzEngineListFindW(xWwList, tWwNegated)
 		StzEngineListFree(xWwList)
 

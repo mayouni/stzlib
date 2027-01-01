@@ -22,10 +22,36 @@ unsafe extern "C" {
     // int len, int *x, int *y, int *channels_in_file, int desired_channels); STBIDEF void stbi_image_free(void *)
     fn stbi_load_from_memory(buffer: *const u8, len: c_int, x: *mut c_int, y: *mut c_int, comp: *mut c_int, req: c_int) -> *mut u8;
     fn stbi_image_free(p: *mut c_void);
+    // STBIDEF int stbi_info_from_memory(stbi_uc const *buffer, int len, int *x, int *y, int *comp);
+    fn stbi_info_from_memory(buffer: *const u8, len: c_int, x: *mut c_int, y: *mut c_int, comp: *mut c_int) -> c_int;
+    // void stz_stb_allow(size_t bytes): what stb_image may still ask on this thread (written by stz_cbuild)
+    fn stz_stb_allow(bytes: usize);
 }
 
 /// The most bytes an image file may have (the Zig's readToEndAlloc limit, 512 MiB).
 const FILE_LIMIT: usize = 512 << 20;
+
+/// The most dots a picture may declare, stz_image's own limit: past it the file is refused from its header.
+const MOST_DOTS: u64 = 200_000_000;
+
+/// While it lives, the memory stb_image may still ask on this thread; stb_budget.c counts it. A picture's data may open
+/// into more than its header declares, so the header alone bounds nothing.
+struct Budget;
+
+impl Budget {
+    fn of(bytes: u64) -> Budget {
+        // SAFETY: a store in a variable of this thread
+        unsafe { stz_stb_allow(usize::try_from(bytes).unwrap_or(usize::MAX)) };
+        Budget
+    }
+}
+
+impl Drop for Budget {
+    fn drop(&mut self) {
+        // SAFETY: as above; the largest number is no limit
+        unsafe { stz_stb_allow(usize::MAX) };
+    }
+}
 
 /// An 8-bit RGB image, rows top to bottom, 3 bytes per pixel.
 pub struct Image {
@@ -185,6 +211,16 @@ pub fn load_image(path: &[u8]) -> Result<Image, Fail> {
     }
     let len = c_int::try_from(bytes.len()).map_err(|_| Fail::Err("FileTooBig"))?;
     let (mut w, mut h, mut comp): (c_int, c_int, c_int) = (0, 0, 0);
+    // SAFETY: a buffer of `len` bytes and three places for the sizes; a file it cannot read leaves them zero or as read
+    let known = unsafe { stbi_info_from_memory(bytes.as_ptr(), len, &raw mut w, &raw mut h, &raw mut comp) } != 0;
+    let dots = u64::try_from(w).unwrap_or(0).saturating_mul(u64::try_from(h).unwrap_or(0));
+    if known && dots > MOST_DOTS {
+        set_error(&txt!("the image is too large, more than 200 million dots: ", path));
+        return Err(Fail::Err("BadImage"));
+    }
+    let dots = if known { dots } else { 0 };
+    // what a decoder asks at most, all its steps together: a 16-bit interlaced PNG asks nine times its pixels' bytes
+    let _budget = Budget::of((64 << 20) + dots * 4 * 12 + 2 * u64::try_from(len).unwrap_or(0));
     // SAFETY: a buffer of `len` bytes and three places for the sizes; stb_image answers null or w*h*3 bytes it owns.
     let px = unsafe { stbi_load_from_memory(bytes.as_ptr(), len, &raw mut w, &raw mut h, &raw mut comp, 3) };
     if px.is_null() {
@@ -322,5 +358,98 @@ mod tests {
         let mut im = Image { w: 3, h: 1, px: vec![1, 1, 1, 2, 2, 2, 3, 3, 3] };
         rot180(&mut im);
         assert_eq!(im.px, vec![3, 3, 3, 2, 2, 2, 1, 1, 1]);
+    }
+
+    // ---- a small file that opens into a very large picture: stz_image's own tests, through a file ----
+
+    /// The tests that call this hold ocr_error's lock, so one name is enough.
+    fn decode(bytes: &[u8]) -> Option<Image> {
+        let p = std::env::temp_dir().join(format!("stz_ocr_limit_{}", std::process::id()));
+        std::fs::write(&p, bytes).unwrap();
+        let made = load_image(p.to_str().unwrap().as_bytes()).ok();
+        std::fs::remove_file(&p).unwrap();
+        made
+    }
+
+    /// `n` zero bytes in the zlib format, 160 times smaller: one literal, then repeats of 258 from distance 1.
+    fn packed_zeros(n: usize) -> Vec<u8> {
+        let mut out = vec![0x78, 0x01];
+        let (mut acc, mut bits) = (0u32, 0u32);
+        let mut put = |v: u32, len: u32, out: &mut Vec<u8>| {
+            for i in 0..len {
+                acc |= ((v >> i) & 1) << bits;
+                bits += 1;
+                if bits == 8 {
+                    out.push(u8::try_from(acc).unwrap());
+                    acc = 0;
+                    bits = 0;
+                }
+            }
+        };
+        put(0b011, 3, &mut out);
+        put(0b0000_1100, 8, &mut out);
+        let times = (n - 1) / 258;
+        for _ in 0..times {
+            put(0b1010_0011, 8, &mut out);
+            put(0, 5, &mut out);
+        }
+        put(0, 7, &mut out);
+        put(0, 7, &mut out);
+        let made = u32::try_from((times * 258 + 1) % 65521).unwrap();
+        out.extend_from_slice(&((made << 16) | 1).to_be_bytes());
+        out
+    }
+
+    /// A PNG of w x h, 8-bit gray, whose data is `packed` (stb_image does not check the CRC).
+    fn png(w: u32, h: u32, packed: &[u8]) -> Vec<u8> {
+        let mut f = b"\x89PNG\r\n\x1a\n".to_vec();
+        let mut chunk = |t: &[u8], d: &[u8]| {
+            f.extend_from_slice(&u32::try_from(d.len()).unwrap().to_be_bytes());
+            f.extend_from_slice(t);
+            f.extend_from_slice(d);
+            f.extend_from_slice(&[0; 4]);
+        };
+        let mut head = Vec::new();
+        head.extend_from_slice(&w.to_be_bytes());
+        head.extend_from_slice(&h.to_be_bytes());
+        head.extend_from_slice(&[8, 0, 0, 0, 0]);
+        chunk(b"IHDR", &head);
+        chunk(b"IDAT", packed);
+        chunk(b"IEND", &[]);
+        f
+    }
+
+    #[test]
+    fn a_picture_of_one_dot_does_not_open_into_400_mb() {
+        let _serial = crate::ocr_error::serial();
+        assert_eq!(decode(&png(1, 1, &packed_zeros(600))).map(|p| p.px.len()), Some(3));
+        let small = png(1, 1, &packed_zeros(400 << 20));
+        assert!(small.len() < 4 << 20);
+        assert!(decode(&small).is_none());
+    }
+
+    #[test]
+    fn a_header_that_declares_too_many_dots_is_refused_at_once() {
+        let _serial = crate::ocr_error::serial();
+        // a BMP of 54 bytes: stb_image fills what is missing with zeros
+        let bmp = |w: i32, h: i32| {
+            let mut f = b"BM".to_vec();
+            for v in [54, 0, 54, 40, w, h, (24 << 16) | 1, 0, 0, 0, 0, 0, 0] {
+                f.extend_from_slice(&i32::to_le_bytes(v));
+            }
+            f
+        };
+        assert_eq!(decode(&bmp(4, 4)).map(|p| p.px.len()), Some(48));
+        let t = std::time::Instant::now();
+        assert!(decode(&bmp(15000, 14000)).is_none());
+        assert!(decode(&png(20000, 20000, &packed_zeros(600))).is_none());
+        assert!(t.elapsed().as_millis() < 200, "{:?}", t.elapsed());
+    }
+
+    #[test]
+    fn an_ordinary_picture_that_packs_well_is_read() {
+        let _serial = crate::ocr_error::serial();
+        // 5000 x 4000 white: 1 + 5000 bytes a row
+        assert_eq!(decode(&png(5000, 4000, &packed_zeros(5001 * 4000 + 300))).map(|p| p.px.len()), Some(60_000_000));
     }
 }

@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:d62c2834-82e2-5538-9b1a-2a3b30647d83",
+  "serialNumber": "urn:uuid:bd03c4fd-2353-5c93-94e8-d260febaee14",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-10T06:13:21Z",
+    "timestamp": "2026-12-31T19:37:29Z",
     "tools": {
       "components": [
         {
@@ -20,7 +20,7 @@
       "properties": [
         {
           "name": "softanza:generated-from-commit",
-          "value": "edd4e3f36b8db1e52ceaaa10d5c1759447f975c3"
+          "value": "5ccd727de03bd799c72cebbc53feee0c01c10490"
         }
       ]
     }
@@ -496,7 +496,7 @@
       "type": "library",
       "bom-ref": "vendor/quirc",
       "name": "quirc",
-      "version": "1.2",
+      "version": "1.2+16.g92ebeb543",
       "licenses": [
         {
           "expression": "ISC"
@@ -505,7 +505,7 @@
       "externalReferences": [
         {
           "type": "vcs",
-          "url": "https://github.com/dlbeer/quirc/archive/refs/tags/v1.2.tar.gz"
+          "url": "https://github.com/dlbeer/quirc/archive/92ebeb5430247769c13c7836e6855fd75b75c850.tar.gz"
         }
       ],
       "properties": [
@@ -515,14 +515,14 @@
         },
         {
           "name": "softanza:tree-digest",
-          "value": "20ce32e59798f1863632fae3ce056480b42b95f7aff1774ff23145c4729092e6"
+          "value": "1befae6d178af1f58fc8c5815b8b7e69014a42d2f47393607759ccf58c299733"
         }
       ],
-      "purl": "pkg:github/dlbeer/quirc@v1.2",
+      "purl": "pkg:github/dlbeer/quirc@92ebeb5430247769c13c7836e6855fd75b75c850",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "73c12ea33d337ec38fb81218c7674f57dba7ec0570bddd5c7f7a977c0deb64c5"
+          "content": "8a4e32f6bcc16486529080e1fcb77ebebb4c66d55da61829bd976f8f3521822b"
         }
       ]
     },

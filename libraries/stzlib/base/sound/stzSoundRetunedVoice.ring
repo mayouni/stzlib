@@ -5,7 +5,7 @@
 #     oR = StzSoundRetunedVoiceQ()                 # BEFORE any audio device
 #     oR.Syllable("la", "A3", 1.2).Play()          # SAPI says it; PSOLA holds it
 #     oR.LineQ("la la la la", "c4 e4 g4 c5", 90)
-#     oR.Sing("la la la", "c4 e4 g4")              # REFUSED until the author rules
+#     oR.Sing("la la la", "c4 e4 g4")              # open, by the author's word of 2026-09-27
 #
 # WHY THIS EXISTS. MU5's (a) asked SAPI to sing through <prosody pitch> and it
 # could not: it moves a third of the way asked, and slides 300-500 cents within
@@ -228,11 +228,8 @@ class stzSoundRetunedVoice
 	#   pcLyrics   the syllables, separated by spaces
 	#   pcNotes    the notes, separated by spaces
 	#   returns    the same sound as LineQ; an empty text when the ruling is not SINGING
-	#   note       the tempo is fixed at 90; the formant voice, by contrast, is still recorded as
-	#              UNPERCEIVED
-	#   warning    the class header still says Sing is refused until the author rules, which is out
-	#              of date: StzSoundSingingVerdict records the retuned voice as SINGING, ruled by
-	#              the Principal on 2026-09-27, and Sing returned a sound
+	#   note       the tempo is fixed at 90; it is open because StzSoundSingingVerdict records the
+	#              retuned voice as SINGING, ruled by the Principal on 2026-09-27
 	#   see        LineQ, StzSoundSingingVerdict
 	#@ aka  SINGING -- gated by the retuned voice's own verdict.
 	def Sing(pcLyrics, pcNotes)

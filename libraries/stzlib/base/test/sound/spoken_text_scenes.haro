@@ -1,0 +1,224 @@
+# spoken_text_scenes.haro -- the scenes of stzSpokenText: where each word of a spoken text falls, and what a person had
+# heard when it was stopped (RADAR-HEARDWORDS-01). Loaded by sound_spoken_text_narrated.haro, after the library and the
+# narrated helper.
+#
+# Nothing is played: the machine's own voices speak into sounds held in memory, and the transport of scene 4 is a
+# stand-in that names a position. A real transport stopped by a person is not in this guard.
+
+# the shared engine's stz_voice may be older than the call: then the class must say so, and that is what is checked
+if EngineLacksWords()
+	SpokenWithoutPlaces()
+	Summary()
+	return
+end
+SpokenText("en-US", "The red wire goes to the relay. Before you touch it, switch off the main power.", 16, "relay", "Before")
+SpokenText("fr-FR", "Le fil rouge va sur le relais. Avant de le toucher, coupez le courant.", 14, "relais", "Avant")
+SpokenAmount()
+SpokenRefusals()
+Summary()
+
+func EngineLacksWords
+	oV = StzVoiceQ()
+	oS = StzSpokenTextQ(oV, "one two")
+	bLacks = SubStr(oS.LastError(), "this engine cannot say") > 0
+	oS.Release()
+	oV.Release()
+	return bLacks
+end
+
+func SpokenWithoutPlaces
+	oV = StzVoiceQ()
+	oS = StzSpokenTextQ(oV, "one two")
+	? "  [skip] scenes 1 to 7: this engine has no word places"
+	Scenario("8. an engine without the call: the sound is there, and the class says what is missing")
+		Then("the places are not known", oS.IsUsable(), 0)
+		Then("no word is claimed as heard", oS.TextHeardAt(100), "")
+		Then("the sound can be played all the same", oS.Sound().Frames() > 5000, true)
+	EndScenario()
+	oS.Release()
+	oV.Release()
+end
+
+func SpokenText(tLang, tText, nWords, tLastOfFirst, tFirstOfNext)
+	oV = StzVoiceForQ(tLang)
+	if not oV.HasLanguage(tLang)
+		? "  [skip] no voice speaks " + tLang + " on this machine"
+		return
+	end
+	oS = StzSpokenTextQ(oV, tText)
+
+	Scenario("1. every word of the text has its place in the sound, " + tLang)
+		Then("the places are known", String(oS.IsUsable()) + oS.LastError(), "1")
+		Then("as many words as were written", oS.NumberOfWords(), nWords)
+		Then("each is the word as written", Joined(oS.Words()), Joined(WrittenWords(tText)))
+		vL = oS.ToWordList()
+		Then("they follow each other inside the sound", InOrder(vL, Float(oS.Sound().Duration())), "yes")
+		nA = PlaceOf(vL, tLastOfFirst)
+		Then("a full stop leaves a silence of over 0.3 s between two words", vL[nA + 1][2] - vL[nA][3] > 0.3f, true)
+	EndScenario()
+
+	Scenario("2. the words agree with the sound: what is audible is inside a word, and the silences are not, " + tLang)
+		Then("the loudest moment of every word is over a tenth of the sound's peak", QuietWord(oS, vL), "")
+		nMid = (vL[nA][3] + vL[nA + 1][2]) / 2.0f
+		Then("the middle of the full stop's silence is silent", LoudAround(oS, nMid) < 0.02f, true)
+		Then("and no word is said there", oS.WordAt(nMid), "")
+		Then("in the middle of a word, it is that word", oS.WordAt((vL[2][2] + vL[2][3]) / 2.0f), vL[2][1])
+	EndScenario()
+
+	Scenario("3. what was heard at a moment, " + tLang)
+		Then("before the first word has ended, nothing", oS.TextHeardAt(vL[1][3] - 0.01f), "")
+		Then("a word cut in its middle does not count", oS.NumberOfWordsHeardAt((vL[3][2] + vL[3][3]) / 2.0f), 2)
+		Then("a word counts from its end", oS.NumberOfWordsHeardAt(vL[3][3] + 0.001f), 3)
+		Then("in the full stop's silence, the first sentence", oS.TextHeardAt(nMid), SubStr(tText, 1, SubStr(tText, ".") - 1))
+		Then("and its last word is the last heard", LastOf(oS.WordsHeardAt(nMid)), tLastOfFirst)
+		Then("at the end, the whole text with its full stop", oS.TextHeardAt(Float(oS.Sound().Duration())), tText)
+	EndScenario()
+
+	Scenario("4. what was heard from a transport that was stopped, " + tLang)
+		oP = new spokenTextTransport(nMid)
+		Then("the sound card's delay is taken away", oS.TextHeardFrom(new spokenTextTransport(vL[2][3] + 0.05f)), vL[1][1])
+		Then("past the delay the word counts", oS.TextHeardFrom(new spokenTextTransport(vL[2][3] + 0.10f)), SubStr(tText, 1, Len(vL[1][1]) + 1 + Len(vL[2][1])))
+		Then("in the silence, the first sentence", oS.TextHeardFrom(oP), SubStr(tText, 1, SubStr(tText, ".") - 1))
+		oS.SetOutputDelay(0)
+		Then("a delay of 0 counts it at once", oS.TextHeardFrom(new spokenTextTransport(vL[2][3] + 0.01f)), SubStr(tText, 1, Len(vL[1][1]) + 1 + Len(vL[2][1])))
+		Then("at position 0, nothing", oS.TextHeardFrom(new spokenTextTransport(0.0f)), "")
+	EndScenario()
+
+	Scenario("5. the voice is changed or released, and the text keeps its words, " + tLang)
+		oV.SetRate(5)
+		oFast = StzSpokenTextQ(oV, tText)
+		Then("said faster, as many words", oFast.NumberOfWords(), nWords)
+		vF = oFast.ToWordList()
+		Then("and the last ends sooner", vF[nWords][3] < vL[nWords][3], true)
+		Then("the first text is as it was", @@(oS.ToWordList()) = @@(vL), true)
+		oV.Release()
+		Then("the voice released, the words are still there", oS.WordAt((vL[2][2] + vL[2][3]) / 2.0f), vL[2][1])
+	EndScenario()
+	oFast.Release()
+	oS.Release()
+end
+
+func SpokenAmount
+	oV = StzVoiceQ()
+	oS = StzSpokenTextQ(oV, "I paid $25.50 today")
+	Scenario("6. an amount is one word, heard when all of it was said")
+		Then("four words", Joined(oS.Words()), "I|paid|$25.50|today|")
+		vL = oS.ToWordList()
+		Then("near the end of the amount, it is not heard yet", oS.TextHeardAt(vL[3][3] - 0.05f), "I paid")
+		Then("after its end, it is", oS.TextHeardAt(vL[3][3] + 0.01f), "I paid $25.50")
+		vDates = [ "on 31/12/2026 at", "on 12/31/2026 at" ]
+		for i = 1 to 2
+			oD = StzSpokenTextQ(oV, vDates[i])
+			Then("so is a date, whose year a voice may report again", Joined(oD.Words()), "on|" + SubStr(vDates[i], 4, 10) + "|at|")
+			oD.Release()
+		end
+	EndScenario()
+	oS.Release()
+	oV.Release()
+end
+
+func SpokenRefusals
+	oV = StzVoiceQ()
+	Scenario("7. what has no words says so")
+		oS = StzSpokenTextQ(oV, "")
+		Then("the empty text has no word", oS.IsUsable(), 0)
+		Then("and says why", oS.LastError(), "the voice reported no word in this text")
+		Then("nothing was heard of it", oS.TextHeardAt(3), "")
+		oV.Release()
+		oGone = StzSpokenTextQ(oV, "one two")
+		Then("a released voice gives no sound", IsString(oGone.Sound()) and oGone.IsUsable() = 0, true)
+		Then("with the voice's reason", oGone.LastError(), oV.LastError())
+		Then("and no transport", IsString(oGone.ToTransport()), true)
+	EndScenario()
+end
+
+class spokenTextTransport
+	@nAt = 0.0f
+	def init(pnAt)
+		@nAt = pnAt
+	end
+	def PositionInSeconds
+		return @nAt
+	end
+end
+
+func WrittenWords(tText)
+	vOut = []
+	tCur = ""
+	for i = 1 to Len(tText)
+		tC = SubStr(tText, i, 1)
+		if tC = " "
+			vOut + tCur
+			tCur = ""
+		elseif tC != "." and tC != ","
+			tCur = tCur + tC
+		end
+	end
+	vOut + tCur
+	return vOut
+end
+
+func Joined(vTexts)
+	tOut = ""
+	for i = 1 to Len(vTexts)
+		tOut = tOut + vTexts[i] + "|"
+	end
+	return tOut
+end
+
+func LastOf(vTexts)
+	return vTexts[Len(vTexts)]
+end
+
+func PlaceOf(vRows, tWord)
+	for i = 1 to Len(vRows)
+		if vRows[i][1] = tWord
+			return i
+		end
+	end
+	return 0
+end
+
+func InOrder(vRows, nEnd)
+	nWas = 0.0f
+	for i = 1 to Len(vRows)
+		if vRows[i][2] < nWas or vRows[i][3] <= vRows[i][2]
+			return vRows[i][1]
+		end
+		nWas = vRows[i][3]
+	end
+	if nWas > nEnd
+		return "past the end"
+	end
+	return "yes"
+end
+
+# the loudest sample in a stretch, against the sound's own peak
+func LoudIn(oSpoken, nFrom, nTo)
+	oSnd = oSpoken.Sound()
+	nMax = 0.0f
+	nLast = oSnd.Frames()
+	for i = 1 + Floor(nFrom * Float(oSnd.SampleRate())) to Floor(nTo * Float(oSnd.SampleRate())) step 3
+		if i <= nLast
+			nS = Float(Abs(oSnd.SampleAt(i, 1)))
+			if nS > nMax
+				nMax = nS
+			end
+		end
+	end
+	return nMax / Float(oSnd.Peak())
+end
+
+func LoudAround(oSpoken, nAt)
+	return LoudIn(oSpoken, nAt - 0.02f, nAt + 0.02f)
+end
+
+# the first word with no loud moment, or ""
+func QuietWord(oSpoken, vRows)
+	for i = 1 to Len(vRows)
+		if LoudIn(oSpoken, vRows[i][2], vRows[i][3]) < 0.1f
+			return vRows[i][1]
+		end
+	end
+	return ""
+end

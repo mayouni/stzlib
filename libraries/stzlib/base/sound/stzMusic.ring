@@ -243,8 +243,9 @@ class stzMusic
 	#   see        ToSound
 	#@ aka  -- MU5: singing ---------------------------------------------------------
 	def Sing(pcLyrics, pcNotes)
-		# Whichever voice the author has called SINGING (StzSoundSingingVerdict):
-		# today that is SAPI's own voice retuned by PSOLA, opened 2026-09-27. The
+		# The author has called two voices SINGING (StzSoundSingingVerdict). This one
+		# line uses SAPI's own voice retuned by PSOLA, opened 2026-09-27, because it
+		# says the words; the formant voice, opened 2026-12-30, sings vowels only. The
 		# voice is made on the FIRST Sing, and may be made before or after the
 		# audio device is opened: until 2026-09-30 it had to come first, or SAPI
 		# found no voices (STZLIB-VOICE-COMODE-01, fixed in the engine's voice.zig).

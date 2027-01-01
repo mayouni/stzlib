@@ -47,41 +47,78 @@ end
 
 # Every finding of a skill folder; empty when nothing in it is refused or warned about.
 func StzSkillCheckFolder(tFolder)
-    tF = SkillTrimmed(tFolder)
+    return SkillFindingsOf(SkillTrimmed(tFolder), SkillRead(SkillTrimmed(tFolder)))
+end
+
+func SkillFindingsOf(tF, vRead)
     if not DirExists(tF)
         return [SkillFinding("skill-no-skill-md", tF, "error", "there is no folder here.")]
     end
     vF = []
-    if not FExists(tF + "/SKILL.md")
+    bHas = false
+    nN = Len(vRead[1])
+    for i = 1 to nN
+        if Lower(vRead[1][i][1]) = "skill.md"
+            bHas = true
+        end
+    end
+    if not bHas
         vF + SkillFinding("skill-no-skill-md", tF, "error", "the folder holds no SKILL.md, so nothing says what the skill is for.")
     end
-    vWalk = SkillFiles(tF, "", tF, [[], []])
-    nE = Len(vWalk[2])
+    nE = Len(vRead[2])
     for i = 1 to nE
-        vF + SkillFinding("skill-path-escape", vWalk[2][i], "error", "this folder leads outside the skill, through a junction or a link: what is there was not part of what was offered.")
+        vF + SkillFinding("skill-path-escape", vRead[2][i], "error", "this folder leads outside the skill, through a junction or a link: what is there was not part of what was offered.")
     end
-    nN = Len(vWalk[1])
     for i = 1 to nN
-        vF = SkillJudgeFile(vWalk[1][i], Read(tF + "/" + vWalk[1][i]), vF)
+        vF = SkillJudgeFile(vRead[1][i][1], vRead[1][i][2], vF)
     end
     return vF
 end
 
 # May an agent load this folder? 1 when no finding refuses it, or when a person reviewed exactly these bytes.
 func StzSkillMayLoad(tFolder)
+    return SkillMayLoadRead(SkillTrimmed(tFolder), SkillRead(SkillTrimmed(tFolder)))
+end
+
+# The files of a skill that may load, each as [ its path, its content ], or [] when it may not. The content is the one
+# that was judged: read a file again and it may have changed since (RADAR-TOOLCASES-01 (d)).
+func StzSkillOpen(tFolder)
     tF = SkillTrimmed(tFolder)
+    vRead = SkillRead(tF)
+    if SkillMayLoadRead(tF, vRead) = 0
+        return []
+    end
+    return vRead[1]
+end
+
+# One reading of a folder: [ [ path, content ] rows, the folders that lead outside ].
+func SkillRead(tF)
+    vOut = [[], []]
+    if not DirExists(tF)
+        return vOut
+    end
+    vWalk = SkillFiles(tF, "", tF, [[], []])
+    nN = Len(vWalk[1])
+    for i = 1 to nN
+        vOut[1] + [vWalk[1][i], Read(tF + "/" + vWalk[1][i])]
+    end
+    vOut[2] = vWalk[2]
+    return vOut
+end
+
+func SkillMayLoadRead(tF, vRead)
     tKey = PiaPathKey(tF)
     nN = Len($vStzSkillReviews)
     for i = 1 to nN
         if $vStzSkillReviews[i][1] = tKey
-            if StzSkillDigest(tF) = $vStzSkillReviews[i][2]
+            if SkillDigestOf(vRead) = $vStzSkillReviews[i][2]
                 return 1
             end
             StzNoteRefusal("skill.refused", "agent", tF, "the skill changed after its review")
             return 0
         end
     end
-    vF = StzSkillCheckFolder(tF)
+    vF = SkillFindingsOf(tF, vRead)
     nN = Len(vF)
     for i = 1 to nN
         if vF[i][:severity] = "error"
@@ -96,6 +133,7 @@ end
 # that leads outside itself is not recorded, since what it leads to can change with no change here.
 # Answers the digest.
 func StzReviewSkillFolder(tFolder)
+    StzRequireNotActing("review a skill")
     tF = SkillTrimmed(tFolder)
     if not DirExists(tF)
         StzRaise("stzSkillCheck: no folder at '" + tF + "' to review.")
@@ -124,12 +162,14 @@ end
 # One SHA-256 for the folder: over its sorted files, each as its path, its own digest and a line end. A
 # folder that leads outside is named in it, so adding one changes the digest.
 func StzSkillDigest(tFolder)
-    tF = SkillTrimmed(tFolder)
-    vWalk = SkillFiles(tF, "", tF, [[], []])
+    return SkillDigestOf(SkillRead(SkillTrimmed(tFolder)))
+end
+
+func SkillDigestOf(vWalk)
     vRows = []
     nN = Len(vWalk[1])
     for i = 1 to nN
-        vRows + (vWalk[1][i] + Char(0) + Lower(StzEngineCryptoSha256(Read(tF + "/" + vWalk[1][i]))) + Char(10))
+        vRows + (vWalk[1][i][1] + Char(0) + Lower(StzEngineCryptoSha256(vWalk[1][i][2])) + Char(10))
     end
     nN = Len(vWalk[2])
     for i = 1 to nN

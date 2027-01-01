@@ -496,7 +496,7 @@ class stzListTrimmer from stzObject
 	#======================================================#
 
 	def TrimW(pxCondition)
-		tTwNegated = "not (" + _StzStripBraces(pxCondition) + ")"
+		tTwNegated = "not (" + _StzReadListCond(pxCondition) + ")"
 		xTwResult = @oList.Filter(tTwNegated)
 		@oList.Update(xTwResult)
 	end

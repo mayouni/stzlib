@@ -56,3 +56,5 @@ stzenginereactorsubmitcurl              reactor::submit_curl(nullable<reactor::R
 stzenginereactorcurlawait               reactor::curl_await(nullable<reactor::Reactor>, u64, u64)          -> bytes
 stzenginereactorcurlpoll                reactor::curl_poll(nullable<reactor::Reactor>, u64)                -> bytes
 stzenginereactorcurllaststatus          reactor::curl_last_status()                                        -> i32
+# RADAR-AGENTDOOR-01 (2026-12-31): where a caller comes from. The Zig never had it; it stays last.
+stzenginereactorserverlastpeer          server::last_peer()                                                -> bytes

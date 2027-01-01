@@ -1,0 +1,264 @@
+#--------------------------------------------------------------#
+#   STZSPOKENTEXT - a text said by a voice, word by word       #
+#--------------------------------------------------------------#
+#
+#     oS = StzSpokenTextQ(StzVoiceForQ("en-US"), "The red wire goes to the relay. Before you touch it, wait.")
+#
+#     oT = oS.ToTransport()                  # speaks, and returns at once
+#     ...
+#     oT.Stop()                              # somebody interrupted it
+#     ? oS.TextHeardFrom(oT)                 #--> The red wire goes to the relay
+#
+# WHY. A program that speaks can be stopped in the middle. What it must remember is what the person heard, and not the
+# whole text it had prepared. The voice engine reports each word as it says it, so the place of every word in the sound
+# is known and not guessed: on two sentences of 25 and 27 words, "half the time, half the letters" gives the right word
+# at about half the moments.
+#
+# A WORD IS HEARD WHEN IT HAS ENDED. A word cut in the middle does not count, and the silence after a full stop belongs
+# to no word.
+#
+# A WORD IS WHAT IS WRITTEN. "$25.50" is said as several words and written as one; it is one word here, heard when all of
+# it was said.
+#
+# THE SOUND CARD IS LATE. A transport's position counts the sound the device has taken, and the ear gets it a little
+# after: 0.09 seconds through Windows on the machine where it was measured (SOFTANZA_SOUND_PLAN.md, S.5). TextHeardFrom
+# takes that delay away; SetOutputDelay changes it. The 0.42 seconds the voice plan speaks of runs from the program to
+# the ear, and most of it is sound the position does not count yet.
+
+func StzSpokenTextQ(poVoice, ptText)
+	return new stzSpokenText(poVoice, ptText)
+end
+
+# Says a text into memory with a voice and keeps where each of its words falls in the sound.
+#
+# Nothing is played until ToTransport is called or the Sound is played. The places come from the voice engine itself.
+#
+#   receiver   o1 = StzSpokenTextQ(StzVoiceForQ("en-US"), "The red wire goes to the relay.")
+#   example    ? o1.NumberOfWords()
+#              #--> 7
+#              ? o1.TextHeardAt(1.0f)
+#              #--> The red wire
+#              ? o1.WordAt(0.5f)
+#              #--> wire
+#   warning    it needs a stz_voice built from Rust at RADAR-HEARDWORDS-01 or later; with an older one, or a voice that
+#              reports no words, IsUsable gives 0, LastError says why, and the Sound is there all the same
+#   see        stzVoice, stzSoundTransport
+class stzSpokenText
+
+	@tText = ""
+	@oSound = ""
+	@vWords = []            # [ first frame, last frame, place, length ], as the engine gives them
+	@nRate = 22050
+	@nDelay = 0.09f
+	@tLastError = ""
+
+	# Says the text into memory with a voice, and asks where its words fall.
+	#
+	#   poVoice    a stzVoice, whose language, rate and volume are used; it may be released afterwards
+	#   ptText     the plain text to say; markup is not read here
+	#   returns    nothing; the object is built
+	#   see        IsUsable, Sound
+	def init(poVoice, ptText)
+		@tText = ptText
+		oS = poVoice.ToSoundOf(ptText)
+		if IsString(oS)
+			@tLastError = poVoice.LastError()
+			return
+		end
+		@oSound = oS
+		@nRate = oS.SampleRate()
+		try
+			@vWords = StzEngineVoiceLastWords(poVoice.@nV)
+		catch oErr
+			@tLastError = "this engine cannot say where the words fall: its stz_voice was built before RADAR-HEARDWORDS-01"
+			return
+		end
+		if Len(@vWords) = 0
+			@tLastError = "the voice reported no word in this text"
+		end
+	end
+
+	# TRUE if the text was said and the places of its words are known.
+	#
+	#   returns    1 or 0
+	#   see        LastError
+	def IsUsable
+		if Len(@vWords) > 0
+			return 1
+		end
+		return 0
+	end
+
+	# Returns the sound of the text, which this object owns and frees.
+	#
+	#   returns    a stzSound; "" when the voice refused the text
+	#   see        ToTransport, Release
+	def Sound
+		return @oSound
+	end
+
+	# Returns the text as it was given.
+	#
+	#   returns    a text
+	#   see        Words
+	def Text
+		return @tText
+	end
+
+	# Returns how many words the voice said, each counted as it is written.
+	#
+	#   returns    a number; 0 when the places are not known
+	#   see        Words
+	def NumberOfWords
+		return Len(@vWords)
+	end
+
+	# Returns the words as they are written, without their punctuation.
+	#
+	#   returns    a list of texts, in the order they are said
+	#   see        ToWordList, WordsHeardAt
+	def Words
+		return this._WordsTo(Len(@vWords))
+	end
+
+	# Returns every word with the seconds it begins and ends at.
+	#
+	#   returns    a list of rows [ word, begins, ends ], in seconds of the sound
+	#   note       a word that begins with p, t or c begins with the lips or the tongue closed: its first sound comes up to
+	#              0.12 seconds after the place given, at the normal speed
+	#   note       at volume 0 no sound tells where a word ends, and each lasts until the next
+	#   see        Words, WordAt
+	def ToWordList
+		vOut = []
+		for i = 1 to Len(@vWords)
+			vOut + [ this._Word(i), Float(@vWords[i][1] - 1) / Float(@nRate), Float(@vWords[i][2]) / Float(@nRate) ]
+		end
+		return vOut
+	end
+
+	# Returns the word being said at a moment of the sound.
+	#
+	#   pnSecond   the moment, in seconds from the start of the sound
+	#   returns    a text; "" in a silence, before the first word and after the last
+	#   see        WordsHeardAt
+	def WordAt(pnSecond)
+		nFrame = Float(pnSecond) * Float(@nRate)
+		for i = 1 to Len(@vWords)
+			if nFrame >= Float(@vWords[i][1] - 1) and nFrame < Float(@vWords[i][2])
+				return this._Word(i)
+			end
+		end
+		return ""
+	end
+
+	# Returns how many words had ended at a moment of the sound.
+	#
+	#   pnSecond   the moment, in seconds from the start of the sound
+	#   returns    a number, from 0 to NumberOfWords
+	#   see        WordsHeardAt, TextHeardAt
+	def NumberOfWordsHeardAt(pnSecond)
+		nFrame = Float(pnSecond) * Float(@nRate)
+		nHeard = 0
+		for i = 1 to Len(@vWords)
+			if nFrame >= Float(@vWords[i][2])
+				nHeard = i
+			end
+		end
+		return nHeard
+	end
+
+	# Returns the words that had ended at a moment of the sound.
+	#
+	#   pnSecond   the moment, in seconds from the start of the sound
+	#   returns    a list of texts; [ ] before the first word has ended
+	#   see        TextHeardAt
+	def WordsHeardAt(pnSecond)
+		return this._WordsTo(this.NumberOfWordsHeardAt(pnSecond))
+	end
+
+	# Returns the part of the text that had been said at a moment of the sound, as it is written.
+	#
+	#   pnSecond   the moment, in seconds from the start of the sound
+	#   returns    a text, from the beginning to the end of the last word heard; the whole text once every word was heard
+	#   see        TextHeardFrom, WordsHeardAt
+	def TextHeardAt(pnSecond)
+		nHeard = this.NumberOfWordsHeardAt(pnSecond)
+		if nHeard = 0
+			return ""
+		end
+		if nHeard = Len(@vWords)
+			return @tText
+		end
+		return Left(@tText, @vWords[nHeard][3] + @vWords[nHeard][4] - 1)
+	end
+
+	# Starts saying the text on the sound card and returns at once, with the transport that plays it.
+	#
+	#   returns    a stzSoundTransport, which stops by itself at the end; "" when there is no sound
+	#   warning    opens the audio device
+	#   see        TextHeardFrom, Sound
+	def ToTransport
+		if IsString(@oSound)
+			return ""
+		end
+		oG = new stzSoundGraph()
+		oG.Reshape(1, @nRate)
+		oG.AddSound(@oSound)
+		oT = new stzSoundTransport(oG)
+		oT.PlayFor(@oSound.Duration())
+		return oT
+	end
+
+	# Returns the part of the text a person has heard from a transport that plays it, or that was stopped.
+	#
+	#   poTransport   the transport ToTransport gave, or any object whose PositionInSeconds is that of this sound
+	#   returns       a text, as TextHeardAt gives; the delay of the sound card is taken away from the position
+	#   see           SetOutputDelay, TextHeardAt
+	def TextHeardFrom(poTransport)
+		return this.TextHeardAt(Float(poTransport.PositionInSeconds()) - @nDelay)
+	end
+
+	# Sets how long the sound takes from the sound card to the ear; 0.09 seconds at first.
+	#
+	#   pnSeconds   the delay in seconds; a wireless headset may need more
+	#   returns     the object itself, so calls chain
+	#   see         TextHeardFrom
+	def SetOutputDelay(pnSeconds)
+		@nDelay = Float(pnSeconds)
+		return this
+	end
+
+	# Returns why the places of the words are not known, or "".
+	#
+	#   returns    a text; "" when IsUsable gives 1
+	#   see        IsUsable
+	def LastError
+		return @tLastError
+	end
+
+	# Frees the sound this object holds.
+	#
+	#   returns    nothing
+	#   warning    a transport that still plays it must be stopped first
+	#   see        Sound
+	def Release
+		if not IsString(@oSound)
+			@oSound.Release()
+			@oSound = ""
+		end
+	end
+
+	#-- private
+
+	def _Word(pnIndex)
+		return SubStr(@tText, @vWords[pnIndex][3], @vWords[pnIndex][4])
+	end
+
+	def _WordsTo(pnLast)
+		vOut = []
+		for i = 1 to pnLast
+			vOut + this._Word(i)
+		end
+		return vOut
+	end
+end

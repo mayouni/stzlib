@@ -43,14 +43,26 @@ cSeed = read(cMini)
 
 Scenario("A1. nothing in the engine or the library reads a chat template or names Jinja")
 	aZig = _FilesIn("../../../engine/src", ".zig", "")
+	# the library is moving from .ring to .haro and the engine from Zig to Rust: all four are read, so a
+	# file that moves stays under this scan
+	aRust = _FilesIn("../../../engine/rust", ".rs", "guard")
 	aRing = _FilesIn("../..", ".ring", "test")
+	for cF in _FilesIn("../..", ".haro", "test")
+		aRing + cF
+	next
 	Then("the scan reads the engine's sources (more than 100 .zig files)", len(aZig) > 100, 1)
-	Then("...and the library's (more than 1000 .ring files outside the tests)", len(aRing) > 1000, 1)
+	Then("...its Rust sources (more than 200 .rs files)", len(aRust) > 200, 1)
+	Then("...and the library's (more than 1000 .ring and .haro files outside the tests)", len(aRing) > 1000, 1)
 	Then("the scan finds what IS read: tokenizer.ggml.tokens, in 2 or more engine sources",
 		len(_Naming(aZig, "tokenizer.ggml.tokens")) >= 2, 1)
 	Then("no engine source names chat_template", _Show(_Naming(aZig, "chat_template")), "")
 	Then("...or Jinja", _Show(_Naming(aZig, "jinja")), "")
-	Then("no library file names chat_template", _Show(_Naming(aRing, "chat_template")), "")
+	Then("...and in 2 or more Rust sources", len(_Naming(aRust, "tokenizer.ggml.tokens")) >= 2, 1)
+	Then("no Rust source names chat_template", _Show(_Naming(aRust, "chat_template")), "")
+	Then("...or Jinja", _Show(_Naming(aRust, "jinja")), "")
+	# stzModelFile.haro names the key in order to REPORT that a file carries a template; it runs none
+	Then("one library file names chat_template, the reader that reports it",
+		_Show(_Naming(aRing, "chat_template")), _Show([ "../../security/stzModelFile.haro" ]))
 	Then("...or Jinja", _Show(_Naming(aRing, "jinja")), "")
 EndScenario()
 
@@ -64,6 +76,18 @@ Scenario("A2. the engine sources that read model metadata start no process and l
 	next
 	Then("they are found by what they call, not by a list: 8 or more", len(aMeta) >= 8, 1)
 	Then("...the metadata door among them", _Show(_Naming(aMeta, "fn arrStr(")) != "", 1)
+	aMetaR = []
+	for cF in aRust
+		cC = read(cF)
+		if right(cF, 12) != "/difftest.rs" and (_Has(cC, "gguf_read") or _Has(cC, "gguf_get_") or _Has(cC, "gguf_find_key"))
+			aMetaR + cF	# difftest.rs is compiled for the crate's tests only: it loads the Zig library to compare
+		ok
+	next
+	Then("the Rust ones too: 8 or more", len(aMetaR) >= 8, 1)
+	Then("...the metadata door among them", _Show(_Naming(aMetaR, "fn arr_str(")) != "", 1)
+	for cWord in [ "Command::new", "process::Command", "CreateProcess", "ShellExecute", "LoadLibrary", "libloading", "dlopen", "popen(", "system(" ]
+		Then("no Rust one calls " + cWord, _Show(_Naming(aMetaR, cWord)), "")
+	next
 	for cWord in [ "std.process.Child", "CreateProcess", "ShellExecute", "LoadLibrary", "dlopen", "popen(", "system(" ]
 		Then("none calls " + cWord, _Show(_Naming(aMeta, cWord)), "")
 	next

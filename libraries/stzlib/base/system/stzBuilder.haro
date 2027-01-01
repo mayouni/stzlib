@@ -32,130 +32,130 @@
  #  FUNCTIONS  #
 #=============#
 
-func StzBuilderQ(pcName)
-	return new stzBuilder(pcName)
-
+func StzBuilderQ(ptName)
+	return new stzBuilder(ptName)
+end
 # A Softanza OS + architecture -> a Zig target triple (<arch>-<os>-<abi>).
-func _StzZigTripleFor(pcOs, pcArch)
-	_cA_ = StzLower(ring_trim("" + pcArch))
-	if _cA_ = "x64" or _cA_ = "amd64" or _cA_ = "x86_64"
-		_cA_ = "x86_64"
-	but _cA_ = "arm64" or _cA_ = "aarch64"
-		_cA_ = "aarch64"
-	but _cA_ = "x86" or _cA_ = "i386" or _cA_ = "i686"
-		_cA_ = "x86"
-	ok
-	_cOs_ = StzLower(ring_trim("" + pcOs))
-	if _cOs_ = "windows"
-		return _cA_ + "-windows-gnu"
-	but _cOs_ = "linux"
-		return _cA_ + "-linux-gnu"
-	but _cOs_ = "macos"
-		return _cA_ + "-macos-none"
-	but _cOs_ = "freebsd"
-		return _cA_ + "-freebsd-none"
-	but _cOs_ = "android"
-		return _cA_ + "-linux-android"
-	but _cOs_ = "wasm" or _cOs_ = "wasi"
+func _StzZigTripleFor(ptOs, ptArch)
+	tA = StzLower(ring_trim(String(ptArch)))
+	if tA = "x64" or tA = "amd64" or tA = "x86_64"
+		tA = "x86_64"
+	elseif tA = "arm64" or tA = "aarch64"
+		tA = "aarch64"
+	elseif tA = "x86" or tA = "i386" or tA = "i686"
+		tA = "x86"
+	end
+	tOs = StzLower(ring_trim(String(ptOs)))
+	if tOs = "windows"
+		return tA + "-windows-gnu"
+	elseif tOs = "linux"
+		return tA + "-linux-gnu"
+	elseif tOs = "macos"
+		return tA + "-macos-none"
+	elseif tOs = "freebsd"
+		return tA + "-freebsd-none"
+	elseif tOs = "android"
+		return tA + "-linux-android"
+	elseif tOs = "wasm" or tOs = "wasi"
 		return "wasm32-wasi"
-	but _cOs_ = "espidf" or _cOs_ = "esp32" or _cOs_ = "rtos" or _cOs_ = "freertos"
+	elseif tOs = "espidf" or tOs = "esp32" or tOs = "rtos" or tOs = "freertos"
 		# an ESP32-C3-class MCU is riscv32; xtensa is not a stable Zig target
 		return "riscv32-freestanding-none"
-	ok
-	return _cA_ + "-" + _cOs_ + "-none"
-
+	end
+	return tA + "-" + tOs + "-none"
+end
 # Locate the zig executable: $ZIG, then common install paths, then PATH.
-func _StzFindZig()
-	_oE_ = new stzEnvironment()
-	_cZ_ = _oE_.Var("ZIG")
-	if _cZ_ != "" and StzEngineFileExists(_cZ_) = 1
-		return _cZ_
-	ok
-	_aCand_ = [ "D:/Zig/zig.exe", "C:/Zig/zig.exe", "/usr/local/bin/zig", "/usr/bin/zig" ]
-	_n_ = len(_aCand_)
-	for _i_ = 1 to _n_
-		if StzEngineFileExists(_aCand_[_i_]) = 1
-			return _aCand_[_i_]
-		ok
-	next
+func _StzFindZig
+	oE = new stzEnvironment()
+	tZ = oE.Var("ZIG")
+	if tZ != "" and StzEngineFileExists(tZ) = 1
+		return tZ
+	end
+	xCand = [ "D:/Zig/zig.exe", "C:/Zig/zig.exe", "/usr/local/bin/zig", "/usr/bin/zig" ]
+	nN = Len(xCand)
+	for i = 1 to nN
+		if StzEngineFileExists(xCand[i]) = 1
+			return xCand[i]
+		end
+	end
 	return "zig"
-
+end
 # Locate the Ring installation root (the folder holding language/include/ring.h
 # and language/src/*.c). $RING, then common roots. Ring's VM is pure C, so once
 # located it cross-compiles with Zig like any C part -- this is what lets a Ring
 # app become a native binary for ANY target, no ring.dll on the machine.
-func _StzFindRing()
-	_oE_ = new stzEnvironment()
-	_cR_ = _oE_.Var("RING")
-	if _cR_ != "" and StzEngineFileExists(_cR_ + "/language/include/ring.h") = 1
-		return _cR_
-	ok
-	_aCand_ = [ "D:/ring127", "D:/ring", "C:/ring", "/usr/local/ring", "/usr/lib/ring" ]
-	_n_ = len(_aCand_)
-	for _i_ = 1 to _n_
-		if StzEngineFileExists(_aCand_[_i_] + "/language/include/ring.h") = 1
-			return _aCand_[_i_]
-		ok
-	next
+func _StzFindRing
+	oE = new stzEnvironment()
+	tR = oE.Var("RING")
+	if tR != "" and StzEngineFileExists(tR + "/language/include/ring.h") = 1
+		return tR
+	end
+	xCand = [ "D:/ring127", "D:/ring", "C:/ring", "/usr/local/ring", "/usr/lib/ring" ]
+	nN = Len(xCand)
+	for i = 1 to nN
+		if StzEngineFileExists(xCand[i] + "/language/include/ring.h") = 1
+			return xCand[i]
+		end
+	end
 	return ""
-
+end
 # Directory portion of a path (codepoint-safe; separators normalized to /).
-func _StzDirOf(pcPath)
-	_c_ = StzReplace("" + pcPath, "\", "/")
-	_a_ = StzSplit(_c_, "/")
-	_n_ = len(_a_)
-	if _n_ <= 1
+func _StzDirOf(ptPath)
+	xC = StzReplace(String(ptPath), "\", "/")
+	xA = StzSplit(xC, "/")
+	nN = Len(xA)
+	if nN <= 1
 		return "."
-	ok
-	_cDir_ = _a_[1]
-	for _i_ = 2 to _n_ - 1
-		_cDir_ += "/" + _a_[_i_]
-	next
-	if _cDir_ = ""
+	end
+	tDir = xA[1]
+	for i = 2 to nN - 1
+		tDir += "/" + xA[i]
+	end
+	if tDir = ""
 		return "/"
-	ok
-	return _cDir_
-
+	end
+	return tDir
+end
 # File basename without its extension.
-func _StzBaseNoExt(pcPath)
-	_c_ = StzReplace("" + pcPath, "\", "/")
-	_a_ = StzSplit(_c_, "/")
-	_cFile_ = _a_[len(_a_)]
-	_aP_ = StzSplit(_cFile_, ".")
-	if len(_aP_) <= 1
-		return _cFile_
-	ok
-	_cB_ = _aP_[1]
-	for _i_ = 2 to len(_aP_) - 1
-		_cB_ += "." + _aP_[_i_]
-	next
-	return _cB_
-
+func _StzBaseNoExt(ptPath)
+	xC = StzReplace(String(ptPath), "\", "/")
+	xA = StzSplit(xC, "/")
+	tFile = xA[Len(xA)]
+	xP = StzSplit(tFile, ".")
+	if Len(xP) <= 1
+		return tFile
+	end
+	tB = xP[1]
+	for i = 2 to Len(xP) - 1
+		tB += "." + xP[i]
+	end
+	return tB
+end
 # The Ring VM C sources to compile with a Ring app: every language/src/*.c EXCEPT
 # ring.c (the CLI's own main -- we supply ours via -geo) and, for a non-Windows
 # target, ringw.c (a Windows-only unit). This IS Ring's own per-platform file
 # split -- the small pragmatic table that lets one VM source tree cross-compile.
-func _StzRingVMSources(pcRoot, pbWindowsTarget)
-	_cDir_ = pcRoot + "/language/src"
-	_aAll_ = StzListFiles(_cDir_)
-	_aOut_ = []
-	_n_ = len(_aAll_)
-	for _i_ = 1 to _n_
-		_cLow_ = StzLower("" + _aAll_[_i_])
-		_nDotC_ = StzFindLast(".c", _cLow_)
-		if _nDotC_ = 0 or _nDotC_ != (len(_cLow_) - 1)
+func _StzRingVMSources(ptRoot, pxWindowsTarget)
+	tDir = ptRoot + "/language/src"
+	xAll = StzListFiles(tDir)
+	vOut = []
+	nN = Len(xAll)
+	for i = 1 to nN
+		tLow = StzLower(String(xAll[i]))
+		nDotC = StzFindLast(".c", tLow)
+		if nDotC = 0 or nDotC != (Len(tLow) - 1)
 			loop   # keep only names ending in .c
-		ok
-		if _cLow_ = "ring.c"
+		end
+		if tLow = "ring.c"
 			loop
-		ok
-		if _cLow_ = "ringw.c" and NOT pbWindowsTarget
+		end
+		if tLow = "ringw.c" and not StzIsTrue(pxWindowsTarget)
 			loop
-		ok
-		_aOut_ + (_cDir_ + "/" + _aAll_[_i_])
-	next
-	return _aOut_
-
+		end
+		vOut + (tDir + "/" + xAll[i])
+	end
+	return vOut
+end
 # -- the web EDGE: the differential engine subset, as stz.wasm ---------------
 # "Compile the engine, not the interpreter." The engine's build.zig has a `wasm`
 # step that compiles src/stz_wasm_entry.zig (real numtheory.zig / solver.zig
@@ -163,113 +163,113 @@ func _StzRingVMSources(pcRoot, pbWindowsTarget)
 # Ring caller can PRODUCE the edge artifact and know WHERE it lands.
 
 # Where `zig build wasm` writes stz.wasm (the engine's install dir).
-func StzEngineWasmPath()
+func StzEngineWasmPath
 	return $tEngineDir + "/zig-out/bin/stz.wasm"
-
+end
 # A plan capability KEY -> the engine wasm GROUP that backs it on the edge, or
 # "" when no wasm logic exists for it yet (so it is simply not shipped). This is
 # the map the delivery planner's [stz.wasm]-placed capabilities travel through to become a
 # build subset -- emit ONLY what the part actually uses.
-func _StzWasmGroupFor(pcCapKey)
-	_c_ = StzLower(ring_trim("" + pcCapKey))
-	if _c_ = "constraintsolver"
+func _StzWasmGroupFor(ptCapKey)
+	xC = StzLower(ring_trim(String(ptCapKey)))
+	if xC = "constraintsolver"
 		return "solver"
-	but _c_ = "pivottable"
+	elseif xC = "pivottable"
 		return "aggregation"
-	but _c_ = "bignumber"
+	elseif xC = "bignumber"
 		return "numtheory"
-	but _c_ = "pattern"
+	elseif xC = "pattern"
 		return "pattern"
-	but _c_ = "graph"
+	elseif xC = "graph"
 		return "graph"
-	but _c_ = "gpukernels"
+	elseif xC = "gpukernels"
 		return "gpu"
-	ok
+	end
 	return ""
-
+end
 # A list of capability keys -> the deduped engine GROUP set (drops keys with no
 # wasm group). This IS a part's on-device engine subset, expressed as build groups.
-func StzWasmGroupsFor(paCapKeys)
-	_out_ = []
-	if NOT isList(paCapKeys)
-		return _out_
-	ok
-	_n_ = len(paCapKeys)
-	for _i_ = 1 to _n_
-		_g_ = _StzWasmGroupFor(paCapKeys[_i_])
-		if _g_ != "" and StzFindFirst(_g_, _out_) = 0
-			_out_ + _g_
-		ok
-	next
-	return _out_
-
+func StzWasmGroupsFor(pxCapKeys)
+	xOut = []
+	if not IsList(pxCapKeys)
+		return xOut
+	end
+	nN = Len(pxCapKeys)
+	for i = 1 to nN
+		xG = _StzWasmGroupFor(pxCapKeys[i])
+		if xG != "" and StzFindFirst(xG, xOut) = 0
+			xOut + xG
+		end
+	end
+	return xOut
+end
 # Build stz.wasm carrying ONLY the given engine groups (a part's subset), writing
-# the artifact to pcDestPath. paGroups e.g. [ "solver", "aggregation" ]. Returns
-# pcDestPath on success, "" on failure. This is the per-part emission: `zig build
+# the artifact to ptDestPath. pxGroups e.g. [ "solver", "aggregation" ]. Returns
+# ptDestPath on success, "" on failure. This is the per-part emission: `zig build
 # wasm -Dwasm-groups=<subset>` then copy the result to the part's own file.
-func StzBuildEngineWasmSubset(paGroups, pcDestPath)
-	if NOT (isList(paGroups) and len(paGroups) > 0)
+func StzBuildEngineWasmSubset(pxGroups, ptDestPath)
+	if not (IsList(pxGroups) and Len(pxGroups) > 0)
 		return ""
-	ok
-	_cGroups_ = "" + paGroups[1]
-	for _i_ = 2 to len(paGroups)
-		_cGroups_ += "," + paGroups[_i_]
-	next
-	_cZig_ = _StzFindZig()
-	_cEng_ = $tEngineDir
-	if NOT (isString(_cEng_) and _cEng_ != "")
+	end
+	tGroups = String(pxGroups[1])
+	for i = 2 to Len(pxGroups)
+		tGroups += "," + StzRoundText(pxGroups[i])
+	end
+	tZig = _StzFindZig()
+	tEng = $tEngineDir
+	if not (IsString(tEng) and tEng != "")
 		return ""
-	ok
-	_oEnv_ = new stzEnvironment()
-	_cSaved_ = _oEnv_.WorkingDirectory()
-	_oEnv_.ChangeWorkingDirectory(_cEng_)
-	_cCmd_ = _cZig_ + " build wasm -Dwasm-groups=" + _cGroups_
-	_oOS_ = new stzOperatingSystem()
-	if _oOS_.IsWindows()
-		_cCmd_ = StzReplace(_cCmd_, "/", "\")
-	ok
-	_oChild_ = SpawnProcess(_cCmd_)
-	_oChild_.ReadOutputAll()
-	_oChild_.ReadErrorAll()
-	_nExit_ = _oChild_.Wait()
-	_oChild_.Close()
-	_oEnv_.ChangeWorkingDirectory(_cSaved_)
-	if _nExit_ = 0 and StzEngineFileExists(StzEngineWasmPath()) = 1
-		write("" + pcDestPath, read(StzEngineWasmPath()))
-		if StzEngineFileExists("" + pcDestPath) = 1
-			return "" + pcDestPath
-		ok
-	ok
+	end
+	oEnv = new stzEnvironment()
+	tSaved = oEnv.WorkingDirectory()
+	oEnv.ChangeWorkingDirectory(tEng)
+	tCmd = tZig + " build wasm -Dwasm-groups=" + tGroups
+	oOS = new stzOperatingSystem()
+	if oOS.IsWindows()
+		tCmd = StzReplace(tCmd, "/", "\")
+	end
+	oChild = SpawnProcess(tCmd)
+	oChild.ReadOutputAll()
+	oChild.ReadErrorAll()
+	nExit = oChild.Wait()
+	oChild.Close()
+	oEnv.ChangeWorkingDirectory(tSaved)
+	if nExit = 0 and StzEngineFileExists(StzEngineWasmPath()) = 1
+		Write(String(ptDestPath), Read(StzEngineWasmPath()))
+		if StzEngineFileExists(String(ptDestPath)) = 1
+			return String(ptDestPath)
+		end
+	end
 	return ""
-
+end
 # Build stz.wasm through the engine's build.zig wasm target (TargetWebQ, for the
 # ENGINE/Zig path -- the DLLs' Zig source, lowered to wasm instead of a .dll).
 # Returns the artifact path on success, "" on failure. Needs Zig on the machine.
-func StzBuildEngineWasm()
-	_cZig_ = _StzFindZig()
-	_cEng_ = $tEngineDir
-	if NOT (isString(_cEng_) and _cEng_ != "")
+func StzBuildEngineWasm
+	tZig = _StzFindZig()
+	tEng = $tEngineDir
+	if not (IsString(tEng) and tEng != "")
 		return ""
-	ok
-	_oEnv_ = new stzEnvironment()
-	_cSaved_ = _oEnv_.WorkingDirectory()
-	_oEnv_.ChangeWorkingDirectory(_cEng_)
-	_cCmd_ = _cZig_ + " build wasm"
-	_oOS_ = new stzOperatingSystem()
-	if _oOS_.IsWindows()
-		_cCmd_ = StzReplace(_cCmd_, "/", "\")
-	ok
-	_oChild_ = SpawnProcess(_cCmd_)
-	_oChild_.ReadOutputAll()
-	_oChild_.ReadErrorAll()
-	_nExit_ = _oChild_.Wait()
-	_oChild_.Close()
-	_oEnv_.ChangeWorkingDirectory(_cSaved_)
-	if _nExit_ = 0 and StzEngineFileExists(StzEngineWasmPath()) = 1
+	end
+	oEnv = new stzEnvironment()
+	tSaved = oEnv.WorkingDirectory()
+	oEnv.ChangeWorkingDirectory(tEng)
+	tCmd = tZig + " build wasm"
+	oOS = new stzOperatingSystem()
+	if oOS.IsWindows()
+		tCmd = StzReplace(tCmd, "/", "\")
+	end
+	oChild = SpawnProcess(tCmd)
+	oChild.ReadOutputAll()
+	oChild.ReadErrorAll()
+	nExit = oChild.Wait()
+	oChild.Close()
+	oEnv.ChangeWorkingDirectory(tSaved)
+	if nExit = 0 and StzEngineFileExists(StzEngineWasmPath()) = 1
 		return StzEngineWasmPath()
-	ok
+	end
 	return ""
-
+end
   #===============#
  #  STZBUILDER   #
 #===============#
@@ -299,194 +299,197 @@ func StzBuildEngineWasm()
 class stzBuilder from stzObject
 
 	@tName = ""
-	@aSources = []
+	@vSources = []
 	@tLanguage = "c"       # c / cpp / zig / ring
-	@cKind = "exe"         # exe / lib
-	@cTriple = ""          # "" = host (native)
-	@cOptimize = "debug"   # debug / safe / fast / small
-	@cOutput = ""
-	@aDefines = []
-	@aIncludes = []
-	@aLibs = []
-	@cZig = ""
-	@cStdout = ""
-	@cStderr = ""
+	@tKind = "exe"         # exe / lib
+	@tTriple = ""          # "" = host (native)
+	@tOptimize = "debug"   # debug / safe / fast / small
+	@tOutput = ""
+	@vDefines = []
+	@vIncludes = []
+	@vLibs = []
+	@tZig = ""
+	@tStdout = ""
+	@tStderr = ""
 	@nExit = -1
-	@bBuilt = 0
+	@bBuilt = false
 
 	# Ring lowering state: a Ring part is `ring -geo`'d into a C unit and compiled
 	# with the Ring VM source through the same Zig backend.
-	@cRingRoot = ""
-	@bLowered = 0
-	@aLoweredSources = []
-	@aLoweredIncludes = []
-	@aLoweredLibs = []
+	@tRingRoot = ""
+	@bLowered = false
+	@xLoweredSources = []
+	@vLoweredIncludes = []
+	@vLoweredLibs = []
 
 	# Web target: a freestanding wasm module with a bridge ABI (imports come from
 	# stz.js, listed exports are callable from JS). No WASI -- a real bridge.
-	@bWeb = 0
-	@aExports = []
+	@bWeb = false
+	@vExports = []
 
 	# Creates a build description with a name, which also names the default output file.
 	#
-	#   pcName     the name of the thing to build
+	#   pxName     the name of the thing to build
 	#   returns    nothing; the object is built
 	#   note       nothing is compiled until Build
 	#   see        AddSource, Build
-	def init(pcName)
-		@tName = "" + pcName
-
+	def init(pxName)
+		@tName = String(pxName)
+	end
 	# Adds a source file to compile.
 	#
-	#   pcFile     the path of a source file
+	#   ptFile     the path of a source file
 	#   returns    nothing; use AddSourceQ to chain
 	#   warning    the order given is the order on the command line; the file is not checked
 	#   see        AddSources, Args
 	#@ aka  -- the declarative spec (fluent) ----------------------
-	def AddSource(pcFile)
-		This.AddSourceQ(pcFile)
-
-	def AddSourceQ(pcFile)
-		@aSources + ("" + pcFile)
-		return This
-
+	def AddSource(ptFile)
+		this.AddSourceQ(ptFile)
+	end
+	def AddSourceQ(ptFile)
+		@vSources + (String(ptFile))
+		return this
+	end
 	# Adds several source files at once.
 	#
-	#   paFiles    a list of source file paths
+	#   pxFiles    a list of source file paths
 	#   returns    nothing; use AddSourcesQ to chain
 	#   warning    a value that is not a list changes nothing
 	#   see        AddSource
-	def AddSources(paFiles)
-		This.AddSourcesQ(paFiles)
-
-	def AddSourcesQ(paFiles)
-		if isList(paFiles)
-			_n_ = len(paFiles)
-			for _i_ = 1 to _n_
-				@aSources + ("" + paFiles[_i_])
-			next
-		ok
-		return This
-
+	def AddSources(pxFiles)
+		this.AddSourcesQ(pxFiles)
+	end
+	def AddSourcesQ(pxFiles)
+		if IsList(pxFiles)
+			nN = Len(pxFiles)
+			for i = 1 to nN
+				@vSources + (String(pxFiles[i]))
+			end
+		end
+		return this
+	end
 	# Sets the language of the sources: c, cpp, zig or ring; c is the default.
 	#
-	#   pcLang     c, cpp, zig or ring
+	#   pxLang     c, cpp, zig or ring
 	#   returns    nothing; use SetLanguageQ to chain
 	#   warning    c, cpp and ring use zig cc and zig takes build-exe or build-lib; any other word
 	#              is treated as c; ring lowers the first source to C with ring -geo when Args or
 	#              Build is called
 	#   see        InC, InZig, Args
-	def SetLanguage(pcLang)
-		This.SetLanguageQ(pcLang)
-
-	def SetLanguageQ(pcLang)
-		@tLanguage = StzLower(ring_trim("" + pcLang))
-		return This
-
+	def SetLanguage(pxLang)
+		this.SetLanguageQ(pxLang)
+	end
+	def SetLanguageQ(pxLang)
+		@tLanguage = StzLower(ring_trim(String(pxLang)))
+		return this
+	end
 		# Sets the language to C, the default.
 		#
 		#   returns    nothing; use InCQ to chain
 		#   see        SetLanguage, InCpp
-		def InC()
-			This.InCQ()
-
-		def InCQ()
-			return This.SetLanguageQ("c")
+		def InC
+			this.InCQ()
+		end
+		def InCQ
+			return this.SetLanguageQ("c")
+		end
 		# Sets the language to C++.
 		#
 		#   returns    nothing; use InCppQ to chain
 		#   warning    the command line is the same as for C
 		#   see        SetLanguage, InC
-		def InCpp()
-			This.InCppQ()
-
-		def InCppQ()
-			return This.SetLanguageQ("cpp")
+		def InCpp
+			this.InCppQ()
+		end
+		def InCppQ
+			return this.SetLanguageQ("cpp")
+		end
 		# Sets the language to Zig, built with build-exe or build-lib.
 		#
 		#   returns    nothing; use InZigQ to chain
 		#   see        SetLanguage, InC
-		def InZig()
-			This.InZigQ()
-
-		def InZigQ()
-			return This.SetLanguageQ("zig")
+		def InZig
+			this.InZigQ()
+		end
+		def InZigQ
+			return this.SetLanguageQ("zig")
+		end
 		# Sets the language to Ring, which is lowered to C and compiled with the Ring VM sources.
 		#
 		#   returns    nothing; use InRingQ to chain
 		#   warning    Args and Build then run ring -geo on the first source and write a generated C
 		#              file beside it
 		#   see        SetLanguage, SetRingRoot
-		def InRing()
-			This.InRingQ()
-
-		def InRingQ()
-			return This.SetLanguageQ("ring")
-
+		def InRing
+			this.InRingQ()
+		end
+		def InRingQ
+			return this.SetLanguageQ("ring")
+		end
 	# Asks for an executable, the default.
 	#
 	#   returns    nothing; use EmitExeQ to chain
 	#   see        EmitLib, OutputPath
-	def EmitExe()
-		This.EmitExeQ()
-
-	def EmitExeQ()
-		@cKind = "exe"
-		return This
-
+	def EmitExe
+		this.EmitExeQ()
+	end
+	def EmitExeQ
+		@tKind = "exe"
+		return this
+	end
 	# Asks for a shared library instead of an executable.
 	#
 	#   returns    nothing; use EmitLibQ to chain
 	#   warning    the default output name then has no extension, not .dll: set one with SetOutput
 	#   see        EmitExe, OutputPath
-	def EmitLib()
-		This.EmitLibQ()
-
-	def EmitLibQ()
-		@cKind = "lib"
-		return This
-
+	def EmitLib
+		this.EmitLibQ()
+	end
+	def EmitLibQ
+		@tKind = "lib"
+		return this
+	end
 	# Sets what to build for: a stzSystemProfile, a friendly name such as :LinuxServer or :ESP32, or a raw Zig triple such as x86_64-linux-gnu.
 	#
-	#   pTarget    a system profile object, a name, or a triple (any text with a dash)
+	#   pxTarget   a system profile object, a name, or a triple (any text with a dash)
 	#   returns    nothing; use SetTargetQ to chain
 	#   warning    a value that is neither an object nor a text is ignored; setting a target does
 	#              not undo TargetWeb
 	#   see        Target, TargetHost, TargetWeb
 	#@ aka  Set the build target -- a stzSystemProfile (a deployment system), a friendly name (:LinuxServer, :ESP32), or a raw Zig triple ("x86_64-linux-gnu").
-	def SetTarget(pTarget)
-		This.SetTargetQ(pTarget)
-
-	def SetTargetQ(pTarget)
-		if isObject(pTarget)
-			@cTriple = _StzZigTripleFor(pTarget.OSName(), pTarget.Architecture())
-		but isString(pTarget)
-			_c_ = StzLower(ring_trim("" + pTarget))
+	def SetTarget(pxTarget)
+		this.SetTargetQ(pxTarget)
+	end
+	def SetTargetQ(pxTarget)
+		if IsObject(pxTarget)
+			@tTriple = _StzZigTripleFor(pxTarget.OSName(), pxTarget.Architecture())
+		elseif IsString(pxTarget)
+			xC = StzLower(ring_trim(String(pxTarget)))
 			# A Zig triple always carries a dash (arch-os at least:
 			# wasm32-wasi, x86_64-linux-gnu). A friendly name never does
 			# (:LinuxServer, :ESP32, :Windows) -- so a dash is the tell.
-			if len(StzFind("-", _c_)) >= 1
-				@cTriple = _c_
+			if Len(StzFind("-", xC)) >= 1
+				@tTriple = xC
 			else
-				_oP_ = _StzSystemProfileForTarget(_c_)
-				@cTriple = _StzZigTripleFor(_oP_.OSName(), _oP_.Architecture())
-			ok
-		ok
-		return This
-
+				oP = _StzSystemProfileForTarget(xC)
+				@tTriple = _StzZigTripleFor(oP.OSName(), oP.Architecture())
+			end
+		end
+		return this
+	end
 	# Clears the target so that the build is for this machine.
 	#
 	#   returns    nothing; use TargetHostQ to chain
 	#   warning    it clears only the triple: if TargetWeb was called, IsWeb stays TRUE and the
 	#              freestanding flags and the small optimisation stay
 	#   see        SetTarget, Target
-	def TargetHost()
-		This.TargetHostQ()
-
-	def TargetHostQ()
-		@cTriple = ""
-		return This
-
+	def TargetHost
+		this.TargetHostQ()
+	end
+	def TargetHostQ
+		@tTriple = ""
+		return this
+	end
 	# Builds for the web: the triple wasm32-freestanding, optimised small, with no libc and no start function.
 	#
 	#   returns    nothing; use TargetWebQ to chain
@@ -494,294 +497,297 @@ class stzBuilder from stzObject
 	#              to assemble the page
 	#   see        AddExport, IsWeb
 	#@ aka  Build FOR the web: a freestanding wasm module that stz.js instantiates. JS owns the memory (imported); listed exports are callable from JS; small by default. Pair with stzWebBundle to assemble the page.
-	def TargetWeb()
-		This.TargetWebQ()
-
-	def TargetWebQ()
-		@cTriple = "wasm32-freestanding"
-		@bWeb = 1
-		@cOptimize = "small"
-		return This
-
+	def TargetWeb
+		this.TargetWebQ()
+	end
+	def TargetWebQ
+		@tTriple = "wasm32-freestanding"
+		@bWeb = true
+		@tOptimize = "small"
+		return this
+	end
 	# Adds a function that a web build exports to JavaScript.
 	#
-	#   pcName     the name of the function to export
+	#   ptName     the name of the function to export
 	#   returns    nothing; use AddExportQ to chain
 	#   warning    exports are passed to the linker only for a web build
 	#   see        AddExports, TargetWeb
-	def AddExport(pcName)
-		This.AddExportQ(pcName)
-
-	def AddExportQ(pcName)
-		@aExports + ("" + pcName)
-		return This
-
+	def AddExport(ptName)
+		this.AddExportQ(ptName)
+	end
+	def AddExportQ(ptName)
+		@vExports + (String(ptName))
+		return this
+	end
 	# Adds several exported functions at once.
 	#
-	#   paNames    a list of function names
+	#   pxNames    a list of function names
 	#   returns    nothing; use AddExportsQ to chain
 	#   warning    a value that is not a list changes nothing
 	#   see        AddExport
-	def AddExports(paNames)
-		This.AddExportsQ(paNames)
-
-	def AddExportsQ(paNames)
-		if isList(paNames)
-			_n_ = len(paNames)
-			for _i_ = 1 to _n_
-				@aExports + ("" + paNames[_i_])
-			next
-		ok
-		return This
-
+	def AddExports(pxNames)
+		this.AddExportsQ(pxNames)
+	end
+	def AddExportsQ(pxNames)
+		if IsList(pxNames)
+			nN = Len(pxNames)
+			for i = 1 to nN
+				@vExports + (String(pxNames[i]))
+			end
+		end
+		return this
+	end
 	# TRUE if the build is for the web.
 	#
 	#   returns    TRUE or FALSE
 	#   see        TargetWeb, Target
-	def IsWeb()
+	def IsWeb
 		return @bWeb
-
+	end
 	# Returns the Zig target triple, or an empty text for this machine.
 	#
 	#   returns    a text
 	#   see        SetTarget, TargetHost
-	def Target()
-		return @cTriple
-
+	def Target
+		return @tTriple
+	end
 	# Sets the optimisation mode: debug, safe, fast or small.
 	#
-	#   pcMode     debug, safe, fast or small, matched without regard to case
+	#   ptMode     debug, safe, fast or small, matched without regard to case
 	#   returns    nothing; use SetOptimizationQ to chain
 	#   warning    any other word acts as debug; for cc the flags are -O0, -O2, -O3 and -Os, for zig
 	#              Debug, ReleaseSafe, ReleaseFast and ReleaseSmall
 	#   see        OptimizeFast, Args
-	def SetOptimization(pcMode)
-		This.SetOptimizationQ(pcMode)
-
-	def SetOptimizationQ(pcMode)
-		@cOptimize = StzLower(ring_trim("" + pcMode))
-		return This
-
+	def SetOptimization(ptMode)
+		this.SetOptimizationQ(ptMode)
+	end
+	def SetOptimizationQ(ptMode)
+		@tOptimize = StzLower(ring_trim(String(ptMode)))
+		return this
+	end
 		# Sets the mode to debug, the default.
 		#
 		#   returns    nothing; use OptimizeDebugQ to chain
 		#   see        SetOptimization
-		def OptimizeDebug()
-			This.OptimizeDebugQ()
-
-		def OptimizeDebugQ()
-			return This.SetOptimizationQ("debug")
+		def OptimizeDebug
+			this.OptimizeDebugQ()
+		end
+		def OptimizeDebugQ
+			return this.SetOptimizationQ("debug")
+		end
 		# Sets the mode to fast, for speed.
 		#
 		#   returns    nothing; use OptimizeFastQ to chain
 		#   see        SetOptimization
-		def OptimizeFast()
-			This.OptimizeFastQ()
-
-		def OptimizeFastQ()
-			return This.SetOptimizationQ("fast")
+		def OptimizeFast
+			this.OptimizeFastQ()
+		end
+		def OptimizeFastQ
+			return this.SetOptimizationQ("fast")
+		end
 		# Sets the mode to small, for size.
 		#
 		#   returns    nothing; use OptimizeSmallQ to chain
 		#   see        SetOptimization
-		def OptimizeSmall()
-			This.OptimizeSmallQ()
-
-		def OptimizeSmallQ()
-			return This.SetOptimizationQ("small")
+		def OptimizeSmall
+			this.OptimizeSmallQ()
+		end
+		def OptimizeSmallQ
+			return this.SetOptimizationQ("small")
+		end
 		# Sets the mode to safe, optimised with checks kept.
 		#
 		#   returns    nothing; use OptimizeSafeQ to chain
 		#   see        SetOptimization
-		def OptimizeSafe()
-			This.OptimizeSafeQ()
-
-		def OptimizeSafeQ()
-			return This.SetOptimizationQ("safe")
-
+		def OptimizeSafe
+			this.OptimizeSafeQ()
+		end
+		def OptimizeSafeQ
+			return this.SetOptimizationQ("safe")
+		end
 	# Sets the path of the file to produce, in place of the default name.
 	#
-	#   pcPath     the path of the output file
+	#   ptPath     the path of the output file
 	#   returns    nothing; use SetOutputQ to chain
 	#   warning    the folder is not created
 	#   see        OutputPath, Build
-	def SetOutput(pcPath)
-		This.SetOutputQ(pcPath)
-
-	def SetOutputQ(pcPath)
-		@cOutput = "" + pcPath
-		return This
-
+	def SetOutput(ptPath)
+		this.SetOutputQ(ptPath)
+	end
+	def SetOutputQ(ptPath)
+		@tOutput = String(ptPath)
+		return this
+	end
 	# Returns the path of the file the build produces: the one set, or the name plus .exe, .wasm or nothing by target.
 	#
 	#   returns    a text
 	#   warning    the default adds .exe for an executable for Windows, .wasm for wasm32 and nothing
 	#              otherwise
 	#   see        SetOutput, OutputExists
-	def OutputPath()
-		if @cOutput != ""
-			return @cOutput
-		ok
-		return @tName + This._DefaultExt()
-
+	def OutputPath
+		if @tOutput != ""
+			return @tOutput
+		end
+		return @tName + this._DefaultExt()
+	end
 	# Adds a preprocessor definition NAME=value for a C or C++ build.
 	#
-	#   pcName     the macro's name
-	#   pcVal      its value
+	#   ptName     the macro's name
+	#   pxVal      its value
 	#   returns    nothing; use AddDefineQ to chain
 	#   warning    ignored for a Zig build
 	#   see        AddInclude, Args
-	def AddDefine(pcName, pcVal)
-		This.AddDefineQ(pcName, pcVal)
-
-	def AddDefineQ(pcName, pcVal)
-		@aDefines + [ "" + pcName, "" + pcVal ]
-		return This
-
+	def AddDefine(ptName, pxVal)
+		this.AddDefineQ(ptName, pxVal)
+	end
+	def AddDefineQ(ptName, pxVal)
+		@vDefines + [ String(ptName), StzRoundText(pxVal) ]
+		return this
+	end
 	# Adds a folder to the C include path.
 	#
-	#   pcDir      the include folder
+	#   ptDir      the include folder
 	#   returns    nothing; use AddIncludeQ to chain
 	#   warning    ignored for a Zig build
 	#   see        AddDefine, Args
-	def AddInclude(pcDir)
-		This.AddIncludeQ(pcDir)
-
-	def AddIncludeQ(pcDir)
-		@aIncludes + ("" + pcDir)
-		return This
-
+	def AddInclude(ptDir)
+		this.AddIncludeQ(ptDir)
+	end
+	def AddIncludeQ(ptDir)
+		@vIncludes + (String(ptDir))
+		return this
+	end
 	# Adds a library to link, as -l<name>.
 	#
-	#   pcLib      the library's name, without the -l
+	#   ptLib      the library's name, without the -l
 	#   returns    nothing; use AddLinkQ to chain
 	#   warning    ignored for a Zig build
 	#   see        AddInclude, Args
-	def AddLink(pcLib)
-		This.AddLinkQ(pcLib)
-
-	def AddLinkQ(pcLib)
-		@aLibs + ("" + pcLib)
-		return This
-
+	def AddLink(ptLib)
+		this.AddLinkQ(ptLib)
+	end
+	def AddLinkQ(ptLib)
+		@vLibs + (String(ptLib))
+		return this
+	end
 	# Sets the path of the zig executable, in place of the one found by the search.
 	#
-	#   pcPath     the path of zig
+	#   ptPath     the path of zig
 	#   returns    nothing; use SetZigQ to chain
 	#   warning    the path is not checked
 	#   see        ZigPath
-	def SetZig(pcPath)
-		This.SetZigQ(pcPath)
-
-	def SetZigQ(pcPath)
-		@cZig = "" + pcPath
-		return This
-
+	def SetZig(ptPath)
+		this.SetZigQ(ptPath)
+	end
+	def SetZigQ(ptPath)
+		@tZig = String(ptPath)
+		return this
+	end
 	# Returns the zig executable: the one set, else the file named by the ZIG variable, else a known install path, else the name zig.
 	#
 	#   returns    a text
 	#   warning    the search reads the environment and the file system and starts nothing
 	#   see        SetZig, ToCommand
-	def ZigPath()
-		if @cZig != ""
-			return @cZig
-		ok
+	def ZigPath
+		if @tZig != ""
+			return @tZig
+		end
 		return _StzFindZig()
-
+	end
 	# Sets the folder of the Ring installation that a Ring build compiles the VM from.
 	#
-	#   pcPath     the Ring root, the folder holding language/include/ring.h
+	#   ptPath     the Ring root, the folder holding language/include/ring.h
 	#   returns    nothing; use SetRingRootQ to chain
 	#   warning    the path is not checked
 	#   see        RingRoot, InRing
 	#@ aka  -- Ring parts: lower to C, then compile through Zig ---
-	def SetRingRoot(pcPath)
-		This.SetRingRootQ(pcPath)
-
-	def SetRingRootQ(pcPath)
-		@cRingRoot = "" + pcPath
-		return This
-
+	def SetRingRoot(ptPath)
+		this.SetRingRootQ(ptPath)
+	end
+	def SetRingRootQ(ptPath)
+		@tRingRoot = String(ptPath)
+		return this
+	end
 	# Returns the Ring root: the one set, else the RING variable, else a known install folder, else an empty text.
 	#
 	#   returns    a text
 	#   warning    reads the environment and the file system and starts nothing
 	#   see        SetRingRoot
-	def RingRoot()
-		if @cRingRoot != ""
-			return @cRingRoot
-		ok
+	def RingRoot
+		if @tRingRoot != ""
+			return @tRingRoot
+		end
 		return _StzFindRing()
-
-	def _RingExe()
-		_cB_ = This.RingRoot() + "/bin/ring"
-		_oOS_ = new stzOperatingSystem()
-		if _oOS_.IsWindows()
-			return _cB_ + ".exe"
-		ok
-		return _cB_
-
-	def _IsWindowsTarget()
-		if @cTriple = ""
-			_oOS_ = new stzOperatingSystem()
-			return _oOS_.IsWindows()
-		ok
-		return StzFindFirst("windows", @cTriple) > 0
-
+	end
+	def _RingExe
+		tB = this.RingRoot() + "/bin/ring"
+		oOS = new stzOperatingSystem()
+		if oOS.IsWindows()
+			return tB + ".exe"
+		end
+		return tB
+	end
+	def _IsWindowsTarget
+		if @tTriple = ""
+			oOS = new stzOperatingSystem()
+			return oOS.IsWindows()
+		end
+		return StzFindFirst("windows", @tTriple) > 0
+	end
 	# Lower a Ring part exactly once (idempotent); called before the args/command
 	# are resolved. Running `ring -geo` here is a real side effect, so it is
 	# guarded -- displaying the command or building both resolve to one lowering.
-	def _EnsureLowered()
+	def _EnsureLowered
 		if @bLowered
 			return
-		ok
+		end
 		if @tLanguage = "ring"
-			This._LowerRing()
-			@bLowered = 1
-		ok
-
-	def _LowerRing()
-		if len(@aSources) = 0
+			this._LowerRing()
+			@bLowered = true
+		end
+	end
+	def _LowerRing
+		if Len(@vSources) = 0
 			return
-		ok
-		_cSrc_ = @aSources[1]
-		_cDir_ = _StzDirOf(_cSrc_)
-		_cBase_ = _StzBaseNoExt(_cSrc_)
+		end
+		tSrc = @vSources[1]
+		tDir = _StzDirOf(tSrc)
+		tBase = _StzBaseNoExt(tSrc)
 
 		# Ring's -geo writes <base>.c next to the source but ringappcode.c/.h to
 		# the process cwd -- so cd into the source dir first to co-locate them.
-		_oEnv_ = new stzEnvironment()
-		_cSaved_ = _oEnv_.WorkingDirectory()
-		_oEnv_.ChangeWorkingDirectory(_cDir_)
-		_cCmd_ = This._RingExe() + " " + _cBase_ + ".ring -geo"
-		_oOS_ = new stzOperatingSystem()
-		if _oOS_.IsWindows()
-			_cCmd_ = StzReplace(_cCmd_, "/", "\")
-		ok
-		_oChild_ = SpawnProcess(_cCmd_)
-		_oChild_.ReadOutputAll()
-		_oChild_.ReadErrorAll()
-		_oChild_.Wait()
-		_oChild_.Close()
-		_oEnv_.ChangeWorkingDirectory(_cSaved_)
+		oEnv = new stzEnvironment()
+		tSaved = oEnv.WorkingDirectory()
+		oEnv.ChangeWorkingDirectory(tDir)
+		tCmd = this._RingExe() + " " + tBase + ".ring -geo"
+		oOS = new stzOperatingSystem()
+		if oOS.IsWindows()
+			tCmd = StzReplace(tCmd, "/", "\")
+		end
+		oChild = SpawnProcess(tCmd)
+		oChild.ReadOutputAll()
+		oChild.ReadErrorAll()
+		oChild.Wait()
+		oChild.Close()
+		oEnv.ChangeWorkingDirectory(tSaved)
 
 		# the C compilation unit: generated app C + embedded bytecode + the VM
-		_aLS_ = [ _cDir_ + "/" + _cBase_ + ".c", _cDir_ + "/ringappcode.c" ]
-		_cRoot_ = This.RingRoot()
-		_bWin_ = This._IsWindowsTarget()
-		_aVM_ = _StzRingVMSources(_cRoot_, _bWin_)
-		_nV_ = len(_aVM_)
-		for _i_ = 1 to _nV_
-			_aLS_ + _aVM_[_i_]
-		next
-		@aLoweredSources = _aLS_
-		@aLoweredIncludes = [ _cRoot_ + "/language/include", _cRoot_ + "/language/src" ]
-		if _bWin_
-			@aLoweredLibs = [ "m", "advapi32", "shell32" ]
+		xLS = [ tDir + "/" + tBase + ".c", tDir + "/ringappcode.c" ]
+		tRoot = this.RingRoot()
+		bWin = this._IsWindowsTarget()
+		xVM = _StzRingVMSources(tRoot, bWin)
+		nV = Len(xVM)
+		for i = 1 to nV
+			xLS + xVM[i]
+		end
+		@xLoweredSources = xLS
+		@vLoweredIncludes = [ tRoot + "/language/include", tRoot + "/language/src" ]
+		if bWin
+			@vLoweredLibs = [ "m", "advapi32", "shell32" ]
 		else
-			@aLoweredLibs = [ "m" ]
-		ok
-
+			@vLoweredLibs = [ "m" ]
+		end
+	end
 	# Returns the compiler arguments as a list: the zig command, sources, output, target, optimisation, definitions, includes and libraries.
 	#
 	#   returns    a list of texts
@@ -789,110 +795,110 @@ class stzBuilder from stzObject
 	#              first source, which writes a C file, so it was not run for ring
 	#   see        ToCommand, Build
 	#@ aka  -- the resolved build command -------------------------
-	def Args()
-		This._EnsureLowered()
-		_a_ = []
+	def Args
+		this._EnsureLowered()
+		xA = []
 		if @tLanguage = "zig"
-			if @cKind = "lib"
-				_a_ + "build-lib"
+			if @tKind = "lib"
+				xA + "build-lib"
 			else
-				_a_ + "build-exe"
-			ok
+				xA + "build-exe"
+			end
 		else
-			_a_ + "cc"
-			if @cKind = "lib"
-				_a_ + "-shared"
-			ok
-		ok
+			xA + "cc"
+			if @tKind = "lib"
+				xA + "-shared"
+			end
+		end
 		if @tLanguage = "ring"
-			_aSrc_ = @aLoweredSources
+			xSrc = @xLoweredSources
 		else
-			_aSrc_ = @aSources
-		ok
-		_n_ = len(_aSrc_)
-		for _i_ = 1 to _n_
-			_a_ + _aSrc_[_i_]
-		next
+			xSrc = @vSources
+		end
+		nN = Len(xSrc)
+		for i = 1 to nN
+			xA + xSrc[i]
+		end
 		if @tLanguage = "zig"
-			_a_ + ("-femit-bin=" + This.OutputPath())
+			xA + ("-femit-bin=" + this.OutputPath())
 		else
-			_a_ + "-o"
-			_a_ + This.OutputPath()
-		ok
-		if @cTriple != ""
-			_a_ + "-target"
-			_a_ + @cTriple
-		ok
+			xA + "-o"
+			xA + this.OutputPath()
+		end
+		if @tTriple != ""
+			xA + "-target"
+			xA + @tTriple
+		end
 		if @tLanguage = "zig"
-			_a_ + "-O"
-			_a_ + This._ZigOptMode()
+			xA + "-O"
+			xA + this._ZigOptMode()
 		else
-			_a_ + This._CcOptFlag()
+			xA + this._CcOptFlag()
 			# The generated C + the Ring VM source warn a lot; silence it. Beyond
 			# noise, a large warning stream can fill the managed child's stderr
 			# pipe and deadlock the drain, so this keeps lowered builds safe.
 			if @tLanguage = "ring"
-				_a_ + "-w"
-			ok
+				xA + "-w"
+			end
 			if @bWeb
 				# freestanding wasm + the stz.js bridge ABI: no libc, no _start,
 				# JS owns the memory, and the named functions are exported.
-				_a_ + "-nostdlib"
-				_a_ + "-Wl,--no-entry"
-				_a_ + "-Wl,--import-memory"
-				_a_ + "-Wl,--strip-all"
-				_nE_ = len(@aExports)
-				for _i_ = 1 to _nE_
-					_a_ + ("-Wl,--export=" + @aExports[_i_])
-				next
-			ok
-			_nD_ = len(@aDefines)
-			for _i_ = 1 to _nD_
-				_a_ + ("-D" + @aDefines[_i_][1] + "=" + @aDefines[_i_][2])
-			next
-			_nI_ = len(@aIncludes)
-			for _i_ = 1 to _nI_
-				_a_ + ("-I" + @aIncludes[_i_])
-			next
+				xA + "-nostdlib"
+				xA + "-Wl,--no-entry"
+				xA + "-Wl,--import-memory"
+				xA + "-Wl,--strip-all"
+				nE = Len(@vExports)
+				for i = 1 to nE
+					xA + ("-Wl,--export=" + @vExports[i])
+				end
+			end
+			nD = Len(@vDefines)
+			for i = 1 to nD
+				xA + ("-D" + @vDefines[i][1] + "=" + @vDefines[i][2])
+			end
+			nI = Len(@vIncludes)
+			for i = 1 to nI
+				xA + ("-I" + @vIncludes[i])
+			end
 			if @tLanguage = "ring"
-				_nLI_ = len(@aLoweredIncludes)
-				for _i_ = 1 to _nLI_
-					_a_ + ("-I" + @aLoweredIncludes[_i_])
-				next
-			ok
-			_nL_ = len(@aLibs)
-			for _i_ = 1 to _nL_
-				_a_ + ("-l" + @aLibs[_i_])
-			next
+				nLI = Len(@vLoweredIncludes)
+				for i = 1 to nLI
+					xA + ("-I" + @vLoweredIncludes[i])
+				end
+			end
+			nL = Len(@vLibs)
+			for i = 1 to nL
+				xA + ("-l" + @vLibs[i])
+			end
 			if @tLanguage = "ring"
-				_nLL_ = len(@aLoweredLibs)
-				for _i_ = 1 to _nLL_
-					_a_ + ("-l" + @aLoweredLibs[_i_])
-				next
-			ok
-		ok
-		return _a_
-
+				nLL = Len(@vLoweredLibs)
+				for i = 1 to nLL
+					xA + ("-l" + @vLoweredLibs[i])
+				end
+			end
+		end
+		return xA
+	end
 	# Returns the full command line as one text, so that it can be read before it is run.
 	#
 	#   returns    a text
 	#   warning    uses backslashes in the zig path on Windows; it starts nothing
 	#   see        Args, Build
 	#@ aka  The full command line, as one string (rehearsable -- see it before you run it, the way the twin shows a plan before it commits).
-	def ToCommand()
-		_cZig_ = This.ZigPath()
-		_oOS_ = new stzOperatingSystem()
-		if _oOS_.IsWindows()
-			_cZig_ = StzReplace(_cZig_, "/", "\")
-		ok
-		_c_ = _cZig_
-		_aArgs_ = This.Args()
-		_n_ = len(_aArgs_)
-		for _i_ = 1 to _n_
-			_c_ += " " + _aArgs_[_i_]
-		next
-		return _c_
-
+	def ToCommand
+		tZig = this.ZigPath()
+		oOS = new stzOperatingSystem()
+		if oOS.IsWindows()
+			tZig = StzReplace(tZig, "/", "\")
+		end
+		xC = tZig
+		xArgs = this.Args()
+		nN = Len(xArgs)
+		for i = 1 to nN
+			xC += " " + xArgs[i]
+		end
+		return xC
+	end
 	# Runs the compiler on the description in a managed child process and keeps its output and exit code.
 	#
 	#   returns    the builder itself, so calls chain
@@ -901,125 +907,127 @@ class stzBuilder from stzObject
 	#              zig cache; a failure shows in ExitCode and the log, not as an error
 	#   see        Succeeded, BuildLog, ToCommand
 	#@ aka  -- the build (through the engine-backed managed child) --
-	def Build()
-		_oChild_ = SpawnProcess(This.ToCommand())
-		@cStdout = _oChild_.ReadOutputAll()
-		@cStderr = _oChild_.ReadErrorAll()
-		@nExit = _oChild_.Wait()
-		_oChild_.Close()
-		@bBuilt = 1
-		return This
-
-		def BuildQ()
-			This.Build()
-			return This
-
+	def Build
+		oChild = SpawnProcess(this.ToCommand())
+		@tStdout = oChild.ReadOutputAll()
+		@tStderr = oChild.ReadErrorAll()
+		@nExit = oChild.Wait()
+		oChild.Close()
+		@bBuilt = true
+		return this
+	end
+		def BuildQ
+			this.Build()
+			return this
+		end
 	# Returns the exit code of the last Build; -1 before any Build.
 	#
 	#   returns    a number
 	#   see        Succeeded, Build
-	def ExitCode()
+	def ExitCode
 		return @nExit
-
+	end
 	# TRUE if the output file exists on disk.
 	#
 	#   returns    TRUE or FALSE
 	#   warning    true also for a file left by an earlier build
 	#   see        OutputPath, Succeeded
-	def OutputExists()
-		return StzEngineFileExists(This.OutputPath()) = 1
-
+	def OutputExists
+		return StzEngineFileExists(this.OutputPath()) = 1
+	end
 	# TRUE if Build ran, exited with 0 and left the output file.
 	#
 	#   returns    TRUE or FALSE
 	#   warning    FALSE before any Build
 	#   see        Failed, Build
-	def Succeeded()
-		return @bBuilt and @nExit = 0 and This.OutputExists()
-
+	def Succeeded
+		return @bBuilt and @nExit = 0 and this.OutputExists()
+	end
 	# TRUE if the build did not succeed, which is also so before any Build.
 	#
 	#   returns    TRUE or FALSE
 	#   see        Succeeded
-	def Failed()
-		return NOT This.Succeeded()
-
+	def Failed
+		return not this.Succeeded()
+	end
 	# Returns what the compiler printed on its standard output during the last Build; empty before a Build.
 	#
 	#   returns    a text
 	#   see        Stderr, BuildLog
-	def Stdout()
-		return @cStdout
-
+	def Stdout
+		return @tStdout
+	end
 	# Returns what the compiler printed on its error output during the last Build; empty before a Build.
 	#
 	#   returns    a text
 	#   see        Stdout, BuildLog
-	def Stderr()
-		return @cStderr
-
+	def Stderr
+		return @tStderr
+	end
 	# Returns the standard output of the last Build followed by its error output.
 	#
 	#   returns    a text
 	#   see        Stdout, Stderr
 	#@ aka  Everything the compiler said (zig writes diagnostics to stderr).
-	def BuildLog()
-		_c_ = @cStdout
-		if @cStderr != ""
-			_c_ += @cStderr
-		ok
-		return _c_
-
+	def BuildLog
+		xC = @tStdout
+		if @tStderr != ""
+			xC += @tStderr
+		end
+		return xC
+	end
 	  #-- helpers --------------------------------------------
 
-	def _DefaultExt()
-		if StzFind("wasm", @cTriple) != [] and StzFindFirst("wasm", @cTriple) = 1
+	def _DefaultExt
+		if StzFind("wasm", @tTriple) != [] and StzFindFirst("wasm", @tTriple) = 1
 			return ".wasm"
-		ok
-		_bWin_ = 0
-		if @cTriple = ""
-			_oOS_ = new stzOperatingSystem()
-			_bWin_ = _oOS_.IsWindows()
-		but StzFindFirst("windows", @cTriple) > 0
-			_bWin_ = 1
-		ok
-		if @cKind = "exe" and _bWin_
+		end
+		bWin = false
+		if @tTriple = ""
+			oOS = new stzOperatingSystem()
+			bWin = oOS.IsWindows()
+		elseif StzFindFirst("windows", @tTriple) > 0
+			bWin = true
+		end
+		if @tKind = "exe" and bWin
 			return ".exe"
-		ok
+		end
 		return ""
-
-	def _CcOptFlag()
-		if @cOptimize = "fast"
+	end
+	def _CcOptFlag
+		if @tOptimize = "fast"
 			return "-O3"
-		but @cOptimize = "small"
+		elseif @tOptimize = "small"
 			return "-Os"
-		but @cOptimize = "safe"
+		elseif @tOptimize = "safe"
 			return "-O2"
-		ok
+		end
 		return "-O0"
-
-	def _ZigOptMode()
-		if @cOptimize = "fast"
+	end
+	def _ZigOptMode
+		if @tOptimize = "fast"
 			return "ReleaseFast"
-		but @cOptimize = "small"
+		elseif @tOptimize = "small"
 			return "ReleaseSmall"
-		but @cOptimize = "safe"
+		elseif @tOptimize = "safe"
 			return "ReleaseSafe"
-		ok
+		end
 		return "Debug"
-
+	end
 	# Prints the builder's name, target, output path and command line.
 	#
 	#   returns    nothing; it prints
 	#   warning    for the ring language it would lower the first source, so use it on c or zig
 	#              builders
 	#   see        ToCommand, Args
-	def Show()
+	def Show
 		? "Builder '" + @tName + "'"
-		if @cTriple = ""
+		if @tTriple = ""
 			? "  target:  host (native)"
 		else
-			? "  target:  " + @cTriple
-		ok
-		? "  output:  " + This.OutputPath()
-		? "  command: " + This.ToCommand()
+			? "  target:  " + @tTriple
+		end
+		? "  output:  " + this.OutputPath()
+		? "  command: " + this.ToCommand()
+	end
+end

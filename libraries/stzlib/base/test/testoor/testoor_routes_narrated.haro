@@ -148,7 +148,7 @@ Scenario("On the real gate, the tour reader and the court's own reader find the 
 	Then("some are walked", oRg.WalkedCount() > 0, true)
 	Then("walked never exceeds owned", oRg.WalkedCount() <= oRg.OwnedCount(), true)
 	Given("the real uuid class and the real uuid tours")
-	xUu = StzUntouchedMethods(tTrHere + "/../../system/stzUUID.ring", _TrFilesOf(tTrHere + "/../uuid"))
+	xUu = StzUntouchedMethods(tTrHere + "/../../system/stzUUID.haro", _TrFilesOf(tTrHere + "/../uuid"))
 	? "        (stzUUID: " + String(Len(xUu)) + " public methods named by no uuid tour)"
 	Then("the map ran on a real class", Len(xUu) >= 0, true)
 	Then("Content() is touched: the uuid tours call it", _TrListHas(xUu, "Content"), false)

@@ -41,6 +41,10 @@ class stzPhrasePlayer
 	@vPieces = []        # [ piece, language, engine buffer, frames ]
 	@nFade = 0           # frames of the overlap at a join
 
+	# Builds a player that holds no recording yet.
+	#
+	#   returns    nothing; the object is built
+	#   see        AddPiece
 	def init
 	end
 
@@ -92,9 +96,12 @@ class stzPhrasePlayer
 		return 1
 	end
 
-	# 1 if the piece was recorded in the language.
+	# TRUE if the piece was recorded in the language.
 	#
-	#   see   PiecesIn, MissingIn
+	#   ptPiece      the name the program uses; matched without regard to case
+	#   ptLanguage   the language of the recording, such as "fr" or "tn"
+	#   returns      1 or 0
+	#   see          PiecesIn, MissingIn
 	def HasPiece(ptPiece, ptLanguage)
 		if this._IndexOf(StzLower(Trim(ptPiece)), StzLower(Trim(ptLanguage))) > 0
 			return 1
@@ -103,6 +110,10 @@ class stzPhrasePlayer
 	end
 
 	# Returns the names of the pieces recorded in a language, in the order they were added.
+	#
+	#   ptLanguage   the language of the recordings, such as "fr" or "tn"
+	#   returns      a list of texts; [ ] when nothing was recorded in it
+	#   see          HasPiece, MissingIn
 	def PiecesIn(ptLanguage)
 		tLang = StzLower(Trim(ptLanguage))
 		vOut = []
@@ -117,6 +128,7 @@ class stzPhrasePlayer
 	# Returns the pieces of a message that were not recorded in a language.
 	#
 	#   pvPieces    the message, a list of piece names
+	#   ptLanguage  the language to say it in
 	#   returns     a list; [ ] when the whole message can be said
 	#   see         ToSoundOf
 	def MissingIn(pvPieces, ptLanguage)
@@ -173,9 +185,11 @@ class stzPhrasePlayer
 
 	# Starts playing a message and returns at once, with the transport that plays it.
 	#
-	#   returns    a stzSoundTransport; "" when the message is refused
-	#   warning    opens the audio device
-	#   see        ToSoundOf
+	#   pvPieces    the message, a list of piece names
+	#   ptLanguage  the language to say it in
+	#   returns     a stzSoundTransport; "" when the message is refused
+	#   warning     opens the audio device
+	#   see         ToSoundOf
 	def ToTransportOf(pvPieces, ptLanguage)
 		oS = this.ToSoundOf(pvPieces, ptLanguage)
 		if IsString(oS)
@@ -190,6 +204,8 @@ class stzPhrasePlayer
 	end
 
 	# Returns the reason the last call was refused, or "".
+	#
+	#   returns    a text; "" when the last call went well
 	def LastError
 		return @tLastError
 	end

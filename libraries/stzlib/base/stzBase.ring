@@ -137,6 +137,7 @@ ok
     load "sound/stzSpokenPart.haro"
     load "sound/stzPhrasePlayer.haro"
     load "sound/stzInstructionListener.haro"
+    load "sound/stzSpokenText.haro"
     load "sound/stzEarcons.ring"
     # MU1: one note of any of twenty instruments, as a stzSound
     load "sound/stzSoundInstrument.ring"
@@ -535,30 +536,30 @@ load "geo/stzGeoMany.haro"
     # NOTE: stzProfiler.ring (a self-instrumenting-function demo script,
     # never loadable) retired to base/archive/system/ -- superseded by the
     # perf module (base/perf/, SOFTANZA_PERF_SYSTEM.md P0).
-    load "system/stzSystemCall.ring"
+    load "system/stzSystemCall.haro"
 
-    load "system/stzMemoryGlobals.ring"
-    load "system/stzMemoryConvertors.ring"
+    load "system/stzMemoryGlobals.haro"
+    load "system/stzMemoryConvertors.haro"
 
     # System Foundation: engine-backed process/environment facts.
     # stzProcess loads BEFORE stzOperatingSystem, which now delegates its
     # architecture / bit-size / endianness facts to it (one engine source).
-    load "system/stzProcess.ring"
-    load "system/stzEnvironment.ring"
+    load "system/stzProcess.haro"
+    load "system/stzEnvironment.haro"
 
-    load "system/stzOperatingSystem.ring"
+    load "system/stzOperatingSystem.haro"
 
     # Scope-model floor (Phase 1b): stzSystemProfile is the named SCOPE the
     # programmer writes system code in (development / runtime / deployment),
     # with the capability envelope as the keystone. Loads AFTER the three
     # classes above -- DevelopmentSystem() composes their live facts.
-    load "system/stzSystemProfile.ring"
+    load "system/stzSystemProfile.haro"
 
     # Phase 4 (the governance crossing): a stzSystemActor carries capability
     # KINDS (effectful/sensing/compute/inference) -- the authority axis of the
     # scope model. It gates whether an UpdatePlan may commit. Loaded before the
     # twin so the plan can hold an executor.
-    load "system/stzSystemActor.ring"
+    load "system/stzSystemActor.haro"
 
 # Loading files related to the SERVICE-VIRTUALIZATION plane (base/service/)
     # Code against a duck-typed SERVICE PORT bound to a fee-free sandbox in dev and
@@ -689,44 +690,44 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     # Phase 3: the Process/Environment twin -- rehearse env-var changes, a cwd
     # change, and a queue of process spawns; commit atomically through the one
     # bridge (stzEnvironment's effectful verbs + SpawnProcess). Same core.
-    load "system/stzVirtualEnvironment.ring"
+    load "system/stzVirtualEnvironment.haro"
 
     # Phase 3b: the FULL scope model -- the architect's common ground. A
     # stzPlatformProfile holds the dev system + the apps; each app deploys to a
     # stzSystemProfile; feature code is written in App(:x).System() scopes that
     # down-constrain (refuse what the target forbids) and up-enable (rehearse
     # what the host lacks). Loads last -- it composes everything above.
-    load "system/stzPlatformProfile.ring"
+    load "system/stzPlatformProfile.haro"
 
     # stzBuilder: softanzifies the BUILD. Zig's `cc` cross-compiles C/C++ to any
     # target with one -target flag; stzBuilder wraps it declaratively and derives
     # the target triple from a stzSystemProfile (a deployment system). It runs the
     # build through the engine-backed managed child (SpawnProcess). Loads after
     # the profile (For(target) reuses _StzSystemProfileForTarget).
-    load "system/stzBuilder.ring"
-    load "system/stzWebBundle.ring"
+    load "system/stzBuilder.haro"
+    load "system/stzWebBundle.haro"
     # the solution's APP MODEL -- named datasets + per-part roles; the dashboard
     # role aggregates via the engine. Drives per-part emulator rendering (held by
     # the delivery, read by the emulator).
-    load "system/stzAppTopology.ring"
-    load "system/stzDelivery.ring"
-    load "system/stzEmulator.ring"
+    load "system/stzAppTopology.haro"
+    load "system/stzDelivery.haro"
+    load "system/stzEmulator.haro"
 
     # stzDeployment: the deployment story end to end -- a stzDeploymentSite is a
     # config-described target repo (connection/storage/protocol/control); a
     # stzDeployment binds each part to a site and stores/launches/reports, GOVERNED
     # (only an effectful actor commits). Deploy(:Emulated) rehearses; this commits.
-    load "system/stzDeployment.ring"
+    load "system/stzDeployment.haro"
 
-    load "system/stzMemoryProfiler.ring"
-    load "system/stzMemoryProfiler32Bit.ring"
-    load "system/stzMemoryProfiler64Bit.ring"
+    load "system/stzMemoryProfiler.haro"
+    load "system/stzMemoryProfiler32Bit.haro"
+    load "system/stzMemoryProfiler64Bit.haro"
 
-    load "system/stzProfilingTimer.ring"
+    load "system/stzProfilingTimer.haro"
 
-    load "system/stzPointer.ring"
+    load "system/stzPointer.haro"
 
-    load "system/stzUUID.ring"     # Engine-backed UUID v4 (Zig)
+    load "system/stzUUID.haro"     # Engine-backed UUID v4 (Zig)
 
 # Loading files related to the PERF module (base/perf/) -- the
 # performance system (SOFTANZA_PERF_SYSTEM.md). P0: the honest
@@ -1047,7 +1048,9 @@ load "service/stzPispiQr.ring"    # the twin of the hub served over HTTP, with O
     load "agentic/stzAgentMind.haro"            # a Softanzuter thinking over an agent's memory (SOFTANZUTER S2b-2)
     load "agentic/stzAgentGuard.haro"           # the guard of an agent's acts (SOFTANZUTER SG)
     load "security/stzTargetAdmission.haro"     # may an acting agent's effect go to this target (SPILLWAY part C)
+    load "security/stzProgramGate.haro"         # which programs an acting agent may start (RADAR-TOOLCASES-01 (c), (d))
     load "security/stzPublicAddress.haro"       # an acting agent's requests stay out of private networks (RADAR-AGENTDOOR-01)
+    load "security/stzAgentDoor.haro"          # which agent is calling a server, and what it may ask (RADAR-AGENTDOOR-01 (a), (b))
     load "agentic/stzTriggerAdmission.haro"    # untrusted text sets off no governed act (RADAR-DECIDEDREUSE-02)
     load "agentic/stzTargetClause.haro"         # the target named before the gate, pia 3 (SPILLWAY part B)
     load "agentic/stzActingFunction.haro"       # a function that acts stands only behind its gate (SECURITY-SLOTGATE-01)

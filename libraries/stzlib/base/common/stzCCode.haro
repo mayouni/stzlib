@@ -453,48 +453,48 @@ class stzCCode from stzObject
 
 		viNumbers = []
 		for i = 1 to nLenAfter
-			viNumbers + (Decimal(vtNumbersAfter[i]))
+			viNumbers + Integer(vtNumbersAfter[i])
 		end
 
 		oNumbers = new stzList(viNumbers)
 
-		viResult = [ 1, :last ]
+		xResult = [ 1, :last ]
 
 		if nLenAfter = 1
 			xN =  viNumbers[1]
 
 			if xN > 0
-				viResult = [ 1, -xN ]
+				xResult = [ 1, -xN ]
 
 			elseif xN < 0
-				viResult = [ Abs(xN) + 1, :last ]
+				xResult = [ Abs(xN) + 1, :last ]
 
 			end
 		else
 			nMin = oNumbers.Smallest()
-			nMax = oNumbers.Greatest()
+			xMax = oNumbers.Greatest()
 	
-			if BothAreNegative( nMin, nMax )
-				nMin = Abs( nMin )
-				nMax = :last
+			if nMin < 0 and xMax < 0
+				nMin = Abs( nMin ) + 1
+				xMax = :last
 	
-			elseif BothArePositive( nMin, nMax )
+			elseif nMin > 0 and xMax > 0
 				nMin = 1
-				nMax = - nMax
+				xMax = - xMax
 
-			elseif nMin < 0 and nMax > 0
+			elseif nMin < 0 and xMax > 0
 				nMin = Abs(nMin) + 1
-				nMax = - nMax
+				xMax = - xMax
 	
 			else
 				nMin = 1
-				nMax = :last
+				xMax = :last
 			end
 	
-			viResult = [ nMin, nMax ]
+			xResult = [ nMin, xMax ]
 		end
 
-		return viResult
+		return xResult
 	end
 		#NOTE
 		# A small but important detail: in WXT() you can bound
@@ -556,47 +556,47 @@ class stzCCode from stzObject
 
 		viNumbers = []
 		for i = 1 to nLenAfter
-			viNumbers + (Decimal(vtNumbersAfter[i]))
+			viNumbers + Integer(vtNumbersAfter[i])
 		end
 
 		oNumbers = new stzList(viNumbers)
 
-		viResult = [ 1, :last ]
+		xResult = [ 1, :last ]
 
 		if nLenAfter = 1
 			xN =  viNumbers[1]
 
 			if xN > 0
-				viResult = [ 1, -xN ]
+				xResult = [ 1, -xN ]
 
 			elseif xN < 0
-				viResult = [ Abs(xN) + 1, :last ]
+				xResult = [ Abs(xN) + 1, :last ]
 
 			end
 		else
 			nMin = oNumbers.Smallest()
-			nMax = oNumbers.Greatest()
+			xMax = oNumbers.Greatest()
 	
-			if BothAreNegative( nMin, nMax )
-				nMin = Abs( nMin )
-				nMax = :last
+			if nMin < 0 and xMax < 0
+				nMin = Abs( nMin ) + 1
+				xMax = :last
 	
-			elseif BothArePositive( nMin, nMax )
+			elseif nMin > 0 and xMax > 0
 				nMin = 1
-				nMax = - nMax
+				xMax = - xMax
 
-			elseif nMin < 0 and nMax > 0
+			elseif nMin < 0 and xMax > 0
 				nMin = Abs(nMin) + 1
-				nMax = - nMax
+				xMax = - xMax
 	
 			else
 				nMin = 1
-				nMax = :last
+				xMax = :last
 			end
 	
-			viResult = [ nMin, nMax ]
+			xResult = [ nMin, xMax ]
 		end
 
-		return viResult
+		return xResult
 	end
 end

@@ -1,0 +1,690 @@
+#--------------------------------------------------------------#
+#          SOFTANZA LIBRARY (V0.9) - STZEMULATOR               #
+#   An accelerative library for Ring applications, and more!   #
+#--------------------------------------------------------------#
+#                                                              #
+#   Description  : Deploy(:Emulated) -- the programming-phase   #
+#                  face of Deploy(). Generates a web mission    #
+#                  control from a stzDelivery plan. Main        #
+#                  page: a parts GRID (left) + the selected     #
+#                  part's auxiliary data (right). Each part     #
+#                  opens a maximized device WINDOW split into   #
+#                  the device (left) and a live log + query     #
+#                  console (right). Calm, standard, usable.     #
+#                                                              #
+#                  The web ASSETS (emulator.css / emulator.js)  #
+#                  are authored files under emulator_assets/,    #
+#                  copied verbatim into each bundle and linked   #
+#                  from index.html -- a clean web app. Only the  #
+#                  data-driven HTML is generated here, since it  #
+#                  is a function of the plan.                    #
+#   Version      : V0.9 (2026)                                 #
+#   Author       : Mansour Ayouni (kalidianow@gmail.com)       #
+#                                                              #
+#--------------------------------------------------------------#
+
+  #=============#
+ #  FUNCTIONS  #
+#=============#
+
+func StzEmulatorQ(poDelivery)
+	return new stzEmulator(poDelivery)
+end
+func _StzEmuCap(ptS)
+	if Len(ptS) = 0
+		return ptS
+	end
+	return Upper(Left(String(ptS), 1)) + SubStr(String(ptS), 2)
+end
+func _StzEmuIsMobile(ptClass)
+	return ptClass = "mobile" or ptClass = "browser"
+end
+func _StzEmuStatus(ptClass)
+	if ptClass = "server"
+		return [ "ok", "healthy" ]
+	elseif ptClass = "mcu"
+		return [ "warn", "needs a look" ]
+	end
+	return [ "live", "live" ]
+end
+func _StzEmuFidelity(ptClass)
+	if ptClass = "mcu"
+		return [ "warn", "2 approximated",
+			"Faithful: logic, capability rules, protocol. Approximated: pump timing and sensor noise -- validate on the bench." ]
+	end
+	return [ "ok", "faithful",
+		"Faithful: logic (same engine artifacts), capability rules, the protocol, the data." ]
+end
+func _StzEmuGlyph(ptClass)
+	tS = "<svg viewBox='0 0 24 24' width='17' height='17' fill='none' stroke='#7b8496' stroke-width='1.6'>"
+	if ptClass = "server"
+		tS += "<rect x='4' y='4' width='16' height='7' rx='1.5'/><rect x='4' y='13' width='16' height='7' rx='1.5'/><circle cx='7' cy='7.5' r='.6' fill='#7b8496'/><circle cx='7' cy='16.5' r='.6' fill='#7b8496'/>"
+	elseif ptClass = "mcu"
+		tS += "<rect x='5' y='7' width='14' height='10' rx='1.5'/><rect x='9' y='10' width='6' height='4' rx='.6'/><path d='M8 7V5M12 7V5M16 7V5M8 19v-2M12 19v-2M16 19v-2'/>"
+	else
+		tS += "<rect x='7' y='3' width='10' height='18' rx='2.4'/><line x1='10.5' y1='5' x2='13.5' y2='5'/>"
+	end
+	tS += "</svg>"
+	return tS
+end
+func _StzEmuBoardSvg(ptName)
+	tS = "<svg viewBox='0 0 320 180' width='320' height='180' font-family='system-ui'>"
+	tS += "<rect x='16' y='22' width='288' height='136' rx='8' fill='#f4faf6' stroke='#8bbf9f' stroke-width='2'/>"
+	tS += "<path d='M40 22V12M70 22V12M100 22V12M130 22V12M160 22V12M190 22V12M220 22V12' stroke='#8bbf9f' stroke-width='2'/>"
+	tS += "<path d='M40 158v10M70 158v10M100 158v10M130 158v10M160 158v10M190 158v10M220 158v10' stroke='#8bbf9f' stroke-width='2'/>"
+	tS += "<rect x='210' y='62' width='64' height='54' rx='4' fill='#fff' stroke='#8bbf9f' stroke-width='1.5'/><text x='224' y='94' font-size='12' fill='#2a6b47'>ESP32</text>"
+	tS += "<text x='40' y='60' font-size='13' fill='#1b2333'>" + _StzEmuCap(ptName) + "</text>"
+	tS += "<text x='40' y='84' font-size='11' fill='#8a93a3'>greenhouse node</text>"
+	tS += "<circle cx='46' cy='120' r='6' fill='#cfd6e2' id='bled-" + ptName + "'/><text x='58' y='124' font-size='11' fill='#8a93a3'>pump</text>"
+	tS += "</svg>"
+	return tS
+end
+func _StzEmuDish(ptName, ptDesc, pnPrice)
+	return "<div class='dish'><div><div class='n'>" + ptName + "</div><div class='d'>" + ptDesc + "</div><div class='p'>" + StzRoundText(pnPrice) + " DT</div></div><button class='add' data-p='" + StzRoundText(pnPrice) + "' data-n='" + ptName + "' onclick='add(this)' aria-label='add'>+</button></div>"
+end
+# a menu page, parameterized by title + tagline + dish rows ([name, desc, price]).
+# Used for BOTH a model-driven menu and the no-model demo fallback.
+func _StzEmuMenuPage(ptTitle, ptTagline, pxDishRows)
+	xNm = ptTitle
+	tA = "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
+	tA += "<meta name='viewport' content='width=device-width, initial-scale=1'>"
+	tA += "<style>*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}html,body{height:100%}body{font-family:system-ui,sans-serif;background:#f6f7f9;color:#1b2333}"
+	tA += ".app{display:flex;flex-direction:column;height:100%}"
+	tA += "header{background:#0a8f4f;color:#fff;padding:16px 16px 14px;display:flex;align-items:center;justify-content:space-between}"
+	tA += "header .b{font-size:17px;font-weight:600}header .cart{background:rgba(255,255,255,.22);border-radius:20px;padding:5px 13px;font-size:13px}"
+	tA += "main{flex:1;overflow:auto;padding:12px}.hi{font-size:12px;color:#6b7280;margin:2px 4px 12px}"
+	tA += ".dish{background:#fff;border-radius:14px;padding:12px 14px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 1px 2px rgba(20,30,60,.06)}"
+	tA += ".dish .n{font-size:15px}.dish .d{font-size:12px;color:#8a93a3;margin-top:2px}.dish .p{font-size:13px;color:#0a8f4f;margin-top:5px}"
+	tA += ".add{background:#0a8f4f;color:#fff;border:0;border-radius:50%;width:34px;height:34px;font-size:21px;line-height:1;cursor:pointer;flex:none}"
+	tA += "footer{background:#fff;border-top:1px solid #eef1f6;padding:12px 16px;display:flex;align-items:center;gap:12px}"
+	tA += "footer .t{font-size:16px;font-weight:600}footer button{background:#0a8f4f;color:#fff;border:0;border-radius:11px;padding:13px 18px;font-size:14px;flex:1;cursor:pointer}footer button:disabled{background:#c7cdd8}"
+	tA += ".ok{position:fixed;inset:0;background:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center}"
+	tA += ".ok .c{width:66px;height:66px;border-radius:50%;background:#e3f4ec;color:#0a8f4f;font-size:34px;display:flex;align-items:center;justify-content:center;margin-bottom:16px}"
+	tA += ".ok h2{font-size:19px;font-weight:600;margin-bottom:6px}.ok p{color:#6b7280;font-size:14px}.ok button{margin-top:20px;background:#0a8f4f;color:#fff;border:0;border-radius:11px;padding:12px 22px;cursor:pointer}"
+	tA += "</style></head><body><div class='app'>"
+	tA += "<header><span class='b'>" + xNm + "</span><span class='cart' id='cart'>0 items</span></header>"
+	tA += "<main><div class='hi'>" + ptTagline + "</div>"
+	nNd = Len(pxDishRows)
+	for xDi = 1 to nNd
+		xDr = pxDishRows[xDi]
+		tA += _StzEmuDish(xDr[1], xDr[2], xDr[3])
+	end
+	tA += "</main>"
+	tA += "<footer><span class='t' id='total'>0 DT</span><button id='order' disabled onclick='order()'>Order and pay</button></footer></div>"
+	tA += "<div class='ok' id='ok'><div class='c'>+</div><h2>Order confirmed</h2><p>Your order is on its way to the kitchen.</p><button onclick='reset()'>New order</button></div>"
+	tA += "<script>var n=0,t=0;function LOG(m){try{parent.postMessage({t:'applog',m:m},'*')}catch(e){}}"
+	tA += "function add(el){n++;t+=parseInt(el.getAttribute('data-p'),10);document.getElementById('cart').textContent=n+(n===1?' item':' items');document.getElementById('total').textContent=t+' DT';document.getElementById('order').disabled=false;LOG('added '+el.getAttribute('data-n')+' ('+el.getAttribute('data-p')+' DT)')}"
+	tA += "function order(){if(n>0){document.getElementById('ok').style.display='flex';LOG('order placed: '+n+' items, '+t+' DT')}}"
+	tA += "function reset(){n=0;t=0;document.getElementById('cart').textContent='0 items';document.getElementById('total').textContent='0 DT';document.getElementById('order').disabled=true;document.getElementById('ok').style.display='none';LOG('new order started')}"
+	tA += "</script></body></html>"
+	return tA
+end
+# the per-part app -- driven by the solution's app MODEL when one is attached.
+# A part's ROLE decides its app: a "menu" part shows its real menu, a "dashboard"
+# part shows figures the engine computed. With no model, the demo menu (below).
+func _StzEmuAppHtml(poApp, ptSol, ptPart)
+	if IsObject(poApp) and poApp.HasRoleFor(ptPart)
+		xRole = poApp.RoleOf(ptPart)
+		if xRole = "dashboard"
+			return _StzEmuDashboardHtml(poApp, ptSol, ptPart)
+		elseif xRole = "menu"
+			return _StzEmuMenuHtml(poApp, ptSol, ptPart)
+		end
+	end
+	return _StzEmuDemoMenuHtml(ptSol)
+end
+# a model-driven menu: the real dishes this part's dataset holds.
+func _StzEmuMenuHtml(poApp, ptSol, ptPart)
+	return _StzEmuMenuPage(_StzEmuCap(ptSol), "Scan . Order . Pay -- table 7", poApp.MenuOf(ptPart))
+end
+# the no-model fallback demo (back-compat: unchanged output when no app is set).
+func _StzEmuDemoMenuHtml(ptSol)
+	xRows = [
+		[ "Royal couscous", "Semolina, lamb, vegetables", 24 ],
+		[ "Grilled tajine", "Slow-cooked, with olives", 19 ],
+		[ "Brik a l oeuf", "Crispy, egg and tuna", 6 ],
+		[ "Mint tea", "With pine nuts", 3 ],
+		[ "Makroudh", "Date pastry, honey", 5 ]
+	]
+	return _StzEmuMenuPage(_StzEmuCap(ptSol), "Scan . Order . Pay -- table 7", xRows)
+end
+# a model-driven manager dashboard -- its figures are COMPUTED by the engine
+# (stzTable aggregation over the real orders), not hardcoded. This is the part's
+# declared :PivotTable capability, running for real.
+func _StzEmuDashboardHtml(poApp, ptSol, ptPart)
+	xD = poApp.DashboardOf(ptPart)
+	xRows = xD[1]
+	xTotal = xD[2]
+	xTop = xD[3]
+	xTopRev = xD[4]
+	xNm = _StzEmuCap(ptSol)
+	tA = "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
+	tA += "<meta name='viewport' content='width=device-width, initial-scale=1'>"
+	tA += "<style>*{box-sizing:border-box;margin:0}html,body{height:100%}body{font-family:system-ui,sans-serif;background:#f6f7f9;color:#1b2333}"
+	tA += ".app{display:flex;flex-direction:column;height:100%}"
+	tA += "header{background:#12324e;color:#fff;padding:16px;display:flex;align-items:center;justify-content:space-between}"
+	tA += "header .b{font-size:17px;font-weight:600}header .r{font-size:12px;opacity:.8}"
+	tA += "main{flex:1;overflow:auto;padding:16px}"
+	tA += ".kpis{display:flex;gap:12px;margin-bottom:16px}.kpi{background:#fff;border-radius:14px;padding:14px 16px;flex:1;box-shadow:0 1px 2px rgba(20,30,60,.06)}"
+	tA += ".kpi .k{font-size:12px;color:#6b7280}.kpi .v{font-size:22px;font-weight:600;margin-top:4px}.kpi .v.rev{color:#0a8f4f}"
+	tA += ".card{background:#fff;border-radius:14px;padding:14px 16px;box-shadow:0 1px 2px rgba(20,30,60,.06)}"
+	tA += ".card h3{font-size:13px;color:#6b7280;font-weight:600;margin-bottom:12px}"
+	tA += ".bar{margin-bottom:11px}.bar .t{display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px}.bar .t .rv{color:#0a8f4f}"
+	tA += ".track{background:#eef1f6;border-radius:6px;height:9px;overflow:hidden}.fill{background:#12324e;height:100%;border-radius:6px}"
+	tA += ".note{font-size:11px;color:#8a93a3;margin-top:14px;text-align:center}"
+	tA += "</style></head><body><div class='app'>"
+	tA += "<header><span class='b'>" + xNm + "</span><span class='r'>Manager . live</span></header><main>"
+	tA += "<div class='kpis'><div class='kpi'><div class='k'>Revenue today</div><div class='v rev'>" + String(xTotal) + " DT</div></div>"
+	tA += "<div class='kpi'><div class='k'>Top seller</div><div class='v'>" + xTop + "</div></div></div>"
+	tA += "<div class='card'><h3>Revenue by dish</h3>"
+	nNr = Len(xRows)
+	for i = 1 to nNr
+		xR = xRows[i]
+		nPct = 0
+		if StzIsLess(0, xTopRev)
+			nPct = Floor(StzDivide(StzTimes(xR[3], 100), xTopRev))
+		end
+		tA += "<div class='bar'><div class='t'><span>" + StzRoundText(xR[1]) + " <span style='color:#8a93a3'>x" + StzRoundText(xR[2]) + "</span></span><span class='rv'>" + StzRoundText(xR[3]) + " DT</span></div>"
+		tA += "<div class='track'><div class='fill' style='width:" + String(nPct) + "%'></div></div></div>"
+	end
+	tA += "</div><div class='note'>computed live by the on-device engine (stz.wasm aggregation)</div>"
+	tA += "</main></div></body></html>"
+	return tA
+end
+  #-- the grid (left) + aux (right) of the main page ------------
+
+func _StzEmuGridRow(poPlan, pxPart)
+	xCls = pxPart[4]
+	xSt = _StzEmuStatus(xCls)
+	xFd = _StzEmuFidelity(xCls)
+	tC = "<div class='grow' data-part='" + pxPart[1] + "' onclick='sel(this)'>"
+	tC += "<span class='grleft'>" + _StzEmuGlyph(xCls) + " <b>" + _StzEmuCap(pxPart[1]) + "</b> <span class='gtarget'>" + pxPart[3] + "</span></span>"
+	tC += "<span class='grright'><span class='stat " + xSt[1] + "'><span class='dot'></span> " + xSt[2] + "</span>"
+	tC += "<span class='badge " + xFd[1] + "'>" + xFd[2] + "</span>"
+	tC += "<span class='gcaps'>" + String(Len(pxPart[5])) + " caps</span></span></div>"
+	return tC
+end
+func _StzEmuGridTier(poPlan, ptLabel, pxIdx)
+	xP = poPlan.Parts()
+	tH = "<div class='gtier'>" + ptLabel + " <span class='tiern'>" + String(Len(pxIdx)) + "</span></div>"
+	nN = Len(pxIdx)
+	for i = 1 to nN
+		tH += _StzEmuGridRow(poPlan, xP[Floor(pxIdx[i])])
+	end
+	return tH
+end
+func _StzEmuGridCol(poPlan)
+	xP = poPlan.Parts()
+	nN = Len(xP)
+	vFront = []
+	xBack = []
+	vDev = []
+	for i = 1 to nN
+		xCls = xP[i][4]
+		if _StzEmuIsMobile(xCls)
+			vFront + i
+		elseif xCls = "mcu"
+			vDev + i
+		else
+			xBack + i
+		end
+	end
+	tH = "<div class='gridcol'>"
+	tH += "<div class='filters'><button class='fbtn active' data-f='all' onclick='filt(this)'>All</button>"
+	if Len(vFront) > 0
+		tH += "<button class='fbtn' data-f='front' onclick='filt(this)'>Frontends</button>"
+	end
+	if Len(xBack) > 0
+		tH += "<button class='fbtn' data-f='back' onclick='filt(this)'>Backends</button>"
+	end
+	if Len(vDev) > 0
+		tH += "<button class='fbtn' data-f='dev' onclick='filt(this)'>Edge devices</button>"
+	end
+	tH += "</div>"
+	if Len(vFront) > 0
+		tH += "<div class='gsection' data-tier='front'>" + _StzEmuGridTier(poPlan, "Frontends", vFront) + "</div>"
+	end
+	if Len(xBack) > 0
+		tH += "<div class='gsection' data-tier='back'>" + _StzEmuGridTier(poPlan, "Backends", xBack) + "</div>"
+	end
+	if Len(vDev) > 0
+		tH += "<div class='gsection' data-tier='dev'>" + _StzEmuGridTier(poPlan, "Edge devices", vDev) + "</div>"
+	end
+	tH += "<div class='legend'><span class='stat ok'><span class='dot'></span> healthy</span><span class='stat live'><span class='dot'></span> live</span><span class='stat warn'><span class='dot'></span> check</span></div>"
+	tH += "</div>"
+	return tH
+end
+func _StzEmuAuxCol(poPlan)
+	xVP = poPlan.Parts()
+	nN = Len(xVP)
+	tH = "<div class='auxcol'>"
+	tH += "<div class='axview' id='ax-none'><div class='axcard axprompt'>Select a part on the left to see where each of its capabilities deploys, then open its emulator.</div></div>"
+	for i = 1 to nN
+		xP = xVP[i]
+		xCls = xP[4]
+		xSt = _StzEmuStatus(xCls)
+		xFd = _StzEmuFidelity(xCls)
+		tH += "<div class='axview' id='ax-" + xP[1] + "' style='display:none'><div class='axcard'>"
+		tH += "<button class='pri' data-part='" + xP[1] + "' onclick='openEmu(this)'>Open emulator</button>"
+		tH += "<div class='axhead'>" + _StzEmuGlyph(xCls) + " <span class='axname'>" + _StzEmuCap(xP[1]) + "</span> <span class='chip'>" + xP[3] + "</span>"
+		tH += " <span class='stat " + xSt[1] + "'><span class='dot'></span> " + xSt[2] + "</span></div>"
+		tH += "<h4>Runs here</h4><div class='sub2'>where each capability this part uses is delivered</div>"
+		xDecs = xP[5]
+		nM = Len(xDecs)
+		for k = 1 to nM
+			xD = xDecs[k]
+			xLbl = poPlan.LabelFor(xD[3], xCls)
+			tH += "<div class='caprow'><span>" + xD[2] + "</span><span class='vec'>" + xLbl + "</span></div>"
+		end
+		tH += "<h4 class='mt'>Fidelity</h4><div class='fid " + xFd[1] + "'><span class='dot'></span> " + xFd[3] + "</div>"
+		tH += "</div></div>"
+	end
+	tH += "</div>"
+	return tH
+end
+  #-- the maximized popup: device (left) + log & console (right)
+
+func _StzEmuPhoneDevice(poPlan, pxPart)
+	return "<div class='bigphone'><iframe class='appscreen' data-src='app_" + pxPart[1] + ".html' title='app'></iframe></div>"
+end
+func _StzEmuBrowserDevice(poPlan, pxPart)
+	tH = "<div class='deskframe'><div class='deskbar'>"
+	tH += "<span class='deskre'>&#x2039;&#x2003;&#x203a;</span>"
+	tH += "<span class='deskurl'>https://" + pxPart[1] + ".restolean.app</span>"
+	tH += "<span class='deskre'>&#x21bb;</span></div>"
+	tH += "<iframe class='deskscreen' data-src='app_" + pxPart[1] + ".html' title='app'></iframe></div>"
+	return tH
+end
+func _StzEmuServerDevice(poPlan, pxPart)
+	xNm = pxPart[1]
+	tH = "<div class='console'><div class='consbar'><span class='stat ok'><span class='dot'></span></span> " + xNm + " . stz-reactor . native engine warm</div>"
+	tH += "<div class='hint2'>Call an endpoint of the running backend -- the response appears in the log.</div>"
+	# id='reqs-<part>': when an app model is attached, emulator.js rebuilds these
+	# buttons from the part's REAL endpoints (the rehearsed set below is fallback).
+	tH += "<div class='reqs' id='reqs-" + xNm + "'>"
+	tH += "<button class='ghost' data-part='" + xNm + "' data-req='GET /menu' onclick='apiReq(this)'>GET /menu</button>"
+	tH += "<button class='ghost' data-part='" + xNm + "' data-req='GET /orders' onclick='apiReq(this)'>GET /orders</button>"
+	tH += "<button class='ghost' data-part='" + xNm + "' data-req='POST /order' onclick='apiReq(this)'>POST /order</button></div></div>"
+	return tH
+end
+func _StzEmuMcuDevice(poPlan, pxPart)
+	xNm = pxPart[1]
+	tH = "<div class='board'>" + _StzEmuBoardSvg(xNm)
+	tH += "<div class='readouts'><div>moisture (pin 34): <b id='moist-" + xNm + "'>--</b></div>"
+	tH += "<div>pump (pin 26): <b id='pump-" + xNm + "'>off</b> <span class='led' id='led-" + xNm + "'></span></div></div>"
+	tH += "<div class='hint2'>Drive the pins -- the board and the log react.</div>"
+	tH += "<div class='reqs'><button class='ghost' data-part='" + xNm + "' data-act='read' onclick='pinAct(this)'>Read moisture (pin 34)</button>"
+	tH += "<button class='ghost' data-part='" + xNm + "' data-act='pump' onclick='pinAct(this)'>Toggle pump (pin 26)</button></div></div>"
+	return tH
+end
+func _StzEmuPopups(poPlan)
+	xVP = poPlan.Parts()
+	nN = Len(xVP)
+	tH = ""
+	for i = 1 to nN
+		xP = xVP[i]
+		xCls = xP[4]
+		xSt = _StzEmuStatus(xCls)
+		if xCls = "server"
+			tPh = "e.g. GET /orders"
+		elseif xCls = "mcu"
+			tPh = "e.g. read 34, or pump on"
+		else
+			tPh = "type a note to the app"
+		end
+		tH += "<div class='modal' id='m-" + xP[1] + "' onclick='bg(event)'><div class='window wide'>"
+		tH += "<div class='wbar'>"
+		tH += "<span class='wtitle'>" + _StzEmuGlyph(xCls) + " " + _StzEmuCap(xP[1]) + " <span class='chip'>" + xP[3] + "</span></span>"
+		tH += "<span class='wlive stat " + xSt[1] + "'><span class='dot'></span> " + xSt[2] + "</span>"
+		tH += "<button class='wclose' onclick='closeEmu()' aria-label='close'>&times;</button></div>"
+		tH += "<div class='wsplit'><div class='dzone'>"
+		if xCls = "browser"
+			tH += _StzEmuBrowserDevice(poPlan, xP)
+		elseif _StzEmuIsMobile(xCls)
+			tH += _StzEmuPhoneDevice(poPlan, xP)
+		elseif xCls = "mcu"
+			tH += _StzEmuMcuDevice(poPlan, xP)
+		else
+			tH += _StzEmuServerDevice(poPlan, xP)
+		end
+		tH += "</div><div class='rzone'><div class='rhead'>Live log &amp; console</div>"
+		tH += "<div class='rlog' id='log-" + xP[1] + "'><div class='ln muted'>ready.</div></div>"
+		tH += "<div class='rconsole'><input id='q-" + xP[1] + "' placeholder='" + tPh + "' onkeydown='qk(event,this)' data-part='" + xP[1] + "' data-cls='" + xCls + "'>"
+		tH += "<button class='pri sm' data-part='" + xP[1] + "' data-cls='" + xCls + "' onclick='query(this)'>Send</button></div>"
+		tH += "</div></div></div></div>"
+	end
+	return tH
+end
+  #-- the web assets (emulator.css / emulator.js) are authored files that
+  #-- live beside this module, NOT strings built here. Build() copies them
+  #-- verbatim into each bundle and index.html links them. Edit them with
+  #-- real CSS/JS tooling. Only the plan-driven HTML above is generated.
+
+func _StzEmuAssetsDir
+	return _StzBaseDir() + "/system/emulator_assets"
+end
+func _StzEmuHtml(ptName, poPlan)
+	tH = "<!doctype html>" + Char(10) + "<html lang='en'><head><meta charset='utf-8'>" + Char(10)
+	tH += "<meta name='viewport' content='width=device-width, initial-scale=1'>" + Char(10)
+	tH += "<title>" + ptName + " -- Deploy(:Emulated)</title>" + Char(10)
+	tH += "<link rel='stylesheet' href='emulator.css'></head><body>" + Char(10)
+	tH += "<div class='head'><h1>" + ptName + " <span class='chip'>emulation</span></h1>" + Char(10)
+	tH += "<span class='stat ok'><span class='dot'></span> parts healthy</span></div>" + Char(10)
+	tH += "<div class='sub'>The whole solution, emulated in the browser -- each part runs its real engine. What works here ships as-is.</div>" + Char(10)
+	tH += "<div class='deploybar'><div class='t'><b>Ready to ship.</b> Every part runs its real engine here -- what works in emulation ships as-is.</div><button class='crit' onclick='deployProd()'>Deploy to production</button></div>" + Char(10)
+	tH += "<div class='page'>" + _StzEmuGridCol(poPlan) + _StzEmuAuxCol(poPlan) + "</div>" + Char(10)
+	tH += _StzEmuPopups(poPlan) + Char(10)
+	tH += "<script src='stz_parts.js'></script>" + Char(10)
+	tH += "<script src='stz_appdata.js'></script>" + Char(10)
+	tH += "<script src='stz.js'></script>" + Char(10)
+	tH += "<script src='emulator.js'></script>" + Char(10)
+	tH += "</body></html>" + Char(10)
+	return tH
+end
+func _StzEmuManifest(ptName, poPlan)
+	tQ = Char(34)
+	tC = "{" + Char(10) + "  " + tQ + "name" + tQ + ": " + tQ + ptName + tQ + "," + Char(10)
+	tC += "  " + tQ + "kind" + tQ + ": " + tQ + "emulator" + tQ + "," + Char(10)
+	tC += "  " + tQ + "entry" + tQ + ": " + tQ + "index.html" + tQ + "," + Char(10)
+	tC += "  " + tQ + "parts" + tQ + ": ["
+	xP = poPlan.Parts()
+	nN = Len(xP)
+	for i = 1 to nN
+		tC += tQ + xP[i][1] + tQ
+		if i < nN
+			tC += ", "
+		end
+	end
+	tC += "]" + Char(10) + "}" + Char(10)
+	return tC
+end
+# The plan-derived engine map, as a tiny JS asset emulator.js reads: for each
+# frontend part, its own stz.wasm subset file + the groups it carries. This is
+# how a device console knows to load ONLY its part's subset.
+func _StzEmuPartsJs(pxWasmParts)
+	tJ = "window.STZ_PARTS = {" + Char(10)
+	nN = Len(pxWasmParts)
+	for i = 1 to nN
+		xWp = pxWasmParts[i]
+		tJ += "  '" + xWp[1] + "': { wasm: '" + xWp[2] + "', groups: '" + xWp[3] + "' }"
+		if i < nN
+			tJ += ","
+		end
+		tJ += Char(10)
+	end
+	tJ += "};" + Char(10)
+	return tJ
+end
+# The app MODEL, as a JS asset emulator.js reads (window.STZ_APPDATA): each api
+# part's real endpoints (with the engine-computed /stats) and each device part's
+# pins + automation rule. This is what makes the backend/device consoles answer
+# with REAL data + REAL logic instead of a rehearsed map. Empty when no model.
+func _StzEmuAppDataJs(poApp, poPlan)
+	tJ = "window.STZ_APPDATA = {" + Char(10)
+	if not IsObject(poApp)
+		return tJ + "};" + Char(10)
+	end
+	xP = poPlan.Parts()
+	nN = Len(xP)
+	xEntries = []
+	for i = 1 to nN
+		xPn = xP[i][1]
+		if poApp.RoleOf(xPn) = "api"
+			xEntries + _StzEmuApiEntry(poApp, xPn)
+		elseif poApp.HasDevice(xPn)
+			xEntries + _StzEmuDeviceEntry(poApp, xPn)
+		end
+	end
+	nNe = Len(xEntries)
+	for i = 1 to nNe
+		tJ += "  " + xEntries[i]
+		if i < nNe
+			tJ += ","
+		end
+		tJ += Char(10)
+	end
+	tJ += "};" + Char(10)
+	return tJ
+end
+func _StzEmuApiEntry(poApp, ptPart)
+	xEps = poApp.ApiEndpointsFor(ptPart)
+	tS = "'" + ptPart + "': { kind: 'api', endpoints: ["
+	nN = Len(xEps)
+	for i = 1 to nN
+		xE = xEps[i]
+		if xE[2] = -1
+			xSt = xE[3]
+			tS += "{ req: '" + xE[1] + "', stats: { total: " + String(xSt[1]) + ", top: " + _StzEmuJs(xSt[2]) + ", topRev: " + String(xSt[3]) + " } }"
+		else
+			tS += "{ req: '" + xE[1] + "', count: " + String(xE[2]) + " }"
+		end
+		if i < nN
+			tS += ", "
+		end
+	end
+	tS += "] }"
+	return tS
+end
+func _StzEmuDeviceEntry(poApp, ptPart)
+	xD = poApp.DeviceOf(ptPart)
+	xPins = xD[1]
+	xRule = xD[2]
+	tS = "'" + ptPart + "': { kind: 'device', pins: ["
+	nN = Len(xPins)
+	for i = 1 to nN
+		xP = xPins[i]
+		tS += "{ pin: " + String(xP[1]) + ", label: " + _StzEmuJs(xP[2]) + ", role: " + _StzEmuJs(xP[3]) + ", value: " + String(xP[4]) + " }"
+		if i < nN
+			tS += ", "
+		end
+	end
+	tS += "]"
+	if Len(xRule) = 3
+		tS += ", rule: { sensor: " + _StzEmuJs(xRule[1]) + ", threshold: " + StzRoundText(xRule[2]) + ", actuator: " + _StzEmuJs(xRule[3]) + " }"
+	end
+	tS += " }"
+	return tS
+end
+# a single-quoted JS string literal, apostrophes escaped.
+func _StzEmuJs(ptS)
+	return "'" + StzReplace(String(ptS), "'", Char(92) + "'") + "'"
+end
+
+  #===============#
+ #  STZEMULATOR   #
+#===============#
+
+# Builds a static web bundle that emulates a delivery plan, each part of the solution rendering its own app, with no server needed.
+#
+# From a stzDelivery it writes index.html, the web assets, one app page per mobile part, the plan-
+# derived engine map, the app data of a stzAppTopology and a manifest. With the engine on, each
+# mobile part also gets its own wasm subset of the Softanza engine, built with Zig and shared
+# between parts that need the same subset; CompileEngine(0) skips that for a fast, toolchain-free
+# build. The bundle folder is the same tree that a deployment can ship with AttachBundle. Build
+# writes files: point SetOutDir at a scratch folder.
+#
+#   receiver   oD = new stzDelivery("bistro") oD.AddBackend(:api, :LinuxServer) o1 = new
+#              stzEmulator(oD) o1.SetOutDir("emu_demo_unused")
+#   example    ? o1.IsBuilt()
+#              #--> 0
+#              ? o1.BundleDir()
+#              #--> emu_demo_unused
+#              ? o1.ShellPath()
+#              #--> emu_demo_unused/index.html
+#   see        stzDeployment, stzDelivery, stzAppTopology
+class stzEmulator from stzObject
+
+	@oDelivery = ""
+	@tOutDir = ""
+	@vFiles = []
+	@bBuilt = false
+	@bEngine = true   # compile each part's stz.wasm subset (off = wiring only, fast)
+
+	# Creates an emulator for a delivery plan: it will build a static web bundle in which each part of the solution renders its own app.
+	#
+	#   poDelivery   the stzDelivery whose plan is emulated
+	#   returns      nothing; the object is built
+	#   see          Build, SetOutDir
+	def init(poDelivery)
+		@oDelivery = poDelivery
+	end
+	# Chooses the folder in which the bundle is built, in place of the default <delivery name>_emulator in the current folder.
+	#
+	#   ptDir      the folder to build in, created by Build if missing
+	#   returns    nothing; use SetOutDirQ to chain
+	#   warning    build into a scratch folder: Build writes there and replaces the files it finds
+	#   see        BundleDir, Build
+	def SetOutDir(ptDir)
+		this.SetOutDirQ(ptDir)
+	end
+	def SetOutDirQ(ptDir)
+		@tOutDir = String(ptDir)
+		return this
+	end
+	# Turns on or off the compilation of each mobile part's own engine subset, which invokes the Zig toolchain.
+	#
+	#   pxOn       1 to compile each part's stz_<part>.wasm, 0 for wiring only
+	#   returns    nothing; use CompileEngineQ to chain
+	#   note       Build was run here only with 0
+	#   warning    on by default; with 0 Build is fast and needs no toolchain, and the page falls
+	#              back gracefully without the wasm files
+	#   see        Build
+	#@ aka  Toggle the per-part engine compilation. Default ON (device consoles run the real engine). CompileEngineQ(FALSE) emits the plan map + graceful fallback without invoking Zig -- for fast, toolchain-free generation (and guards).
+	def CompileEngine(pxOn)
+		this.CompileEngineQ(pxOn)
+	end
+	def CompileEngineQ(pxOn)
+		@bEngine = StzIsTrue(pxOn)
+		return this
+	end
+	# Returns the folder the bundle is or will be built in.
+	#
+	#   returns    a text
+	#   see        SetOutDir, ShellPath
+	def BundleDir
+		if @tOutDir != ""
+			return @tOutDir
+		end
+		return @oDelivery.Name() + "_emulator"
+	end
+	# Writes the emulator bundle: index.html, the web assets, one app page per mobile part, the plan map, the app data and the manifest.
+	#
+	#   returns    the emulator itself, so calls chain
+	#   note       run here with the engine off and the folder in a scratch area; the engine-on path
+	#              was not run
+	#   warning    writes files into the bundle folder; with the engine on it also runs the Zig
+	#              build for each distinct engine subset and writes stz_<part>.wasm; raises an error
+	#              when the web assets are not found next to the library; the emulator stays a
+	#              static page set that needs no server
+	#   see        Files, IsBuilt, BundleDir
+	def Build
+		oPlan = @oDelivery.Plan()
+		tDir = this.BundleDir()
+		StzEngineDirCreatePath(tDir)
+		@vFiles = []
+		Write(tDir + "/index.html", _StzEmuHtml(@oDelivery.Name(), oPlan))
+		@vFiles + "index.html"
+
+		# copy the authored web assets into the bundle (clean web app: linked, not inlined)
+		tSrc = _StzEmuAssetsDir()
+		if StzEngineFileExists(tSrc + "/emulator.css") = 0 or StzEngineFileExists(tSrc + "/emulator.js") = 0
+			StzRaise("stzEmulator: web assets not found at " + tSrc + " (expected emulator.css / emulator.js).")
+		end
+		Write(tDir + "/emulator.css", Read(tSrc + "/emulator.css"))
+		@vFiles + "emulator.css"
+		Write(tDir + "/emulator.js", Read(tSrc + "/emulator.js"))
+		@vFiles + "emulator.js"
+		Write(tDir + "/stz.js", Read(tSrc + "/stz.js"))
+		@vFiles + "stz.js"
+
+		# Each frontend part: its app shell + its OWN engine subset. The subset is
+		# the plan's [stz.wasm]-placed capabilities for THAT part, mapped to build
+		# groups -- emit ONLY what the part uses (a part that only pivots ships only
+		# aggregation, no solver, no number theory). Identical subsets are built
+		# once and shared. Ring read/write copies the binary faithfully.
+		xVP = oPlan.Parts()
+		nN = Len(xVP)
+		xWasmParts = []   # [ part, wasmFile, groupsCsv ] -> the page's engine map
+		xByKey = []       # dedup: [ groupsCsv, wasmFile ] already built this run
+		for i = 1 to nN
+			xP = xVP[i]
+			if not _StzEmuIsMobile(xP[4])
+				loop
+			end
+			tApp = "app_" + xP[1] + ".html"
+			Write(tDir + "/" + tApp, _StzEmuAppHtml(@oDelivery.AppTopology(), @oDelivery.Name(), xP[1]))
+			@vFiles + tApp
+			xGrp = StzWasmGroupsFor(oPlan.EngineCapsFor(xP[1]))
+			if Len(xGrp) = 0
+				loop
+			end
+			xCsv = xGrp[1]
+			for j = 2 to Len(xGrp)
+				xCsv += "," + xGrp[j]
+			end
+			tWFile = "stz_" + xP[1] + ".wasm"
+			if @bEngine
+				tPrior = ""
+				nNb = Len(xByKey)
+				for k = 1 to nNb
+					if StzNumbersAreEqual(xByKey[k][1], xCsv)
+						tPrior = xByKey[k][2]
+					end
+				end
+				if tPrior != ""
+					Write(tDir + "/" + tWFile, Read(tDir + "/" + tPrior))
+				else
+					if StzBuildEngineWasmSubset(xGrp, tDir + "/" + tWFile) != ""
+						xByKey + [ xCsv, tWFile ]
+					end
+				end
+			end
+			if StzEngineFileExists(tDir + "/" + tWFile) = 1
+				@vFiles + tWFile
+			end
+			xWasmParts + [ xP[1], tWFile, xCsv ]
+		end
+
+		# the plan-derived engine map (always emitted, even without the binaries):
+		# emulator.js reads it to load each part's own subset.
+		Write(tDir + "/stz_parts.js", _StzEmuPartsJs(xWasmParts))
+		@vFiles + "stz_parts.js"
+
+		# the app model as data -- the backend/device consoles answer from it.
+		Write(tDir + "/stz_appdata.js", _StzEmuAppDataJs(@oDelivery.AppTopology(), oPlan))
+		@vFiles + "stz_appdata.js"
+
+		Write(tDir + "/manifest.json", _StzEmuManifest(@oDelivery.Name(), oPlan))
+		@vFiles + "manifest.json"
+		@bBuilt = true
+		return this
+	end
+		def BuildQ
+			this.Build()
+			return this
+		end
+	# Returns the names of the files the last Build wrote, relative to the bundle folder, in the order written.
+	#
+	#   returns    a list of texts
+	#   warning    empty before the first Build; a wasm file appears only if it exists on disk
+	#   see        Build, BundleDir
+	def Files
+		return @vFiles
+	end
+	# TRUE if Build has run on this emulator.
+	#
+	#   returns    TRUE or FALSE
+	#   warning    it is not reset if the bundle folder is deleted afterwards
+	#   see        Build, Files
+	def IsBuilt
+		return @bBuilt
+	end
+	# Returns the path of the bundle's index.html, the page to open in a browser.
+	#
+	#   returns    a text
+	#   warning    the file exists only after Build
+	#   see        BundleDir, Build
+	def ShellPath
+		return this.BundleDir() + "/index.html"
+	end
+end

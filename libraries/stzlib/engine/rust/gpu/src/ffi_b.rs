@@ -35,6 +35,10 @@ unsafe extern "C" {
         channels_in_file: *mut c_int,
         desired_channels: c_int,
     ) -> *mut u8;
+    /// `int stbi_info_from_memory(stbi_uc const *buffer, int len, int *x, int *y, int *comp)`
+    pub fn stbi_info_from_memory(buffer: *const u8, len: c_int, x: *mut c_int, y: *mut c_int, comp: *mut c_int) -> c_int;
+    /// `void stz_stb_allow(size_t bytes)`: what stb_image may still ask on this thread (written by build.rs)
+    pub fn stz_stb_allow(bytes: usize);
     /// `void stbi_image_free(void *retval_from_stbi_load)`
     pub fn stbi_image_free(p: *mut c_void);
 }

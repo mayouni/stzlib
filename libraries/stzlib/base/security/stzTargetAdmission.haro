@@ -46,6 +46,7 @@ end
 
 # Code fixes a target: the value is admitted for that kind whatever memory holds.
 func StzAllowTarget(tKind, tValue)
+    StzRequireNotActing("allow a target")
     tK = StzTargetKindChecked(tKind)
     tV = StzTargetNorm(tValue)
     if tV = ""
@@ -132,6 +133,10 @@ func StzAdmitTargetIn(oMemory, tKind, tValue)
         tS = "" + vE[i][:from]
         tP = "" + vE[i][:label]
         tO = "" + vE[i][:to]
+        # the source is looked up only for a fact that holds the value: a memory grows over many sessions
+        if SubStr(tO, tV) = 0 and SubStr(tS, tV) = 0
+            loop
+        end
         tSrc = StzTargetSourceOf(oMemory, tS, tP, tO)
         if StzFactSourceClass(tSrc) = "model"
             if StzTargetHasToken(tO, tV) or StzTargetHasToken(tS, tV)
@@ -239,13 +244,26 @@ func StzTargetHostOfUrl(tUrl)
 end
 
 # For stzUpdatePlan.Execute: why an operation's paths are refused while an agent acts, or "" when
-# admitted. A variable or a spawn is not a path target: the commit scope judges those.
+# admitted. A spawn is judged as a call (stzProgramGate), and a variable that decides which program runs is
+# not an agent's to change; the commit scope judges the other variables.
 func StzPlanTargetRefusal(oOp)
     if $tStzCaller = ""
         return ""
     end
     tT = oOp.Type()
-    if tT = "set_var" or tT = "unset_var" or tT = "spawn_process"
+    if tT = "spawn_process"
+        if StzAdmitCommand(oOp.Param("command")) = 0
+            StzNoteRefusal("target.refused", $tStzCaller, "program:plan", StzProgramWhy())
+            return "target-admission: " + StzProgramWhy()
+        end
+        return ""
+    end
+    if tT = "set_var" or tT = "unset_var"
+        if StzSteersPrograms(oOp.Param("name"))
+            tWhy = "the variable '" + oOp.Param("name") + "' decides which program runs or what it loads"
+            StzNoteRefusal("target.refused", $tStzCaller, "variable:" + oOp.Param("name"), tWhy)
+            return "target-admission: " + tWhy
+        end
         return ""
     end
     vI = oOp.Impact()

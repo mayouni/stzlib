@@ -1067,7 +1067,7 @@ class stzTablex from stzObject
 				if not StzIsTrue(StzIsPlainListLiteral(tValue))
 					StzRaise("Can't proceed! The list text names something; only literal data is read here.")
 				end
-				tCode = "_value_ = " + tValue
+				tCode = "xValue = " + tValue
 				Eval(tCode)
 			end
 

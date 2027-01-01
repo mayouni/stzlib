@@ -27,6 +27,8 @@ class stzAppRequest from stzObject
 	@aParams = []
 	@aQuery = []
 	@cProtocol = "HTTP/1.1"
+	@cCaller = ""       # the address the connection comes from
+	@aAgent = []        # what the agent door found out about the caller
 
 	# Builds a request from its method, path, header pairs and body, and splits any query string off the path.
 	#
@@ -108,6 +110,40 @@ class stzAppRequest from stzObject
 	#   see            Protocol, WantsClose
 	def SetProtocol(cProtocolVal)
 		@cProtocol = cProtocolVal
+		return This
+
+	# Returns the address the connection comes from, as the operating system gave it to the server.
+	#
+	#   returns    a text such as 203.0.113.9; empty when it is not known, as on an engine built before 2026-12-31
+	#   note       behind a proxy it is the proxy's
+	#   see        SetCaller, Agent
+	def Caller()
+		return @cCaller
+
+	# Sets the address Caller returns; the server does it when it reads the request.
+	#
+	#   cAddress   the address, as text
+	#   returns    the request itself, so calls chain
+	#   see        Caller
+	def SetCaller(cAddress)
+		@cCaller = "" + cAddress
+		return This
+
+	# Returns what the server's agent door found out about who sent this request.
+	#
+	#   returns    the map stzAgentDoor.Evidence returns, with the keys answer, agent, why and others; an
+	#              empty list on a server without a door
+	#   see        stzAgentDoor, SetAgent
+	def Agent()
+		return @aAgent
+
+	# Sets the evidence Agent returns; the server does it once its agent door has judged the request.
+	#
+	#   aEvidence   the map stzAgentDoor.Evidence returns
+	#   returns     the request itself, so calls chain
+	#   see         Agent
+	def SetAgent(aEvidence)
+		@aAgent = aEvidence
 		return This
 
 	# TRUE if the peer asked for the connection to close after the response, by Connection: close or by being HTTP/1.0 without keep-alive.

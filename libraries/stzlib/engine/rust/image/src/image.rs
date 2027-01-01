@@ -478,6 +478,37 @@ fn stb_reason() -> String {
     unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned()
 }
 
+/// The most dots a picture may declare: the largest a telephone takes. Past it the file is refused from its header; its
+/// pixels alone would ask 800 MB and stb_image several times that (RADAR-READBOUND-01).
+pub(crate) const MOST_DOTS: u64 = 200_000_000;
+
+fn few_enough(w: u64, h: u64) -> Result<u64, String> {
+    match w.checked_mul(h) {
+        Some(n) if n <= MOST_DOTS => Ok(n),
+        // stb_image's own words, which the frozen guard asks for
+        _ => Err(String::from("image: decode failed (too large)")),
+    }
+}
+
+/// While it lives, the memory stb_image may still ask on this thread; stb_budget.c counts it. A picture's data may open
+/// into more than its header declares, so the header alone bounds nothing.
+struct Budget;
+
+impl Budget {
+    fn of(bytes: u64) -> Budget {
+        // SAFETY: a store in a variable of this thread
+        unsafe { ffi::stz_stb_allow(usize::try_from(bytes).unwrap_or(usize::MAX)) };
+        Budget
+    }
+}
+
+impl Drop for Budget {
+    fn drop(&mut self) {
+        // SAFETY: as above; the largest number is no limit
+        unsafe { ffi::stz_stb_allow(usize::MAX) };
+    }
+}
+
 fn decode_webp(bytes: &[u8]) -> Made {
     let mut feat = ffi::WebPBitstreamFeatures { width: 0, height: 0, has_alpha: 0, has_animation: 0, format: 0, pad: [0; 5] };
     // SAFETY: the pointer and length are the slice's; `feat` is a valid WebPBitstreamFeatures the call fills; the
@@ -491,6 +522,7 @@ fn decode_webp(bytes: &[u8]) -> Made {
             "image: webp: an animated WebP is not read (its frames need the demux library); convert one frame",
         ));
     }
+    few_enough(u64::try_from(feat.width).unwrap_or(0), u64::try_from(feat.height).unwrap_or(0))?;
     let mut w: c_int = 0;
     let mut h: c_int = 0;
     let alpha = feat.has_alpha != 0;
@@ -526,6 +558,11 @@ fn decode_webp(bytes: &[u8]) -> Made {
     copy
 }
 
+#[cfg(test)]
+pub(crate) fn decode_for_tests(bytes: &[u8]) -> Result<(u32, u32, u8, Vec<u8>), String> {
+    decode_raw(bytes)
+}
+
 /// PNG/JPEG/BMP/GIF/TGA/PSD/TIFF/WebP bytes -> pixels with the file's own channels (gray + alpha widens to RGBA).
 fn decode_raw(bytes: &[u8]) -> Made {
     if bytes.is_empty() {
@@ -550,6 +587,9 @@ fn decode_raw(bytes: &[u8]) -> Made {
         return Err(format!("image: not a format stb_image reads ({})", stb_reason()));
     }
     let want: c_int = if comp == 2 { 4 } else { comp };
+    let dots = few_enough(u64::try_from(w).unwrap_or(0), u64::try_from(h).unwrap_or(0))?;
+    // what a decoder asks at most, all its steps together: a 16-bit interlaced PNG asks nine times its pixels' bytes
+    let _budget = Budget::of((64 << 20) + dots * 4 * 12 + 2 * u64::try_from(len).unwrap_or(0));
     // SAFETY: as above; stb answers w*h*want bytes or null, and the answer is freed below.
     let p = unsafe { ffi::stbi_load_from_memory(bytes.as_ptr(), len, &raw mut w, &raw mut h, &raw mut comp, want) };
     if p.is_null() {

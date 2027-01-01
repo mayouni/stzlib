@@ -5,7 +5,7 @@
 #     oV = StzSoundFormantVoiceQ()
 #     oV.Vowel("a", "A3", 1.5).Play()                 # one sung vowel
 #     oV.VowelsQ("a e i o u", "c4 d4 e4 f4 g4", 96)   # a line of vowels
-#     oV.Sing("la la la", "c4 e4 g4")                 # REFUSED -- see below
+#     oV.Sing("la la la", "c4 e4 g4")                 # each syllable as its vowel
 #
 # THE PLAN'S MU5 IS THREE ATTEMPTS IN ORDER, EACH MEASURED:
 #
@@ -18,11 +18,11 @@
 #       BUILT: a Rosenberg glottal pulse through five formant resonators
 #       (the Csound manual's tenor and soprano tables). Held pitch measured to
 #       0.218 cents. Whether it reads as a VOICE -- as singing -- is not a
-#       number: it is the author's, and UNTIL THEY SAY SO it is not singing.
+#       number: it is the author's, and they said yes on 2026-12-30.
 #   (c) neither -> singing deferred to the neural tier, in writing.
 #
-# SO Sing() IS PRESENT AND GATED. It reads the verdict below -- declared data --
-# and refuses while the verdict is anything but "SINGING". The plan's kill
+# SO Sing() IS GATED, AND OPEN SINCE 2026-12-30. It reads the verdict below --
+# declared data -- and refuses while the verdict is anything but "SINGING". The plan's kill
 # criterion is exactly this: "the plan does not ship a Sing() that produces
 # something the author would not call singing". What this class DOES offer
 # ungated is what it honestly is: vowels at pitches, named Vowel and Vowels.
@@ -39,7 +39,8 @@ func StzSoundSingingVerdict()
 	return [
 		:formant = [
 			:voice = "formant (Rosenberg pulse, Csound formant tables)",
-			:verdict = "UNPERCEIVED", :by = "", :date = "", :said = "" ],
+			:verdict = "SINGING", :by = "Mansour Ayouni (the Principal)", :date = "2026-12-30",
+			:said = "yes, asked: does the voice in mu5_02 to mu5_05 sing, yes or no?" ],
 		:retuned = [
 			:voice = "SAPI's own voice, retuned by PSOLA onto the note",
 			:verdict = "SINGING", :by = "Mansour Ayouni (the Principal)", :date = "2026-09-27",
@@ -56,10 +57,10 @@ func StzSoundFormantVoiceQ()
 # The voice is a Rosenberg glottal pulse through formant resonators taken from the Csound tenor and
 # soprano tables, and holds a pitch to a fraction of a cent. Vowel gives one vowel at a note,
 # VowelGlide a gliding pitch, VowelsQ a line of vowels at a tempo. It sings vowels only: a consonant
-# needs a model or the neural tier. Sing is present and gated by StzSoundSingingVerdict, and refuses
-# while the formant voice is recorded as UNPERCEIVED. Everything is rendered to memory and checked
-# by frame count, sample rate, peak and measured pitch; no audio device is opened. It has not been
-# heard by a person (UNPERCEIVED), so whether it reads as a voice is not claimed.
+# needs a model or the neural tier. Sing lays syllables on notes, each as its first vowel; it is open
+# because StzSoundSingingVerdict records the formant voice as SINGING, ruled by the Principal on
+# 2026-12-30 after hearing it. Everything is rendered to memory and checked by frame count, sample
+# rate, peak and measured pitch; no audio device is opened.
 #
 #   receiver   o1 = StzSoundFormantVoiceQ() oV = o1.Vowel("a", "A3", 1.5)
 #   example    ? oV.SampleRate()
@@ -76,8 +77,10 @@ func StzSoundFormantVoiceQ()
 #              ? o1.LastError()
 #              #--> 'y' is not one of the five vowels a e i o u
 #              oS = o1.Sing("la la", "c4 e4")
+#              ? oS.Frames()
+#              #--> 88000
 #              ? o1.Refusals()
-#              #--> 2
+#              #--> 1
 #   see        stzSoundRetunedVoice, stzVoice, stzSoundScore
 class stzSoundFormantVoice
 
@@ -230,11 +233,10 @@ class stzSoundFormantVoice
 	#              text while the ruling is not SINGING
 	#   note       it sings vowels only: a consonant model does not exist, so la is sung as a; Vowel
 	#              and VowelsQ are what the voice honestly does
-	#   warning    refused today: StzSoundSingingVerdict records the formant voice as UNPERCEIVED,
-	#              so it returns an empty text and the error Sing is not available YET: the formant
-	#              voice has not been heard by the author
+	#   warning    a syllable with no vowel, or another count of syllables than of notes, is refused:
+	#              it returns an empty text, and LastError names the reason
 	#   see        Vowel, StzSoundSingingVerdict
-	#@ aka  SINGING -- gated by the verdict. Refused, with the reason, until the author has heard the formant voice and called it singing.
+	#@ aka  SINGING -- gated by the verdict, and open since the author heard the formant voice and said it sings (2026-12-30).
 	def Sing(pcLyrics, pcNotes)
 		_aAll_ = StzSoundSingingVerdict()
 		_aV_ = This._Get(_aAll_, :formant, [])

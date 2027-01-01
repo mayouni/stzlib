@@ -44,6 +44,8 @@ engine/rust/crypto/src/* | P-384 | the Rust side of the ES384 calls | code | kee
 # --- identity: formats two parties share ---
 base/security/stzOidc.ring | P-384 | checks an identity server's token; the server's key says ES256, ES384 or RS256 | standard: OpenID Connect | keep: the server's choice; the check itself is in stzSignature.haro
 base/security/stzOidc.ring | RSA | checks an identity server's token signed RS256 | standard: OpenID Connect | keep: until the servers in use offer better
+base/security/stzAgentDoor.haro | P-256 | checks the signature of an agent that calls a server; the agent's key says ES256 or ES384 | standard: RFC 9421 | keep: the agent's choice; the check itself is in stzSignature.haro
+base/security/stzAgentDoor.haro | P-384 | the same, with an ES384 key | standard: RFC 9421 | keep: until agents publish ML-DSA keys
 base/security/stzOidcProvider.ring | P-256 | signs identity tokens, ES256 when chosen | setting: UseEs256 | keep: for clients that accept nothing newer
 base/security/stzOidcProvider.ring | P-384 | signs identity tokens, ES384 by default | setting: UseEs256, UseRsaKey, UseNewRsaKey | keep: until ML-DSA
 base/security/stzOidcProvider.ring | RSA | signs identity tokens, RS256 when chosen | setting: UseRsaKey, UseNewRsaKey | keep: 3072 bits or more for a new key

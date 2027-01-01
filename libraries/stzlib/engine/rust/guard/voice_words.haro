@@ -1,0 +1,180 @@
+# voice_words.haro -- the host guard of the name that says where each word falls in a synthesis, on haro.exe
+#                     (RADAR-HEARDWORDS-01)
+#
+# WHAT THIS IS. A voice speaks into a WAV in memory. While it speaks, SAPI reports each word it begins.
+# stzenginevoicelastwords(voice) -> a list, one row for each word of the last synthesis, in the order they are said:
+#   [ first frame, last frame, place, length ]
+#   first, last     frames of that synthesis, counted from 1. A word lasts until its last audible sound before the next
+#                   word begins, so the silence of a comma or a full stop belongs to no word
+#   place, length   the word as it is written, in BYTES of the text given to speak, the place counted from 1. For SSML it
+#                   is the text with its markup
+# A number, a date or an amount is said as several words and written as one: it is one row, from the first to the last.
+# A voice can also report a part of a word again, inside it: the year of a date, a group of a long number. That part belongs
+# to the row it stands in: no row begins inside another.
+# The list is empty before any synthesis, for the empty text, for a stale number (counted, counter 4), and for a voice
+# that reports no words. A refused synthesis changes neither the last WAV nor its words. The WAV has the same bytes as
+# before this name existed: that is checked outside this guard, on the library built before it.
+# The name is the Rust library's own (PORTING.md section 5): there is no Zig side.
+#
+# Every expected value is read from the text above and from the texts spoken here; none from a library. The texts are
+# spoken by the first installed voice, whatever its language. Nothing is played and no microphone is opened.
+#
+# RUN, from this folder:   STZ_VOICE_DLL=<library under test> haro voice_words.haro
+# The exit code is the number of assertions that failed or did not run.
+
+$nPass = 0
+$nFail = 0
+$nExpected = 32
+$tDll = SysGet("STZ_VOICE_DLL")
+if $tDll = "" or not FExists($tDll)
+	? "GUARD CANNOT RUN: STZ_VOICE_DLL does not name a library"
+	Shutdown($nExpected)
+end
+LoadLib($tDll)
+if StzEngineVoiceInstalledCount() = 0
+	? "GUARD CANNOT RUN: this machine has no installed voice"
+	Shutdown($nExpected)
+end
+
+try
+	Scenes()
+catch tErr
+	$nFail = $nFail + 1
+	? "  FAIL the guard stopped: " + tErr
+end
+nNotRun = $nExpected - $nPass - $nFail
+? "voice words: " + String($nPass) + " passed, " + String($nFail) + " failed, " + String(nNotRun) + " not run, of " + String($nExpected)
+if $nFail = 0 and nNotRun = 0
+	? "ALL GREEN"
+end
+Shutdown($nFail + nNotRun)
+
+func Scenes
+	nV = StzEngineVoiceOpen()
+
+	? "-- 1. a plain text --"
+	Chk("nothing spoken yet: no words", Len(StzEngineVoiceLastWords(nV)), 0)
+	tText = "The red wire goes to the relay. Before you touch it, wait."
+	StzEngineVoiceSpeak(nV, tText)
+	vW = StzEngineVoiceLastWords(nV)
+	nFrames = (StzEngineVoiceLastBytesLen(nV) - 44) / 2
+	Chk("each word as it is written, without its full stop or comma", Written(tText, vW),
+		"The|red|wire|goes|to|the|relay|Before|you|touch|it|wait|")
+	Chk("each word begins before it ends, and ends before the next begins, inside the sound", Ordered(vW, nFrames), "yes")
+	Chk("the first word begins in the first half second", vW[1][1] <= 11025, true)
+	Chk("the full stop's silence belongs to no word: over 0.3 s", vW[8][1] - vW[7][2] > 6615, true)
+	Chk("the sound after the last word belongs to no word: over 0.1 s", nFrames - vW[12][2] > 2205, true)
+	vAgain = StzEngineVoiceLastWords(nV)
+	Chk("asked twice, the same answer", Written(tText, vAgain) + String(vAgain[12][1]), Written(tText, vW) + String(vW[12][1]))
+
+	? "-- 2. written once, said as several words --"
+	tText = "I paid $25.50 today"
+	StzEngineVoiceSpeak(nV, tText)
+	vW = StzEngineVoiceLastWords(nV)
+	Chk("the amount is one row", Written(tText, vW), "I|paid|$25.50|today|")
+	Chk("and it lasts longer than half a second", vW[3][2] - vW[3][1] > 11025, true)
+	Chk("the rows are in order", Ordered(vW, (StzEngineVoiceLastBytesLen(nV) - 44) / 2), "yes")
+
+	# which of these a voice reports in parts depends on its language, so each is asked in more than one form
+	vParts = ["31/12/2026", "12/31/2026", "1,234,567.89", "E=mc2"]
+	for i = 1 to 4
+		tText = "on " + vParts[i] + " at"
+		StzEngineVoiceSpeak(nV, tText)
+		vW = StzEngineVoiceLastWords(nV)
+		Chk(vParts[i] + " is one row", Written(tText, vW), "on|" + vParts[i] + "|at|")
+		if i = 1
+			Chk("the date lasts until its year is said: over a second", vW[2][2] - vW[2][1] > 22050, true)
+		end
+	end
+
+	? "-- 3. letters of several bytes --"
+	tText = "été naïve " + Char(240) + Char(159) + Char(152) + Char(128) + " noir"
+	StzEngineVoiceSpeak(nV, tText)
+	vW = StzEngineVoiceLastWords(nV)
+	nLast = Len(vW)
+	Chk("the first word is 5 bytes long, from place 1", String(vW[1][3]) + " " + String(vW[1][4]), "1 5")
+	Chk("the second is 6 bytes long, from place 7", String(vW[2][3]) + " " + String(vW[2][4]), "7 6")
+	Chk("the word after a sign of four bytes is found at 19", String(vW[nLast][3]) + " " + String(vW[nLast][4]), "19 4")
+
+	? "-- 4. markup --"
+	tSsml = '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="en-US">one <prosody rate="-40%">two</prosody> three</speak>'
+	StzEngineVoiceSpeakSsml(nV, tSsml)
+	vW = StzEngineVoiceLastWords(nV)
+	Chk("the places are those of the text with its markup", Written(tSsml, vW), "one|two|three|")
+	nWas = StzEngineVoiceLastBytesLen(nV)
+	Chk("markup that is not closed is refused", StzEngineVoiceSpeakSsml(nV, "<speak>four"), 0)
+	Chk("and leaves the last sound", StzEngineVoiceLastBytesLen(nV), nWas)
+	Chk("with its words", Written(tSsml, StzEngineVoiceLastWords(nV)), "one|two|three|")
+
+	? "-- 5. another text, the empty text, silence --"
+	StzEngineVoiceSpeak(nV, "seven")
+	vW = StzEngineVoiceLastWords(nV)
+	Chk("a new synthesis replaces the words", Written("seven", vW), "seven|")
+	StzEngineVoiceSpeak(nV, "")
+	Chk("the empty text has none", Len(StzEngineVoiceLastWords(nV)), 0)
+	StzEngineVoiceSpeak(nV, "...")
+	Chk("signs alone have none, or one inside the sound", Len(StzEngineVoiceLastWords(nV)) <= 1, true)
+	StzEngineVoiceSetVolume(nV, 0)
+	StzEngineVoiceSpeak(nV, "one two three")
+	vW = StzEngineVoiceLastWords(nV)
+	Chk("at volume 0 the words are still placed", Written("one two three", vW), "one|two|three|")
+	Chk("in order, inside the sound", Ordered(vW, (StzEngineVoiceLastBytesLen(nV) - 44) / 2), "yes")
+	StzEngineVoiceSetVolume(nV, 100)
+
+	? "-- 6. a long text --"
+	tLong = ""
+	tWant = ""
+	for i = 1 to 100
+		tLong = tLong + "The green light stops. "
+		tWant = tWant + "The|green|light|stops|"
+	end
+	StzEngineVoiceSpeak(nV, tLong)
+	vW = StzEngineVoiceLastWords(nV)
+	Chk("400 words, each in its place", Written(tLong, vW) = tWant, true)
+	Chk("in order", Ordered(vW, (StzEngineVoiceLastBytesLen(nV) - 44) / 2), "yes")
+
+	? "-- 7. two voices, and a number that names none --"
+	nOther = StzEngineVoiceOpen()
+	StzEngineVoiceSpeak(nOther, "alpha")
+	StzEngineVoiceSpeak(nV, "beta gamma")
+	Chk("each voice keeps its own", Written("alpha", StzEngineVoiceLastWords(nOther)) + Written("beta gamma", StzEngineVoiceLastWords(nV)),
+		"alpha|beta|gamma|")
+	StzEngineVoiceFree(nOther)
+	StzEngineVoiceCountersReset()
+	Chk("a freed voice has no words", Len(StzEngineVoiceLastWords(nOther)), 0)
+	Chk("and the stale number is counted", StzEngineVoiceCounter(4), 1)
+	StzEngineVoiceFree(nV)
+end
+
+# the words the rows name in the text, each followed by |
+func Written(tText, vRows)
+	tOut = ""
+	for i = 1 to Len(vRows)
+		tOut = tOut + SubStr(tText, vRows[i][3], vRows[i][4]) + "|"
+	end
+	return tOut
+end
+
+func Ordered(vRows, nFrames)
+	nWas = 0
+	for i = 1 to Len(vRows)
+		if vRows[i][1] <= nWas or vRows[i][2] < vRows[i][1]
+			return "row " + String(i)
+		end
+		nWas = vRows[i][2]
+	end
+	if nWas > nFrames
+		return "past the end"
+	end
+	return "yes"
+end
+
+func Chk(tWhat, xGot, xWant)
+	if String(xGot) = String(xWant)
+		$nPass = $nPass + 1
+		? "  ok   " + tWhat
+	else
+		$nFail = $nFail + 1
+		? "  FAIL " + tWhat + " -- got [" + Left(String(xGot), 200) + "], wanted [" + String(xWant) + "]"
+	end
+end

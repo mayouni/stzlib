@@ -838,6 +838,7 @@ end
 # (security/stzModelFile.haro); StzModelFileText(path) says what it holds,
 # and shows any command or address its chat template carries: read it first.
 func StzTrustModel(ptPath)
+	StzRequireNotActing("trust a model")
 	vShape = StzModelFileShape(String(ptPath))
 	if vShape["ok"] = 0
 		StzRaise("Cannot trust '" + ptPath + "': " + vShape["why"] + ".")

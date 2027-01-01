@@ -1,0 +1,103 @@
+# A CONDITION ON CHARACTERS IS READ, OR IT RAISES -- the engine finds nothing for a condition it cannot read, and until
+# 2026-12-31 the caller could not tell that from a true "nothing found". Expected values are worked out by hand.
+#
+#   cd libraries/stzlib/base/test/string
+#   haro char_condition_narrated.haro      (STZ_ENGINE_DIR names the engine root)
+
+load "../../stzBase.ring"
+load "../_narrated.haro"
+
+# "ab1 ب2": a letter, a letter, a digit, a space, an Arabic letter, a digit.
+func Mixed
+	return new stzString("ab1 ب2")
+end
+func Said(ptCondition)
+	try
+		return @@(Mixed().FindCharsW(ptCondition))
+	catch
+		return Refusal(cCatchError)
+	end
+end
+func SaidCount(ptCondition)
+	oCounter = new stzStringCounter("ab1 ب2")
+	try
+		return @@(oCounter.CountCharsW(ptCondition))
+	catch
+		return Refusal(cCatchError)
+	end
+end
+func Refusal(ptError)
+	if Len(StzFind("cannot be read", ptError)) > 0 return "refused: unreadable" end
+	if Len(StzFind("another character", ptError)) > 0 return "refused: another character" end
+	return "another error: " + ptError
+end
+func IsOneOrTwo(pxItem)
+	return pxItem = "1" or pxItem = "2"
+end
+
+Scenario("1. a condition that is read")
+
+Then("a comparison", Said('@char = "b"'), "[ 2 ]")
+Then("a question", Said("{ Q(@char).IsLetter() }"), "[ 1, 2, 5 ]")
+Then("its negation", Said("Q(@char).IsNotLetter()"), "[ 3, 4, 6 ]")
+Then("nothing found is still nothing found", Said('@char = "z"'), "[ ]")
+Then("no condition finds nothing", Said(""), "[ ]")
+Then("an empty text finds nothing", @@(StzStringQ("").FindCharsW('@char = "a"')), "[ ]")
+
+Scenario("2. the other words for the character")
+
+Then("This[@i]", Said("Q(This[@i]).IsLetter()"), "[ 1, 2, 5 ]")
+Then("with spaces", Said('This[ @i ] = "b"'), "[ 2 ]")
+Then("@item", Said('@item = "b"'), "[ 2 ]")
+Then("StzCharQ", Said("StzCharQ(@char).IsLetter()"), "[ 1, 2, 5 ]")
+Then("letters that are not Latin", Said("StzCharQ(This[@i]).IsLetter() AND (NOT StzCharQ(This[@i]).IsLatinLetter())"), "[ 5 ]")
+Then("a word between quotes is left alone", @@(StzStringQ("a@i").FindCharsW('@char = "@item"')), "[ ]")
+
+Scenario("3. a condition that cannot be read")
+
+Then("a function nobody defined", Said("nonsense(@char)"), "refused: unreadable")
+Then("a question nobody answers", Said("Q(@char).IsFoo()"), "refused: unreadable")
+Then("a comparison cut short", Said("@char = "), "refused: unreadable")
+Then("a look at the next character", Said('This[@i+1] = "b"'), "refused: another character")
+Then("a number", RefusedAsNumber(), "refused: unreadable")
+Then("on an empty text too", RefusedOnEmpty(), "refused: unreadable")
+Then("what is refused changes nothing", Unchanged(), "refused: unreadable, ab1 ب2")
+
+func RefusedAsNumber
+	try
+		return @@(Mixed().FindCharsW(3))
+	catch
+		return Refusal(cCatchError)
+	end
+end
+func RefusedOnEmpty
+	try
+		return @@(StzStringQ("").FindCharsW("nonsense(@char)"))
+	catch
+		return Refusal(cCatchError)
+	end
+end
+func Unchanged
+	oText = Mixed()
+	tSaid = "not refused"
+	try
+		oText.ReplaceCharsW("nonsense(@char)", "*")
+	catch
+		tSaid = Refusal(cCatchError)
+	end
+	return tSaid + ", " + oText.Content()
+end
+
+Scenario("4. the counter follows the same rule")
+
+Then("a comparison", SaidCount('@char = "b"'), "1")
+Then("a question, which counted 0 before", SaidCount("Q(@char).IsLetter()"), "3")
+Then("a true zero", SaidCount('@char = "z"'), "0")
+Then("an unreadable one", SaidCount("nonsense(@char)"), "refused: unreadable")
+
+Scenario("5. the way the message names")
+
+Then("a function, on the list of characters", @@(StzListQ(Mixed().Chars()).FindWF("IsOneOrTwo")), "[ 3, 6 ]")
+Then("a neighbour, on the list of characters", @@(StzListQ(Mixed().Chars()).FindW('This[@i+1] = "b"')), "[ 1 ]")
+
+Summary()

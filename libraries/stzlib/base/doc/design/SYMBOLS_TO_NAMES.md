@@ -86,6 +86,32 @@ The parameter keeps the letter `x` while it must also read the older list. Sever
 - **A result that changed.** `LastWalkedItem` answered the item whose place is the NUMBER of positions walked. It answers the
   item at the last position now: `[a b c d e]` walked two at a time ends on `e`, and not on `c`.
 
+## What `stzString` added
+
+- **One name for each option.** The methods in `XT` read any of a dozen words from one place: `ContainsXT("two",
+  :BoundedBy = [ "<", ">" ])`. Each word is now a parameter of its own, `ContainsXT("two", BoundedBy: [ "<", ">" ])`, and
+  `StzGivenAs(pxElse, [ [ "boundedby", pxBoundedBy ], ... ])` puts the one that was given back in the older form, so the
+  body reads one form only. Its place in the header still takes the older pair.
+- **An option whose empty text means something cannot use `StzGivenAs`**, which takes the empty text as "not given".
+- **A method that only hands a value on must widen its letter too.** `ReplaceQ(ptOld, ptNew)` refused `[ "with", x ]`
+  before `Replace` could read it. A script carried each new name through the methods that forward to it, eight rounds deep.
+- **`StzWay.Forward` and `StzWay.Backward`** say which way to go.
+- **A list named in a loop that fills it** gave `NumberOfOccurrenceXT` a wrong count with several sections; it is `xOne` now.
+- **A local's letter refuses the older pair too.** `tNew = pxWith` stops on `[ "with", x ]` one line before the method takes
+  the pair apart. Such a local is lettered x. So is one that holds a number or the word "last" (`stzCCode`, `stzListFinder`).
+- **Two sections that start together are ordered by their end**, so `FindAsSections([ "---", "--" ])` has one answer.
+
+## What `stzTable` added
+
+- **A cell or a part of one**: `Find("Ali")`, `Find(Value: "Ali")`, `Find(SubValue: "A")`. One rule for 300 headers.
+- **`StzChosenPlace` leaves texts alone.** `StzPlaceOf` reads the text "first" as 1, and a column may be named `first`. In a
+  table a text is a name, and the choice `StzPlace.First` is a place.
+- **`:With` was written in the tests and never read** by `ReplaceRow`, `ReplaceCol`, `ReplaceCellsInRow` and `Fill`: five old
+  tests stopped there. A row or a column given too short changes only its first cells; one too long is cut.
+- **A column's name is accepted where its number is**, `ColName(:Age)`, and `Section(:FirstCell, :LastCell)` is the table.
+- **An alias hands its values straight on**: `return this.FindAll(pxValue, pxSubValue)`, one line. A line that regroups them
+  first made 91 aliases look like new, undocumented methods to the doc gate. Run the gate before the long comparison.
+
 ## The order of work, per class
 
 1. List its callers and its tests. Leave the tests alone.
@@ -93,5 +119,7 @@ The parameter keeps the letter `x` while it must also read the older list. Sever
 3. `haro check` each file (seconds), try a new helper alone in a file that does not load the library (seconds), and
    only then pay for the full runs.
 4. Build the library once, `haro prefix stzBase.ring` with a private `HARO_CACHE`; each test then takes about a second
-   or two. Run every existing test that calls the class BEFORE and AFTER, and compare the outputs line by line.
+   or two. Nothing else runs before that build ends: a test without the library compiles it whole, 1.8 GB each, and four
+   of them beside the build left the machine 640 MB. When a run is stopped, stop its `xargs` as well.
+   Run every existing test that calls the class BEFORE and AFTER, and compare the outputs line by line.
 5. New guard, doc gate, then commit. A rebuilt `haro.exe` or an edited library file needs a new prefix.

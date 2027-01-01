@@ -1,0 +1,1757 @@
+# stzAgentDoor -- which agent is calling this server, and what it may ask (RADAR-AGENTDOOR-01 (a) and (b))
+#
+# Programs now call services for people. The name one writes in User-Agent can be copied by anyone, so it proves nothing.
+# Two things do: a signature made with a key the agent's owner publishes (HTTP Message Signatures, RFC 9421, in the way
+# of the IETF draft "Web Bot Auth", version 01 of 2026-10-29), and, weaker, an address the owner publishes.
+#
+#   oDoor = new stzAgentDoor("https://shop.example")            the address the public knows this server by
+#   oDoor.AddKey("https://agent.example", "es256:<x>.<y>")      a key of an agent, or ReadKeys / FetchKeys for its list
+#   oDoor.AddAddresses("https://agent.example", ["203.0.113.0/24"])
+#   oDoor.OpenRoute("GET",  "/catalogue",  "anyone",   [])
+#   oDoor.OpenRoute("GET",  "/prices/:id", "matched",  ["https://agent.example"])
+#   oDoor.OpenRoute("GET",  "/account",    "verified", ["https://agent.example"])
+#   oDoor.OpenRoute("POST", "/basket",     "whole",    ["https://agent.example"])
+#   oDoor.OpenRoute("POST", "/orders",     "agreed",   ["https://agent.example"])
+#   oServer.MountAgentDoor(oDoor)
+#
+# FOUR ANSWERS, never "trusted": verified (its signature is right), matched (its address is one of the agent's), failed
+# (it signed and the signature does not hold), unknown. The handler reads them in oReq.Agent().
+#
+# A ROUTE NOBODY OPENED IS CLOSED. The five levels, each asking for what the one before asks:
+#   anyone      nothing is asked
+#   matched     a signature or an address of an agent the route names
+#   verified    a signature
+#   whole       the signature covers the method, the address with its query and the body, and is used once
+#   agreed      a person signed their agreement to this exact request, used once: an order, a payment
+#
+# WHAT IT DOES NOT DO. It says who is calling, not that the caller means well. Keys are never fetched because a request
+# asks for it: the owner names the agents. A signature that is not "whole" can be sent again by whoever saw it, until it
+# expires. The nonces used are kept in this process: two processes that serve the same routes each accept one use, and
+# only an agreement is used once over all of them. Ed25519 keys are left out for now, and counted by ReadKeys.
+
+func StzAgentDoor(tSite)
+    return new stzAgentDoor(tSite)
+end
+
+func DoorLevels
+    return ["anyone", "matched", "verified", "whole", "agreed"]
+end
+
+# --- the text of the headers: structured fields (RFC 9651), read strictly ------------------------------------------------
+
+# A dictionary: [ 1, members ], or [ 0, why ]. A member is [ key, kind, value, parameters, its text written again ]; the
+# value of an inner list is its items [ name, parameters, text ].
+func DoorDictionary(tText)
+    vOut = []
+    vKeys = []
+    nN = Len(tText)
+    nAt = DoorSkip(tText, 1, " ")
+    if nAt > nN
+        return [1, vOut]
+    end
+    while true
+        vK = DoorKey(tText, nAt)
+        if vK[2] = 0
+            return [0, "a member has no name"]
+        end
+        tKey = vK[1]
+        if Find(vKeys, tKey) > 0
+            return [0, "'" + tKey + "' is given twice"]
+        end
+        nAt = vK[2]
+        if DoorAt(tText, nAt) = "="
+            if DoorAt(tText, nAt + 1) = "("
+                vV = DoorInnerList(tText, nAt + 1)
+            else
+                vV = DoorItem(tText, nAt + 1)
+            end
+        else
+            vV = ["bool", 1, "", nAt]
+        end
+        if vV[4] = 0
+            return [0, "the value of '" + tKey + "' cannot be read"]
+        end
+        vP = DoorParameters(tText, vV[4])
+        if vP[3] = 0
+            return [0, "the parameters of '" + tKey + "' cannot be read"]
+        end
+        vOut + [tKey, vV[1], vV[2], vP[1], vV[3] + vP[2]]
+        vKeys + tKey
+        nAt = DoorSkip(tText, vP[3], " " + Char(9))
+        if nAt > nN
+            return [1, vOut]
+        end
+        if DoorAt(tText, nAt) != ","
+            return [0, "what follows '" + tKey + "' cannot be read"]
+        end
+        nAt = DoorSkip(tText, nAt + 1, " " + Char(9))
+        if nAt > nN
+            return [0, "it ends on a comma"]
+        end
+    end
+end
+
+# [ "list", items, text, next ]; next is 0 when it cannot be read
+func DoorInnerList(tText, nFrom)
+    vBad = ["", [], "", 0]
+    vItems = []
+    tAll = ""
+    nAt = nFrom + 1
+    nN = Len(tText)
+    while nAt <= nN
+        nAt = DoorSkip(tText, nAt, " ")
+        if DoorAt(tText, nAt) = ")"
+            return ["list", vItems, "(" + tAll + ")", nAt + 1]
+        end
+        vI = DoorItem(tText, nAt)
+        if vI[4] = 0 or vI[1] != "string" or Len(vItems) >= 40
+            return vBad
+        end
+        vP = DoorParameters(tText, vI[4])
+        if vP[3] = 0
+            return vBad
+        end
+        nAt = vP[3]
+        if DoorAt(tText, nAt) != " " and DoorAt(tText, nAt) != ")"
+            return vBad
+        end
+        if tAll != ""
+            tAll = tAll + " "
+        end
+        tAll = tAll + vI[3] + vP[2]
+        vItems + [vI[2], vP[1], vI[3] + vP[2]]
+    end
+    return vBad
+end
+
+# [ [ [ key, kind, value ] ... ], text, next ]
+func DoorParameters(tText, nFrom)
+    vOut = []
+    vKeys = []
+    tAll = ""
+    nAt = nFrom
+    while DoorAt(tText, nAt) = ";"
+        vK = DoorKey(tText, DoorSkip(tText, nAt + 1, " "))
+        if vK[2] = 0 or Find(vKeys, vK[1]) > 0
+            return [[], "", 0]
+        end
+        nAt = vK[2]
+        vV = ["bool", 1, "", nAt]
+        if DoorAt(tText, nAt) = "="
+            vV = DoorItem(tText, nAt + 1)
+            if vV[4] = 0
+                return [[], "", 0]
+            end
+            tAll = tAll + ";" + vK[1]
+            if vV[1] != "bool" or vV[2] != 1
+                tAll = tAll + "=" + vV[3]
+            end
+        else
+            tAll = tAll + ";" + vK[1]
+        end
+        nAt = vV[4]
+        vOut + [vK[1], vV[1], vV[2]]
+        vKeys + vK[1]
+    end
+    return [vOut, tAll, nAt]
+end
+
+# One bare item: [ kind, value, text, next ]. The kinds are string, int, bytes (their base64), token and bool.
+func DoorItem(tText, nFrom)
+    vBad = ["", "", "", 0]
+    tC = DoorAt(tText, nFrom)
+    nN = Len(tText)
+    tV = ""
+    if tC = Char(34)
+        nAt = nFrom + 1
+        while nAt <= nN
+            tC = tText[nAt]
+            nC = Ascii(tC)
+            if tC = Char(34)
+                return ["string", tV, SubStr(tText, nFrom, nAt - nFrom + 1), nAt + 1]
+            end
+            if nC < 32 or nC > 126
+                return vBad
+            end
+            if tC = Char(92)
+                nAt = nAt + 1
+                tC = DoorAt(tText, nAt)
+                if tC != Char(34) and tC != Char(92)
+                    return vBad
+                end
+            end
+            tV = tV + tC
+            nAt = nAt + 1
+        end
+        return vBad
+    end
+    if tC = ":"
+        nAt = nFrom + 1
+        while nAt <= nN and tText[nAt] != ":"
+            nAt = nAt + 1
+        end
+        if nAt > nN
+            return vBad
+        end
+        tV = SubStr(tText, nFrom + 1, nAt - nFrom - 1)
+        if DoorBytes(tV) = "" and tV != ""
+            return vBad
+        end
+        return ["bytes", tV, ":" + tV + ":", nAt + 1]
+    end
+    if tC = "?"
+        tV = DoorAt(tText, nFrom + 1)
+        if tV != "0" and tV != "1"
+            return vBad
+        end
+        return ["bool", Number(tV), "?" + tV, nFrom + 2]
+    end
+    if tC != "" and SubStr("-0123456789", tC) > 0
+        nAt = nFrom
+        if tC = "-"
+            nAt = nAt + 1
+        end
+        while DoorAt(tText, nAt) != "" and IsDigit(DoorAt(tText, nAt))
+            tV = tV + tText[nAt]
+            nAt = nAt + 1
+        end
+        if tV = "" or Len(tV) > 15 or DoorAt(tText, nAt) = "."
+            return vBad
+        end
+        nV = Number(tV)
+        if tC = "-"
+            nV = 0 - nV
+        end
+        return ["int", nV, String(nV), nAt]
+    end
+    if tC != "" and (IsAlpha(tC) or tC = "*")
+        nAt = nFrom
+        while DoorAt(tText, nAt) != "" and (IsAlnum(tText[nAt]) or SubStr("!#$%&'*+-.^_`|~:/", tText[nAt]) > 0)
+            tV = tV + tText[nAt]
+            nAt = nAt + 1
+        end
+        return ["token", tV, tV, nAt]
+    end
+    return vBad
+end
+
+# [ the key, the position after it ], 0 when there is none
+func DoorKey(tText, nFrom)
+    tK = ""
+    nAt = nFrom
+    while true
+        tC = DoorAt(tText, nAt)
+        if tC = "" or SubStr("abcdefghijklmnopqrstuvwxyz*0123456789_-.", tC) = 0
+            exit
+        end
+        if tK = "" and SubStr("0123456789_-.", tC) > 0
+            return ["", 0]
+        end
+        tK = tK + tC
+        nAt = nAt + 1
+    end
+    if tK = ""
+        return ["", 0]
+    end
+    return [tK, nAt]
+end
+
+func DoorAt(tText, nAt)
+    if nAt < 1 or nAt > Len(tText)
+        return ""
+    end
+    return tText[nAt]
+end
+
+func DoorSkip(tText, nFrom, tWhat)
+    nAt = nFrom
+    while nAt <= Len(tText) and SubStr(tWhat, tText[nAt]) > 0
+        nAt = nAt + 1
+    end
+    return nAt
+end
+
+# The bytes of a standard base64 text, in hexadecimal; "" when it is not one.
+func DoorBytes(tText)
+    nN = Len(tText)
+    if nN = 0 or nN % 4 != 0
+        return ""
+    end
+    tCore = tText
+    for i = 1 to 2
+        if Right(tCore, 1) = "="
+            tCore = Left(tCore, Len(tCore) - 1)
+        end
+    end
+    if not ApprovalAllIn(tCore, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
+        return ""
+    end
+    return Lower(StzEngineCryptoHexEncode(StzEngineCryptoB64UrlDecode(DoorUrlForm(tCore))))
+end
+
+func DoorUrlForm(tText)
+    tOut = StzReplace(StzReplace(tText, "+", "-"), "/", "_")
+    return StzReplace(tOut, "=", "")
+end
+
+# --- addresses -------------------------------------------------------------------------------------------------------------
+
+# The numbers of an address, 4 for IPv4 and 16 for IPv6; [] when it is none. An IPv4 address inside an IPv6 one
+# (::ffff:203.0.113.9) is read as the IPv4 address it is.
+func DoorAddress(tText)
+    if SubStr(tText, ":") = 0
+        return DoorAddress4(tText)
+    end
+    tLow = Lower(tText)
+    vTail = []
+    if SubStr(tLow, ".") > 0
+        nAt = Len(tLow)
+        while nAt > 0 and tLow[nAt] != ":"
+            nAt = nAt - 1
+        end
+        vTail = DoorAddress4(SubStr(tLow, nAt + 1, Len(tLow) - nAt))
+        if Len(vTail) != 4
+            return []
+        end
+        tLow = Left(tLow, nAt)
+        # "a:b:" before the IPv4 part loses its last colon, "::" keeps both
+        if Right(tLow, 2) != "::"
+            tLow = Left(tLow, Len(tLow) - 1)
+        end
+    end
+    nGap = SubStr(tLow, "::")
+    if nGap = 0
+        vAll = DoorGroups(tLow)
+        for i = 1 to Len(vTail)
+            vAll + vTail[i]
+        end
+        if Len(vAll) != 16
+            return []
+        end
+    else
+        tHead = Left(tLow, nGap - 1)
+        tRest = SubStr(tLow, nGap + 2, Len(tLow) - nGap - 1)
+        if SubStr(tRest, "::") > 0 or Left(tRest, 1) = ":"
+            return []
+        end
+        vAll = DoorGroups(tHead)
+        vEnd = DoorGroups(tRest)
+        if (tHead != "" and Len(vAll) = 0) or (tRest != "" and Len(vEnd) = 0)
+            return []
+        end
+        for i = 1 to Len(vTail)
+            vEnd + vTail[i]
+        end
+        nFill = 16 - Len(vAll) - Len(vEnd)
+        if nFill < 2
+            return []
+        end
+        for i = 1 to nFill
+            vAll + 0
+        end
+        for i = 1 to Len(vEnd)
+            vAll + vEnd[i]
+        end
+    end
+    bMapped = vAll[11] = 255 and vAll[12] = 255
+    for i = 1 to 10
+        if vAll[i] != 0
+            bMapped = false
+        end
+    end
+    if bMapped
+        return [vAll[13], vAll[14], vAll[15], vAll[16]]
+    end
+    return vAll
+end
+
+func DoorAddress4(tText)
+    vOut = []
+    tCur = ""
+    tAll = tText + "."
+    nN = Len(tAll)
+    for i = 1 to nN
+        if tAll[i] = "."
+            if tCur = "" or Len(tCur) > 3 or (Len(tCur) > 1 and tCur[1] = "0")
+                return []
+            end
+            if Number(tCur) > 255 or Len(vOut) = 4
+                return []
+            end
+            vOut + Number(tCur)
+            tCur = ""
+        elseif IsDigit(tAll[i])
+            tCur = tCur + tAll[i]
+        else
+            return []
+        end
+    end
+    if Len(vOut) != 4
+        return []
+    end
+    return vOut
+end
+
+# the bytes of "2001:db8:1", [] when a group is not one
+func DoorGroups(tText)
+    vOut = []
+    if tText = ""
+        return vOut
+    end
+    tCur = ""
+    tAll = tText + ":"
+    nN = Len(tAll)
+    for i = 1 to nN
+        if tAll[i] = ":"
+            if tCur = "" or Len(tCur) > 4 or Len(vOut) >= 16
+                return []
+            end
+            nV = 0
+            for j = 1 to Len(tCur)
+                nV = nV * 16 + SubStr("0123456789abcdef", tCur[j]) - 1
+            end
+            vOut + Floor(nV >> 8)
+            vOut + (nV & 255)
+            tCur = ""
+        elseif SubStr("0123456789abcdef", tAll[i]) > 0
+            tCur = tCur + tAll[i]
+        else
+            return []
+        end
+    end
+    return vOut
+end
+
+# A range "203.0.113.0/24", or one address: [ its numbers, how many bits count ], [] when it is none.
+func DoorRange(tText)
+    tIn = Trim("" + tText)
+    nBar = SubStr(tIn, "/")
+    tBits = ""
+    if nBar > 0
+        tBits = SubStr(tIn, nBar + 1, Len(tIn) - nBar)
+        tIn = Left(tIn, nBar - 1)
+        if tBits = "" or Len(tBits) > 3 or not ApprovalAllIn(tBits, "0123456789")
+            return []
+        end
+    end
+    vA = DoorAddress(tIn)
+    if Len(vA) = 0
+        return []
+    end
+    nBits = Len(vA) * 8
+    if tBits != ""
+        if Number(tBits) > nBits
+            return []
+        end
+        nBits = Number(tBits)
+    end
+    return [vA, nBits]
+end
+
+func DoorInRange(vA, vRange)
+    if Len(vA) = 0 or Len(vA) != Len(vRange[1])
+        return false
+    end
+    nLeft = vRange[2]
+    for i = 1 to Len(vA)
+        if nLeft <= 0
+            return true
+        end
+        nDrop = 0
+        if nLeft < 8
+            nDrop = 8 - nLeft
+        end
+        if (vA[i] >> nDrop) != (vRange[1][i] >> nDrop)
+            return false
+        end
+        nLeft = nLeft - 8
+    end
+    return true
+end
+
+# --- small readers ---------------------------------------------------------------------------------------------------------
+
+# The name an agent is known by: its https address, the host in lower case, without a query or a last slash; "" when it
+# is not one.
+func DoorAgentName(tUrl)
+    tIn = "" + tUrl
+    if Lower(Left(tIn, 8)) != "https://" or Len(tIn) > 500
+        return ""
+    end
+    vPlace = StzHttpPlaceOf(tIn)
+    if Len(vPlace) = 0
+        return ""
+    end
+    nN = Len(tIn)
+    nStop = nN + 1
+    nPath = 0
+    for i = 9 to nN
+        nC = Ascii(tIn[i])
+        if nC < 33 or nC > 126
+            return ""
+        end
+        if nPath = 0 and tIn[i] = "/"
+            nPath = i
+        end
+        if (tIn[i] = "?" or tIn[i] = "#") and nStop > nN
+            nStop = i
+        end
+    end
+    tPath = ""
+    if nPath > 0 and nPath < nStop
+        tPath = SubStr(tIn, nPath, nStop - nPath)
+    end
+    if Right(tPath, 1) = "/"
+        tPath = Left(tPath, Len(tPath) - 1)
+    end
+    return "https://" + DoorPlaceText(vPlace, 443) + tPath
+end
+
+func DoorPlaceText(vPlace, nUsual)
+    tHost = vPlace[1]
+    if SubStr(tHost, ":") > 0
+        tHost = "[" + tHost + "]"
+    end
+    if vPlace[2] != nUsual
+        tHost = tHost + ":" + String(vPlace[2])
+    end
+    return tHost
+end
+
+# The SHA-256 name of a public key (RFC 7638), in hexadecimal.
+func DoorThumb(tKind, tX, tY)
+    tQ = Char(34)
+    tCurve = "P-256"
+    if tKind = "es384"
+        tCurve = "P-384"
+    end
+    return Lower(StzEngineCryptoSha256("{" + tQ + "crv" + tQ + ":" + tQ + tCurve + tQ + "," + tQ + "kty" + tQ + ":" + tQ + "EC" + tQ + "," +
+        tQ + "x" + tQ + ":" + tQ + tX + tQ + "," + tQ + "y" + tQ + ":" + tQ + tY + tQ + "}"))
+end
+
+# The same name as a signature carries it in keyid.
+func StzAgentKeyName(tPublic)
+    vXY = StzSignPublicParts(tPublic)
+    if Len(vXY) != 2
+        return ""
+    end
+    tHex = DoorThumb(Left(tPublic, 5), vXY[1], vXY[2])
+    tAll = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+    tOut = ""
+    nHold = 0
+    nBits = 0
+    for i = 1 to Len(tHex)
+        nHold = nHold * 16 + SubStr("0123456789abcdef", tHex[i]) - 1
+        nBits = nBits + 4
+        if nBits >= 6
+            nBits = nBits - 6
+            tOut = tOut + tAll[(nHold >> nBits) + 1]
+            nHold = nHold & ((1 << nBits) - 1)
+        end
+    end
+    if nBits > 0
+        tOut = tOut + tAll[(nHold << (6 - nBits)) + 1]
+    end
+    return tOut
+end
+
+# Why a path is not judged: two parts of a server could read it as two different routes. "" when it is plain.
+func DoorPathFault(tPath)
+    if Left(tPath, 1) != "/"
+        return "the address asked for is not a path"
+    end
+    nN = Len(tPath)
+    for i = 1 to nN
+        nC = Ascii(tPath[i])
+        if nC < 33 or nC > 126 or nC = 92 or nC = 35
+            return "the path holds a character it may not"
+        end
+        if tPath[i] = "%"
+            tH = Upper(SubStr(tPath, i + 1, 2))
+            if Len(tH) != 2 or not ApprovalAllIn(tH, "0123456789ABCDEF")
+                return "the path holds a broken escape"
+            end
+            nC = (SubStr("0123456789ABCDEF", tH[1]) - 1) * 16 + SubStr("0123456789ABCDEF", tH[2]) - 1
+            if nC < 33 or nC = 127 or nC = 37 or nC = 47 or nC = 92 or (nC < 128 and (IsAlnum(Char(nC)) or SubStr("-._~", Char(nC)) > 0))
+                return "the path hides a character behind an escape"
+            end
+        end
+    end
+    tAll = tPath + "/"
+    if SubStr(tAll, "/./") > 0 or SubStr(tAll, "/../") > 0 or SubStr(tPath, "//") > 0
+        return "the path holds an empty or a dotted part"
+    end
+    return ""
+end
+
+func DoorSegments(tPath)
+    vOut = []
+    tCur = ""
+    tAll = Lower(tPath) + "/"
+    nN = Len(tAll)
+    for i = 1 to nN
+        if tAll[i] = "/"
+            if tCur != ""
+                vOut + tCur
+            end
+            tCur = ""
+        else
+            tCur = tCur + tAll[i]
+        end
+    end
+    return vOut
+end
+
+# as stzAppRouter reads a pattern, letter case aside: ":name" is one part, "*" the rest
+func DoorFits(vPattern, vPath)
+    nN = Len(vPattern)
+    for i = 1 to nN
+        if vPattern[i] = "*"
+            return true
+        end
+        if i > Len(vPath)
+            return false
+        end
+        if Left(vPattern[i], 1) != ":" and vPattern[i] != vPath[i]
+            return false
+        end
+    end
+    return Len(vPath) = nN
+end
+
+# Every value a header is given, joined as RFC 9421 joins them: [ how many times it is there, the text ]
+func DoorHeader(oReq, tName)
+    vAll = oReq.Headers()
+    nTimes = 0
+    tOut = ""
+    for i = 1 to Len(vAll)
+        if Lower("" + vAll[i][1]) = tName
+            if nTimes > 0
+                tOut = tOut + ", "
+            end
+            tOut = tOut + Trim("" + vAll[i][2])
+            nTimes = nTimes + 1
+        end
+    end
+    return [nTimes, tOut]
+end
+
+# the value of one parameter: [ kind, value ], [ "", "" ] when it is absent
+func DoorParameter(vParams, tName)
+    for i = 1 to Len(vParams)
+        if vParams[i][1] = tName
+            return [vParams[i][2], vParams[i][3]]
+        end
+    end
+    return ["", ""]
+end
+
+func DoorMember(vMembers, tKey)
+    for i = 1 to Len(vMembers)
+        if vMembers[i][1] = tKey
+            return i
+        end
+    end
+    return 0
+end
+
+# [ the path, "?" and the query or "" ] of a request's target
+func DoorTarget(tTarget)
+    nAt = SubStr(tTarget, "?")
+    if nAt = 0
+        return [tTarget, ""]
+    end
+    return [Left(tTarget, nAt - 1), SubStr(tTarget, nAt, Len(tTarget) - nAt + 1)]
+end
+
+# The body against Content-Digest: "" when it is the one signed for, else why not. SHA-256 is read, others are left aside.
+func DoorDigestFault(oReq)
+    vH = DoorHeader(oReq, "content-digest")
+    vD = DoorDictionary(vH[2])
+    if vD[1] = 0
+        return "Content-Digest cannot be read"
+    end
+    nAt = DoorMember(vD[2], "sha-256")
+    if nAt = 0
+        return "Content-Digest gives no sha-256"
+    end
+    if vD[2][nAt][2] != "bytes"
+        return "Content-Digest cannot be read"
+    end
+    if DoorBytes(vD[2][nAt][3]) != Lower(StzEngineCryptoSha256(oReq.Body()))
+        return "the body is not the one that was signed"
+    end
+    return ""
+end
+
+# The text a signature is made over (RFC 9421, 2.5): [ 1, the text ] or [ 0, why ].
+#   vItems    the parts it covers, as DoorDictionary reads them
+#   tParams   the text of the member in Signature-Input: the list with its parameters
+#   tScheme   http or https, and tAuthority the host the server answers for: the owner's words, not the caller's
+func DoorBase(oReq, vItems, tParams, tScheme, tAuthority)
+    tLf = Char(10)
+    tQ = Char(34)
+    tOut = ""
+    vSeen = []
+    vT = DoorTarget(oReq.Target())
+    for i = 1 to Len(vItems)
+        tName = vItems[i][1]
+        tText = vItems[i][3]
+        if Find(vSeen, tText) > 0
+            return [0, "it covers " + tName + " twice"]
+        end
+        vSeen + tText
+        tKey = ""
+        if Len(vItems[i][2]) > 0
+            vP = vItems[i][2]
+            if Len(vP) != 1 or vP[1][1] != "key" or vP[1][2] != "string" or tName != "signature-agent"
+                return [0, "it covers " + tName + " in a way this server does not read"]
+            end
+            tKey = vP[1][3]
+        end
+        if tName = "@method"
+            tV = oReq.Method()
+        elseif tName = "@authority"
+            tV = tAuthority
+        elseif tName = "@scheme"
+            tV = tScheme
+        elseif tName = "@path"
+            tV = vT[1]
+        elseif tName = "@query"
+            tV = vT[2]
+            if tV = ""
+                tV = "?"
+            end
+        elseif tName = "@request-target"
+            tV = oReq.Target()
+        elseif tName = "@target-uri"
+            tV = tScheme + "://" + tAuthority + oReq.Target()
+        elseif Left(tName, 1) = "@" or tName != Lower(tName) or tName = ""
+            return [0, "it covers " + tName + ", which this server does not read"]
+        else
+            vH = DoorHeader(oReq, tName)
+            if vH[1] = 0
+                return [0, "it covers " + tName + ", which the request does not have"]
+            end
+            tV = vH[2]
+            if tKey != ""
+                vD = DoorDictionary(tV)
+                if vD[1] = 0
+                    return [0, "Signature-Agent cannot be read"]
+                end
+                nM = DoorMember(vD[2], tKey)
+                if nM = 0
+                    return [0, "it covers a part of Signature-Agent the request does not have"]
+                end
+                tV = vD[2][nM][5]
+            end
+            for j = 1 to Len(tV)
+                if Ascii(tV[j]) < 32 or Ascii(tV[j]) > 126
+                    if Ascii(tV[j]) != 9
+                        return [0, "it covers " + tName + ", which holds a character it may not"]
+                    end
+                end
+            end
+        end
+        tOut = tOut + tText + ": " + tV + tLf
+    end
+    return [1, tOut + tQ + "@signature-params" + tQ + ": " + tParams]
+end
+
+# Says which agent is calling a server, and lets it through to the routes the owner opened to it.
+#
+# The owner gives the address the public knows the server by, the agents with their keys or their
+# addresses, and one rule for each route. Judge reads a request and answers whether it passes, with
+# the evidence: verified, matched, failed or unknown. A route without a rule is closed. An order or a
+# payment asks besides for a person's signed agreement to that exact request, which is used once.
+#
+#   receiver   o1 = new stzAgentDoor("https://shop.example"); o1.OpenRoute("GET", "/", "anyone", [])
+#   example    ? o1.Judge(new stzAppRequest("GET", "/", [], ""), "203.0.113.9")["passes"]
+#              #--> 1
+#   see        stzAppServer, stzApprovalDesk, stzRequestSigner
+class stzAgentDoor from stzObject
+
+    tScheme = "https"
+    tAuthority = ""
+    vKeys = []           # [ agent, thumb in hex, "es256" or "es384", x, y, from, until ]; 0 is no bound
+    vAgents = []         # [ agent, ranges ]
+    vProxies = []        # ranges
+    vRules = []          # [ method, path, its parts, level, agents ]
+    vUsed = []           # [ agent, nonces, the second each may be forgotten ]
+    nLongest = 3600      # seconds a signature may be valid for
+    nOpened = 0
+    oDesk = ""
+
+    # Builds a door for one server, with no agent and no route open.
+    #
+    #   tSite      the address the public knows the server by, such as "https://shop.example"
+    #   returns    nothing; the door is built
+    #   note       a signature is judged for this address, so one made for another site is refused; behind
+    #              a proxy it is the proxy's address, not the local one
+    #   warning    raises an error on a text that is not such an address
+    #   see        OpenRoute
+    def init(tSite)
+        vPlace = StzHttpPlaceOf(tSite)
+        nCut = 9
+        nUsual = 443
+        if Lower(Left("" + tSite, 7)) = "http://"
+            tScheme = "http"
+            nCut = 8
+            nUsual = 80
+        end
+        if Len(vPlace) = 0 or Lower(Left("" + tSite, 4)) != "http"
+            StzRaise("stzAgentDoor: give the address the public knows this server by, such as https://shop.example.")
+        end
+        tRest = SubStr("" + tSite, nCut, Len("" + tSite) - nCut + 1)
+        nBar = SubStr(tRest, "/")
+        if (nBar > 0 and nBar != Len(tRest)) or SubStr(tRest, "?") > 0 or SubStr(tRest, "#") > 0
+            StzRaise("stzAgentDoor: the address of the server has no path.")
+        end
+        tAuthority = DoorPlaceText(vPlace, nUsual)
+        nOpened = ApprovalNow()
+    end
+
+    # Returns the address the door judges signatures for.
+    #
+    #   returns    a text such as https://shop.example
+    def Site
+        return tScheme + "://" + tAuthority
+    end
+
+      #-----------#
+     #  AGENTS   #
+    #-----------#
+
+    # Gives the public key an agent signs with.
+    #
+    #   tAgent     the agent's https address, as it writes it in Signature-Agent
+    #   tPublic    the key, es256:<x>.<y> or es384:<x>.<y>
+    #   returns    the door itself, so calls chain
+    #   warning    raises an error on another kind of key, and while an agent acts
+    #   see        ReadKeys, FetchKeys, AddAddresses
+    def AddKey(tAgent, tPublic)
+        StzRequireNotActing("say which agents a server knows")
+        tName = this._AgentNamed(tAgent)
+        vXY = StzSignPublicParts(tPublic)
+        if Len(vXY) != 2
+            StzRaise("stzAgentDoor.AddKey: a key is es256:<x>.<y> or es384:<x>.<y>.")
+        end
+        this._Keep(tName, Left(tPublic, 5), vXY[1], vXY[2], 0, 0)
+        return this
+    end
+
+    # Replaces an agent's keys with those of the list it publishes, given as text.
+    #
+    #   tAgent     the agent's https address
+    #   tJson      its key directory, a JSON Web Key Set
+    #   returns    a list [ how many keys were kept, how many were left out ]
+    #   note       ES256 and ES384 keys are kept; a key of another kind, for another use, or with a name
+    #              that is not its own is left out. The dates nbf and exp of a key are respected
+    #   warning    raises an error on a text that is not such a list, over 64 KB or over 50 keys, and while
+    #              an agent acts; the keys held before then stay
+    #   see        FetchKeys, AddKey
+    def ReadKeys(tAgent, tJson)
+        StzRequireNotActing("say which agents a server knows")
+        tName = this._AgentNamed(tAgent)
+        if Len(tJson) > 65536 or not StzJsonIsValid(tJson)
+            StzRaise("stzAgentDoor.ReadKeys: the list of '" + tName + "' cannot be read.")
+        end
+        vAll = this._JsonField(JsonToList(tJson), "keys")
+        if not IsList(vAll)
+            StzRaise("stzAgentDoor.ReadKeys: the text of '" + tName + "' is no list of keys.")
+        end
+        if Len(vAll) > 50
+            StzRaise("stzAgentDoor.ReadKeys: '" + tName + "' gives more than 50 keys.")
+        end
+        vKept = []
+        for i = 1 to Len(vAll)
+            vOne = this._KeyOf(vAll[i])
+            if Len(vOne) > 0
+                vKept + vOne
+            end
+        end
+        vStay = []
+        for i = 1 to Len(vKeys)
+            if vKeys[i][1] != tName
+                vStay + vKeys[i]
+            end
+        end
+        vKeys = vStay
+        for i = 1 to Len(vKept)
+            this._Keep(tName, vKept[i][1], vKept[i][2], vKept[i][3], vKept[i][4], vKept[i][5])
+        end
+        return [Len(vKept), Len(vAll) - Len(vKept)]
+    end
+
+    # Asks an agent's site for the list of keys it publishes, and reads it.
+    #
+    #   tAgent     the agent's https address
+    #   returns    a list [ how many keys were kept, how many were left out ]
+    #   note       it asks /.well-known/http-message-signatures-directory of that site, over https, on the
+    #              public internet, following no redirect. Call it when the server starts and once a day: a
+    #              request never makes the server fetch anything
+    #   warning    raises an error when the list does not come, and the keys held before then stay
+    #   see        ReadKeys
+    def FetchKeys(tAgent)
+        StzRequireNotActing("say which agents a server knows")
+        tName = this._AgentNamed(tAgent)
+        vPlace = StzHttpPlaceOf(tName)
+        oHttp = new stzHttpClient()
+        oHttp.PublicOnly()
+        oHttp.FollowRedirects(0)
+        oHttp.SetConnectTimeout(5000)
+        oHttp.SetRequestTimeout(10000)
+        oHttp.Get_("https://" + DoorPlaceText(vPlace, 443) + "/.well-known/http-message-signatures-directory")
+        if oHttp.ResponseCode() != 200
+            StzRaise("stzAgentDoor.FetchKeys: '" + tName + "' did not give its list of keys (" + String(oHttp.ResponseCode()) + ").")
+        end
+        if SubStr(Lower(oHttp.ResponseHeaders()), "content-type: application/http-message-signatures-directory+json") = 0
+            StzRaise("stzAgentDoor.FetchKeys: what '" + tName + "' gave is not marked as a list of keys.")
+        end
+        return this.ReadKeys(tName, oHttp.ResponseBody())
+    end
+
+    # Gives the addresses an agent publishes as the ones it calls from.
+    #
+    #   tAgent     the agent's https address
+    #   vRanges    a list of addresses and ranges, such as "203.0.113.0/24" or "2001:db8::/32"
+    #   returns    the door itself, so calls chain
+    #   note       an address says less than a signature: whoever sends from it passes for the agent
+    #   warning    raises an error on a text that is no address, and while an agent acts
+    #   see        NameProxies, AddKey
+    def AddAddresses(tAgent, vRanges)
+        StzRequireNotActing("say which agents a server knows")
+        tName = this._AgentNamed(tAgent)
+        vNew = this._Ranges(vRanges)
+        nAt = this._AgentAt(tName)
+        for i = 1 to Len(vNew)
+            vAgents[nAt][2] + vNew[i]
+        end
+        return this
+    end
+
+    # Forgets an agent, its keys and its addresses.
+    #
+    #   tAgent     the agent's https address
+    #   returns    the door itself, so calls chain
+    #   note       call it on the server's own door (AgentDoor), which is the one that judges
+    def ForgetAgent(tAgent)
+        tName = DoorAgentName(tAgent)
+        vStay = []
+        for i = 1 to Len(vKeys)
+            if vKeys[i][1] != tName
+                vStay + vKeys[i]
+            end
+        end
+        vKeys = vStay
+        vStay = []
+        for i = 1 to Len(vAgents)
+            if vAgents[i][1] != tName
+                vStay + vAgents[i]
+            end
+        end
+        vAgents = vStay
+        return this
+    end
+
+    # Tells the door which proxies this server sits behind, so that the caller's address is the one they pass on.
+    #
+    #   vRanges    a list of their addresses and ranges
+    #   returns    the door itself, so calls chain
+    #   note       X-Forwarded-For is read only when the connection comes from one of them, and from its end:
+    #              the first address that is not a proxy's is the caller's
+    #   warning    raises an error on a text that is no address, and while an agent acts
+    #   see        AddAddresses
+    def NameProxies(vRanges)
+        StzRequireNotActing("name the proxies of a server")
+        vProxies = this._Ranges(vRanges)
+        return this
+    end
+
+    # Sets the longest time a signature may be valid for, from the second it was made.
+    #
+    #   nSeconds   a number of seconds from 1 to 86400, one hour until this is called
+    #   returns    the door itself, so calls chain
+    #   warning    raises an error outside these bounds, and while an agent acts
+    def SetLongest(nSeconds)
+        StzRequireNotActing("change how long a signature holds")
+        if nSeconds < 1 or nSeconds > 86400
+            StzRaise("stzAgentDoor.SetLongest: from one second to one day.")
+        end
+        nLongest = Floor(nSeconds)
+        return this
+    end
+
+      #----------#
+     #  ROUTES  #
+    #----------#
+
+    # Opens a route, and says what it asks of who calls it.
+    #
+    #   tMethod    the HTTP method; a rule for GET also holds for HEAD
+    #   tPath      the path as the server's routes are written, with :name for one part and * for the rest
+    #   tLevel     anyone, matched, verified, whole or agreed, each asking for what the one before asks
+    #   vWho       the https addresses of the agents it is open to; [] with "anyone"
+    #   returns    the door itself, so calls chain
+    #   note       when several rules fit a request, it has to satisfy each of them; letter case in a path
+    #              does not count, so a rule holds for /Orders as for /orders
+    #   warning    raises an error on another level, on a list that is empty where agents are asked for, and
+    #              while an agent acts
+    #   see        Judge, RequireAgreements
+    def OpenRoute(tMethod, tPath, tLevel, vWho)
+        StzRequireNotActing("open a route")
+        tL = Lower(Trim("" + tLevel))
+        if Find(DoorLevels(), tL) = 0
+            StzRaise("stzAgentDoor.OpenRoute: a level is anyone, matched, verified, whole or agreed.")
+        end
+        if Left("" + tPath, 1) != "/"
+            StzRaise("stzAgentDoor.OpenRoute: a path begins with /.")
+        end
+        vNames = []
+        if IsList(vWho)
+            for i = 1 to Len(vWho)
+                tName = DoorAgentName(vWho[i])
+                if tName = ""
+                    StzRaise("stzAgentDoor.OpenRoute: an agent is named by its https address.")
+                end
+                vNames + tName
+            end
+        end
+        if (tL = "anyone") != (Len(vNames) = 0)
+            StzRaise("stzAgentDoor.OpenRoute: name the agents the route is open to; with 'anyone', none.")
+        end
+        if tL = "agreed" and not IsObject(oDesk)
+            StzRaise("stzAgentDoor.OpenRoute: give the desk that keeps the agreements first (RequireAgreements).")
+        end
+        vRules + [Upper(Trim("" + tMethod)), "" + tPath, DoorSegments("" + tPath), tL, vNames]
+        return this
+    end
+
+    # Gives the desk that knows the people who may agree to an order, and keeps what they agreed to.
+    #
+    #   oPeople    a stzApprovalDesk with its approvers registered
+    #   returns    the door itself, so calls chain
+    #   note       its folder is shared by every process of the server, and that is what makes an agreement
+    #              good for one use over all of them
+    #   see        AgreementForm, GiveAgreement
+    def RequireAgreements(oPeople)
+        StzRequireNotActing("change who may agree to an order")
+        if not IsObject(oPeople)
+            StzRaise("stzAgentDoor.RequireAgreements: give a stzApprovalDesk.")
+        end
+        oDesk = oPeople
+        return this
+    end
+
+      #------------------------#
+     #  A PERSON'S AGREEMENT  #
+    #------------------------#
+
+    # Returns the text a person reads and signs to agree to one request of an agent.
+    #
+    #   tPerson    the name the person is registered under at the desk
+    #   tAgent     the agent's https address
+    #   tMethod    the HTTP method of the request
+    #   tTarget    its path with its query
+    #   tBody      its body, which the form shows whole
+    #   nMinutes   how long the agreement is valid for
+    #   returns    a text
+    #   warning    raises an error without a desk, and on a body over 20000 characters
+    #   see        GiveAgreement
+    def AgreementForm(tPerson, tAgent, tMethod, tTarget, tBody, nMinutes)
+        tWho = Lower(Trim("" + tPerson))
+        if not IsObject(oDesk) or tWho = "" or StzApprovalLine(tWho) != tWho
+            StzRaise("stzAgentDoor.AgreementForm: give a desk (RequireAgreements), and the person's name there.")
+        end
+        if Len(tBody) > 20000
+            StzRaise("stzAgentDoor.AgreementForm: the body is too long for a person to read.")
+        end
+        tId = Lower(StzEngineCryptoRandomHex(16))
+        return this._Form(tWho, tId, ApprovalNow() + Floor(nMinutes * 60), DoorAgentName(tAgent), Upper(tMethod), tTarget, tBody)
+    end
+
+    # Keeps the agreement a person signed, until the request it is for arrives.
+    #
+    #   tForm      the text AgreementForm returned, unchanged
+    #   tSig       the person's ES256 or ES384 signature of that text
+    #   returns    a text, why it is not kept; empty when it is
+    #   note       it can be called on any copy of the door, or in another process with the same desk folder
+    #   see        AgreementForm
+    def GiveAgreement(tForm, tSig)
+        if not IsObject(oDesk)
+            return "this door has no desk"
+        end
+        if StzApprovalFormKind(tForm) != "request"
+            return "the text given is not an agreement form"
+        end
+        tWhy = oDesk.Refusal(tForm, tSig)
+        if tWhy != ""
+            return tWhy
+        end
+        if StzEngineFileWrite(this._AgreementFile(tForm), "" + tSig + Char(10) + tForm) != 1
+            return "the agreement could not be kept"
+        end
+        return ""
+    end
+
+      #-----------#
+     #  JUDGING  #
+    #-----------#
+
+    # Says whether a request passes, and who sent it.
+    #
+    #   oReq       the request, a stzAppRequest
+    #   tCaller    the address the connection comes from, "" when it is not known
+    #   returns    a map: passes (1 or 0), status (the HTTP status to answer), why, and evidence, which is
+    #              the map Evidence returns
+    #   note       a nonce and an agreement are used up by it, so judge a request once
+    #   see        Evidence, OpenRoute
+    def Judge(oReq, tCaller)
+        return this.JudgeAt(oReq, tCaller, ApprovalNow())
+    end
+
+    # Does what Judge does, at a time given in seconds since 1970.
+    #
+    #   oReq       the request, a stzAppRequest
+    #   tCaller    the address the connection comes from
+    #   nNow       the time, in seconds since 1970
+    #   returns    the map Judge returns
+    #   see        Judge
+    def JudgeAt(oReq, tCaller, nNow)
+        vT = DoorTarget(oReq.Target())
+        tWhy = DoorPathFault(vT[1])
+        if tWhy != ""
+            return ["passes": 0, "status": 400, "why": tWhy, "evidence": this._Nobody("the request was not read")]
+        end
+        vFit = []
+        vPath = DoorSegments(vT[1])
+        tM = Upper(oReq.Method())
+        for i = 1 to Len(vRules)
+            if (vRules[i][1] = tM or (tM = "HEAD" and vRules[i][1] = "GET")) and DoorFits(vRules[i][3], vPath)
+                vFit + i
+            end
+        end
+        if Len(vFit) = 0
+            return ["passes": 0, "status": 403, "why": "this route is not open", "evidence": this._Nobody("the route is closed")]
+        end
+        xE = this.EvidenceAt(oReq, tCaller, nNow)
+        bAgreed = false
+        for i = 1 to Len(vFit)
+            vRule = vRules[vFit[i]]
+            vNo = this._Unmet(oReq, xE, vRule, nNow)
+            if Len(vNo) > 0
+                return ["passes": 0, "status": vNo[1], "why": vNo[2], "evidence": xE]
+            end
+            if vRule[4] = "agreed"
+                bAgreed = true
+            end
+        end
+        if bAgreed
+            vYes = this._UseAgreement(oReq, xE["agent"])
+            if vYes[1] = 0
+                return ["passes": 0, "status": 403, "why": vYes[2], "evidence": xE]
+            end
+            xE["agreedby"] = vYes[2]
+        end
+        return ["passes": 1, "status": 200, "why": "", "evidence": xE]
+    end
+
+    # Says who sent a request, without asking whether it may.
+    #
+    #   oReq       the request, a stzAppRequest
+    #   tCaller    the address the connection comes from, "" when it is not known
+    #   returns    a map: answer (verified, matched, failed or unknown), agent (its https address, empty
+    #              unless verified or matched), claims (the address it gives itself, unproved), why, address,
+    #              key (the name of the key), covers (the parts signed), whole (1 when the method, the address
+    #              and the body are), nonce, created, expires, agreedby
+    #   note       a nonce is used up by it
+    #   see        Judge
+    def Evidence(oReq, tCaller)
+        return this.EvidenceAt(oReq, tCaller, ApprovalNow())
+    end
+
+    # Does what Evidence does, at a time given in seconds since 1970.
+    #
+    #   oReq       the request, a stzAppRequest
+    #   tCaller    the address the connection comes from
+    #   nNow       the time, in seconds since 1970
+    #   returns    the map Evidence returns
+    #   see        Evidence
+    def EvidenceAt(oReq, tCaller, nNow)
+        tFrom = this.CallerAddress(oReq, tCaller)
+        xE = this._Nobody("it is not signed, and its address is no named agent's")
+        vIn = DoorHeader(oReq, "signature-input")
+        vSig = DoorHeader(oReq, "signature")
+        if vIn[1] > 0 or vSig[1] > 0
+            xE = this._Signed(oReq, vIn[2], vSig[2], nNow)
+        end
+        xE["address"] = tFrom
+        if xE["answer"] != "unknown"
+            return xE
+        end
+        vA = DoorAddress(tFrom)
+        tName = ""
+        for i = 1 to Len(vAgents)
+            for j = 1 to Len(vAgents[i][2])
+                if DoorInRange(vA, vAgents[i][2][j])
+                    # an address two agents share names neither
+                    if tName != "" and tName != vAgents[i][1]
+                        return xE
+                    end
+                    tName = vAgents[i][1]
+                end
+            end
+        end
+        if tName != ""
+            xE["answer"] = "matched"
+            xE["agent"] = tName
+            xE["why"] = "its address is one the agent publishes"
+        end
+        return xE
+    end
+
+    # Returns the address a request comes from: the connection's, or the one a named proxy passed on.
+    #
+    #   oReq       the request, a stzAppRequest
+    #   tCaller    the address the connection comes from
+    #   returns    a text; empty when it is not known
+    #   see        NameProxies
+    def CallerAddress(oReq, tCaller)
+        if not this._IsProxy(tCaller)
+            return "" + tCaller
+        end
+        vF = DoorHeader(oReq, "x-forwarded-for")
+        vAll = StzSplit(vF[2], ",")
+        nAt = Len(vAll)
+        while nAt > 0
+            tOne = Trim("" + vAll[nAt])
+            if Len(DoorAddress(tOne)) = 0
+                return ""
+            end
+            if not this._IsProxy(tOne)
+                return tOne
+            end
+            nAt = nAt - 1
+        end
+        return ""
+    end
+
+      #-------------#
+     #  INTERNALS  #
+    #-------------#
+
+    def _Nobody(tWhy)
+        return ["answer": "unknown", "agent": "", "claims": "", "why": tWhy, "address": "", "key": "", "covers": [], "whole": 0,
+                "nonce": "", "created": 0, "expires": 0, "agreedby": ""]
+    end
+
+    def _Failed(tClaims, tWhy)
+        xE = this._Nobody(tWhy)
+        xE["answer"] = "failed"
+        xE["claims"] = tClaims
+        return xE
+    end
+
+    # The signatures of a request, the first that holds. One that does not hold is said, not passed over.
+    def _Signed(oReq, tInput, tSigs, nNow)
+        if Len(tInput) > 8192 or Len(tSigs) > 8192
+            return this._Failed("", "its signature headers are too long")
+        end
+        vI = DoorDictionary(tInput)
+        vS = DoorDictionary(tSigs)
+        if vI[1] = 0
+            return this._Failed("", "Signature-Input cannot be read: " + vI[2])
+        end
+        if vS[1] = 0
+            return this._Failed("", "Signature cannot be read: " + vS[2])
+        end
+        xUnknown = this._Nobody("it carries no signature of an agent")
+        xFailed = ""
+        nRead = 0
+        for i = 1 to Len(vI[2])
+            vOne = vI[2][i]
+            # a signature made for something else is not this door's to judge
+            vTag = DoorParameter(vOne[4], "tag")
+            if vTag[1] != "string" or vTag[2] != "web-bot-auth"
+                loop
+            end
+            nRead = nRead + 1
+            if nRead > 4
+                return this._Failed("", "it carries more than four signatures")
+            end
+            xE = this._OneSignature(oReq, vOne, vS[2], nNow)
+            if xE["answer"] = "verified"
+                return xE
+            end
+            if xE["answer"] = "failed"
+                if not IsList(xFailed)
+                    xFailed = xE
+                end
+            else
+                xUnknown = xE
+            end
+        end
+        if IsList(xFailed)
+            return xFailed
+        end
+        return xUnknown
+    end
+
+    def _OneSignature(oReq, vOne, vSigs, nNow)
+        tLabel = vOne[1]
+        if vOne[2] != "list"
+            return this._Failed("", "its signature does not say what it covers")
+        end
+        nAt = DoorMember(vSigs, tLabel)
+        if nAt = 0
+            return this._Failed("", "the signature it announces is not there")
+        end
+        if vSigs[nAt][2] != "bytes"
+            return this._Failed("", "its signature is not written as bytes")
+        end
+        tSig = vSigs[nAt][3]
+
+        # who it says it is, and whether the signature covers that
+        vC = this._Claim(oReq, tLabel, vOne[3])
+        tClaims = vC[1]
+        if vC[2] != ""
+            return this._Failed(tClaims, vC[2])
+        end
+
+        vKid = DoorParameter(vOne[4], "keyid")
+        vFrom = DoorParameter(vOne[4], "created")
+        vTo = DoorParameter(vOne[4], "expires")
+        vNonce = DoorParameter(vOne[4], "nonce")
+        vAlg = DoorParameter(vOne[4], "alg")
+        if vKid[1] != "string" or vFrom[1] != "int" or vTo[1] != "int"
+            return this._Failed(tClaims, "its signature does not say its key, when it was made and when it ends")
+        end
+        if (vNonce[1] != "" and vNonce[1] != "string") or (vAlg[1] != "" and vAlg[1] != "string") or Len("" + vNonce[2]) > 256
+            return this._Failed(tClaims, "its nonce or its algorithm cannot be read")
+        end
+
+        # the key: one of the agent it says it is, or the only agent that has it
+        tThumb = ""
+        if Len(vKid[2]) = 43
+            tThumb = Lower(StzEngineCryptoHexEncode(StzEngineCryptoB64UrlDecode(vKid[2])))
+        end
+        nKey = 0
+        bKnown = false
+        for i = 1 to Len(vKeys)
+            if vKeys[i][1] = tClaims
+                bKnown = true
+            end
+            if tThumb != "" and vKeys[i][2] = tThumb and (tClaims = "" or vKeys[i][1] = tClaims)
+                if nKey > 0
+                    return this._Failed(tClaims, "two agents have this key, and it does not say which it is")
+                end
+                nKey = i
+            end
+        end
+        if nKey = 0
+            if bKnown
+                return this._Failed(tClaims, "its key is not one of the agent's")
+            end
+            xE = this._Nobody("it is signed by an agent this server was not told of")
+            xE["claims"] = tClaims
+            return xE
+        end
+        vKey = vKeys[nKey]
+        if (vKey[6] > 0 and nNow < vKey[6]) or (vKey[7] > 0 and nNow >= vKey[7])
+            return this._Failed(tClaims, "its key is not valid now")
+        end
+        nWide = 86
+        tAlg = "ecdsa-p256-sha256"
+        if vKey[3] = "es384"
+            nWide = 128
+            tAlg = "ecdsa-p384-sha384"
+        end
+        if vAlg[1] != "" and vAlg[2] != tAlg
+            return this._Failed(tClaims, "it names another algorithm than its key's")
+        end
+
+        # when: 30 seconds are left for two clocks that differ
+        if vFrom[2] > nNow + 30
+            return this._Failed(tClaims, "its signature is dated ahead")
+        end
+        if vTo[2] <= nNow
+            return this._Failed(tClaims, "its signature has ended")
+        end
+        if vTo[2] <= vFrom[2] or vTo[2] - vFrom[2] > nLongest
+            return this._Failed(tClaims, "its signature is valid for longer than this server accepts")
+        end
+
+        # where: the host it was sent to is this server's, and the signature covers it
+        vHost = DoorHeader(oReq, "host")
+        vPlace = StzHttpPlaceOf(tScheme + "://" + vHost[2])
+        nUsual = 443
+        if tScheme = "http"
+            nUsual = 80
+        end
+        if vHost[1] != 1 or Len(vPlace) = 0 or SubStr(vHost[2], "/") > 0 or SubStr(vHost[2], "?") > 0 or SubStr(vHost[2], "#") > 0
+            return this._Failed(tClaims, "the request does not say which site it is for")
+        end
+        if DoorPlaceText(vPlace, nUsual) != tAuthority
+            return this._Failed(tClaims, "the request is for another site")
+        end
+        vCovers = []
+        for i = 1 to Len(vOne[3])
+            vCovers + vOne[3][i][1]
+        end
+        if Find(vCovers, "@authority") = 0 and Find(vCovers, "@target-uri") = 0
+            return this._Failed(tClaims, "its signature does not say which site it is for")
+        end
+
+        vB = DoorBase(oReq, vOne[3], vOne[5], tScheme, tAuthority)
+        if vB[1] = 0
+            return this._Failed(tClaims, "its signature cannot be judged: " + vB[2])
+        end
+        tSig = DoorUrlForm(tSig)
+        if Len(tSig) != nWide or StzVerifyWithKey(vB[2], tSig, vKey[4], vKey[5]) != 1
+            return this._Failed(tClaims, "its signature is not right for this request")
+        end
+        if Find(vCovers, "content-digest") > 0
+            tWhy = DoorDigestFault(oReq)
+            if tWhy != ""
+                return this._Failed(tClaims, tWhy)
+            end
+        end
+        if vNonce[1] != ""
+            tWhy = this._UseNonce(vKey[1], vNonce[2], vTo[2], nNow)
+            if tWhy != ""
+                return this._Failed(tClaims, tWhy)
+            end
+        end
+
+        xE = this._Nobody("its signature is right")
+        xE["answer"] = "verified"
+        xE["agent"] = vKey[1]
+        xE["claims"] = tClaims
+        xE["key"] = vKid[2]
+        xE["covers"] = vCovers
+        xE["nonce"] = "" + vNonce[2]
+        xE["created"] = vFrom[2]
+        xE["expires"] = vTo[2]
+        if this._NotWhole(oReq, vCovers) = ""
+            xE["whole"] = 1
+        end
+        return xE
+    end
+
+    # What Signature-Agent says for this signature: [ the agent, why it cannot be used ]. The older form of the header,
+    # one text and not a dictionary, is read as the draft allows.
+    def _Claim(oReq, tLabel, vItems)
+        vH = DoorHeader(oReq, "signature-agent")
+        if vH[1] = 0
+            return ["", ""]
+        end
+        tNeed = Char(34) + "signature-agent" + Char(34)
+        if Left(vH[2], 1) = Char(34)
+            vI = DoorItem(vH[2], 1)
+            if vI[4] != Len(vH[2]) + 1
+                return ["", "Signature-Agent cannot be read"]
+            end
+            tUrl = vI[2]
+        else
+            vD = DoorDictionary(vH[2])
+            if vD[1] = 0
+                return ["", "Signature-Agent cannot be read"]
+            end
+            nAt = DoorMember(vD[2], tLabel)
+            if nAt = 0
+                return ["", ""]
+            end
+            if Len(vD[2][nAt][4]) > 0 or vD[2][nAt][2] != "string"
+                return ["", "Signature-Agent cannot be read"]
+            end
+            tUrl = vD[2][nAt][3]
+            tNeed = tNeed + ";key=" + Char(34) + tLabel + Char(34)
+        end
+        tName = DoorAgentName(tUrl)
+        if tName = ""
+            return ["", "Signature-Agent does not give an https address"]
+        end
+        for i = 1 to Len(vItems)
+            if vItems[i][3] = tNeed
+                return [tName, ""]
+            end
+        end
+        return [tName, "its signature does not cover the name it gives"]
+    end
+
+    # What a signature leaves out of a request, "" when it covers what an order needs.
+    def _NotWhole(oReq, vCovers)
+        if Find(vCovers, "@method") = 0
+            return "the method"
+        end
+        vT = DoorTarget(oReq.Target())
+        if Find(vCovers, "@target-uri") = 0
+            if Find(vCovers, "@request-target") = 0
+                if Find(vCovers, "@path") = 0
+                    return "the path"
+                end
+                if vT[2] != "" and Find(vCovers, "@query") = 0
+                    return "the query"
+                end
+            end
+        end
+        if oReq.Body() != "" and Find(vCovers, "content-digest") = 0
+            return "the body"
+        end
+        return ""
+    end
+
+    # [] when the evidence satisfies the rule, else [ status, why ]
+    def _Unmet(oReq, xE, vRule, nNow)
+        tL = vRule[4]
+        if tL = "anyone"
+            return []
+        end
+        if xE["answer"] = "failed" or xE["answer"] = "unknown"
+            return [401, "this route is for agents it knows: " + xE["why"]]
+        end
+        if Find(vRule[5], xE["agent"]) = 0
+            return [403, "this route is not open to this agent"]
+        end
+        if tL = "matched"
+            return []
+        end
+        if xE["answer"] != "verified"
+            return [401, "this route asks for a signature"]
+        end
+        if tL = "verified"
+            return []
+        end
+        tLeft = this._NotWhole(oReq, xE["covers"])
+        if tLeft != ""
+            return [401, "this route asks for a signature that also covers " + tLeft]
+        end
+        if xE["nonce"] = ""
+            return [401, "this route asks for a signature with a nonce"]
+        end
+        # the nonces used before this server started are not known to it
+        if xE["created"] < nOpened + 30
+            return [401, "the signature was made before this server had started: sign again"]
+        end
+        return []
+    end
+
+    # Each nonce once, for as long as its signature holds. Only a signature that is right reaches this.
+    def _UseNonce(tAgent, tNonce, nUntil, nNow)
+        nAt = 0
+        for i = 1 to Len(vUsed)
+            if vUsed[i][1] = tAgent
+                nAt = i
+            end
+        end
+        if nAt = 0
+            vUsed + [tAgent, [], []]
+            nAt = Len(vUsed)
+        end
+        if Find(vUsed[nAt][2], tNonce) > 0
+            StzNoteRefusal("sig.nonce.replayed", tAgent, "agent:" + tAgent, "an agent's signature was presented a second time")
+            return "its signature was used before"
+        end
+        if Len(vUsed[nAt][2]) >= 10000
+            vN = []
+            vE = []
+            for i = 1 to Len(vUsed[nAt][2])
+                if vUsed[nAt][3][i] > nNow
+                    vN + vUsed[nAt][2][i]
+                    vE + vUsed[nAt][3][i]
+                end
+            end
+            vUsed[nAt][2] = vN
+            vUsed[nAt][3] = vE
+            if Len(vN) >= 10000
+                return "it has too many signatures in use"
+            end
+        end
+        vUsed[nAt][2] + tNonce
+        vUsed[nAt][3] + nUntil
+        return ""
+    end
+
+    def _Form(tWho, tId, nUntil, tAgent, tMethod, tTarget, tBody)
+        tLf = Char(10)
+        return StzApprovalRequestTitle() + tLf + "approver: " + tWho + tLf + "id: " + tId + tLf + "until: " + String(nUntil) + tLf +
+            "desk: " + oDesk.Id() + tLf + this._What(tAgent, tMethod, tTarget, tBody) + "body: " + StzApprovalLine(tBody) + tLf
+    end
+
+    # the lines that say which request it is
+    def _What(tAgent, tMethod, tTarget, tBody)
+        tLf = Char(10)
+        return "agent: " + StzApprovalLine(tAgent) + tLf + "site: " + this.Site() + tLf + "method: " + StzApprovalLine(tMethod) + tLf +
+            "address: " + StzApprovalLine(tTarget) + tLf + "body length: " + String(Len(tBody)) + tLf +
+            "body digest: " + Lower(StzEngineCryptoSha256(tBody)) + tLf
+    end
+
+    # the file an agreement waits in, named by the request it is for
+    def _AgreementFile(tForm)
+        nFrom = SubStr(tForm, Char(10) + "agent: ") + 1
+        nTo = SubStr(tForm, Char(10) + "body: ") + 1
+        return this._WaitingFile(SubStr(tForm, nFrom, nTo - nFrom))
+    end
+
+    def _WaitingFile(tWhat)
+        return oDesk.Folder() + "/request-" + Lower(StzEngineCryptoSha256(tWhat)) + ".agreed"
+    end
+
+    # [ 1, who agreed ] and the agreement is used up, or [ 0, why ]
+    def _UseAgreement(oReq, tAgent)
+        tNone = "a person has to agree to this exact request first"
+        if Len(oReq.Body()) > 20000
+            return [0, "the body is too long for a person to agree to"]
+        end
+        tFile = this._WaitingFile(this._What(tAgent, Upper(oReq.Method()), oReq.Target(), oReq.Body()))
+        if StzEngineFileExists(tFile) != 1
+            return [0, tNone]
+        end
+        tHeld = StzEngineFileRead(tFile)
+        nLf = SubStr(tHeld, Char(10))
+        if nLf = 0
+            return [0, tNone]
+        end
+        tSig = Left(tHeld, nLf - 1)
+        tForm = SubStr(tHeld, nLf + 1, Len(tHeld) - nLf)
+        tWhy = oDesk.Refusal(tForm, tSig)
+        vHead = StzApprovalFormHead(tForm)
+        if tWhy = ""
+            if this._Form(vHead[1], vHead[2], vHead[3], tAgent, Upper(oReq.Method()), oReq.Target(), oReq.Body()) != tForm
+                tWhy = "it is for another request"
+            end
+        end
+        if tWhy = ""
+            if oDesk.Use(vHead[2]) != 1
+                tWhy = "it was used before"
+            end
+        end
+        if tWhy != ""
+            StzNoteRefusal("approval.refused", tAgent, oReq.Method() + " " + oReq.Target(), "an agreement was refused: " + tWhy)
+            return [0, tNone + " (" + tWhy + ")"]
+        end
+        StzEngineFileDelete(tFile)
+        StzNoteFact("approval.used", vHead[1], oReq.Method() + " " + oReq.Target(), "agreed to this request of " + tAgent)
+        return [1, vHead[1]]
+    end
+
+    def _AgentNamed(tAgent)
+        tName = DoorAgentName(tAgent)
+        if tName = ""
+            StzRaise("stzAgentDoor: an agent is named by its https address.")
+        end
+        if this._AgentAt(tName) = 0
+            vAgents + [tName, []]
+        end
+        return tName
+    end
+
+    def _AgentAt(tName)
+        for i = 1 to Len(vAgents)
+            if vAgents[i][1] = tName
+                return i
+            end
+        end
+        return 0
+    end
+
+    def _Keep(tName, tKind, tX, tY, nFrom, nUntil)
+        # the keys printed in RFC 9421 as examples: their private halves are public
+        if tX = "qIVYZVLCrPZHGHjP17CTW0_-D9Lfw0EkjqF7xB4FivA"
+            StzRaise("stzAgentDoor: this is the example key of RFC 9421, which anyone can sign with.")
+        end
+        tThumb = DoorThumb(tKind, tX, tY)
+        for i = 1 to Len(vKeys)
+            if vKeys[i][1] = tName and vKeys[i][2] = tThumb
+                return 0
+            end
+        end
+        vKeys + [tName, tThumb, tKind, tX, tY, nFrom, nUntil]
+        return 1
+    end
+
+    # [ kind, x, y, from, until ] of one key of a list, [] when it is left out
+    def _KeyOf(vJwk)
+        if "" + this._JsonField(vJwk, "kty") != "EC"
+            return []
+        end
+        tCurve = "" + this._JsonField(vJwk, "crv")
+        tX = this._JsonField(vJwk, "x")
+        tY = this._JsonField(vJwk, "y")
+        if not IsString(tX) or not IsString(tY) or tX = "qIVYZVLCrPZHGHjP17CTW0_-D9Lfw0EkjqF7xB4FivA"
+            return []
+        end
+        if tCurve = "P-256" and Len(tX) = 43 and Len(tY) = 43
+            tKind = "es256"
+        elseif tCurve = "P-384" and Len(tX) = 64 and Len(tY) = 64
+            tKind = "es384"
+        else
+            return []
+        end
+        if not ApprovalAllIn(tX + tY, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
+            return []
+        end
+        tUse = this._JsonField(vJwk, "use")
+        tKid = this._JsonField(vJwk, "kid")
+        if IsString(tUse) and tUse != "" and tUse != "sig"
+            return []
+        end
+        if IsString(tKid) and tKid != "" and tKid != StzAgentKeyName(tKind + ":" + tX + "." + tY)
+            return []
+        end
+        vWhen = [0, 0]
+        vNames = ["nbf", "exp"]
+        for i = 1 to 2
+            xV = this._JsonField(vJwk, vNames[i])
+            if IsNumber(xV)
+                vWhen[i] = Floor(xV)
+            elseif xV != ""
+                return []
+            end
+        end
+        return [tKind, tX, tY, vWhen[1], vWhen[2]]
+    end
+
+    def _JsonField(vMap, tName)
+        if not IsList(vMap)
+            return ""
+        end
+        for i = 1 to Len(vMap)
+            if IsList(vMap[i])
+                if Len(vMap[i]) = 2
+                    if IsString(vMap[i][1])
+                        if vMap[i][1] = tName
+                            return vMap[i][2]
+                        end
+                    end
+                end
+            end
+        end
+        return ""
+    end
+
+    def _Ranges(vGiven)
+        vOut = []
+        if not IsList(vGiven)
+            StzRaise("stzAgentDoor: give a list of addresses.")
+        end
+        for i = 1 to Len(vGiven)
+            vR = DoorRange(vGiven[i])
+            if Len(vR) = 0
+                StzRaise("stzAgentDoor: '" + vGiven[i] + "' is no address and no range of them.")
+            end
+            vOut + vR
+        end
+        return vOut
+    end
+
+    def _IsProxy(tText)
+        vA = DoorAddress("" + tText)
+        for i = 1 to Len(vProxies)
+            if DoorInRange(vA, vProxies[i])
+                return true
+            end
+        end
+        return false
+    end
+end

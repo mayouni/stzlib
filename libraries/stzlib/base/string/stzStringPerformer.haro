@@ -272,7 +272,7 @@ class stzStringPerformer from stzObject
 
 	def _PositionsW(pxCondition)
 		if IsString(pxCondition) and ring_len(pxCondition) > 2000
-			return []
+			StzRaise("This character condition cannot be read: it is longer than 2000 characters.")
 		end
 		return @oString.FindCharsW(pxCondition)
 	end

@@ -1,0 +1,43 @@
+#~~~~~~~~~~~~~~~~~~~~#
+#  GLOBAL CONSTANTS  #
+#~~~~~~~~~~~~~~~~~~~~#
+
+# The units of memory, from the smallest; each is 1024 of the one before it, and a byte is 8 bits (see _StzMemoryIn)
+
+$vMEMORY_UNITS = [
+	:bit,
+	:byte,
+	:kilobyte,
+	:megabyte,
+	:gigabyte,
+	:terabyte,
+	:petabyte,
+	:exabyte,
+	:zettabyte,
+	:yottabyte
+]
+
+# Global constants for 32-bit architecture
+$iRING_32BIT_STRING_STRUCTURE_SIZE = 40
+$iRING_32BIT_LIST_STRUCTURE_SIZE = 48
+$iRING_32BIT_ITEM_STRUCTURE_SIZE = 16
+$iRING_32BIT_ITEMS_STRUCTURE_SIZE = 16
+
+# Global constants for 64-bit architecture
+$iRING_64BIT_STRING_STRUCTURE_SIZE = 48
+$iRING_64BIT_LIST_STRUCTURE_SIZE = 80
+$iRING_64BIT_ITEM_STRUCTURE_SIZE = 24
+$iRING_64BIT_ITEMS_STRUCTURE_SIZE = 32
+
+$iRING_NUMBER_CONTENT_SIZE = 3
+
+$iRING_STRING_ARRAYSIZE = 32
+
+#==
+
+func StzMemoryUnits
+	return $vMEMORY_UNITS
+end
+	func MemoryUnits
+		return StzMemoryUnits()
+	end

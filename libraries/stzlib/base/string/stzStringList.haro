@@ -2016,6 +2016,7 @@ class stzStringList from stzObject
 	#              position
 	#   returns    a list of strings
 	#   note       StringsW("len(@string) = 2") keeps the two-char strings
+	#   warning    a condition that cannot be read raises an error; [ ] means that nothing was found
 	#   see        Yield, Filter
 	#@ aka  The strings satisfying the given W expression.
 	def StringsW(ptExpr)
@@ -2027,7 +2028,11 @@ class stzStringList from stzObject
 			if not IsString(xV) loop end
 		end
 		# judged by the engine's W evaluator, never run as code (R17)
-		xP = StzWPositions(xL, "isString(@item) and (" + StzWLower(ptExpr) + ")")
+		tAsked = StzWLower(ptExpr)
+		if not StzIsTrue(StzIsQueryCondition(tAsked))
+			tAsked = _StzReadListCond(tAsked)
+		end
+		xP = StzWPositions(xL, "isString(@item) and (" + tAsked + ")")
 		nP = Len(xP)
 		for i = 1 to nP
 			vR + xL[xP[i]]

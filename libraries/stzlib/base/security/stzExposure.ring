@@ -83,6 +83,7 @@ func StzListenerCredential(pcWhat)
 #   pcReason   why it is open; an empty reason raises an error
 #   see        StzNoteListener, StzForgetOpenListeners
 func StzAllowOpenListener(pcClass, pcReason)
+	StzRequireNotActing("open a listener")
 	if ring_trim("" + pcReason) = ""
 		stzraise("StzAllowOpenListener: say why " + pcClass + " is open to the network with no credential")
 	ok
