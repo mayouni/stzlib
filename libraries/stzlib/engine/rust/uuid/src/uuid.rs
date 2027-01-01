@@ -36,8 +36,20 @@ fn os_random(buf: &mut [u8]) -> Result<(), String> {
     }
 }
 
+/// Fills `buf` from the host's cryptographic random source: in a page, the browser's.
+#[cfg(target_arch = "wasm32")]
+fn os_random(buf: &mut [u8]) -> Result<(), String> {
+    #[link(wasm_import_module = "wasi_snapshot_preview1")]
+    unsafe extern "C" {
+        fn random_get(buffer: *mut u8, length: usize) -> i32;
+    }
+    // SAFETY: buffer and length name `buf`, owned and writable for the call.
+    let status = unsafe { random_get(buf.as_mut_ptr(), buf.len()) };
+    if status == 0 { Ok(()) } else { Err(format!("the host's random source failed (WASI errno {status})")) }
+}
+
 /// Fills `buf` from the operating system's cryptographic random source.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_arch = "wasm32")))]
 fn os_random(buf: &mut [u8]) -> Result<(), String> {
     use std::io::Read;
     std::fs::File::open("/dev/urandom")

@@ -9,7 +9,8 @@
 //!   with Zig's cache.
 //!
 //! Both compile as the Zig engine compiles its C in ReleaseSafe: `-O2`, undefined-behaviour checks that trap, for
-//! x86-64-v2 (the CPU named in .cargo/config.toml), for the target Rust links (x86_64-windows-gnu). A build prints its
+//! x86-64-v2 (the CPU named in .cargo/config.toml), for the target Rust links (x86_64-windows-gnu, or wasm32-wasi when
+//! cargo builds for the browser). A build prints its
 //! wall time as a cargo warning, which is how U3 measures it.
 //!
 //! Standard library only. The Zig used is `zig` on the PATH, or the one `STZ_ZIG` names.
@@ -35,8 +36,13 @@ pub struct CLib<'a> {
 /// so these win. Without them one odd picture or sound ended the program that opened it (RUST-READERFLAGS-01).
 pub const READER_FLAGS: [&str; 4] = ["-fwrapv", "-fno-sanitize=undefined", "-fsanitize=bounds", "-fsanitize-trap=bounds"];
 
-const TARGET: &str = "x86_64-windows-gnu";
-const CPU: &str = "x86_64_v2";
+/// The target and the CPU of the C, as Zig names them: the browser's when cargo builds for wasm32, else Windows'.
+fn target_flags() -> Vec<String> {
+    let browser = std::env::var("CARGO_CFG_TARGET_ARCH").is_ok_and(|a| a == "wasm32");
+    let words: &[&str] =
+        if browser { &["-target", "wasm32-wasi"] } else { &["-target", "x86_64-windows-gnu", "-mcpu=x86_64_v2"] };
+    words.iter().map(|w| String::from(*w)).collect()
+}
 
 fn zig() -> String {
     std::env::var("STZ_ZIG").unwrap_or_else(|_| String::from("zig"))
@@ -77,15 +83,14 @@ pub fn build_with(lib: &CLib, extra: &[&str]) {
 }
 
 fn flags(lib: &CLib, src: &Path) -> Vec<String> {
-    let mut f = vec![
-        format!("-target"),
-        String::from(TARGET),
-        format!("-mcpu={CPU}"),
-        String::from("-O2"), prefix_map(),
+    let mut f = target_flags();
+    f.extend([
+        String::from("-O2"),
+        prefix_map(),
         String::from("-fsanitize=undefined"),
         String::from("-fsanitize-trap=undefined"),
         format!("-I{}", src.display()),
-    ];
+    ]);
     f.extend(lib.defines.iter().map(|d| format!("-D{d}")));
     f
 }
@@ -124,9 +129,7 @@ fn zig_build_lib(lib: &CLib, extra: &[&str], src: &Path, out: &Path, archive: &P
     cmd.arg("build-lib")
         .arg("-static")
         .arg("-OReleaseSafe")
-        .arg("-target")
-        .arg(TARGET)
-        .arg(format!("-mcpu={CPU}"))
+        .args(target_flags())
         .arg("-lc")
         .arg("--name")
         .arg(lib.name)

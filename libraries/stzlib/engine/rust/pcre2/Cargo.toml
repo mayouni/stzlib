@@ -1,0 +1,16 @@
+[package]
+name = "stz_pcre2"
+version = "0.1.0"
+description = "The vendored pcre2 10.47, compiled once, and the part of its C interface the engine calls"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+links = "pcre2"
+
+[lib]
+name = "stz_pcre2"
+path = "src/lib.rs"
+
+[build-dependencies]
+stz_cbuild = { path = "../cbuild" }

@@ -1,4 +1,5 @@
-//! The part of pcre2's C interface regex.rs uses, declared by hand from the vendored `pcre2.h` (pcre2 10.47) with
+//! stz_pcre2 -- pcre2 10.47, compiled once for every group that calls it, so a program that holds several groups (the
+//! browser's) holds one pcre2. Here is the part of its C interface they use, declared by hand from the vendored `pcre2.h` (pcre2 10.47) with
 //! PCRE2_CODE_UNIT_WIDTH 8, so the names are the `_8` ones the static library defines. No binding generator.
 
 use std::ffi::{c_int, c_void};

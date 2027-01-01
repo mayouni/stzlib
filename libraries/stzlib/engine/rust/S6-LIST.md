@@ -37,7 +37,7 @@ proposal of its own, for the Principal, after the week of S5 ends (2027-01-06, 1
 
 | # | What | Why it matters | Answer proposed | Whose |
 |---|---|---|---|---|
-| 1 | **Haro in the browser** holds forty engine modules compiled from Zig (`build_web.py`, HARO-RUSTWEB-01): 202 of the files, 123,913 lines | the page would stay for ever on the engine of its last Zig commit | take the forty from Rust. All forty compile for `wasm32-wasip1` today without a change (`cargo check`, their C included); not yet linked into a page, nor run | Haro desk, with this desk |
+| 1 | **Haro in the browser** holds forty engine modules compiled from Zig (`build_web.py`, HARO-RUSTWEB-01): 202 of the files, 123,913 lines | the page would stay for ever on the engine of its last Zig commit | take the forty from Rust. Two are ready, `stz_regex` and `stz_uuid`, and run together in one WebAssembly program; the other thirty-eight follow when the Haro desk has run these in a page (see "The forty in one program") | Haro desk, with this desk |
 | 2 | **`build_engine.py`** patches `build.zig` and `ring_api.zig`, and builds with Zig every library that is not named for Rust | the next build of the shared engine would stop | Rust by default, and no Zig path. Both scripts take a commit of stzlib, so an older one still builds | Haro desk |
 | 3 | **65 of the shared libraries were built before the common Rust layer changed** (27 and 28 December: a request larger than the memory is refused, a handle inside a list) | what runs is not what the source says, and the Zig would leave while that holds | build all from one commit, run the guards, share them once | this desk, then Haro |
 | 4 | **The safety tests**: eight fuzz programs and three property programs (`src/fuzz_*.zig`, `src/prop_*.zig`), run by `security_gate.py` | they feed damaged files to the vendored C, which stays C: pictures, SQLite, PCRE2, TLS. Only stz_gpu has such a test in Rust | write them again in Rust before the Zig goes | security desk, with this desk |
@@ -65,3 +65,23 @@ proving a `build.zig` that is about to go.
 4. **On their yes, three commits**: the Zig sources with `build.zig`; the three vendored trees and the copied headers; the
    documents. The commit before the first is written here, and it is the way back: the whole Zig engine builds from it.
 5. **After**: every Rust library built from the new main, its sum compared with the shared one, and the guards run.
+
+## The forty in one program
+
+`cargo check` passes for all forty on `wasm32-wasip1`, and it does not show what a link and a run show: until 2027-01-01
+stz_cbuild compiled every C file for Windows, whatever the target, and stz_uuid asked `/dev/urandom` for its random bytes.
+
+How a group is made ready, as stz_regex and stz_uuid are:
+
+- `pub unsafe fn register(host)` in `src/lib.rs` registers the names, and `rpp_init` calls it;
+- the feature `embedded`, off by default, leaves out `rpp_init` and `rpp_abi_version`, whose names forty groups share. It has
+  no `default` list, because one changes the desktop library's bytes; without it they stay the same;
+- a C library that several groups call is a crate of its own, which alone compiles it. `stz_pcre2` is the first, with
+  `links = "pcre2"`, so cargo refuses a second. `stz_string` still compiles its own pcre2 and moves to this crate with the
+  thirty-eight, as utf8proc and snowball get theirs;
+- a page has no Windows and no files of a system: what a group asks of them goes through WASI (`random_get` for stz_uuid).
+
+Of the forty, string, stk_string, unicode, natlang, list, hashmap and table compile C. No other exported name is there twice.
+
+On wasm32-wasip1 a panic ends the program: Rust does not unwind there, so a refusal that the seam makes from a panic on
+Windows stops the page. A refusal by the input rule is no panic, and answers as on Windows.

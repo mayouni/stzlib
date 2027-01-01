@@ -12,9 +12,15 @@ name = "stz_regex"
 path = "src/lib.rs"
 crate-type = ["cdylib"]
 
+# `embedded`, off by default, leaves out the two C names Haro asks a library for (rpp_init, rpp_abi_version): a program
+# that holds several groups, such as the browser's, turns it on and calls each group's `register`. No `default` list: one
+# would change the library's bytes.
+[features]
+embedded = []
+
 [dependencies]
 stz_seam = { path = "../seam" }
+stz_pcre2 = { path = "../pcre2" }
 
 [build-dependencies]
 stz_bridgegen = { path = "../bridgegen" }
-stz_cbuild = { path = "../cbuild" }

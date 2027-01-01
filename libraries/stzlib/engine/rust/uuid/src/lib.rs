@@ -13,17 +13,29 @@ pub mod bridge {
 
 use std::ffi::c_int;
 
-/// What Haro calls when it loads the library: every name registered.
+/// Registers every name of this group with the host. The library's `rpp_init` calls it, and so does a program that holds
+/// several groups at once, such as the browser's.
 ///
 /// # Safety
 /// `host` is the table Haro hands every engine library, valid for the life of the process.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn rpp_init(host: *const stz_seam::HostApi) -> c_int {
+pub unsafe fn register(host: *const stz_seam::HostApi) -> c_int {
     // SAFETY: host is Haro's table, as this function's contract says.
     unsafe { stz_seam::init(host, &bridge::NATIVES) }
 }
 
+/// What Haro calls when it loads the library: every name registered.
+///
+/// # Safety
+/// `host` is the table Haro hands every engine library, valid for the life of the process.
+#[cfg(not(feature = "embedded"))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rpp_init(host: *const stz_seam::HostApi) -> c_int {
+    // SAFETY: host is Haro's table, as this function's contract says.
+    unsafe { register(host) }
+}
+
 /// The ABI version this library speaks; Haro refuses a library that names a later one than its own.
+#[cfg(not(feature = "embedded"))]
 #[unsafe(no_mangle)]
 pub extern "C" fn rpp_abi_version() -> u32 {
     stz_seam::ABI_VERSION

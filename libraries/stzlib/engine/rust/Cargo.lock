@@ -501,6 +501,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "stz_pcre2"
+version = "0.1.0"
+dependencies = [
+ "stz_cbuild",
+]
+
+[[package]]
 name = "stz_perf"
 version = "0.1.0"
 dependencies = [
@@ -583,7 +590,7 @@ name = "stz_regex"
 version = "0.1.0"
 dependencies = [
  "stz_bridgegen",
- "stz_cbuild",
+ "stz_pcre2",
  "stz_seam",
 ]
 
