@@ -1,6 +1,8 @@
 # similarity_bench.haro -- the time of a metric of two 1,536-number lists, 30,000 calls: mostly the reading of the lists.
 # RUN: STZ_SIM_DLL=<path of stz_similarity.dll> haro similarity_bench.haro -- alternate the engines, several rounds.
-LoadLib(SysGet("STZ_SIM_DLL"))
+load "../guard/outside_paths.haro"
+
+LoadEngineLibrary("STZ_SIM_DLL")
 func Fill(nHow, nMul)
 	vOut = List(nHow)
 	for i = 1 to nHow

@@ -11,7 +11,9 @@
 # The cases subpast, subfar, foldgrow, charsbetweenmax and badline are the ones where Zig stops the host or frees
 # memory it did not allocate; each is run here, in a child, so that a stop costs one assertion and not the guard.
 
-LoadLib(SysGet("STZ_STRING_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_STRING_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

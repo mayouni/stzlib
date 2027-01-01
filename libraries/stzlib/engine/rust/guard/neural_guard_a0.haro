@@ -352,19 +352,19 @@ func SceneA0Digests
 	tWork = ""
 	for k = 1 to 20
 		tTry = tTemp + "/stzneural_guard_" + String(Random(999999999))
-		if tWork = "" and not DirExists(tTry)
+		if tWork = "" and not DirExists(Outside(tTry))
 			tWork = tTry
 		end
 	end
-	MakeDir(tWork)
+	MakeDir(Outside(tWork))
 	tAbc = tWork + "/m.gguf"
 	tEmpty = tWork + "/empty.gguf"
 	tTwo = tWork + "/two.gguf"
 	tMillion = tWork + "/million.gguf"
-	Write(tAbc, "abc")
-	Write(tEmpty, "")
-	Write(tTwo, "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")
-	Write(tMillion, Copy("a", 1000000))
+	Write(Outside(tAbc), "abc")
+	Write(Outside(tEmpty), "")
+	Write(Outside(tTwo), "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")
+	Write(Outside(tMillion), Copy("a", 1000000))
 	# the files go whatever the library does: a call that raises ends the assertions, not the clean-up
 	try
 		SceneA0DigestChecks(tWork, tAbc, tEmpty, tTwo, tMillion)
@@ -372,10 +372,10 @@ func SceneA0Digests
 		$nFail = $nFail + 1
 		? "  FAIL scene raised and stopped: " + e
 	end
-	Remove(tAbc)
-	Remove(tEmpty)
-	Remove(tTwo)
-	Remove(tMillion)
+	Remove(Outside(tAbc))
+	Remove(Outside(tEmpty))
+	Remove(Outside(tTwo))
+	Remove(Outside(tMillion))
 end
 
 func SceneA0DigestChecks(tWork, tAbc, tEmpty, tTwo, tMillion)
@@ -385,7 +385,7 @@ func SceneA0DigestChecks(tWork, tAbc, tEmpty, tTwo, tMillion)
 	Chk("digest of one million a's", stzenginemodeldigest(tMillion), "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0")
 	Chk("digest of a file that does not exist = empty", stzenginemodeldigest(tWork + "/absent.gguf"), "")
 	Chk("digest of a folder = empty", stzenginemodeldigest(tWork), "")
-	Write(tAbc, "")
+	Write(Outside(tAbc), "")
 	Chk("the file rewritten empty: its new digest, not the one cached", stzenginemodeldigest(tAbc), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
 	Chk("expect(path, 64 lowercase hex) = 1", stzenginemodelexpect(tAbc, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"), 1)
 	Chk("expect(path, 64 uppercase hex) = 1", stzenginemodelexpect(tAbc, "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD"), 1)

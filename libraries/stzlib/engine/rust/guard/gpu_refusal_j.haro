@@ -9,7 +9,9 @@
 #
 #   haro gpu_refusal_j.haro <case>
 
-LoadLib(SysGet("STZ_GPU_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_GPU_DLL")
 tCase = sysargv[3]
 tOut = ""
 fInf = Pow(10.0f, 400)
@@ -48,7 +50,7 @@ try
 		xA = stzenginegpuscenetosvg(nS)
 	elseif tCase = "nansize"
 		nS = stzenginegpuscenenew(8, 8)
-		nF = stzenginegpufontload(Read(SysGet("SystemRoot") + "/Fonts/arial.ttf"))
+		nF = stzenginegpufontload(Read(Outside(SysGet("SystemRoot") + "/Fonts/arial.ttf")))
 		stzenginegpuscenetext(nS, nF, "a", 0, 10, fNan, 255)
 		xA = stzenginegpuscenestats(nS)
 	elseif tCase = "fracss"

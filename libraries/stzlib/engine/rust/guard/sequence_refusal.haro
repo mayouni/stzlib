@@ -8,7 +8,9 @@
 #
 #   haro sequence_refusal.haro <case>
 
-LoadLib(SysGet("STZ_SEQUENCE_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_SEQUENCE_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

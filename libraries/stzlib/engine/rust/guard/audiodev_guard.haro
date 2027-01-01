@@ -60,22 +60,23 @@
 # scene 5 one line three times: 116 - 7 - 3 + 5 + 2 = 113.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
 $nExpected = 113
 $tDll = SysGet("STZ_AUDIODEV_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_AUDIODEV_DLL")
 	? "GUARD CANNOT RUN: STZ_AUDIODEV_DLL does not name a library"
 	Shutdown($nExpected)
 end
 $tSndDll = SysGet("STZ_SOUND_DLL")
-if $tSndDll = "" or not FExists($tSndDll)
+if $tSndDll = "" or not LibraryThere("STZ_SOUND_DLL")
 	? "GUARD CANNOT RUN: STZ_SOUND_DLL does not name a stz_sound library (the ring's producer)"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
-LoadLib($tSndDll)
+LoadEngineLibrary("STZ_AUDIODEV_DLL")
+LoadEngineLibrary("STZ_SOUND_DLL")
 $tListener = SysGet("STZ_GUARD_LISTENER")
 ? "audiodev guard -- library: " + $tDll
 ? "  the rings' producer: " + $tSndDll

@@ -99,11 +99,11 @@ func F2MakeWork
 	tWork = ""
 	for k = 1 to 20
 		tTry = tTemp + "/stzneural_guard_f2_" + String(Random(999999999))
-		if tWork = "" and not DirExists(tTry)
+		if tWork = "" and not DirExists(Outside(tTry))
 			tWork = tTry
 		end
 	end
-	MakeDir(tWork)
+	MakeDir(Outside(tWork))
 	return tWork
 end
 
@@ -196,16 +196,16 @@ end
 # a page written to the work folder: its path
 func F2Page(tName, nW, nH, vRects)
 	tP = F2Path(tName)
-	Write(tP, F2Bmp(nW, nH, vRects))
+	Write(Outside(tP), F2Bmp(nW, nH, vRects))
 	return tP
 end
 
 # the three bytes at a 0-based offset of a file, "b,g,r" (a BMP stores blue first)
 func F2Bytes(tFile, nOff)
-	if not FExists(tFile)
+	if not FExists(Outside(tFile))
 		return "no file"
 	end
-	tB = Read(tFile)
+	tB = Read(Outside(tFile))
 	if Len(tB) < nOff + 3
 		return "short file"
 	end
@@ -214,10 +214,10 @@ end
 
 # a file's size, or "no file"
 func F2Size(tFile)
-	if not FExists(tFile)
+	if not FExists(Outside(tFile))
 		return "no file"
 	end
-	return String(Len(Read(tFile)))
+	return String(Len(Read(Outside(tFile))))
 end
 
 # "yes" when x is a number from fLo to fHi
@@ -385,7 +385,7 @@ end
 func SceneF21
 	tAbsent = F2Path("absent.png")
 	tNot = F2Path("not_an_image.png")
-	Write(tNot, "this is no image")
+	Write(Outside(tNot), "this is no image")
 	Chk("ocrmarks(a file that is no image) = [], not decoded", F2Text(stzengineneuralocrmarks(tNot, 1, "")) + "|" + F2Err(), "[]|the image could not be decoded (PNG, JPEG or BMP): " + tNot)
 	Chk("ocrmarks(a folder) = [], IsDir", F2Text(stzengineneuralocrmarks($tF2Work, 1, "")) + "|" + F2Err(), "[]|the image could not be opened: " + $tF2Work + " (IsDir)")
 	Chk("ocrdeskew(a file that is no image) = -999, not decoded", String(stzengineneuralocrdeskew(tNot, F2Path("level1.bmp"), 0.3)) + "|" + F2Err(), "-999|the image could not be decoded (PNG, JPEG or BMP): " + tNot)
@@ -395,7 +395,7 @@ func SceneF21
 	tB = F2PageB()
 	Chk("ocrdarkbands(page B, into a folder that is not there) = [], the sentence before stays", F2Text(stzengineneuralocrdarkbands(tB, 1, F2Path("no_folder/band"))) + "|" + F2Err(), "[]|the image could not be opened: " + tAbsent + " (FileNotFound)")
 	Chk("ocrplatformread(no file, a language that is no UTF-8) = [], InvalidUtf8", F2Text(stzengineneuralocrplatformread(tAbsent, Char(255), 40)) + "|" + F2Err(), "[]|InvalidUtf8")
-	Remove(tNot)
+	Remove(Outside(tNot))
 end
 
 # ---- F2.2: page marks on page A (4) -----------------------------------------------------------------------------------
@@ -442,8 +442,8 @@ func SceneF23
 	Chk("ocrdarkbands(B, 0) = the same band at 150/72", F2Text(stzengineneuralocrdarkbands(tB, 0, tPre2)), "[[0,20,400,80," + tPre2 + "_1.bmp]]")
 	tB2 = F2Page("page_b2.bmp", 400, 200, [[0, 20, 400, 80, 30, 30, 30]])
 	Chk("ocrdarkbands(B2: no text on the band) = []", F2Text(stzengineneuralocrdarkbands(tB2, 1, F2Path("band_b2"))), "[]")
-	Remove(tPre + "_1.bmp")
-	Remove(tPre2 + "_1.bmp")
+	Remove(Outside(tPre + "_1.bmp"))
+	Remove(Outside(tPre2 + "_1.bmp"))
 end
 
 # ---- F2.4: stamps and logos on page C (3) -----------------------------------------------------------------------------
@@ -491,8 +491,8 @@ func SceneF25
 	Chk("ocrregion(A, the fill, NaN) = 1: 8 times, 307,254 bytes", String(stzengineneuralocrregion(tA, tR, 100, 120, 180, 140, xNan)) + "|" + F2Size(tR), "1|307254")
 	Chk("ocrregion(A, the fill, 0.5) = 1: at least 1 time", String(stzengineneuralocrregion(tA, tR, 100, 120, 180, 140, 0.5)) + "|" + F2Size(tR), "1|4854")
 	Chk("ocrregion(A, 50 50 10 10) = 1: one black pixel", String(stzengineneuralocrregion(tA, tR, 50, 50, 10, 10, 1)) + "|" + F2Size(tR) + "|" + F2Bytes(tR, 54), "1|58|0,0,0")
-	Remove(tOut)
-	Remove(tR)
+	Remove(Outside(tOut))
+	Remove(Outside(tR))
 end
 
 # ---- F2.6: the skew, the level copy, the sharpness, the sharpening (7) -------------------------------------------------
@@ -536,9 +536,9 @@ func SceneF26
 	else
 		Chk("ocrprepare(F, 0.5, may not sharpen) = [0, 0.50196, 0, 0], nothing written", F2Text(vF2), "a list of 4")
 	end
-	Remove(tLevel)
-	Remove(tPrepF)
-	Remove(F2Path("prep_e.bmp"))
+	Remove(Outside(tLevel))
+	Remove(Outside(tPrepF))
+	Remove(Outside(F2Path("prep_e.bmp")))
 end
 
 # ---- F2.7: PP-OCR on three golden pages (9) ---------------------------------------------------------------------------
@@ -558,7 +558,7 @@ func F2Models
 	end
 	tDir = tDir + "/"
 	for k = 1 to 5
-		if not FExists(tDir + $vF2Models[k])
+		if not FExists(Outside(tDir + $vF2Models[k]))
 			return ""
 		end
 	end
@@ -572,7 +572,7 @@ func F2Golden(tName)
 		return ""
 	end
 	tP = tDir + "/" + tName
-	if not FExists(tP)
+	if not FExists(Outside(tP))
 		return ""
 	end
 	return tP

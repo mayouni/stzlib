@@ -8,7 +8,9 @@
 #
 #   haro datetime_refusal.haro <case>
 
-LoadLib(SysGet("STZ_DATETIME_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_DATETIME_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

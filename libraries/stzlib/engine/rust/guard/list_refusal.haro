@@ -8,7 +8,9 @@
 #
 #   haro list_refusal.haro <case>
 
-LoadLib(SysGet("STZ_LIST_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_LIST_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

@@ -8,7 +8,9 @@
 #
 #   haro z3_refusal.haro <case>
 
-LoadLib(SysGet("STZ_Z3_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_Z3_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

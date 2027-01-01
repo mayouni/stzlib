@@ -8,7 +8,9 @@
 #
 #   haro bytes_refusal.haro <case>
 
-LoadLib(SysGet("STZ_BYTES_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_BYTES_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

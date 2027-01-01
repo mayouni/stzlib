@@ -8,7 +8,9 @@
 #
 #   haro uuid_refusal.haro <case>
 
-LoadLib(SysGet("STZ_UUID_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_UUID_DLL")
 tCase = sysargv[3]
 tU = "550e8400-e29b-41d4-a716-446655440000"
 tOut = ""

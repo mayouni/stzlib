@@ -18,13 +18,15 @@
 # Numbers are written as decimals on purpose: a hex literal in a .haro file is a float, and a float does not mix with
 # the integers the tables hold.
 
+load "../guard/outside_paths.haro"
+
 if Len(sysargv) < 4
 	? "usage: haro stats_wbtables.haro <utf8proc_data.c> <out.rs>"
 	Shutdown(2)
 end
 tIn = sysargv[3]
 tOut = sysargv[4]
-if not FExists(tIn)
+if not FExists(ArgumentPlace(1, "read"))
 	? "stats_wbtables: no file " + tIn
 	Shutdown(2)
 end
@@ -119,7 +121,7 @@ func Rows(vItems)
 	return tAll + tLine + $tNL
 end
 
-tSrc = Read(tIn)
+tSrc = Read(ArgumentPlace(1, "read"))
 tSrc = SubStr(tSrc, Char(13), "")
 vSeq = Numbers(tSrc, "utf8proc_sequences")
 vStage1 = Numbers(tSrc, "utf8proc_stage1table")
@@ -227,5 +229,5 @@ tText += Rows(vRanges) + "];" + $tNL + $tNL
 tText += "/// utf8proc_tolower for every code point it changes: (code point, lowercase), ascending." + $tNL
 tText += "const LOWER: [(u32, u32); " + String(Len(vLows)) + "] = [" + $tNL
 tText += Rows(vLows) + "];" + $tNL
-Write(tOut, tText)
+Write(ArgumentPlace(2, "read, write"), tText)
 ? "ranges " + String(Len(vRanges)) + " lower " + String(Len(vLows))

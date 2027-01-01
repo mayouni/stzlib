@@ -42,6 +42,7 @@
 # ASSERTION COUNT: 74 -- 4 in scene 0, 11 in 1, 34 in 2, 4 in 3, 4 in 4, 3 in 5, 2 in 6, 12 in 7.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
@@ -49,20 +50,20 @@ $nExpected = 74
 $tDll = SysGet("STZ_TESTSRV_DLL")
 $tTcpDll = SysGet("STZ_TCP_DLL")
 $tSeclogDll = SysGet("STZ_SECLOG_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_TESTSRV_DLL")
 	? "GUARD CANNOT RUN: STZ_TESTSRV_DLL does not name a library (the library under test)"
 	Shutdown($nExpected)
 end
-if $tTcpDll = "" or not FExists($tTcpDll)
+if $tTcpDll = "" or not LibraryThere("STZ_TCP_DLL")
 	? "GUARD CANNOT RUN: STZ_TCP_DLL does not name a library (the tcp library this guard's HTTP client runs on)"
 	Shutdown($nExpected)
 end
-if $tSeclogDll = "" or not FExists($tSeclogDll)
+if $tSeclogDll = "" or not LibraryThere("STZ_SECLOG_DLL")
 	? "GUARD CANNOT RUN: STZ_SECLOG_DLL does not name a library (the stz_seclog scene 5 loads)"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
-LoadLib($tTcpDll)
+LoadEngineLibrary("STZ_TESTSRV_DLL")
+LoadEngineLibrary("STZ_TCP_DLL")
 ? "testsrv guard -- library: " + $tDll
 ? "  HTTP client on: " + $tTcpDll
 FFlush(stdout)

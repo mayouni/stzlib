@@ -26,16 +26,17 @@
 # ASSERTION COUNT: 120 -- 12 for the seam, 108 in scenes 1 to 7.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
 $nExpected = 120
 $tDll = SysGet("STZ_URL_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_URL_DLL")
 	? "GUARD CANNOT RUN: STZ_URL_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_URL_DLL")
 ? "url guard -- library: " + $tDll
 FFlush(stdout)
 

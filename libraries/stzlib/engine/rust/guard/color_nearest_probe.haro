@@ -12,7 +12,9 @@
 #
 #   STZ_GPU_DLL=<library> haro color_nearest_probe.haro text-item | fraction-colour
 
-LoadLib(SysGet("STZ_GPU_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_GPU_DLL")
 $vArgs = sysargv
 $tCase = ""
 if Len($vArgs) >= 3

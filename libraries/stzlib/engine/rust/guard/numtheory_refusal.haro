@@ -8,7 +8,9 @@
 #
 #   haro numtheory_refusal.haro <case>
 
-LoadLib(SysGet("STZ_NUMTHEORY_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_NUMTHEORY_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

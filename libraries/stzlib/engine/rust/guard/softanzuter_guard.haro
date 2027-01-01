@@ -36,6 +36,7 @@
 # ASSERTION COUNT: 248 -- 31 for the seam, 217 in scenes 1 to 15 (17 of them in child processes).
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
@@ -45,11 +46,11 @@ if $tDll = ""
 	? "GUARD CANNOT RUN: STZ_SOFTANZUTER_DLL is not set (the absolute path of the library under test)"
 	Shutdown($nExpected)
 end
-if not FExists($tDll)
+if not LibraryThere("STZ_SOFTANZUTER_DLL")
 	? "GUARD CANNOT RUN: no file at " + $tDll
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_SOFTANZUTER_DLL")
 ? "softanzuter guard -- library: " + $tDll
 FFlush(stdout)
 

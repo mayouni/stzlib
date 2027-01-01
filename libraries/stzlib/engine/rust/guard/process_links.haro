@@ -9,14 +9,16 @@
 # It writes under TEMP alone, gives rules to a capability name (no profile is made), revokes them and removes its folders.
 #   STZ_PROCESS_DLL=<path of stz_process.dll> haro process_links.haro      exit 0 when every line holds
 
-LoadLib(SysGet("STZ_PROCESS_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_PROCESS_DLL")
 $tB = Char(92)
 $tCap = "cap:stz.rust.links"
 $tT = SysGet("TEMP") + $tB + "stz_rust_links"
 $nGood = 0
 $nBad = 0
 
-if DirExists($tT)
+if DirExists(Outside($tT))
 	? "refused: " + $tT + " exists already; look at it and remove it"
 	Shutdown(2)
 end
@@ -27,7 +29,7 @@ System("mkdir %TEMP%\stz_rust_links\dead\z")
 System("mkdir %TEMP%\stz_rust_links\two")
 System("mkdir %TEMP%\stz_rust_links\both\b_real\z")
 System("mkdir %TEMP%\stz_rust_links\gone")
-Write(Place("out/deep/f.txt"), "x")
+Write(Outside(Place("out/deep/f.txt")), "x")
 System("mklink /J %TEMP%\stz_rust_links\link\a_link %TEMP%\stz_rust_links\out >nul")
 System("mklink /J %TEMP%\stz_rust_links\loop\a_back %TEMP%\stz_rust_links\loop >nul")
 System("mklink /J %TEMP%\stz_rust_links\dead\a_dead %TEMP%\stz_rust_links\gone >nul")
@@ -58,7 +60,7 @@ System("rmdir %TEMP%\stz_rust_links\two\a")
 System("rmdir %TEMP%\stz_rust_links\two\b")
 System("rmdir %TEMP%\stz_rust_links\both\a_link")
 System("rmdir /s /q %TEMP%\stz_rust_links")
-Holds("the folders are gone", String(DirExists($tT)), "false")
+Holds("the folders are gone", String(DirExists(Outside($tT))), "false")
 ? "process links: " + String($nGood) + " passed, " + String($nBad) + " failed"
 if $nBad > 0
 	Shutdown(1)

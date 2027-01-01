@@ -12,13 +12,15 @@
 # RUN, from this folder:   STZ_POLYGLOT_DLL=<library under test> haro polyglot_time.haro
 # The exit code is the number of assertions that failed or did not run.
 
+load "outside_paths.haro"
+
 $tDll = SysGet("STZ_POLYGLOT_DLL")
 $nExpected = 7
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_POLYGLOT_DLL")
 	? "GUARD CANNOT RUN: STZ_POLYGLOT_DLL names no file"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_POLYGLOT_DLL")
 $nPass = 0
 $nFail = 0
 

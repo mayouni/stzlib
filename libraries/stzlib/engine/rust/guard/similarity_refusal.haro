@@ -8,7 +8,9 @@
 #
 #   haro similarity_refusal.haro <case>
 
-LoadLib(SysGet("STZ_SIMILARITY_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_SIMILARITY_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

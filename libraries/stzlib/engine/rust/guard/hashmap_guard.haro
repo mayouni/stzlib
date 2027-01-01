@@ -40,6 +40,7 @@
 # ASSERTION COUNT: 179 -- 23 for the seam, 117 in scenes 1 to 5, 14 in scene 6, 5 in scene 7, 20 in scene 8.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
@@ -49,16 +50,16 @@ if $tDll = ""
 	? "GUARD CANNOT RUN: STZ_HASHMAP_DLL is not set (the absolute path of the library under test)"
 	Shutdown($nExpected)
 end
-if not FExists($tDll)
+if not LibraryThere("STZ_HASHMAP_DLL")
 	? "GUARD CANNOT RUN: no file at " + $tDll
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_HASHMAP_DLL")
 ? "hashmap guard -- library: " + $tDll
 $tValueDll = SysGet("STZ_VALUE_DLL")
 $bValue = false
-if $tValueDll != "" and FExists($tValueDll)
-	LoadLib($tValueDll)
+if $tValueDll != "" and LibraryThere("STZ_VALUE_DLL")
+	LoadEngineLibrary("STZ_VALUE_DLL")
 	$bValue = true
 	? "  values read with: " + $tValueDll
 else

@@ -38,17 +38,18 @@
 # 10 in scene 6.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
 $nAsked = 0
 $nExpected = 143
 $tDll = SysGet("STZ_VOICE_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_VOICE_DLL")
 	? "GUARD CANNOT RUN: STZ_VOICE_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_VOICE_DLL")
 $tDir = TempName()
 MakeDir($tDir)
 if not DirExists($tDir)

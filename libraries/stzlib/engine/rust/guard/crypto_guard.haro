@@ -41,16 +41,17 @@
 # ASSERTION COUNT: 309 -- 58 for the seam, 251 in scenes 1 to 13.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
 $nExpected = 309
 $tDll = SysGet("STZ_CRYPTO_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_CRYPTO_DLL")
 	? "GUARD CANNOT RUN: STZ_CRYPTO_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_CRYPTO_DLL")
 ? "crypto guard -- library: " + $tDll
 FFlush(stdout)
 
@@ -307,9 +308,9 @@ end
 # the temp file of scenes 0 and 12: "  from a file" and a line end, in a fresh folder under the system's temp folder
 func TempFile
 	tPath = $tTmpDir + Char(92) + "secret.txt"
-	if not FExists(tPath)
-		MakeDir($tTmpDir)
-		Write(tPath, "  from a file" + Char(13) + Char(10))
+	if not FExists(Outside(tPath))
+		MakeDir(Outside($tTmpDir))
+		Write(Outside(tPath), "  from a file" + Char(13) + Char(10))
 	end
 	return tPath
 end
@@ -1014,7 +1015,7 @@ func SceneSecrets
 	xF = stzenginesecretholdfile(tPath)
 	Chk("holdfile holds the file, spaces and the line end trimmed", stzenginesecretreveal(xF), "from a file")
 	stzenginesecretrelease(xF)
-	Remove(tPath)
+	Remove(Outside(tPath))
 	Chk("secureequals(a, a) = 1",                     stzenginesecureequals("a", "a"), 1)
 	Chk("secureequals(a, b) = 0",                     stzenginesecureequals("a", "b"), 0)
 	Chk("secureequals(a, aa) = 0",                    stzenginesecureequals("a", "aa"), 0)

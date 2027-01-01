@@ -40,16 +40,17 @@
 # ChkAnswer, none inside a loop: grep -cE "^\s*(Chk|ChkNear|ChkRefused|ChkAnswer)\(" counts them).
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
 $nExpected = 354
 $tDll = SysGet("STZ_GRAPH_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_GRAPH_DLL")
 	? "GUARD CANNOT RUN: STZ_GRAPH_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_GRAPH_DLL")
 ? "graph guard -- library: " + $tDll
 FFlush(stdout)
 

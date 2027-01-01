@@ -43,6 +43,7 @@
 # ASSERTION COUNT: 70 -- 1 for the seam; 32, 19 and 18 in scenes 1 to 3.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
@@ -52,11 +53,11 @@ if $tDll = ""
 	? "GUARD CANNOT RUN: STZ_TESTOOR_DLL is not set (the absolute path of the library under test)"
 	Shutdown($nExpected)
 end
-if not FExists($tDll)
+if not LibraryThere("STZ_TESTOOR_DLL")
 	? "GUARD CANNOT RUN: no file at " + $tDll
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_TESTOOR_DLL")
 ? "testoor T4 guard -- library: " + $tDll
 FFlush(stdout)
 

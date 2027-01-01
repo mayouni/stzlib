@@ -145,7 +145,7 @@ func EModel(tFile)
 		return ""
 	end
 	tPath = tDir + "/" + tFile
-	if not FExists(tPath)
+	if not FExists(Outside(tPath))
 		return ""
 	end
 	return tPath
@@ -180,10 +180,10 @@ end
 # write tBytes to the temp file tName and ask prefixload for it: its status
 func EPrefixStatus(tName, tBytes)
 	tPath = ETemp(tName)
-	Write(tPath, tBytes)
+	Write(Outside(tPath), tBytes)
 	stzengineneuralgenprefixload(tPath)
 	xS = stzengineneuralgenprefixstatus()
-	Remove(tPath)
+	Remove(Outside(tPath))
 	return xS
 end
 
@@ -354,11 +354,11 @@ func SceneE2
 	Chk("gensetprefixreuse(7) = 1: any nonzero number is on", stzengineneuralgensetprefixreuse(7), 1)
 	tKv = ETemp("e2.kv")
 	Chk("genprefixsave with no model = 0, prefixstatus 7 (nothing to save)", String(stzengineneuralgenprefixsave(tKv, 0)) + "," + String(stzengineneuralgenprefixstatus()), "0,7")
-	Chk("genprefixsave wrote no file", FExists(tKv), false)
+	Chk("genprefixsave wrote no file", FExists(Outside(tKv)), false)
 	Chk("genprefixload with no model = 0, prefixstatus 1: no generator, the file is not read", String(stzengineneuralgenprefixload(tKv)) + "," + String(stzengineneuralgenprefixstatus()), "0,1")
-	Write(tKv, "STZKV001")
+	Write(Outside(tKv), "STZKV001")
 	Chk("genprefixload of a file that is there, with no model = 0, prefixstatus 1", String(stzengineneuralgenprefixload(tKv)) + "," + String(stzengineneuralgenprefixstatus()), "0,1")
-	Remove(tKv)
+	Remove(Outside(tKv))
 	Chk("genlogitshash() = 1082656974: no logits", stzengineneuralgenlogitshash(), 1082656974)
 	Chk("draftfree() = 1, twice", String(stzengineneuraldraftfree()) + "," + String(stzengineneuraldraftfree()), "1,1")
 	Chk("draftload(the empty path) = 0, specstatus 2", String(stzengineneuraldraftload("")) + "," + String(stzengineneuralspecstatus()), "0,2")
@@ -454,13 +454,13 @@ func SceneE4
 	# the read prompt kept, on disk
 	tKv = ETemp("small.kv")
 	Chk("genprefixsave(path, 0) = 1: all the cache holds, prefixstatus 0", String(stzengineneuralgenprefixsave(tKv, 0)) + "," + String(stzengineneuralgenprefixstatus()), "1,0")
-	tF = Read(tKv)
+	tF = Read(Outside(tKv))
 	Chk("the file begins STZKV001 and names nC tokens (u32 at bytes 85 to 88)", Left(tF, 8) + "," + String(Ascii(tF[85]) + 256 * Ascii(tF[86])), "STZKV001," + String(nC))
 	tKv3 = ETemp("small3.kv")
 	nSaved3 = stzengineneuralgenprefixsave(tKv3, 3)
-	tF3 = Read(tKv3)
+	tF3 = Read(Outside(tKv3))
 	Chk("genprefixsave(path, 3) = 1: a file of 3 tokens", String(nSaved3) + "," + String(Ascii(tF3[85])), "1,3")
-	Remove(tKv3)
+	Remove(Outside(tKv3))
 	Chk("slotfree(small) = 1: count 0, the default in place", String(stzengineneuralslotfree("small")) + "," + String(stzengineneuralslotcount()) + "," + Q(stzengineneuralslotinplace()), "1,0," + Q(""))
 	Chk("genprefixload with no model = 0, status 1", String(stzengineneuralgenprefixload(tKv)) + "," + String(stzengineneuralgenprefixstatus()), "0,1")
 	Chk("modelload(smollm) as the default = 1", stzengineneuralmodelload(tM), 1)
@@ -479,7 +479,7 @@ func SceneE4
 	Chk("a token id past the vocabulary: status 6", EPrefixStatus("bad7.kv", EPatch(tF, 89, Char(255) + Char(255) + Char(255) + Char(127))), 6)
 	Chk("a NaN among the floats: status 6", EPrefixStatus("bad8.kv", EPatch(tF, Len(tF) - 3, Char(0) + Char(0) + Char(192) + Char(127))), 6)
 	Chk("a file that is not there: status 1", String(stzengineneuralgenprefixload(ETemp("none.kv"))) + "," + String(stzengineneuralgenprefixstatus()), "0,1")
-	Remove(tKv)
+	Remove(Outside(tKv))
 	stzengineneuralmodelfree()
 
 	# the budget
@@ -563,10 +563,10 @@ func SceneE6
 	Chk("lookup on a text that copies itself = the greedy text", stzengineneuralgeneratelookup(tP2, 12, 6, 2), tG2)
 	Chk("genstart(prompt, 1) = 1", stzengineneuralgenstart(tP2, 1, 0, 1, 0, 0), 1)
 	tKv = ETemp("lfm3.kv")
-	Chk("genprefixsave = 0, status 7: a convolution's state is not in the format, no file written", String(stzengineneuralgenprefixsave(tKv, 0)) + "," + String(stzengineneuralgenprefixstatus()) + "," + String(FExists(tKv)), "0,7,false")
-	Write(tKv, "STZKV001")
+	Chk("genprefixsave = 0, status 7: a convolution's state is not in the format, no file written", String(stzengineneuralgenprefixsave(tKv, 0)) + "," + String(stzengineneuralgenprefixstatus()) + "," + String(FExists(Outside(tKv))), "0,7,false")
+	Write(Outside(tKv), "STZKV001")
 	Chk("genprefixload of any file = 0, status 4: refused for LFM3 before the file is read", String(stzengineneuralgenprefixload(tKv)) + "," + String(stzengineneuralgenprefixstatus()), "0,4")
-	Remove(tKv)
+	Remove(Outside(tKv))
 	Chk("draftload(smollm) beside LFM3 = 1", stzengineneuraldraftload(tSmall), 1)
 	Chk("generatespec = the empty text, specstatus 3: another vocabulary", Q(stzengineneuralgeneratespec(tP, 8, 4)) + String(stzengineneuralspecstatus()), Q("") + "3")
 	EClean()
@@ -602,7 +602,7 @@ func SceneE7
 	Chk("the same prompt again: reusedtokens = cached - 1, the logits bit for bit", String(stzengineneuralgenstart(tP2, 1, 0, 1, 0, 0)) + "," + String(ENum(stzengineneuralgenreusedtokens()) - nC) + "," + String(stzengineneuralgenlogitshash()), "1,-1," + String(xH))
 	tKv = ETemp("gemma4.kv")
 	Chk("genprefixsave = 1, status 0", String(stzengineneuralgenprefixsave(tKv, 0)) + "," + String(stzengineneuralgenprefixstatus()), "1,0")
-	tF = Read(tKv)
+	tF = Read(Outside(tKv))
 	Chk("the file names nC tokens", Left(tF, 8) + "," + String(Ascii(tF[85]) + 256 * Ascii(tF[86])), "STZKV001," + String(nC))
 	Chk("modelfree, then modelload(gemma4) = 1, the cache empty", String(stzengineneuralmodelfree()) + "," + String(stzengineneuralmodelload(tG4)) + "," + String(stzengineneuralgencached()), "1,1,0")
 	Chk("genprefixload = nC tokens, status 0", String(ENum(stzengineneuralgenprefixload(tKv)) - nC) + "," + String(stzengineneuralgenprefixstatus()), "0,0")
@@ -613,7 +613,7 @@ func SceneE7
 	stzengineneuralgensetprefixreuse(1)
 	Chk("another cache shape (layers 255): status 4", EPrefixStatus("g4bad.kv", EPatch(tF, 73, Char(255) + Char(0) + Char(0) + Char(0))), 4)
 	Chk("one byte short: status 5", EPrefixStatus("g4bad2.kv", Left(tF, Len(tF) - 1)), 5)
-	Remove(tKv)
+	Remove(Outside(tKv))
 	EClean()
 	Chk("all freed: slotheldbytes() = 0", stzengineneuralslotheldbytes(), 0)
 end

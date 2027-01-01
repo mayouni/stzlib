@@ -8,7 +8,9 @@
 #
 #   haro geo_refusal.haro <case>
 
-LoadLib(SysGet("STZ_GEO_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_GEO_DLL")
 tCase = sysargv[3]
 tOut = ""
 vPE = [0, 0, 0, 0, 0, 0, 150, 480, 250, 0, 0.7]

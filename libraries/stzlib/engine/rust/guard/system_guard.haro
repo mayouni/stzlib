@@ -33,24 +33,25 @@
 # ASSERTION COUNT: 125 -- 28 for the seam, 85 in scenes 1 to 6, 12 in scene 7.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
 $nExpected = 125
 $tDll = SysGet("STZ_SYSTEM_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_SYSTEM_DLL")
 	? "GUARD CANNOT RUN: STZ_SYSTEM_DLL does not name a library"
 	Shutdown($nExpected)
 end
 $tCmd = SysGet("SystemRoot") + "\System32\cmd.exe"
-if not FExists($tCmd)
+if not FExists(Outside($tCmd))
 	? "GUARD CANNOT RUN: no cmd.exe at " + $tCmd
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_SYSTEM_DLL")
 $tDir = TempName()
-MakeDir($tDir)
-if not DirExists($tDir)
+MakeDir(Outside($tDir))
+if not DirExists(Outside($tDir))
 	? "GUARD CANNOT RUN: cannot make a folder at " + $tDir
 	Shutdown($nExpected)
 end
@@ -474,7 +475,7 @@ end
 func SceneCwd
 	tOrig = stzenginesystemcwdget()
 	tLeaf = Leaf($tDir)
-	Write($tDir + "/here.txt", "h")
+	Write(Outside($tDir + "/here.txt"), "h")
 	Chk("cwd_set(the guard's temp folder)",      stzenginesystemcwdset($tDir), 1)
 	Chk("  cwd_get ends with its name",          Right(stzenginesystemcwdget(), Len(tLeaf)), tLeaf)
 	Chk("  a name without a folder is found there", FExists("here.txt"), true)

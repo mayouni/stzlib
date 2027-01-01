@@ -34,6 +34,7 @@
 # ASSERTION COUNT: 151 -- 124 carried (scenes 0 to 5), 6 in scene 6, 17 in scene 7, 4 in scene 8.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
@@ -43,11 +44,11 @@ if $tDll = ""
 	? "GUARD CANNOT RUN: STZ_BITS_DLL is not set (the absolute path of the library under test)"
 	Shutdown($nExpected)
 end
-if not FExists($tDll)
+if not LibraryThere("STZ_BITS_DLL")
 	? "GUARD CANNOT RUN: no file at " + $tDll
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_BITS_DLL")
 ? "bits guard -- library: " + $tDll
 FFlush(stdout)
 

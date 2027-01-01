@@ -37,16 +37,17 @@
 # scene 8 (the null handle), 13 in scene 9.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
 $nExpected = 149
 $tDll = SysGet("STZ_NATLANG_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_NATLANG_DLL")
 	? "GUARD CANNOT RUN: STZ_NATLANG_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_NATLANG_DLL")
 ? "natlang guard -- library: " + $tDll
 FFlush(stdout)
 

@@ -8,7 +8,9 @@
 #
 #   haro watch_refusal.haro <case>
 
-LoadLib(SysGet("STZ_WATCH_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_WATCH_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

@@ -447,7 +447,7 @@ func SceneA5
 	tCut = SoundTempPath("cut", ".wav")
 	nE0 = CtrA(5)
 	Chk("save at 16 bits: 0", stzenginesoundsavewav(xB, tS16, 16), 0)
-	Chk("...the file is there", FExists(tS16), true)
+	Chk("...the file is there", FExists(Outside(tS16)), true)
 	xL = stzenginesoundloadfile(tS16)
 	Chk("loaded back: 2 frames", stzenginesoundframes(xL), 2)
 	Chk("...8000 Hz", stzenginesoundrate(xL), 8000)
@@ -467,7 +467,7 @@ func SceneA5
 	nD0 = CtrA(4)
 	Chk("a file that is not there: 0", stzenginesoundloadfile(SoundTempPath("missing", ".wav")), 0)
 	Chk("...why", ErrA(), "could not open or decode the file (unknown format, or missing)")
-	Write(tTxt, "plain words, no sound in them at all")
+	Write(Outside(tTxt), "plain words, no sound in them at all")
 	Chk("a file that holds no sound: 0", stzenginesoundloadfile(tTxt), 0)
 	Chk("a path that is not UTF-8: 0", stzenginesoundloadfile(BytesOf([255, 254, 46, 119, 97, 118])), 0)
 	Chk("...three decode errors counted (counter 4)", CtrA(4) - nD0, 3)
@@ -476,17 +476,17 @@ func SceneA5
 	Chk("...why", ErrA(), "could not open the output file for writing")
 	Chk("...an encode error counted (counter 6)", CtrA(6) - nW0, 1)
 	Chk("a path holding a NUL byte is not opened: 5", stzenginesoundsavewav(xB, tCut + Char(0) + ".tail", 16), 5)
-	Chk("...and nothing was written at the path cut at the NUL", FExists(tCut), false)
+	Chk("...and nothing was written at the path cut at the NUL", FExists(Outside(tCut)), false)
 	Chk("FLAC: 6", stzenginesoundsaveflac(xB, tFlac), 6)
-	Chk("...and no file was written", FExists(tFlac), false)
+	Chk("...and no file was written", FExists(Outside(tFlac)), false)
 	stzenginesoundfree(xB)
 	Chk("a stale buffer is not saved: 2", stzenginesoundsavewav(xB, tS16, 16), 2)
 	vGone = [tS16, tF32, tAr, tTxt, tCut]
 	nG = Len(vGone)
 	for k = 1 to nG
 		try
-			if FExists(vGone[k])
-				Remove(vGone[k])
+			if FExists(Outside(vGone[k]))
+				Remove(Outside(vGone[k]))
 			end
 		catch e
 			? "  (could not remove a file of this scene: " + e + ")"

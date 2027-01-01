@@ -8,7 +8,9 @@
 #
 #   haro cache_refusal.haro <case>
 
-LoadLib(SysGet("STZ_CACHE_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_CACHE_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

@@ -9,7 +9,9 @@
 #
 #   haro fswatch_refusal.haro <case> <work folder>
 
-LoadLib(SysGet("STZ_FSWATCH_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_FSWATCH_DLL")
 tCase = sysargv[3]
 tNone = sysargv[4] + "/none"
 tOut = ""

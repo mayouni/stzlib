@@ -19,6 +19,8 @@
 #
 # ASSERTION COUNT: 107
 
+load "outside_paths.haro"
+
 $nPass = 0
 $nFail = 0
 $nExpected = 107
@@ -26,11 +28,11 @@ $tDll = SysGet("STZ_HTTP_DLL")
 $tPorts = SysGet("STZ_H2_PORTS") + ","
 $tLf = Char(10)
 $tCrlf = Char(13) + Char(10)
-if $tDll = "" or not FExists($tDll) or Len($tPorts) < 9
+if $tDll = "" or not LibraryThere("STZ_HTTP_DLL") or Len($tPorts) < 9
 	? "GUARD CANNOT RUN: STZ_HTTP_DLL does not name a library, or http2_server.mjs did not start this file"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_HTTP_DLL")
 
 ? "scene 1: a page over HTTP/2"
 Chk("the page", Page("good", "/"), "200 ok")

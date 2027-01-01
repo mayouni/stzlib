@@ -9,7 +9,9 @@
 #
 #   haro yielder_refusal.haro <case>
 
-LoadLib(SysGet("STZ_YIELDER_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_YIELDER_DLL")
 tCase = sysargv[3]
 tOut = ""
 try
@@ -55,11 +57,11 @@ try
 	elseif tCase = "nanitem"
 		xA = stzengineyieldermapdirect([xI - xI], 0)[1]
 	elseif tCase = "valuehandle"
-		LoadLib(SysGet("STZ_LIST_DLL"))
+		LoadEngineLibrary("STZ_LIST_DLL")
 		xL = stzenginelistmarshalfromringlist(["a", "b"])
 		xA = stzengineyieldermap(stzenginelistget(xL, 1), 1)
 	elseif tCase = "stalelist"
-		LoadLib(SysGet("STZ_LIST_DLL"))
+		LoadEngineLibrary("STZ_LIST_DLL")
 		xL = stzenginelistnew()
 		stzenginelistappendint(xL, 1)
 		stzenginelistfree(xL)

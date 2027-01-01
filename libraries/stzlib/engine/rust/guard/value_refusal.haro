@@ -8,7 +8,9 @@
 #
 #   haro value_refusal.haro <case>
 
-LoadLib(SysGet("STZ_VALUE_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_VALUE_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

@@ -8,7 +8,9 @@
 #
 #   haro sectmerge_refusal.haro <case>
 
-LoadLib(SysGet("STZ_SECTMERGE_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_SECTMERGE_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

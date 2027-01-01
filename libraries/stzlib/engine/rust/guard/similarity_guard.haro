@@ -24,16 +24,17 @@
 # ASSERTION COUNT: 63 -- 9 for the seam, 54 in scenes 1 to 7.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
 $nExpected = 63
 $tDll = SysGet("STZ_SIMILARITY_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_SIMILARITY_DLL")
 	? "GUARD CANNOT RUN: STZ_SIMILARITY_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_SIMILARITY_DLL")
 ? "similarity guard -- library: " + $tDll
 FFlush(stdout)
 

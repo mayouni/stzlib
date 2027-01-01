@@ -10,19 +10,21 @@
 #
 #   haro testsrv_refusal.haro <case>
 
+load "outside_paths.haro"
+
 tCase = sysargv[3]
 $nPort = 0
 tCrlf = Char(13) + Char(10)
 # scene 5: stz_seclog in the process -- before the library for door and doorfifty, after it for doorlate
 if tCase = "door" or tCase = "doorfifty"
-	LoadLib(SysGet("STZ_SECLOG_DLL"))
+	LoadEngineLibrary("STZ_SECLOG_DLL")
 end
-LoadLib(SysGet("STZ_TESTSRV_DLL"))
+LoadEngineLibrary("STZ_TESTSRV_DLL")
 if tCase = "doorlate"
-	LoadLib(SysGet("STZ_SECLOG_DLL"))
+	LoadEngineLibrary("STZ_SECLOG_DLL")
 end
 if tCase = "statusbig" or tCase = "clenhuge"
-	LoadLib(SysGet("STZ_TCP_DLL"))
+	LoadEngineLibrary("STZ_TCP_DLL")
 end
 tOut = ""
 try

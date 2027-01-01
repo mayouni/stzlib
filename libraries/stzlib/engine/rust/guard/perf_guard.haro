@@ -42,6 +42,7 @@
 # cluster scene (2 of those in children), which count as not run when STZ_HISTOGRAM_DLL is not set.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
@@ -52,16 +53,16 @@ if $tDll = ""
 	? "GUARD CANNOT RUN: STZ_PERF_DLL is not set (the absolute path of the library under test)"
 	Shutdown(255)
 end
-if not FExists($tDll)
+if not LibraryThere("STZ_PERF_DLL")
 	? "GUARD CANNOT RUN: no file at " + $tDll
 	Shutdown(255)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_PERF_DLL")
 ? "perf guard -- library: " + $tDll
 $tHistDll = SysGet("STZ_HISTOGRAM_DLL")
 $bCluster = false
-if $tHistDll != "" and FExists($tHistDll)
-	LoadLib($tHistDll)
+if $tHistDll != "" and LibraryThere("STZ_HISTOGRAM_DLL")
+	LoadEngineLibrary("STZ_HISTOGRAM_DLL")
 	$bCluster = true
 	? "  with stz_histogram: " + $tHistDll
 else

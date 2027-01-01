@@ -9,7 +9,9 @@
 #
 #   haro seclog_refusal.haro <case>
 
-LoadLib(SysGet("STZ_SECLOG_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_SECLOG_DLL")
 
 # a door line without its wall, then " wall" when the wall is a time in milliseconds (13 digits or more)
 func LineAndWall(tLine)
@@ -41,7 +43,7 @@ func LoadTestsrv(tVar)
 	if tLib = ""
 		Raise(tVar + " is not set: the stz_testsrv library the door case loads")
 	end
-	LoadLib(tLib)
+	LoadEngineLibrary(tVar)
 	return nBefore
 end
 

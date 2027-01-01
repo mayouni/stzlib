@@ -9,7 +9,9 @@
 #
 #   haro hashmap_refusal.haro <case>
 
-LoadLib(SysGet("STZ_HASHMAP_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_HASHMAP_DLL")
 tCase = sysargv[3]
 tOut = ""
 try
@@ -31,7 +33,7 @@ try
 		stzenginehashmapput(xN, "x", xV)
 		xA = stzenginehashmapgetint(xN, "x")
 	elseif tCase = "freevalue"
-		LoadLib(SysGet("STZ_VALUE_DLL"))
+		LoadEngineLibrary("STZ_VALUE_DLL")
 		stzenginehashmapputint(xM, "a", 42)
 		stzenginevaluefree(stzenginehashmapget(xM, "a"))
 		xA = stzenginehashmapgetint(xM, "a")

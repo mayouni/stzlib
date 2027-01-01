@@ -30,6 +30,7 @@
 # Part (a): see sound_guard_a.haro. Parts (b) to (d): 0 until written.
 
 load "doors.haro"
+load "outside_paths.haro"
 load "sound_guard_a.haro"
 load "sound_guard_b.haro"
 load "sound_guard_c.haro"
@@ -39,11 +40,11 @@ $nPass = 0
 $nFail = 0
 $nExpected = CountA() + CountB() + CountC() + CountD()
 $tDll = SysGet("STZ_SOUND_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_SOUND_DLL")
 	? "GUARD CANNOT RUN: STZ_SOUND_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_SOUND_DLL")
 ? "sound guard -- library: " + $tDll
 FFlush(stdout)
 
@@ -52,7 +53,7 @@ $tTemp = SysGet("TEMP")
 if $tTemp = ""
 	$tTemp = SysGet("TMP")
 end
-if $tTemp = "" or not DirExists($tTemp)
+if $tTemp = "" or not DirExists(Outside($tTemp))
 	? "GUARD CANNOT RUN: neither TEMP nor TMP names a folder"
 	Shutdown($nExpected)
 end

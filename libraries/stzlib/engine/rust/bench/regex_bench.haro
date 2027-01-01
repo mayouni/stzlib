@@ -5,7 +5,9 @@
 #
 #   STZ_BENCH_DLL=<path> haro regex_bench.haro          (run_bench.haro runs it for two libraries, alternating)
 
-LoadLib(SysGet("STZ_BENCH_DLL"))
+load "../guard/outside_paths.haro"
+
+LoadEngineLibrary("STZ_BENCH_DLL")
 
 func Ms(nT0)
 	return Floor((Clock() - nT0) * 1000 / ClocksPerSecond())

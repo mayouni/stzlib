@@ -35,6 +35,7 @@
 # Part (a): 210. Parts (b) to (e): 0 until written.
 
 load "doors.haro"
+load "outside_paths.haro"
 load "stats_guard_a.haro"
 load "stats_guard_b.haro"
 load "stats_guard_c.haro"
@@ -45,11 +46,11 @@ $nPass = 0
 $nFail = 0
 $nExpected = CountA() + CountB() + CountC() + CountD() + CountE()
 $tDll = SysGet("STZ_STATS_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_STATS_DLL")
 	? "GUARD CANNOT RUN: STZ_STATS_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_STATS_DLL")
 ? "stats guard -- library: " + $tDll
 FFlush(stdout)
 

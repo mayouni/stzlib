@@ -19,6 +19,10 @@
 # Exit code: the number of calls whose answers differ (a refusal by both counts as the same answer).
 
 load "doors.haro"
+load "../guard/outside_paths.haro"
+$vOutsideRoots + ["STZ_TRACE", "read"]
+$vOutsideRoots + ["STZ_WORK", "read, write"]
+$vOutsideRoots + ["STZ_NAMES", "read"]
 
 $tQ = Char(34)
 $tNL = Char(10)
@@ -36,7 +40,7 @@ end
 # the registered names of a seam.decl, lower case
 func NamesOf(tPath)
 	mN = [:]
-	vL = Str2List(Read(tPath))
+	vL = Str2List(Read(Outside(tPath)))
 	for i = 1 to Len(vL)
 		tL = Trim(Strip(vL[i]))
 		if tL = "" or Left(tL, 1) = "#"
@@ -115,8 +119,8 @@ tWork = SysGet("STZ_WORK")
 mNames = NamesOf(SysGet("STZ_NAMES"))
 vDll = [SysGet("STZ_DLL_A"), SysGet("STZ_DLL_B")]
 
-vLines = Str2List(Read(tTrace))
-tProg = "LoadLib(SysGet(" + $tQ + "STZ_REPLAY_DLL" + $tQ + "))" + $tNL
+vLines = Str2List(Read(Outside(tTrace)))
+tProg = "load " + $tQ + CurrentDir() + "/../guard/outside_paths.haro" + $tQ + $tNL + "LoadEngineLibrary(" + $tQ + "STZ_REPLAY_DLL" + $tQ + ")" + $tNL
 nKept = 0
 nSkipped = 0
 nOther = 0
@@ -150,7 +154,7 @@ for i = 1 to Len(vLines)
 	tProg += "	? " + $tQ + "R " + String(nKept) + " " + $tQ + " + String(xA)" + $tNL
 	tProg += "catch e" + $tNL + "	? " + $tQ + "E " + String(nKept) + $tQ + $tNL + "end" + $tNL
 end
-Write(tWork + "/replay_program.haro", tProg)
+Write(Outside(tWork + "/replay_program.haro"), tProg)
 ? "calls of the group kept " + String(nKept) + ", skipped " + String(nSkipped) + " (not replayable), other groups' calls " + String(nOther)
 FFlush(stdout)
 

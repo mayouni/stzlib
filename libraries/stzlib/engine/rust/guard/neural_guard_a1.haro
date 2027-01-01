@@ -108,11 +108,11 @@ end
 
 # the folder made, and emptied of what an earlier run could have left there
 func A1MakeWork
-	if not DirExists(A1Work())
-		MakeDir(A1Work())
+	if not DirExists(Outside(A1Work()))
+		MakeDir(Outside(A1Work()))
 	end
-	if not DirExists(A1Path("sums"))
-		MakeDir(A1Path("sums"))
+	if not DirExists(Outside(A1Path("sums")))
+		MakeDir(Outside(A1Path("sums")))
 	end
 	A1RemoveWork()
 end
@@ -121,8 +121,8 @@ func A1RemoveWork
 	vF = A1Files()
 	nN = Len(vF)
 	for k = 1 to nN
-		if FExists(A1Path(vF[k]))
-			Remove(A1Path(vF[k]))
+		if FExists(Outside(A1Path(vF[k])))
+			Remove(Outside(A1Path(vF[k])))
 		end
 	end
 end
@@ -201,23 +201,23 @@ end
 
 # a file's bytes in hex, or "no file"
 func A1FileHex(tPath)
-	if not FExists(tPath)
+	if not FExists(Outside(tPath))
 		return "no file"
 	end
-	return A1Hex(Read(tPath))
+	return A1Hex(Read(Outside(tPath)))
 end
 
 # a file's size in bytes, or -1 when there is none
 func A1FileLen(tPath)
-	if not FExists(tPath)
+	if not FExists(Outside(tPath))
 		return -1
 	end
-	return Len(Read(tPath))
+	return Len(Read(Outside(tPath)))
 end
 
 # "yes" when there is a file at the path, else "no"
 func A1There(tPath)
-	if FExists(tPath)
+	if FExists(Outside(tPath))
 		return "yes"
 	end
 	return "no"
@@ -368,20 +368,20 @@ func SceneA1Inspect
 	tJunk = A1Path("sums/junk.gguf")
 	tSums = A1Path("sums/SHA256SUMS")
 	tHand = A1Path("hand.gguf")
-	Write(tJunk, "abc")
+	Write(Outside(tJunk), "abc")
 	Chk("ggufinspect of a file that does not exist = -1", stzengineneuralggufinspect(A1Path("absent.gguf")), -1)
 	Chk("ggufinspect of a file with no digest recorded = -3", stzengineneuralggufinspect(tJunk), -3)
-	Write(tSums, Copy("0", 64) + "  junk.gguf" + Lf())
+	Write(Outside(tSums), Copy("0", 64) + "  junk.gguf" + Lf())
 	Chk("  with a SHA256SUMS naming another digest = -2", stzengineneuralggufinspect(tJunk), -2)
-	Write(tSums, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  junk.gguf" + Lf())
+	Write(Outside(tSums), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  junk.gguf" + Lf())
 	Chk("  with its own digest named: ggml cannot read abc as GGUF = -1", stzengineneuralggufinspect(tJunk), -1)
 	Chk("ggufinspect(one.gguf) = 1", stzengineneuralggufinspect(A1Path("one.gguf")), 1)
 	Chk("  a failed inspection keeps the architecture: x", stzengineneuralggufinspectarch(), "x")
-	Write(A1Path("probe.gguf"), "x")
+	Write(Outside(A1Path("probe.gguf")), "x")
 	Chk("probe.gguf changed after the write = -2", stzengineneuralggufinspect(A1Path("probe.gguf")), -2)
 	Chk("  the architecture still x", stzengineneuralggufinspectarch(), "x")
 	tH = A1Hex("GGUF") + A1LE(3, 4) + A1LE(0, 8) + A1LE(1, 8) + A1Str("general.architecture") + A1LE(4, 4) + A1LE(7, 4)
-	Write(tHand, A1Unhex(tH + Copy("00", 64 - Floor(Len(tH) / 2))))
+	Write(Outside(tHand), A1Unhex(tH + Copy("00", 64 - Floor(Len(tH) / 2))))
 	stzenginemodelexpect(tHand, stzenginemodeldigest(tHand))
 	Chk("hand.gguf, its digest recorded: 0 tensors", stzengineneuralggufinspect(tHand), 0)
 	Chk("  an architecture that is no text answers empty", stzengineneuralggufinspectarch(), "")

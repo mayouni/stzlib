@@ -8,7 +8,9 @@
 #
 #   haro profiler_refusal.haro <case>
 
-LoadLib(SysGet("STZ_PROFILER_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_PROFILER_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

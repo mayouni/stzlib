@@ -61,22 +61,23 @@
 # 18 in 9, 6 in 10, 22 in 11, 18 in 12.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
 $nExpected = 283
 $tDll = SysGet("STZ_HTTP_DLL")
 $tSrvDll = SysGet("STZ_TESTSRV_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_HTTP_DLL")
 	? "GUARD CANNOT RUN: STZ_HTTP_DLL does not name a library (the library under test)"
 	Shutdown($nExpected)
 end
-if $tSrvDll = "" or not FExists($tSrvDll)
+if $tSrvDll = "" or not LibraryThere("STZ_TESTSRV_DLL")
 	? "GUARD CANNOT RUN: STZ_TESTSRV_DLL does not name a library (the loopback server's)"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
-LoadLib($tSrvDll)
+LoadEngineLibrary("STZ_HTTP_DLL")
+LoadEngineLibrary("STZ_TESTSRV_DLL")
 ? "http guard -- library: " + $tDll
 ? "  server: " + $tSrvDll
 FFlush(stdout)
@@ -100,7 +101,7 @@ $tBase = "http://127.0.0.1:" + String($nPort)
 ? "  server on 127.0.0.1:" + String($nPort)
 # a fresh folder under the system's temp folder, for the cookie jar, the downloads and the broker's files
 $tTmp = SysGet("TEMP") + "/stz_http_guard_" + String(Random(900000000) + 100000000)
-MakeDir($tTmp)
+MakeDir(Outside($tTmp))
 # SHA-256 of "xxx", of the empty text, of ten x and of "redirected" (sha256sum)
 $tShaX3 = "cd2eb0837c9b4c962c22d2ff8b5441b7b45805887f051d39bf133b583baf6860"
 $tShaEmpty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -628,7 +629,7 @@ func SceneRedirects
 	tOpts = "cookiefile=" + tJar + $tLf + "cookiejar=" + tJar
 	Chk("with a cookie file and jar: /setcookie = set", stzenginehttprequestex(0, U("/setcookie"), "", "", "", 0, 0, tOpts), "set")
 	Chk("...and the next request sends sid=abc123 back", stzenginehttprequestex(0, U("/checkcookie"), "", "", "", 0, 0, tOpts), "sid=abc123")
-	Chk("...the jar was written",                      FExists(tJar), true)
+	Chk("...the jar was written",                      FExists(Outside(tJar)), true)
 	Chk("a POST answered by a 302 is followed to its end", stzenginehttprequest(1, U("/redirect/1"), "", "", "data"), "redirected")
 	Chk("through a proxy on 127.0.0.1, a host never resolved: ok",
 		stzenginehttprequestex(0, "http://proxied.invalid/x", "", "", "", 0, 0, "proxy=http://127.0.0.1:" + String($nPort)), "ok")
@@ -637,7 +638,7 @@ func SceneRedirects
 	Chk("/big/100000: 100,000 bytes",                  Len(tB), 100000)
 	Chk("...every one an x",                           tB = Copy("x", 100000), true)
 	try
-		Remove(tJar)
+		Remove(Outside(tJar))
 	catch e
 		nIgnored = 0
 	end
@@ -776,15 +777,15 @@ func SceneDownload
 	tD = $tTmp + "/dl/a"
 	tP = tD + "/one.bin"
 	Chk("/big/3 with its digest and size: 1",          stzenginehttpdownloadverified(U("/big/3"), tP, $tShaX3, 3, ""), 1)
-	Chk("...the file is at the path, its folders made", FExists(tP), true)
-	Chk("...holding xxx",                              Read(tP), "xxx")
-	Chk("...and no .part is left",                     FExists(tP + ".part"), false)
+	Chk("...the file is at the path, its folders made", FExists(Outside(tP)), true)
+	Chk("...holding xxx",                              Read(Outside(tP)), "xxx")
+	Chk("...and no .part is left",                     FExists(Outside(tP + ".part")), false)
 	Chk("downloadsha256 = the body's digest",          stzenginehttpdownloadsha256(), $tShaX3)
 	Chk("downloadbytes = 3",                           stzenginehttpdownloadbytes(), 3)
 	Chk("a digest in upper case, no size recorded: 1", stzenginehttpdownloadverified(U("/big/3"), tD + "/two.bin", Upper($tShaX3), 0, ""), 1)
 	Chk("another digest: -3",                          stzenginehttpdownloadverified(U("/big/3"), tD + "/three.bin", $tShaEmpty, 0, ""), -3)
-	Chk("...nothing at the path",                      FExists(tD + "/three.bin"), false)
-	Chk("...nor its .part",                            FExists(tD + "/three.bin.part"), false)
+	Chk("...nothing at the path",                      FExists(Outside(tD + "/three.bin")), false)
+	Chk("...nor its .part",                            FExists(Outside(tD + "/three.bin.part")), false)
 	Chk("...downloadsha256 still tells the body's digest", stzenginehttpdownloadsha256(), $tShaX3)
 	Chk("...the error says nothing was kept",          Has(stzenginehttplasterror(), "nothing was kept"), true)
 	Chk("3 bytes where 4 are recorded: -4",            stzenginehttpdownloadverified(U("/big/3"), tD + "/four.bin", $tShaX3, 4, ""), -4)
@@ -795,15 +796,15 @@ func SceneDownload
 	Chk("a digest with a g: -6",                       stzenginehttpdownloadverified(U("/big/3"), tD + "/seven.bin", "g" + Copy("0", 63), 0, ""), -6)
 	Chk("a digest of 63 characters: -6",               stzenginehttpdownloadverified(U("/big/3"), tD + "/seven.bin", Copy("0", 63), 0, ""), -6)
 	Chk("a redirect is followed: /redirect/2 kept",    stzenginehttpdownloadverified(U("/redirect/2"), tD + "/eight.bin", $tShaRedir, 10, ""), 1)
-	Chk("...holding redirected",                       Read(tD + "/eight.bin"), "redirected")
+	Chk("...holding redirected",                       Read(Outside(tD + "/eight.bin")), "redirected")
 	Chk("a port where nobody listens: -1",             stzenginehttpdownloadverified("http://127.0.0.1:1/", tD + "/nine.bin", $tShaX3, 0, ""), -1)
-	Chk("...nothing at the path",                      FExists(tD + "/nine.bin"), false)
+	Chk("...nothing at the path",                      FExists(Outside(tD + "/nine.bin")), false)
 	Chk("an empty body with the empty text's digest: 1", stzenginehttpdownloadverified(U("/big/0"), tD + "/ten.bin", $tShaEmpty, 0, ""), 1)
-	Chk("...an empty file",                            Read(tD + "/ten.bin"), "")
+	Chk("...an empty file",                            Read(Outside(tD + "/ten.bin")), "")
 	vKept = ["/one.bin", "/two.bin", "/eight.bin", "/ten.bin"]
 	for k = 1 to 4
 		try
-			Remove(tD + vKept[k])
+			Remove(Outside(tD + vKept[k]))
 		catch e
 			nIgnored = 0
 		end
@@ -833,10 +834,10 @@ func SceneBroker
 	Chk("a source that is neither env: nor file: -3",  stzenginehttpbrokergrant("n2", "literal:abc", "127.0.0.1", "X-Key", ""), -3)
 	Chk("env: with no name: -3",                       stzenginehttpbrokergrant("n3", "env:", "127.0.0.1", "X-Key", ""), -3)
 	tFile = $tTmp + "/cred.txt"
-	Write(tFile, "file-secret-1" + $tLf)
+	Write(Outside(tFile), "file-secret-1" + $tLf)
 	Chk("a file source, its last line break dropped: 1", stzenginehttpbrokergrant("filecred", "file:" + tFile, "127.0.0.1", "X-File", "Tok "), 1)
 	tFile2 = $tTmp + "/cred2.txt"
-	Write(tFile2, "line1" + $tLf + "line2")
+	Write(Outside(tFile2), "line1" + $tLf + "line2")
 	Chk("a value holding a line break: -4",            stzenginehttpbrokergrant("twolines", "file:" + tFile2, "127.0.0.1", "X-Key", ""), -4)
 	Chk("describe: name, host, header, attached, refused; never a value", stzenginehttpbrokerdescribe(),
 		"echo" + Char(9) + "127.0.0.1" + Char(9) + "X-Key" + Char(9) + "0" + Char(9) + "0" + $tLf +
@@ -876,8 +877,8 @@ func SceneBroker
 	Chk("a revoked grant is unknown",                  stzenginehttpbrokerlasterror(), "no grant of that name (unknown or revoked)")
 	SysUnset("STZ_HTTP_GUARD_CRED")
 	try
-		Remove(tFile)
-		Remove(tFile2)
+		Remove(Outside(tFile))
+		Remove(Outside(tFile2))
 	catch e
 		nIgnored = 0
 	end
@@ -914,11 +915,11 @@ end
 
 # a self-signed P-256 certificate for 127.0.0.1 and localhost and its key, made now by openssl in a fresh folder
 func MakeCert(tDir)
-	MakeDir(tDir)
+	MakeDir(Outside(tDir))
 	tCert = tDir + "/cert.pem"
 	tKey = tDir + "/key.pem"
 	rRun = $sDoors.Invocation("certmaker", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-keyout", tKey, "-out", tCert, "-days", "2", "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1,DNS:localhost"]).Run()
-	if not FExists(tCert) or not FExists(tKey)
+	if not FExists(Outside(tCert)) or not FExists(Outside(tKey))
 		Raise("the certificate could not be made: openssl ended with code " + String(rRun.iCode))
 	end
 	return [tCert, tKey]
@@ -926,10 +927,10 @@ end
 
 func SceneHttps
 	tEchoDll = SysGet("STZ_TLSECHO_DLL")
-	if tEchoDll = "" or not FExists(tEchoDll)
+	if tEchoDll = "" or not LibraryThere("STZ_TLSECHO_DLL")
 		Raise("SCENE CANNOT RUN: STZ_TLSECHO_DLL does not name a stz_ws library (the TLS server)")
 	end
-	LoadLib(tEchoDll)
+	LoadEngineLibrary("STZ_TLSECHO_DLL")
 	vC = MakeCert($tTmp + "/tls")
 	nT = stzenginewsechostart(0, 1, vC[1], vC[2])
 	if nT <= 0

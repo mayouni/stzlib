@@ -8,7 +8,9 @@
 #
 #   haro codec_refusal.haro <case>
 
-LoadLib(SysGet("STZ_CODEC_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_CODEC_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

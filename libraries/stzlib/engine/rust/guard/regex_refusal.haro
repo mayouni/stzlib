@@ -8,7 +8,9 @@
 #
 #   haro regex_refusal.haro <case>
 
-LoadLib(SysGet("STZ_REGEX_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_REGEX_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

@@ -21,16 +21,17 @@
 # ASSERTION COUNT: 48.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
 $nExpected = 48
 $tDll = SysGet("STZ_TCP_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_TCP_DLL")
 	? "GUARD CANNOT RUN: STZ_TCP_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_TCP_DLL")
 ? "tcp guard -- library: " + $tDll
 FFlush(stdout)
 

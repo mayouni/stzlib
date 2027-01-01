@@ -9,7 +9,9 @@
 #
 #   haro meta_refusal.haro <case>
 
-LoadLib(SysGet("STZ_META_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_META_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

@@ -42,16 +42,17 @@
 # ASSERTION COUNT: 515 -- 79 for the seam, 436 in scenes 1 to 13.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
 $nExpected = 558
 $tDll = SysGet("STZ_IMAGE_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_IMAGE_DLL")
 	? "GUARD CANNOT RUN: STZ_IMAGE_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_IMAGE_DLL")
 ? "image guard -- library: " + $tDll
 FFlush(stdout)
 
@@ -60,7 +61,7 @@ $tSep = Char(92)
 $sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + ", ALLOWS [read]) RATIONALE " + $tQ + "this guard's folder" + $tQ +
 	" DEFINE COMMAND refusal AS (ITSELF yes, TAKES [place, word], QUIET yes) RATIONALE " + $tQ + "one case of scenes 12 and 13, in a child process" + $tQ)
 $tTmpDir = SysGet("TEMP") + $tSep + "stz_image_guard_" + String(Random(1000000000))
-MakeDir($tTmpDir)
+MakeDir(Outside($tTmpDir))
 
 Scene("0. the seam: every registered name answers a call", 0)
 Scene("1. handles: new, fromraw, free, take, live", 1)
@@ -596,13 +597,13 @@ func SceneSeam
 	end
 	try
 		Chk("stzengineimagesavepng answers 1", stzengineimagesavepng(nS, $tTmpDir + $tSep + "seam.png"), 1)
-		Remove($tTmpDir + $tSep + "seam.png")
+		Remove(Outside($tTmpDir + $tSep + "seam.png"))
 	catch e
 		Raised("stzengineimagesavepng", e)
 	end
 	try
 		Chk("stzengineimagesavebmp answers 1", stzengineimagesavebmp(nS, $tTmpDir + $tSep + "seam.bmp"), 1)
-		Remove($tTmpDir + $tSep + "seam.bmp")
+		Remove(Outside($tTmpDir + $tSep + "seam.bmp"))
 	catch e
 		Raised("stzengineimagesavebmp", e)
 	end
@@ -739,7 +740,7 @@ func SceneSeam
 	end
 	try
 		Chk("stzengineimagesavejpeg answers 1", stzengineimagesavejpeg(nS, $tTmpDir + $tSep + "seam.jpg", 90), 1)
-		Remove($tTmpDir + $tSep + "seam.jpg")
+		Remove(Outside($tTmpDir + $tSep + "seam.jpg"))
 	catch e
 		Raised("stzengineimagesavejpeg", e)
 	end
@@ -1014,16 +1015,16 @@ func SceneCodecsOut
 	Chk("decode of topng(F): the bytes back", stzengineimageraw(stzengineimagedecode(stzengineimagetopng(nIF))) = tF, true)
 	tP = $tTmpDir + $tSep + "a.png"
 	Chk("savepng: 1", stzengineimagesavepng(nIA, tP), 1)
-	Chk("  the file holds topng's bytes", ToHex(Read(tP)), "89504e470d0a1a0a0000000d4948445200000003000000020803000000aaaa962800000012504c54450a0a0a1414141e1e1e2828283232323c3c3c8735167e0000001049444154789c63646064646466640400002b000ae05fe4cd0000000049454e44ae426082")
+	Chk("  the file holds topng's bytes", ToHex(Read(Outside(tP))), "89504e470d0a1a0a0000000d4948445200000003000000020803000000aaaa962800000012504c54450a0a0a1414141e1e1e2828283232323c3c3c8735167e0000001049444154789c63646064646466640400002b000ae05fe4cd0000000049454e44ae426082")
 	Chk("load: the picture back, in RGB", RawHex(stzengineimageload(tP)), "0a0a0a1414141e1e1e2828283232323c3c3c")
 	Chk("loadkeep: the same", RawHex(stzengineimageloadkeep(tP)), "0a0a0a1414141e1e1e2828283232323c3c3c")
 	tB = $tTmpDir + $tSep + "a.bmp"
 	Chk("savebmp of A: 1", stzengineimagesavebmp(nIA, tB), 1)
-	Chk("  the file: 24-bit, rows bottom-up and padded to 4 bytes, gray repeated", ToHex(Read(tB)), "424d4e0000000000000036000000280000000300000002000000010018000000000018000000000000000000000000000000000000002828283232323c3c3c0000000a0a0a1414141e1e1e000000")
+	Chk("  the file: 24-bit, rows bottom-up and padded to 4 bytes, gray repeated", ToHex(Read(Outside(tB))), "424d4e0000000000000036000000280000000300000002000000010018000000000018000000000000000000000000000000000000002828283232323c3c3c0000000a0a0a1414141e1e1e000000")
 	Chk("load of that BMP: A in RGB", RawHex(stzengineimageload(tB)), "0a0a0a1414141e1e1e2828283232323c3c3c")
 	tB2 = $tTmpDir + $tSep + "c.bmp"
 	stzengineimagesavebmp(nIC, tB2)
-	Chk("savebmp of C: BGR, bottom-up", ToHex(Read(tB2)), "424d46000000000000003600000028000000020000000200000001001800000000001000000000000000000000000000000000000000ff0000ffffff00000000ff00ff000000")
+	Chk("savebmp of C: BGR, bottom-up", ToHex(Read(Outside(tB2))), "424d46000000000000003600000028000000020000000200000001001800000000001000000000000000000000000000000000000000ff0000ffffff00000000ff00ff000000")
 	nJ = stzengineimagenew(16, 16, 1, 128)
 	tJ = $tTmpDir + $tSep + "g.jpg"
 	Chk("savejpeg at quality 90: 1", stzengineimagesavejpeg(nJ, tJ, 90), 1)
@@ -1048,10 +1049,10 @@ func SceneCodecsOut
 	Chk("loadkeep of a missing file: the same", Refusal(stzengineimageloadkeep(tMiss)), "0|image: cannot read '" + tMiss + "'")
 	tLong = $tTmpDir + $tSep + Copy("x", 300) + ".png"
 	Chk("load of a path past 256 bytes: the error names it WHOLE (the Zig keeps its errors in 256 bytes)", Refusal(stzengineimageload(tLong)), "0|image: cannot read '" + tLong + "'")
-	Remove(tP)
-	Remove(tB)
-	Remove(tB2)
-	Remove(tJ)
+	Remove(Outside(tP))
+	Remove(Outside(tB))
+	Remove(Outside(tB2))
+	Remove(Outside(tJ))
 end
 
 # ---- scene 3: codecs in -------------------------------------------------------------------------------------------------------

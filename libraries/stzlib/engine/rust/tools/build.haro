@@ -23,6 +23,8 @@
 # Exit code: 0 built; 1 the build failed; 2 a refusal before building.
 
 load "doors.haro"
+load "../guard/outside_paths.haro"
+$vOutsideRoots + ["STZ_RUST_TARGET", "read"]
 
 tCrate = ""
 if Len(sysargv) >= 3
@@ -162,5 +164,5 @@ if rB.iCode != 0
 	? "build: cargo ended with code " + String(rB.iCode) + " after " + String(nMs) + " ms"
 	Shutdown(1)
 end
-? "built: " + tDll + ", " + String(Len(Read(tDll))) + " bytes, cargo " + String(nMs) + " ms wall"
+? "built: " + tDll + ", " + String(Len(Read(Outside(tDll)))) + " bytes, cargo " + String(nMs) + " ms wall"
 Shutdown(0)

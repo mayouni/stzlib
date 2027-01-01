@@ -209,7 +209,7 @@ end
 
 # arial.ttf from Windows' fonts folder, read only
 func JArial
-	return Read(SysGet("SystemRoot") + "/Fonts/arial.ttf")
+	return Read(Outside(SysGet("SystemRoot") + "/Fonts/arial.ttf"))
 end
 
 # ---- J0: the seam (35) ------------------------------------------------------------------------------------------------------

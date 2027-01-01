@@ -24,16 +24,17 @@
 # ASSERTION COUNT: 82 -- 9 for the seam, 15 + 7 + 11 + 6 + 12 + 4 in scenes 1 to 6, 7 in scene 7, 11 in scene 8.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
 $nExpected = 82
 $tDll = SysGet("STZ_STRINGART_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_STRINGART_DLL")
 	? "GUARD CANNOT RUN: STZ_STRINGART_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_STRINGART_DLL")
 ? "stringart guard -- library: " + $tDll
 FFlush(stdout)
 

@@ -9,7 +9,9 @@
 #
 #   haro voice_refusal.haro <case>
 
-LoadLib(SysGet("STZ_VOICE_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_VOICE_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

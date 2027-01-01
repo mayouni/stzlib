@@ -8,7 +8,9 @@
 #
 #   haro tcp_refusal.haro <case>
 
-LoadLib(SysGet("STZ_TCP_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_TCP_DLL")
 
 # a listener on a free port of 127.0.0.1 and a client connected to it: [server, client]
 func Pair

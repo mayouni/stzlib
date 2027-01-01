@@ -52,6 +52,7 @@
 # ASSERTION COUNT: 126 -- 16 for the seam, 78 in scenes 1 to 6, 8 in scene 7, 14 in scene 8, 10 in scene 9.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
@@ -61,11 +62,11 @@ if $tDll = ""
 	? "GUARD CANNOT RUN: STZ_POOL_DLL is not set (the absolute path of the library under test)"
 	Shutdown($nExpected)
 end
-if not FExists($tDll)
+if not LibraryThere("STZ_POOL_DLL")
 	? "GUARD CANNOT RUN: no file at " + $tDll
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_POOL_DLL")
 ? "pool guard -- library: " + $tDll
 FFlush(stdout)
 
@@ -546,11 +547,11 @@ end
 
 # a self-signed P-256 certificate for 127.0.0.1 and localhost and its key, made now by openssl in a fresh folder
 func MakeCert(tDir)
-	MakeDir(tDir)
+	MakeDir(Outside(tDir))
 	tCert = tDir + "/cert.pem"
 	tKey = tDir + "/key.pem"
 	rRun = $sDoors.Invocation("certmaker", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-keyout", tKey, "-out", tCert, "-days", "2", "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1,DNS:localhost"]).Run()
-	if not FExists(tCert) or not FExists(tKey)
+	if not FExists(Outside(tCert)) or not FExists(Outside(tKey))
 		Raise("the certificate could not be made: openssl ended with code " + String(rRun.iCode))
 	end
 	return [tCert, tKey]
@@ -579,10 +580,10 @@ end
 
 func SceneStdClient
 	tInstr = SysGet("STZ_REACTOR_INSTRUMENT_DLL")
-	if tInstr = "" or not FExists(tInstr)
+	if tInstr = "" or not LibraryThere("STZ_REACTOR_INSTRUMENT_DLL")
 		Raise("SCENE CANNOT RUN: STZ_REACTOR_INSTRUMENT_DLL does not name a stz_reactor library (the server)")
 	end
-	LoadLib(tInstr)
+	LoadEngineLibrary("STZ_REACTOR_INSTRUMENT_DLL")
 	tN = Char(13) + Char(10)
 	xR = stzenginereactorcreate()
 	nSid = stzenginereactorlisten(xR, "127.0.0.1", 0, 1)

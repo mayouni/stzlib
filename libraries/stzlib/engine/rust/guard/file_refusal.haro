@@ -9,10 +9,12 @@
 #
 #   haro file_refusal.haro <case>
 
-LoadLib(SysGet("STZ_FILE_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_FILE_DLL")
 tCase = sysargv[3]
 tDir = TempName()
-MakeDir(tDir)
+MakeDir(Outside(tDir))
 tP = tDir + "/r.txt"
 tOut = ""
 try

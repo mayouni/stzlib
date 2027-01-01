@@ -28,17 +28,18 @@
 # ASSERTION COUNT: 89 -- 23 for the seam, 28 in scene 1, 20 in scene 2, 8 in scene 3, 10 in scene 4.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
 $nAsked = 0
 $nExpected = 89
 $tDll = SysGet("STZ_WINDOW_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_WINDOW_DLL")
 	? "GUARD CANNOT RUN: STZ_WINDOW_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_WINDOW_DLL")
 ? "window guard -- library: " + $tDll
 ? "THIS GUARD OPENS WINDOWS: run it with a person at the machine, who answers the ASK lines."
 FFlush(stdout)

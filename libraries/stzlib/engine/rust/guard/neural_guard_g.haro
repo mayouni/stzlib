@@ -909,10 +909,10 @@ func SceneGFailures
 		tTemp = "/tmp"
 	end
 	tJunk = tTemp + "/stzneural_g_nosum.gguf"
-	Write(tJunk, "GGUF and nothing else")
+	Write(Outside(tJunk), "GGUF and nothing else")
 	Chk("a model with no recorded digest: no rows", GLen(stzengineneuralvisionclassify(tJunk, tP, 32, 24, 3, 1, 4)), 0)
 	Chk("  the sentence", GErr(), "the model " + tJunk + " has no recorded sha256 (no SHA256SUMS line beside it, no StzExpectModelDigest): refused before parsing")
-	Remove(tJunk)
+	Remove(Outside(tJunk))
 end
 
 # ---- scene G.12: the input rule, and no stop of the host (23) -------------------------------------------------------------------------

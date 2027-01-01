@@ -114,7 +114,7 @@ func HHave(vFiles)
 		if vFiles[k] = ""
 			return "a variable is not set"
 		end
-		if not FExists(vFiles[k])
+		if not FExists(Outside(vFiles[k]))
 			return "no file " + vFiles[k]
 		end
 	end
@@ -146,8 +146,8 @@ func HFiles
 end
 
 func HMakeWork
-	if not DirExists(HWork())
-		MakeDir(HWork())
+	if not DirExists(Outside(HWork()))
+		MakeDir(Outside(HWork()))
 	end
 	HRemoveWork()
 end
@@ -156,8 +156,8 @@ func HRemoveWork
 	vF = HFiles()
 	nN = Len(vF)
 	for k = 1 to nN
-		if FExists(HPath(vF[k]))
-			Remove(HPath(vF[k]))
+		if FExists(Outside(HPath(vF[k])))
+			Remove(Outside(HPath(vF[k])))
 		end
 	end
 end
@@ -547,7 +547,7 @@ func SceneHProjector
 	Chk("a GGUF that is no projector: no rows", HLen(stzengineneuralvlmembed(tOther, tW512, 512, 512, 3, 4)), 0)
 	Chk("  the sentence", HErr(), "vlm: the projector type is '', and only idefics3 (SmolVLM, Granite-Docling) is built")
 	tNoSum = HPath("nosum.gguf")
-	Write(tNoSum, "GGUF and nothing else")
+	Write(Outside(tNoSum), "GGUF and nothing else")
 	Chk("a projector with no recorded digest: no rows", HLen(stzengineneuralvlmembed(tNoSum, tW512, 512, 512, 3, 4)), 0)
 	Chk("  the sentence", HErr(), "vlm: the projector " + tNoSum + " was refused before parsing (no recorded sha256: no SHA256SUMS line beside it)")
 end
@@ -623,12 +623,12 @@ func SceneHHearing
 	tWav44 = HPath("hz44.wav")
 	tSt = HPath("stereo.wav")
 	tJunk = HPath("junk.wav")
-	Write(tWav16, HWav(1, 16, 1, 16000, 16000))
-	Write(tWav32, HWav(3, 32, 1, 16000, 16000))
-	Write(tX, HWavExtensible(16000))
-	Write(tWav44, HWav(1, 16, 1, 44100, 4410))
-	Write(tSt, HWav(1, 16, 2, 16000, 1600))
-	Write(tJunk, "RIFF and nothing a WAV holds")
+	Write(Outside(tWav16), HWav(1, 16, 1, 16000, 16000))
+	Write(Outside(tWav32), HWav(3, 32, 1, 16000, 16000))
+	Write(Outside(tX), HWavExtensible(16000))
+	Write(Outside(tWav44), HWav(1, 16, 1, 44100, 4410))
+	Write(Outside(tSt), HWav(1, 16, 2, 16000, 1600))
+	Write(Outside(tJunk), "RIFF and nothing a WAV holds")
 	nR = HRuns()
 	xT = stzengineneuralwhispertranscribe(tTiny, tWav16, "en", 2, 4)
 	Chk("one silent second, en, at most 2 tokens: words", HKind(xT), "text")
@@ -666,7 +666,7 @@ func SceneHHearing
 	stzengineneuralwhispertranscribe(tTiny, tSt, "en", 2, 4)
 	Chk("a stereo recording: the sentence", HErr(), "whisper: the recording " + tSt + " is not one this reads (NotSixteenKhzMono: 16 kHz, mono, 16-bit PCM or 32-bit float)")
 	tNoSum = HPath("nosum.bin")
-	Write(tNoSum, "not a model")
+	Write(Outside(tNoSum), "not a model")
 	stzengineneuralwhispertranscribe(tNoSum, tWav16, "en", 2, 4)
 	Chk("a model with no recorded digest: the sentence", HErr(), "whisper: the model " + tNoSum + " was refused before parsing (no recorded sha256: no SHA256SUMS line beside it)")
 end

@@ -10,7 +10,9 @@
 #
 #   haro a11y_refusal.haro <case>
 
-LoadLib(SysGet("STZ_A11Y_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_A11Y_DLL")
 tCase = sysargv[3]
 tOut = ""
 try
@@ -53,7 +55,7 @@ Shutdown(0)
 
 # an adapter on a fresh window, the runtime loaded: what the shape cases update
 func ShapeAdapter
-	LoadLib(SysGet("STZ_WINDOW_DLL"))
+	LoadEngineLibrary("STZ_WINDOW_DLL")
 	stzenginea11yload(SysGet("STZ_ACCESSKIT_DLL"))
 	xW = stzenginewindownew(200, 120, "stz a11y guard: a child")
 	return stzenginea11yattach(stzenginewindownativehandle(xW))

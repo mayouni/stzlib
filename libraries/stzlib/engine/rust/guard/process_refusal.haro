@@ -9,7 +9,9 @@
 #
 #   haro process_refusal.haro <case>
 
-LoadLib(SysGet("STZ_PROCESS_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_PROCESS_DLL")
 tCase = sysargv[3]
 tX = "C:" + Char(92) + "x"
 tOut = ""

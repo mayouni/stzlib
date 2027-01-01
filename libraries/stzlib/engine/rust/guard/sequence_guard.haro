@@ -29,16 +29,17 @@
 # ASSERTION COUNT: 81 -- 10 for the seam, 71 in scenes 1 to 5.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
 $nExpected = 81
 $tDll = SysGet("STZ_SEQUENCE_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_SEQUENCE_DLL")
 	? "GUARD CANNOT RUN: STZ_SEQUENCE_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_SEQUENCE_DLL")
 ? "sequence guard -- library: " + $tDll
 FFlush(stdout)
 

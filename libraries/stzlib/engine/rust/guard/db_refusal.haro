@@ -8,7 +8,9 @@
 #
 #   haro db_refusal.haro <case>
 
-LoadLib(SysGet("STZ_DB_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_DB_DLL")
 
 # a database in memory with a table t (k TEXT) of one row; its handle
 func Fresh

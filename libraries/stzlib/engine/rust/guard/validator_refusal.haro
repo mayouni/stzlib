@@ -9,7 +9,9 @@
 #
 #   haro validator_refusal.haro <case>
 
-LoadLib(SysGet("STZ_VALIDATOR_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_VALIDATOR_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

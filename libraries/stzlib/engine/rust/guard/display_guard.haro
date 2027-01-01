@@ -33,16 +33,17 @@
 # ASSERTION COUNT: 116 -- 8 for the seam, 22 + 12 + 6 + 12 + 20 + 17 in scenes 1 to 6, 4 in scene 7, 15 in scene 8.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
 $nExpected = 116
 $tDll = SysGet("STZ_DISPLAY_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_DISPLAY_DLL")
 	? "GUARD CANNOT RUN: STZ_DISPLAY_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_DISPLAY_DLL")
 ? "display guard -- library: " + $tDll
 FFlush(stdout)
 

@@ -9,7 +9,9 @@
 #   STZ_SOUND_DLL=<library> haro perceive_sound.haro <out.wav>
 # Prints one line per sound placed, and the frames written; exits 1 when a sound is refused.
 
-LoadLib(SysGet("STZ_SOUND_DLL"))
+load "../guard/outside_paths.haro"
+
+LoadEngineLibrary("STZ_SOUND_DLL")
 tOut = sysargv[3]
 nRate = 44100
 nGap = 11025

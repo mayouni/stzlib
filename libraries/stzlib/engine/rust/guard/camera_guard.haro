@@ -29,16 +29,17 @@
 # 13 in scene 6.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
 $nExpected = 111
 $tDll = SysGet("STZ_CAMERA_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_CAMERA_DLL")
 	? "GUARD CANNOT RUN: STZ_CAMERA_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_CAMERA_DLL")
 ? "camera guard -- library: " + $tDll
 
 $tQ = Char(34)

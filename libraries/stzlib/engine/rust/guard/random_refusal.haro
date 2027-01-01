@@ -8,7 +8,9 @@
 #
 #   haro random_refusal.haro <case>
 
-LoadLib(SysGet("STZ_RANDOM_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_RANDOM_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

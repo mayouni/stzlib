@@ -35,6 +35,7 @@
 # ASSERTION COUNT: 232 -- 50 for the seam, 150 in scenes 1 to 8, 32 in scenes 9 to 11.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
@@ -44,11 +45,11 @@ if $tDll = ""
 	? "GUARD CANNOT RUN: STZ_DATETIME_DLL is not set (the absolute path of the library under test)"
 	Shutdown($nExpected)
 end
-if not FExists($tDll)
+if not LibraryThere("STZ_DATETIME_DLL")
 	? "GUARD CANNOT RUN: no file at " + $tDll
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_DATETIME_DLL")
 ? "datetime guard -- library: " + $tDll
 FFlush(stdout)
 

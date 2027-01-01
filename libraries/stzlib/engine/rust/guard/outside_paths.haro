@@ -1,0 +1,115 @@
+# outside_paths.haro -- the paths a guard takes from the environment, each judged by a root before a file is touched
+# (HARO-UNJUDGED-01: from Haro v0.104 a path that came from outside directs no door until a declaration accepted it).
+#
+#   LoadEngineLibrary("STZ_X_DLL")   loads the library that the variable names
+#   LibraryThere("STZ_X_DLL")        the variable is set and its file is there
+#   Outside(tPath)                   the place of a path that begins with a folder one of $vOutsideRoots names; a path
+#                                    that begins with none of them is given back as it is, and Haro judges it
+#   ArgumentPlace(1, "read")         the file or folder itself that the first word after the program's name gives
+#   OutsideRename(tFrom, tTo)        renames a file there
+#
+# A program adds what it needs: $vOutsideRoots + ["STZ_OUT", "read, write"] for a variable, and
+# $vOutsideFolders + [CurrentDir() + "/..", "read, list"] for a folder it names itself, whose files' names it reads.
+#
+# A guard keeps its paths as texts and gives Outside(tPath) to Read, Write, FExists, DirExists, Dir, Remove and MakeDir.
+# The file answers the same on v0.103 and on v0.104: LoadLib and Rename take a place from v0.104 on, hence the two tries.
+
+load "doors.haro"
+
+# each variable a path may begin with, and what a guard may do under it
+$vOutsideRoots = [
+	["TEMP",                  "read, write, list, remove"],
+	["TMPDIR",                "read, write, list, remove"],
+	["TMP",                   "read, write, list, remove"],
+	["STZ_NEURAL_TINY_BERT",  "read, list"],
+	["STZ_NEURAL_MODELS",     "read, list"],
+	["STZ_NEURAL_OCR_MODELS", "read, list"],
+	["STZ_NEURAL_OCR_PARITY", "read, list"],
+	["STZ_NEURAL_OCR_PAGES",  "read, list"],
+	["STZ_VISION_MODELS",     "read, list"],
+	["STZ_SPEECH_MODELS",     "read, list"],
+	["STZ_ENGINE_DIR",        "read, list"],
+	["SystemRoot",            "read"]
+]
+# each folder the program names itself
+$vOutsideFolders = []
+
+func VariablePlace(tVar, tUnder, tAllows)
+	tQuote = Char(34)
+	sNamed = doors.Judge("DEFINE ROOT named AS (VARIABLE " + tQuote + tVar + tQuote + ", ALLOWS [" + tAllows + "]) RATIONALE " +
+		tQuote + "what this variable names, given to the guard by the person who runs it" + tQuote)
+	return sNamed.Place("named", tUnder)
+end
+
+func LibraryThere(tVar)
+	if SysGet(tVar) = ""
+		return false
+	end
+	return FExists(VariablePlace(tVar, ".", "read, load"))
+end
+
+func LoadEngineLibrary(tVar)
+	return LoadLibraryUnder(tVar, ".")
+end
+
+# the library at tUnder in the folder that the variable names
+func LoadLibraryUnder(tVar, tUnder)
+	hLibrary = VariablePlace(tVar, tUnder, "read, load")
+	try
+		return LoadLib(hLibrary)
+	catch e
+		return LoadLib(hLibrary.Path())
+	end
+end
+
+func ArgumentPlace(nWord, tAllows)
+	tQuote = Char(34)
+	sNamed = doors.Judge("DEFINE ROOT named AS (ARGUMENT " + String(nWord) + ", ALLOWS [" + tAllows + "]) RATIONALE " +
+		tQuote + "what this word of the command line names, given by the person who runs the program" + tQuote)
+	return sNamed.Place("named", ".")
+end
+
+# what follows a folder in a path, without the separator; "." for the folder itself
+func RestAfter(tPath, tFolder)
+	tRest = SubStr(tPath, Len(tFolder) + 1)
+	while Len(tRest) > 0 and (Left(tRest, 1) = "/" or Left(tRest, 1) = Char(92))
+		tRest = SubStr(tRest, 2)
+	end
+	if tRest = ""
+		return "."
+	end
+	return tRest
+end
+
+func BeginsWithFolder(tPath, tFolder)
+	nFolder = Len(tFolder)
+	return nFolder > 0 and Len(tPath) >= nFolder and Left(tPath, nFolder) = tFolder
+end
+
+func Outside(tPath)
+	for i = 1 to Len($vOutsideRoots)
+		tNamed = SysGet($vOutsideRoots[i][1])
+		if BeginsWithFolder(tPath, tNamed)
+			return VariablePlace($vOutsideRoots[i][1], RestAfter(tPath, tNamed), $vOutsideRoots[i][2])
+		end
+	end
+	for i = 1 to Len($vOutsideFolders)
+		if BeginsWithFolder(tPath, $vOutsideFolders[i][1])
+			tQuote = Char(34)
+			sNamed = doors.Judge("DEFINE ROOT named AS (AT " + tQuote + $vOutsideFolders[i][1] + tQuote + ", ALLOWS [" +
+				$vOutsideFolders[i][2] + "]) RATIONALE " + tQuote + "a folder this program names itself" + tQuote)
+			return sNamed.Place("named", RestAfter(tPath, $vOutsideFolders[i][1]))
+		end
+	end
+	return tPath
+end
+
+func OutsideRename(tFrom, tTo)
+	hFrom = Outside(tFrom)
+	hTo = Outside(tTo)
+	try
+		Rename(hFrom, hTo)
+	catch e
+		Rename(hFrom.Path(), hTo.Path())
+	end
+end

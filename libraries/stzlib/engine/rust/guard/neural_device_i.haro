@@ -17,7 +17,9 @@
 #
 #   haro neural_device_i.haro device
 
-LoadLib(SysGet("STZ_NEURAL_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_NEURAL_DLL")
 $tHex = "4b05f810bd22ac6720d32dc92283da64afc96aadcdaf8cc8cd6eb9d6046f892e"
 $tTiny = SysGet("STZ_NEURAL_TINY_BERT")
 

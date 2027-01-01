@@ -8,7 +8,9 @@
 #
 #   haro stringart_refusal.haro <case>
 
-LoadLib(SysGet("STZ_STRINGART_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_STRINGART_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

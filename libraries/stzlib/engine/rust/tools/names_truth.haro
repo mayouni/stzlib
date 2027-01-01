@@ -12,6 +12,9 @@
 #
 # The exit code is the number of libraries whose names differ from the static file (0 without one).
 
+load "../guard/outside_paths.haro"
+$vOutsideRoots + ["STZ_STATIC", "read"]
+
 $tDir = SysGet("STZ_ENGINE_DIR")
 $tStatic = SysGet("STZ_STATIC")
 if $tDir = ""
@@ -36,7 +39,7 @@ end
 # the static names, domain by domain
 mStatic = [:]
 if $tStatic != ""
-	vS = Str2List(Read($tStatic))
+	vS = Str2List(Read(Outside($tStatic)))
 	for i = 1 to Len(vS)
 		tL = Strip(vS[i])
 		nT = SubStr(tL, $tTab)
@@ -49,7 +52,7 @@ if $tStatic != ""
 	end
 end
 
-vFiles = Dir($tBin)
+vFiles = Dir(Outside($tBin))
 vDll = []
 for i = 1 to Len(vFiles)
 	tF = vFiles[i][1]
@@ -64,7 +67,7 @@ nDiffer = 0
 nTotal = 0
 for i = 1 to Len(vDll)
 	tDom = Left(vDll[i], Len(vDll[i]) - 4)
-	LoadLib($tBin + "/" + vDll[i])
+	LoadLibraryUnder("STZ_ENGINE_DIR", "zig-out/bin/" + vDll[i])
 	vAll = RingVMCFunctionsList()
 	nNow = Len(vAll)
 	vMine = []

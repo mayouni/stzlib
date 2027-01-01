@@ -8,7 +8,9 @@
 #
 #   haro embed_refusal.haro <case>
 
-LoadLib(SysGet("STZ_EMBED_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_EMBED_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

@@ -35,18 +35,20 @@
 # ASSERTION COUNT: 55 -- 8 for the seam, 6 in scene 1, 31 in scene 2, 10 in scene 3.
 
 load "doors.haro"
+load "outside_paths.haro"
+$vOutsideRoots + ["STZ_ACCESSKIT_DLL", "read"]
 
 $nPass = 0
 $nFail = 0
 $nAsked = 0
 $nExpected = 55
 $tDll = SysGet("STZ_A11Y_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_A11Y_DLL")
 	? "GUARD CANNOT RUN: STZ_A11Y_DLL does not name a library"
 	Shutdown($nExpected)
 end
 $tWinDll = SysGet("STZ_WINDOW_DLL")
-if $tWinDll = "" or not FExists($tWinDll)
+if $tWinDll = "" or not LibraryThere("STZ_WINDOW_DLL")
 	? "GUARD CANNOT RUN: STZ_WINDOW_DLL does not name a window library (the window an adapter attaches to)"
 	Shutdown($nExpected)
 end
@@ -55,12 +57,12 @@ if $tKit = ""
 	$tKit = CurrentDir() + "\..\..\vendor\accesskit\lib\accesskit.dll"
 	SysSet("STZ_ACCESSKIT_DLL", $tKit)
 end
-if not FExists($tKit)
+if not FExists(Outside($tKit))
 	? "GUARD CANNOT RUN: no AccessKit runtime at " + $tKit
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
-LoadLib($tWinDll)
+LoadEngineLibrary("STZ_A11Y_DLL")
+LoadEngineLibrary("STZ_WINDOW_DLL")
 ? "a11y guard -- library: " + $tDll
 ? "window library: " + $tWinDll + " -- AccessKit: " + $tKit
 ? "THIS GUARD OPENS A WINDOW: run it with a person at the machine, who answers the ASK lines."

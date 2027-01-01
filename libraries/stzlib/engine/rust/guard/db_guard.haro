@@ -24,16 +24,17 @@
 # ASSERTION COUNT: 98 -- 12 for the seam, 86 in scenes 1 to 6.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
 $nExpected = 98
 $tDll = SysGet("STZ_DB_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_DB_DLL")
 	? "GUARD CANNOT RUN: STZ_DB_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_DB_DLL")
 ? "db guard -- library: " + $tDll
 FFlush(stdout)
 
@@ -359,7 +360,7 @@ end
 # ---- scene 5: a database file (5) -------------------------------------------------------------------------------------------
 
 func SceneFile
-	MakeDir($tTmpDir)
+	MakeDir(Outside($tTmpDir))
 	tP = $tTmpDir + Char(92) + "guard.db"
 	nH = stzenginedbopen(tP)
 	Chk("open a new file: a database",                nH > 0, true)
@@ -370,7 +371,7 @@ func SceneFile
 	Chk("opened again: the rows are there",           stzenginedbquery(nH, "SELECT name FROM f ORDER BY id"), 2)
 	Chk("  a, b",                                     stzenginedbresult(), "a" + $tLF + "b")
 	stzenginedbclose(nH)
-	Remove(tP)
+	Remove(Outside(tP))
 end
 
 # ---- scene 6: the input rule and the library's own refusals (32) ----------------------------------------------------------

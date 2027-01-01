@@ -31,16 +31,17 @@
 # ASSERTION COUNT: 106 -- 12 for the seam, 83 in scenes 1 to 8, 11 in scene 9.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
 $nExpected = 106
 $tDll = SysGet("STZ_COMPRESS_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_COMPRESS_DLL")
 	? "GUARD CANNOT RUN: STZ_COMPRESS_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_COMPRESS_DLL")
 $tDir = TempName()
 MakeDir($tDir)
 if not DirExists($tDir)

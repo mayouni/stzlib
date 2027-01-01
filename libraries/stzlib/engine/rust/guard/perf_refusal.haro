@@ -8,10 +8,12 @@
 #
 #   haro perf_refusal.haro <case>
 
-LoadLib(SysGet("STZ_PERF_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_PERF_DLL")
 tCase = sysargv[3]
 if tCase = "histonseries" or tCase = "seriesonhist"
-	LoadLib(SysGet("STZ_HISTOGRAM_DLL"))
+	LoadEngineLibrary("STZ_HISTOGRAM_DLL")
 end
 tOut = ""
 try

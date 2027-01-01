@@ -15,7 +15,9 @@
 #
 #   haro stats_refusal_b.haro <case>
 
-LoadLib(SysGet("STZ_STATS_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_STATS_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

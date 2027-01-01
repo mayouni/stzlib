@@ -15,15 +15,17 @@
 #
 # ASSERTION COUNT: 103
 
+load "outside_paths.haro"
+
 $nPass = 0
 $nFail = 0
 $nExpected = 103
 $tDll = SysGet("STZ_CRYPTO_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_CRYPTO_DLL")
 	? "GUARD CANNOT RUN: STZ_CRYPTO_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_CRYPTO_DLL")
 ? "held XML document guard -- library: " + $tDll
 
 func Chk(tWhat, xGot, tWant)

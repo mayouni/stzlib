@@ -26,6 +26,7 @@
 # ASSERTION COUNT: 83 -- 8 for the seam, 75 in scenes 1 to 7 (13 of them in child processes).
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
@@ -35,11 +36,11 @@ if $tDll = ""
 	? "GUARD CANNOT RUN: STZ_RELATIONS_DLL is not set (the absolute path of the library under test)"
 	Shutdown($nExpected)
 end
-if not FExists($tDll)
+if not LibraryThere("STZ_RELATIONS_DLL")
 	? "GUARD CANNOT RUN: no file at " + $tDll
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_RELATIONS_DLL")
 ? "relations guard -- library: " + $tDll
 FFlush(stdout)
 

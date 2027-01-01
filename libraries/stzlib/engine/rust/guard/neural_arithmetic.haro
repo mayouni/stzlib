@@ -20,6 +20,7 @@
 # The exit code is the number of assertions that failed or did not run.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $tDll = SysGet("STZ_NEURAL_DLL")
 $tLog = SysGet("STZ_SECLOG_DLL")
@@ -28,7 +29,7 @@ $tGpu = SysGet("STZ_WGPU_DLL")
 $nExpected = 18
 vNeeded = [$tDll, $tLog, $tTiny, $tGpu]
 for i = 1 to 4
-	if vNeeded[i] = "" or not FExists(vNeeded[i])
+	if vNeeded[i] = "" or not FExists(Outside(vNeeded[i]))
 		? "GUARD CANNOT RUN: a library or the model is not named (see RUN in the header)"
 		Shutdown($nExpected)
 	end
@@ -36,8 +37,8 @@ end
 
 # ---- a child: one case, one line ----
 if Len(sysargv) >= 3
-	LoadLib($tLog)
-	LoadLib($tDll)
+	LoadEngineLibrary("STZ_SECLOG_DLL")
+	LoadEngineLibrary("STZ_NEURAL_DLL")
 	xLog = stzengineseclogcreate(16)
 	stzengineseclogsetcurrent(xLog)
 	tCase = sysargv[3]

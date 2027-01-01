@@ -9,7 +9,9 @@
 #
 #   haro crypto_refusal.haro <case>
 
-LoadLib(SysGet("STZ_CRYPTO_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_CRYPTO_DLL")
 
 tKey = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
 tKey2 = "ff112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"

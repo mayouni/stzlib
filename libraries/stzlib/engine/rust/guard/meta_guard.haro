@@ -34,16 +34,17 @@
 # 19 in scene 8.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
 $nExpected = 120
 $tDll = SysGet("STZ_META_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_META_DLL")
 	? "GUARD CANNOT RUN: STZ_META_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_META_DLL")
 ? "meta guard -- library: " + $tDll
 FFlush(stdout)
 

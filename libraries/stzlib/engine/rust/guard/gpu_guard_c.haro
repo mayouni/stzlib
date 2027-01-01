@@ -120,7 +120,7 @@ end
 
 # a font file's bytes, from Windows' fonts folder
 func TxFontBytes(tName)
-	return Read(SysGet("SystemRoot") + "/Fonts/" + tName)
+	return Read(Outside(SysGet("SystemRoot") + "/Fonts/" + tName))
 end
 
 $tTxArial = ""

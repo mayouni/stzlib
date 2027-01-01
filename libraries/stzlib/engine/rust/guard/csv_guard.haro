@@ -33,6 +33,7 @@
 # ASSERTION COUNT: 105 -- 8 for the seam; 22, 16, 8, 11, 7, 5, 5 and 6 in scenes 1 to 8; 17 in scene 9.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
@@ -42,11 +43,11 @@ if $tDll = ""
 	? "GUARD CANNOT RUN: STZ_CSV_DLL is not set (the absolute path of the library under test)"
 	Shutdown($nExpected)
 end
-if not FExists($tDll)
+if not LibraryThere("STZ_CSV_DLL")
 	? "GUARD CANNOT RUN: no file at " + $tDll
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_CSV_DLL")
 ? "csv guard -- library: " + $tDll
 FFlush(stdout)
 

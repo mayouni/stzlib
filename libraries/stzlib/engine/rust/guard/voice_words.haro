@@ -22,15 +22,17 @@
 # RUN, from this folder:   STZ_VOICE_DLL=<library under test> haro voice_words.haro
 # The exit code is the number of assertions that failed or did not run.
 
+load "outside_paths.haro"
+
 $nPass = 0
 $nFail = 0
 $nExpected = 32
 $tDll = SysGet("STZ_VOICE_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_VOICE_DLL")
 	? "GUARD CANNOT RUN: STZ_VOICE_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_VOICE_DLL")
 if StzEngineVoiceInstalledCount() = 0
 	? "GUARD CANNOT RUN: this machine has no installed voice"
 	Shutdown($nExpected)

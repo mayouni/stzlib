@@ -9,7 +9,9 @@
 #
 #   haro neural_refusal_i.haro <case>
 
-LoadLib(SysGet("STZ_NEURAL_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_NEURAL_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

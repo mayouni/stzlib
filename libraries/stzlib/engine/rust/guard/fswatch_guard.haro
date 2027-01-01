@@ -33,16 +33,17 @@
 # ASSERTION COUNT: 43 -- 4 for the seam, 39 in scenes 1 to 8.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
 $nExpected = 43
 $tDll = SysGet("STZ_FSWATCH_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_FSWATCH_DLL")
 	? "GUARD CANNOT RUN: STZ_FSWATCH_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_FSWATCH_DLL")
 ? "fswatch guard -- library: " + $tDll
 
 $tQ = Char(34)
@@ -61,7 +62,7 @@ end
 $tWork = ""
 for k = 1 to 20
 	tTry = tTemp + "/stzfswatch_guard_" + String(Random(999999999))
-	if $tWork = "" and not DirExists(tTry)
+	if $tWork = "" and not DirExists(Outside(tTry))
 		$tWork = tTry
 	end
 end
@@ -71,7 +72,7 @@ if $tWork = ""
 end
 $tStage = $tWork + "/s"
 try
-	MakeDir($tStage)
+	MakeDir(Outside($tStage))
 catch e
 	? "GUARD CANNOT RUN: the work folder could not be made: " + e
 	Shutdown($nExpected)
@@ -192,18 +193,18 @@ end
 # a watched folder of its own for one scene: w<n> in the work folder
 func Fresh(nScene)
 	tDir = $tWork + "/w" + String(nScene)
-	MakeDir(tDir)
+	MakeDir(Outside(tDir))
 	return tDir
 end
 
 # a file written in the staging folder, which no watcher reads
 func Stage(tName, tText)
-	Write($tStage + "/" + tName, tText)
+	Write(Outside($tStage + "/" + tName), tText)
 end
 
 # a staged file moved into a watched folder in one step, so a watcher finds it whole or not at all
 func Bring(tName, tInto)
-	Rename($tStage + "/" + tName, tInto + "/" + tName)
+	OutsideRename($tStage + "/" + tName, tInto + "/" + tName)
 end
 
 # the events a watcher reports until tWant is among them: a poll every 50 ms, at most 100 of them
@@ -247,16 +248,16 @@ end
 func Cleanup
 	? ""
 	try
-		vDirs = Dir($tWork)
+		vDirs = Dir(Outside($tWork))
 		nDirs = Len(vDirs)
 		for i = 1 to nDirs
 			if vDirs[i][2] = 1
 				tSub = $tWork + "/" + vDirs[i][1]
-				vFiles = Dir(tSub)
+				vFiles = Dir(Outside(tSub))
 				nFiles = Len(vFiles)
 				for j = 1 to nFiles
 					if vFiles[j][2] = 0
-						Remove(tSub + "/" + vFiles[j][1])
+						Remove(Outside(tSub + "/" + vFiles[j][1]))
 					end
 				end
 			end
@@ -266,7 +267,7 @@ func Cleanup
 	catch e
 		? "the work folder could not be emptied: " + e
 	end
-	if DirExists($tWork)
+	if DirExists(Outside($tWork))
 		? "NOTE: the work folder is still there; remove it by hand: " + $tWork
 	else
 		? "the work folder is removed"
@@ -317,7 +318,7 @@ func SceneKinds
 	tAll = Gather(xW, Ev("ADD", "b.txt"))
 	tAll = tAll + Settle(xW)
 	Chk("a file that arrives is reported once: ADD, a tab, b.txt, a newline", tAll, Ev("ADD", "b.txt"))
-	Write(tDir + "/b.txt", "bee bee bee")
+	Write(Outside(tDir + "/b.txt"), "bee bee bee")
 	tAll = Gather(xW, Ev("MOD", "b.txt"))
 	tAll = tAll + Settle(xW)
 	# a write the watcher finds half done (the file emptied, not yet written) reads as two changes of the same file
@@ -325,11 +326,11 @@ func SceneKinds
 		tAll = Ev("MOD", "b.txt")
 	end
 	Chk("the file written again, longer, is reported modified: MOD b.txt", tAll, Ev("MOD", "b.txt"))
-	Rename(tDir + "/b.txt", tDir + "/c.txt")
+	OutsideRename(tDir + "/b.txt", tDir + "/c.txt")
 	tAll = Gather(xW, Ev("DEL", "b.txt"))
 	tAll = tAll + Settle(xW)
 	Chk("a rename inside the folder, seen by one scan: ADD c.txt, then DEL b.txt", tAll, Ev("ADD", "c.txt") + Ev("DEL", "b.txt"))
-	Remove(tDir + "/c.txt")
+	Remove(Outside(tDir + "/c.txt"))
 	tAll = Gather(xW, Ev("DEL", "c.txt"))
 	tAll = tAll + Settle(xW)
 	Chk("a file removed is reported once: DEL c.txt", tAll, Ev("DEL", "c.txt"))
@@ -348,8 +349,8 @@ func SceneStill
 	SysSleep(1000)
 	Chk("two files present at the start, unchanged: nothing is reported in a second", stzenginefswatchpoll(xW), "")
 	Chk("  nor in the next 700 ms", Settle(xW), "")
-	Remove(tDir + "/x.txt")
-	Remove(tDir + "/y.txt")
+	Remove(Outside(tDir + "/x.txt"))
+	Remove(Outside(tDir + "/y.txt"))
 	tAll = GatherBytes(xW, "", 20)
 	tAll = tAll + Settle(xW)
 	# the order of two removals one scan finds is the watcher's own
@@ -382,7 +383,7 @@ func SceneSeveral
 	Chk("  and nothing else: 33 bytes of events, three of 11", Len(tAll), 33)
 	stzenginefswatchstop(xW)
 	for k = 1 to 3
-		Remove(tDir + "/f" + String(k) + ".txt")
+		Remove(Outside(tDir + "/f" + String(k) + ".txt"))
 	end
 end
 
@@ -400,7 +401,7 @@ func SceneTwo
 	Chk("  and the second, polled after the first was drained, reports it too", tB, Ev("ADD", "g.txt"))
 	stzenginefswatchstop(xA)
 	stzenginefswatchstop(xB)
-	Remove(tDir + "/g.txt")
+	Remove(Outside(tDir + "/g.txt"))
 end
 
 # ---- scene 5: a name that is not ASCII (1) ---------------------------------------------------------------------------------
@@ -415,7 +416,7 @@ func SceneName
 	tAll = tAll + Settle(xW)
 	Chk("cafe-acute.txt is reported in its UTF-8 bytes", tAll, Ev("ADD", tName))
 	stzenginefswatchstop(xW)
-	Remove(tDir + "/" + tName)
+	Remove(Outside(tDir + "/" + tName))
 end
 
 # ---- scene 6: a folder that does not exist, an empty path, the last error (7) ----------------------------------------------
@@ -458,7 +459,7 @@ func SceneLarge
 	Chk("  and every event arrives: 700 ADD lines of 105 bytes, 73,500 bytes", Len(tAll), 73500)
 	stzenginefswatchstop(xW)
 	for k = 1 to 700
-		Remove(tDir + "/" + LongName(k))
+		Remove(Outside(tDir + "/" + LongName(k)))
 	end
 end
 

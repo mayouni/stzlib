@@ -131,3 +131,9 @@ Central. Plan: `SWITCH-PLAN.md`.
   rewrite would change no test, and every guard is frozen before both libraries run: a rewrite means re-freezing
   and re-running both for nothing. Neural's guard, which carries two of them, ran green on the current haro.exe on 2026-12-17
   (1338 of 1338). No literal in this desk's files reads wrong, so no row goes back to the Haro desk.
+- **HARO-UNJUDGED-01, this desk's part: DECIDED 2027-01-01, the files are converted through one helper.** From v0.104
+  Haro lets a path that came from outside reach no file until a declaration of the program accepted it (haro D150).
+  `guard/outside_paths.haro` holds the declarations; the guards, tools and benches load it and give it their paths.
+  The guards are frozen, and what is frozen is what they ask of a library: no assertion, no case and no expected value
+  changed. Every one of the 291 guard files equals its earlier text once the path calls are taken off. A new guard loads
+  the helper too, and a folder a new variable names is added to its list.

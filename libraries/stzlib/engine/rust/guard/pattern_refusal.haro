@@ -8,7 +8,9 @@
 #
 #   haro pattern_refusal.haro <case>
 
-LoadLib(SysGet("STZ_PATTERN_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_PATTERN_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

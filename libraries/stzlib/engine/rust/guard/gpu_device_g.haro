@@ -37,7 +37,9 @@
 #
 #   haro gpu_device_g.haro device
 
-LoadLib(SysGet("STZ_GPU_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_GPU_DLL")
 
 # the ops binding contract: @binding(0) the tile uniform, @binding(1) the params uniform (u32 n, u32 0), the input a at
 # 2, the output o at 3; one variant per candidate, each a whole kernel

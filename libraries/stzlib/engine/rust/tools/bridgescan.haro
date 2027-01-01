@@ -17,6 +17,10 @@
 #
 # It prints the count of each kind and writes one line per name: name, file, kind, arguments, answer.
 
+load "../guard/outside_paths.haro"
+$vOutsideRoots + ["STZ_SRC", "read, list"]
+$vOutsideRoots + ["STZ_OUT", "read, write"]
+
 $tSrc = SysGet("STZ_SRC") + "/libraries/stzlib/engine/src"
 $tOut = SysGet("STZ_OUT")
 $tQ = Char(34)
@@ -167,13 +171,13 @@ end
 tTsv = ""
 mSeenName = [:]
 
-vFiles = Dir($tSrc)
+vFiles = Dir(Outside($tSrc))
 for f = 1 to Len(vFiles)
 	tFile = vFiles[f][1]
 	if Right(tFile, 4) != ".zig"
 		loop
 	end
-	tBody = Read($tSrc + "/" + tFile)
+	tBody = Read(Outside($tSrc + "/" + tFile))
 	if SubStr(tBody, ".func") = 0
 		loop
 	end
@@ -358,6 +362,6 @@ for i = 1 to Len(vKinds)
 	? "  " + vKinds[i] + ": " + String(nK)
 end
 if $tOut != ""
-	Write($tOut, tTsv)
+	Write(Outside($tOut), tTsv)
 	? "written: " + $tOut
 end

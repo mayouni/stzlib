@@ -26,6 +26,7 @@
 # ASSERTION COUNT: the sum of the parts' own counts, PartACount() + ... + PartHCount(), printed at the start.
 
 load "doors.haro"
+load "outside_paths.haro"
 load "string_guard_a.haro"
 load "string_guard_b.haro"
 load "string_guard_c.haro"
@@ -43,11 +44,11 @@ if $tDll = ""
 	? "GUARD CANNOT RUN: STZ_STRING_DLL is not set (the absolute path of the library under test)"
 	Shutdown($nExpected)
 end
-if not FExists($tDll)
+if not LibraryThere("STZ_STRING_DLL")
 	? "GUARD CANNOT RUN: no file at " + $tDll
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_STRING_DLL")
 ? "string guard -- library: " + $tDll + " -- " + String($nExpected) + " assertions in 8 parts"
 FFlush(stdout)
 

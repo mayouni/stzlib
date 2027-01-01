@@ -34,6 +34,7 @@
 # ASSERTION COUNT: 71 -- 7 for the seam, 49 in scenes 1 and 2, 11 in scene 3, 4 in scene 4.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
@@ -43,11 +44,11 @@ if $tDll = ""
 	? "GUARD CANNOT RUN: STZ_DEEPOPS_DLL is not set (the absolute path of the library under test)"
 	Shutdown($nExpected)
 end
-if not FExists($tDll)
+if not LibraryThere("STZ_DEEPOPS_DLL")
 	? "GUARD CANNOT RUN: no file at " + $tDll
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_DEEPOPS_DLL")
 ? "deepops guard -- library: " + $tDll
 FFlush(stdout)
 

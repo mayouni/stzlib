@@ -8,7 +8,9 @@
 #
 #   haro constraint_refusal.haro <case>
 
-LoadLib(SysGet("STZ_CONSTRAINT_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_CONSTRAINT_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

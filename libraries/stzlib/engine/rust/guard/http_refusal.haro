@@ -9,7 +9,9 @@
 #
 #   haro http_refusal.haro <case>
 
-LoadLib(SysGet("STZ_HTTP_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_HTTP_DLL")
 tCase = sysargv[3]
 tU = "http://127.0.0.1:1/"
 tOut = ""

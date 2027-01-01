@@ -11,6 +11,9 @@
 #   haro names_check.haro          from rust/tools
 #
 # The exit code is the number of names missing.
+load "../guard/outside_paths.haro"
+$vOutsideFolders + [CurrentDir() + "/../..", "read, list"]
+
 $tQ = Char(34)
 $tNL = Char(10)
 $tEngine = CurrentDir() + "/../.."
@@ -18,7 +21,7 @@ $tEngine = CurrentDir() + "/../.."
 # every rust source of a folder and the folders in it, as one text
 func Sources(tDir)
 	tAll = ""
-	vItems = Dir(tDir)
+	vItems = Dir(Outside(tDir))
 	for i = 1 to Len(vItems)
 		if vItems[i][2] = 1
 			if Left(vItems[i][1], 1) != "."
@@ -26,7 +29,7 @@ func Sources(tDir)
 			end
 		else
 			if Right(vItems[i][1], 3) = ".rs"
-				tAll = tAll + Read(tDir + "/" + vItems[i][1])
+				tAll = tAll + Read(Outside(tDir + "/" + vItems[i][1]))
 			end
 		end
 	end
@@ -34,21 +37,21 @@ func Sources(tDir)
 end
 
 tDecl = $tNL
-vGroups = Dir($tEngine + "/rust")
+vGroups = Dir(Outside($tEngine + "/rust"))
 for i = 1 to Len(vGroups)
 	tFile = $tEngine + "/rust/" + vGroups[i][1] + "/seam.decl"
-	if vGroups[i][2] = 1 and FExists(tFile)
-		tDecl = tDecl + $tNL + Read(tFile)
+	if vGroups[i][2] = 1 and FExists(Outside(tFile))
+		tDecl = tDecl + $tNL + Read(Outside(tFile))
 	end
 end
 
 nNames = 0
 vLeft = []
-vFiles = Dir($tEngine + "/src")
+vFiles = Dir(Outside($tEngine + "/src"))
 for i = 1 to Len(vFiles)
 	tName = vFiles[i][1]
 	if Left(tName, 11) = "ring_bridge" and Right(tName, 4) = ".zig"
-		vLines = Str2List(Read($tEngine + "/src/" + tName))
+		vLines = Str2List(Read(Outside($tEngine + "/src/" + tName)))
 		for j = 1 to Len(vLines)
 			nAt = SubStr(vLines[j], ".name = " + $tQ)
 			if nAt > 0

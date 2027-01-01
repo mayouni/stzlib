@@ -8,7 +8,9 @@
 #
 #   haro histogram_refusal.haro <case>
 
-LoadLib(SysGet("STZ_HISTOGRAM_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_HISTOGRAM_DLL")
 tCase = sysargv[3]
 tOut = ""
 try
@@ -69,7 +71,7 @@ try
 		end
 		xA = stzenginehistogramcount(xH)
 	elseif tCase = "perfrecord" or tCase = "perfcount"
-		LoadLib(SysGet("STZ_PERF_DLL"))
+		LoadEngineLibrary("STZ_PERF_DLL")
 		xF = stzengineperffamilycreate(2, 16, 4)
 		xP = stzengineperffamilychildhist(xF, "x")
 		xA = stzenginehistogramrecord(xP, 3)

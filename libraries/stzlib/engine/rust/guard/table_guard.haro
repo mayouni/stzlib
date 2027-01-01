@@ -46,16 +46,17 @@
 # ASSERTION COUNT: 313 -- 44 for the seam, 238 in scenes 1 to 11 (11 of them in scene 10), 31 in scene 12.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
 $nExpected = 313
 $tDll = SysGet("STZ_TABLE_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_TABLE_DLL")
 	? "GUARD CANNOT RUN: STZ_TABLE_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_TABLE_DLL")
 ? "table guard -- library: " + $tDll
 $tValueDll = SysGet("STZ_VALUE_DLL")
 ? "  value library: " + $tValueDll
@@ -1105,11 +1106,11 @@ end
 # ---- scene 10: values stz_value makes (11) --------------------------------------------------------------------------------
 
 func SceneValues
-	if $tValueDll = "" or not FExists($tValueDll)
+	if $tValueDll = "" or not LibraryThere("STZ_VALUE_DLL")
 		? "  NOT RUN: STZ_VALUE_DLL does not name the stz_value library of the same engine -- 11 assertions"
 		return
 	end
-	LoadLib($tValueDll)
+	LoadEngineLibrary("STZ_VALUE_DLL")
 	xH = Make(["v", "w"], [[5, "a"], [2.5, "b"], ["5", "c"], [5, "d"], [[], "e"]])
 	xI = stzenginevaluenewint(5)
 	Chk("count_in_col of the int 5 = 2",               stzenginetablecountincol(xH, 0, xI), 2)

@@ -8,7 +8,9 @@
 #
 #   haro intseq_refusal.haro <case>
 
-LoadLib(SysGet("STZ_INTSEQ_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_INTSEQ_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

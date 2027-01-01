@@ -39,6 +39,7 @@
 # ASSERTION COUNT: the sum of the parts' own counts, PartACount() + ... + PartJCount(), printed at the start.
 
 load "doors.haro"
+load "outside_paths.haro"
 load "gpu_guard_a.haro"
 load "gpu_guard_b.haro"
 load "gpu_guard_c.haro"
@@ -59,7 +60,7 @@ if $tDll = ""
 	? "GUARD CANNOT RUN: STZ_GPU_DLL is not set (the absolute path of the library under test)"
 	Shutdown($nExpected)
 end
-if not FExists($tDll)
+if not LibraryThere("STZ_GPU_DLL")
 	? "GUARD CANNOT RUN: no file at " + $tDll
 	Shutdown($nExpected)
 end
@@ -71,7 +72,7 @@ if $tScenes != "all" and $tScenes != "cpu" and $tScenes != "device"
 	? "GUARD CANNOT RUN: STZ_GPU_GUARD_SCENES is " + $tScenes + "; it is all, cpu or device"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_GPU_DLL")
 ? "gpu guard -- library: " + $tDll + " -- " + String($nExpected) + " assertions in 11 parts -- scenes: " + $tScenes
 FFlush(stdout)
 

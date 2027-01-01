@@ -46,6 +46,7 @@
 # ASSERTION COUNT: 230 -- 37 for the seam, 193 in scenes 1 to 8 (14 of them in child processes).
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
@@ -55,11 +56,11 @@ if $tDll = ""
 	? "GUARD CANNOT RUN: STZ_PROCESS_DLL is not set (the absolute path of the library under test)"
 	Shutdown($nExpected)
 end
-if not FExists($tDll)
+if not LibraryThere("STZ_PROCESS_DLL")
 	? "GUARD CANNOT RUN: no file at " + $tDll
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_PROCESS_DLL")
 ? "process guard -- library: " + $tDll
 FFlush(stdout)
 
@@ -185,7 +186,7 @@ end
 func FreshFolder(tBase)
 	for i = 1 to 1000
 		tTry = tBase + "_" + String(i)
-		if not DirExists(tTry) and not FExists(tTry)
+		if not DirExists(Outside(tTry)) and not FExists(Outside(tTry))
 			return tTry
 		end
 	end
@@ -194,10 +195,10 @@ end
 
 # a file's text, or "" when it is not there
 func ReadOr(tPath)
-	if not FExists(tPath)
+	if not FExists(Outside(tPath))
 		return ""
 	end
-	return Read(tPath)
+	return Read(Outside(tPath))
 end
 
 # ---- scene 0: the seam (37) -------------------------------------------------------------------------------------------
@@ -574,7 +575,7 @@ end
 # Every run is cmd.exe from System32, which an AppContainer may read and run. Its output goes to files the guard reads.
 
 func SceneRuns
-	MakeDir($tWork)
+	MakeDir(Outside($tWork))
 	stzengineboundarydeleteprofile($tName)
 
 	# an echo
@@ -695,7 +696,7 @@ end
 # On a second fresh folder, outside the work folder (whose rule its contents would inherit).
 
 func SceneInstall
-	MakeDir($tTree)
+	MakeDir(Outside($tTree))
 	Chk("delete the profile the runs made: 0",                    stzengineboundarydeleteprofile($tName), 0)
 	Chk("profile: 1, created",                                    stzengineboundaryprofile($tName), 1)
 	Chk("profile again: 0, it exists",                            stzengineboundaryprofile($tName), 0)
@@ -705,9 +706,9 @@ func SceneInstall
 	Chk("has_rule: 1",                                            stzengineboundaryhasrule($tName, $tTree), 1)
 	Chk("rules_left on the folder alone: 1",                      stzengineboundaryrulesleft($tName, $tTree, 0), 1)
 	Chk("walked: 1",                                              stzengineboundarywalked(), 1)
-	Write($tTree + $tBs + "a.txt", "a")
-	MakeDir($tTree + $tBs + "sub")
-	Write($tTree + $tBs + "sub" + $tBs + "b.txt", "b")
+	Write(Outside($tTree + $tBs + "a.txt"), "a")
+	MakeDir(Outside($tTree + $tBs + "sub"))
+	Write(Outside($tTree + $tBs + "sub" + $tBs + "b.txt"), "b")
 	Chk("what is made inside inherits the rule: rules_left = 4",  stzengineboundaryrulesleft($tName, $tTree, 0), 4)
 	Chk("walked: 4, the folder, a.txt, sub and sub's b.txt",      stzengineboundarywalked(), 4)
 	Chk("a limit of 2 stops the walk: rules_left = 2",            stzengineboundaryrulesleft($tName, $tTree, 2), 2)

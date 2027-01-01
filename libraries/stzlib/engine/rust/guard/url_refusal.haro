@@ -8,7 +8,9 @@
 #
 #   haro url_refusal.haro <case>
 
-LoadLib(SysGet("STZ_URL_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_URL_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

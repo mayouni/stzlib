@@ -18,11 +18,12 @@
 # The exit code is the number of assertions that failed or did not run.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $vVars = ["STZ_STRING_DLL", "STZ_STRINGART_DLL", "STZ_DISPLAY_DLL", "STZ_BYTES_DLL"]
 $nExpected = 58
 for i = 1 to 4
-	if SysGet($vVars[i]) = "" or not FExists(SysGet($vVars[i]))
+	if SysGet($vVars[i]) = "" or not LibraryThere($vVars[i])
 		? "GUARD CANNOT RUN: " + $vVars[i] + " names no file (see RUN in the header)"
 		Shutdown($nExpected)
 	end
@@ -80,7 +81,7 @@ end
 # ---- a child ----
 if Len(sysargv) >= 3
 	for i = 1 to 4
-		LoadLib(SysGet($vVars[i]))
+		LoadEngineLibrary($vVars[i])
 	end
 	tCase = sysargv[3]
 	if tCase = "bytesfillkeeps" or tCase = "bytesresizekeeps"
@@ -140,7 +141,7 @@ $nPass = 0
 $nFail = 0
 for i = 1 to 4
 	? "library: " + SysGet($vVars[i])
-	LoadLib(SysGet($vVars[i]))
+	LoadEngineLibrary($vVars[i])
 end
 
 func Chk(tWhat, tGot, tWant)

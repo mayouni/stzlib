@@ -16,7 +16,9 @@
 #
 #   haro image_refusal.haro <case>
 
-LoadLib(SysGet("STZ_IMAGE_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_IMAGE_DLL")
 
 func Unhex(tHex)
 	tOut = ""

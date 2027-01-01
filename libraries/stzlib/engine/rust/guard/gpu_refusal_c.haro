@@ -9,7 +9,9 @@
 #
 #   haro gpu_refusal_c.haro <case>
 
-LoadLib(SysGet("STZ_GPU_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_GPU_DLL")
 tCase = sysargv[3]
 tOut = ""
 try
@@ -18,7 +20,7 @@ try
 	xNaN = xInf - xInf
 	nF = 0
 	if tCase != "loadnumber" and tCase != "statsextra"
-		nF = stzenginegpufontload(Read(SysGet("SystemRoot") + "/Fonts/arial.ttf"))
+		nF = stzenginegpufontload(Read(Outside(SysGet("SystemRoot") + "/Fonts/arial.ttf")))
 	end
 	if tCase = "loadnumber"
 		xA = stzenginegpufontload(42)

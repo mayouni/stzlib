@@ -27,7 +27,9 @@
 #
 #   haro gpu_device_j.haro device
 
-LoadLib(SysGet("STZ_GPU_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_GPU_DLL")
 
 nInit = stzenginegpuinit(SysGet("STZ_WGPU_DLL"))
 Chk("init(wgpu-native) = 1: a device is open", nInit, 1)
@@ -98,7 +100,7 @@ stzenginegpusceneimage(nS4, 0, 0, 8, 8, 1, 1, tWhite, 16711935)
 Chk("a white sample tinted green: every pixel green", AllPx(stzenginegpuscenetopixels(nS4), 8, 8), "0,255,0,255")
 nS6 = stzenginegpuscenenew(8, 8)
 stzenginegpusceneclear(nS6, 255)
-nF = stzenginegpufontload(Read(SysGet("SystemRoot") + "/Fonts/arial.ttf"))
+nF = stzenginegpufontload(Read(Outside(SysGet("SystemRoot") + "/Fonts/arial.ttf")))
 stzenginegpuscenetext(nS6, nF, "H", 0, 7, 8, 4294967295)
 tPx = stzenginegpuscenetopixels(nS6)
 vSt = stzenginegpuscenestats(nS6)

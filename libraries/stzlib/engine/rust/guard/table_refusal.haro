@@ -8,7 +8,9 @@
 #
 #   haro table_refusal.haro <case>
 
-LoadLib(SysGet("STZ_TABLE_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_TABLE_DLL")
 tCase = sysargv[3]
 tOut = ""
 try
@@ -49,7 +51,7 @@ try
 		if tValueDll = ""
 			Raise("CANNOT RUN: STZ_VALUE_DLL is not set")
 		end
-		LoadLib(tValueDll)
+		LoadEngineLibrary("STZ_VALUE_DLL")
 		xV = stzenginevaluenewint(5)
 		xA = stzenginetablenumrows(xV)
 	elseif tCase = "fraction"

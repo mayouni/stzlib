@@ -8,7 +8,9 @@
 #
 #   haro reactive_refusal.haro <case>
 
-LoadLib(SysGet("STZ_REACTIVE_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_REACTIVE_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

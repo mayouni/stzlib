@@ -13,7 +13,9 @@
 #
 #   haro gpu_device_a.haro device
 
-LoadLib(SysGet("STZ_GPU_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_GPU_DLL")
 
 # a kernel of the layer's contract: @binding(0) the tile uniform, @binding(1) the buffer; each item doubled
 $tDouble = "@group(0) @binding(0) var<uniform> tile: vec4<u32>; @group(0) @binding(1) var<storage, read_write> a: array<f32>; " +

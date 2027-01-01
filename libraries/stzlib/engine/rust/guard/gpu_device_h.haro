@@ -24,7 +24,9 @@
 #
 #   haro gpu_device_h.haro device
 
-LoadLib(SysGet("STZ_GPU_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_GPU_DLL")
 
 nInit = stzenginegpuinit(SysGet("STZ_WGPU_DLL"))
 Chk("init(wgpu-native) = 1: a device is open", nInit, 1)

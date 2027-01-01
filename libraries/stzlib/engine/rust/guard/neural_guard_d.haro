@@ -118,7 +118,7 @@ func DModel
 		return ""
 	end
 	tP = tDir + "/smollm2-135m-instruct-q8_0.gguf"
-	if not FExists(tP)
+	if not FExists(Outside(tP))
 		return ""
 	end
 	return tP

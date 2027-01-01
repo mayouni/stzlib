@@ -8,7 +8,9 @@
 #
 #   haro relations_refusal.haro <case>
 
-LoadLib(SysGet("STZ_RELATIONS_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_RELATIONS_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

@@ -33,16 +33,17 @@
 # ASSERTION COUNT: 121 -- 17 for the seam, 94 in scenes 1 to 12, 10 in scene 13 (revision 2).
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
 $nExpected = 121
 $tDll = SysGet("STZ_REGEX_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_REGEX_DLL")
 	? "GUARD CANNOT RUN: STZ_REGEX_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_REGEX_DLL")
 ? "regex guard -- library: " + $tDll
 FFlush(stdout)
 

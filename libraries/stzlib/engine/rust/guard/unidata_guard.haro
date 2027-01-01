@@ -49,12 +49,13 @@
 # ASSERTION COUNT: 184 -- 34 for the seam, 136 in scenes 1 to 9, 14 in scene 10.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
 $nExpected = 184
 $tDll = SysGet("STZ_UNIDATA_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_UNIDATA_DLL")
 	? "GUARD CANNOT RUN: STZ_UNIDATA_DLL does not name a library"
 	Shutdown($nExpected)
 end
@@ -68,7 +69,7 @@ if $tData != ""
 	? "GUARD CANNOT RUN: " + $tData
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_UNIDATA_DLL")
 ? "unidata guard -- library: " + $tDll
 ? "data: " + $tEngine + "/data (the seven files of stzlib 9f08c4dec, by size)"
 FFlush(stdout)
@@ -105,10 +106,10 @@ func DataProblem(tFolder)
 	vFiles = [["unicode.db", 3502080], ["chardata.db", 90112], ["regex.db", 49152], ["words.db", 16384], ["boxdraw.db", 12288], ["syscmd.db", 12288], ["i18n.db", 86016]]
 	for i = 1 to 7
 		tFile = tFolder + "/" + vFiles[i][1]
-		if not FExists(tFile)
+		if not FExists(Outside(tFile))
 			return "no file at " + tFile + " (STZ_ENGINE_DIR names the engine folder whose data/ the library reads)"
 		end
-		nSize = Len(Read(tFile))
+		nSize = Len(Read(Outside(tFile)))
 		if nSize != vFiles[i][2]
 			return tFile + " is " + String(nSize) + " bytes; at stzlib 9f08c4dec it is " + String(vFiles[i][2])
 		end

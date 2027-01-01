@@ -8,7 +8,9 @@
 #
 #   haro testoor_t3_refusal.haro <case>
 
-LoadLib(SysGet("STZ_TESTOOR_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_TESTOOR_DLL")
 tCase = sysargv[3]
 tQ = Char(34)
 tOut = ""

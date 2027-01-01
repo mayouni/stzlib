@@ -9,7 +9,9 @@
 #
 #   haro audiodev_refusal.haro <case>
 
-LoadLib(SysGet("STZ_AUDIODEV_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_AUDIODEV_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

@@ -7,12 +7,14 @@
 # The LU factorisation at n = 512 (below the Zig's thread gate, 1024) and n = 1536 (above it), 3 times each.
 # Run it on the two libraries in turn, A B A B, so that the machine's other work falls on both.
 
+load "../guard/outside_paths.haro"
+
 $tDll = SysGet("STZ_MATRIX_DLL")
 if $tDll = ""
 	? "BENCH CANNOT RUN: STZ_MATRIX_DLL is not set"
 	return
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_MATRIX_DLL")
 
 func Ms(nT0)
 	return Floor((Clock() - nT0) * 1000 / ClocksPerSecond())

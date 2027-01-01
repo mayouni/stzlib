@@ -8,7 +8,9 @@
 #
 #   haro resilience_refusal.haro <case>
 
-LoadLib(SysGet("STZ_RESILIENCE_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_RESILIENCE_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

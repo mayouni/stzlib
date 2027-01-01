@@ -8,7 +8,9 @@
 #
 #   haro csv_refusal.haro <case>
 
-LoadLib(SysGet("STZ_CSV_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_CSV_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

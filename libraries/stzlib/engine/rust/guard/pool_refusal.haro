@@ -9,7 +9,9 @@
 #
 #   haro pool_refusal.haro <case>
 
-LoadLib(SysGet("STZ_POOL_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_POOL_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

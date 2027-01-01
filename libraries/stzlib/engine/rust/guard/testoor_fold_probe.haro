@@ -7,7 +7,9 @@
 #
 #   STZ_TESTOOR_DLL=<library> haro testoor_fold_probe.haro
 
-LoadLib(SysGet("STZ_TESTOOR_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_TESTOOR_DLL")
 $tQ = Char(34)
 $tBs = Char(92)
 

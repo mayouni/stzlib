@@ -62,12 +62,16 @@
 # seam gate's name count (the Zig library's, on a FAIL) against the seam.decl; a run's assertion count against the
 # counts of the parts it covers, as the files say them now; a file's header count against its code's.
 
+load "../guard/outside_paths.haro"
+$vOutsideRoots + ["STZ_RUST_DIR", "read, list"]
+$vOutsideFolders + [CurrentDir() + "/..", "read, list"]
+
 $tQ = Char(34)
 $tRoot = SysGet("STZ_RUST_DIR")
 if $tRoot = ""
 	$tRoot = CurrentDir() + "/.."
 end
-if not FExists($tRoot + "/PORT-MAP.md") or not FExists($tRoot + "/Cargo.toml")
+if not FExists(Outside($tRoot + "/PORT-MAP.md")) or not FExists(Outside($tRoot + "/Cargo.toml"))
 	? "portstatus: no PORT-MAP.md and Cargo.toml in " + $tRoot + " -- run it from engine/rust/tools, or set STZ_RUST_DIR"
 	Shutdown(2)
 end
@@ -96,7 +100,7 @@ func Strip(tLine)
 end
 
 func LinesOf(tPath)
-	vL = Str2List(Read(tPath))
+	vL = Str2List(Read(Outside(tPath)))
 	for i = 1 to Len(vL)
 		vL[i] = Strip(vL[i])
 	end
@@ -287,7 +291,7 @@ for i = 1 to Len(vMap)
 end
 
 $vGuardFiles = []
-vD = Dir($tGuard)
+vD = Dir(Outside($tGuard))
 for i = 1 to Len(vD)
 	if vD[i][2] != 1 and Ends(vD[i][1], ".haro")
 		$vGuardFiles + vD[i][1]
@@ -424,7 +428,7 @@ func Classify(tStem)
 end
 
 $vRes = []
-vD = Dir($tRes)
+vD = Dir(Outside($tRes))
 for i = 1 to Len(vD)
 	# port-status.txt is this tool's own output, not a run
 	if vD[i][2] != 1 and Ends(vD[i][1], ".txt") and vD[i][1] != "port-status.txt"
@@ -511,8 +515,8 @@ end
 func NamesOf(tGroup)
 	tDecl = "seam.decl"
 	tBuild = $tRoot + "/" + tGroup + "/build.rs"
-	if FExists(tBuild)
-		tB = Read(tBuild)
+	if FExists(Outside(tBuild))
+		tB = Read(Outside(tBuild))
 		nG = SubStr(tB, "generate(" + $tQ)
 		if nG > 0
 			tAfter = SubStr(tB, nG + 10)
@@ -524,7 +528,7 @@ func NamesOf(tGroup)
 	if Starts(tDecl, "../")
 		tShown = SubStr(tDecl, 4)
 	end
-	if not FExists(tPath)
+	if not FExists(Outside(tPath))
 		return [0, "no seam.decl"]
 	end
 	vL = LinesOf(tPath)
@@ -540,13 +544,13 @@ end
 # how many .rs files under the folder hold a placeholder's phrase
 func StubFiles(tDir)
 	nN = 0
-	vD = Dir(tDir)
+	vD = Dir(Outside(tDir))
 	for i = 1 to Len(vD)
 		tName = vD[i][1]
 		if vD[i][2] = 1
 			nN += StubFiles(tDir + "/" + tName)
 		elseif Ends(tName, ".rs")
-			tBody = Read(tDir + "/" + tName)
+			tBody = Read(Outside(tDir + "/" + tName))
 			if Has(tBody, "not ported yet") or Has(tBody, "WAITING ON THE RUST")
 				nN += 1
 			end
@@ -954,7 +958,7 @@ for r = 1 to Len($vRows)
 	end
 	vNotes = []
 	? ""
-	bCrate = IsMember(tGrp) and FExists($tRoot + "/" + tGrp + "/Cargo.toml")
+	bCrate = IsMember(tGrp) and FExists(Outside($tRoot + "/" + tGrp + "/Cargo.toml"))
 	nMapNames = NumberAt(tMapNames, 1)
 	if nMapNames < 0
 		nMapNames = 0

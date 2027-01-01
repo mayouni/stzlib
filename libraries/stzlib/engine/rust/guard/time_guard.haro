@@ -33,6 +33,7 @@
 # ASSERTION COUNT: 35 -- 6 in scene 0, 5 in 1, 4 in 2, 6 in 3, 14 in 4.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
@@ -42,11 +43,11 @@ if $tDll = ""
 	? "GUARD CANNOT RUN: STZ_TIME_DLL is not set (the absolute path of the library under test)"
 	Shutdown($nExpected)
 end
-if not FExists($tDll)
+if not LibraryThere("STZ_TIME_DLL")
 	? "GUARD CANNOT RUN: no file at " + $tDll
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_TIME_DLL")
 ? "time guard -- library: " + $tDll
 FFlush(stdout)
 

@@ -18,15 +18,17 @@
 # RUN, from any folder:   STZ_CRYPTO_DLL=<library under test> haro crypto_es384.haro
 # The exit code is the number of assertions that failed or did not run.
 
+load "outside_paths.haro"
+
 $nPass = 0
 $nFail = 0
 $nExpected = 51
 $tDll = SysGet("STZ_CRYPTO_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_CRYPTO_DLL")
 	? "GUARD CANNOT RUN: STZ_CRYPTO_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_CRYPTO_DLL")
 ? "ES384 guard -- library: " + $tDll
 
 # ---- the values ---------------------------------------------------------------------------------------------------------

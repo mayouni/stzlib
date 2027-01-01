@@ -29,16 +29,17 @@
 # ASSERTION COUNT: 151 -- 33 for the seam, 118 in scenes 1 to 7.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
 $nExpected = 151
 $tDll = SysGet("STZ_SECLOG_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_SECLOG_DLL")
 	? "GUARD CANNOT RUN: STZ_SECLOG_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_SECLOG_DLL")
 ? "seclog guard -- library: " + $tDll
 FFlush(stdout)
 
@@ -165,8 +166,8 @@ end
 
 # a file in the fresh temp folder, made on first use
 func TempPath(tName)
-	if not DirExists($tTmpDir)
-		MakeDir($tTmpDir)
+	if not DirExists(Outside($tTmpDir))
+		MakeDir(Outside($tTmpDir))
 	end
 	return $tTmpDir + Char(92) + tName
 end
@@ -549,9 +550,9 @@ func SceneDurable
 	Chk("a ledger that is not empty does not attach: -1000000004", stzengineseclogattach(xH4, tP), -1000000004)
 	stzengineseclogdestroy(xH4)
 	# the stored line "two" edited on disk, as an editor would; the chain breaks at entry 2
-	tData = Read(tP)
+	tData = Read(Outside(tP))
 	nAt = SubStr(tData, "two")
-	Write(tP, Left(tData, nAt - 1) + "twX" + SubStr(tData, nAt + 3, Len(tData) - nAt - 2))
+	Write(Outside(tP), Left(tData, nAt - 1) + "twX" + SubStr(tData, nAt + 3, Len(tData) - nAt - 2))
 	xH5 = stzengineseclogcreate(8)
 	Chk("attaching the edited file: -2, the first broken entry", stzengineseclogattach(xH5, tP), -2)
 	Chk("  nothing attached: count 0",                 stzengineseclogcount(xH5), 0)
@@ -560,8 +561,8 @@ func SceneDurable
 	xH6 = stzengineseclogcreate(8)
 	Chk("attaching a folder: the file cannot be opened, -1000000001", stzengineseclogattach(xH6, $tTmpDir), -1000000001)
 	stzengineseclogdestroy(xH6)
-	Remove(tP)
-	Remove(TempPath("seam.db"))
+	Remove(Outside(tP))
+	Remove(Outside(TempPath("seam.db")))
 end
 
 # ---- scene 5: the shut list (16) --------------------------------------------------------------------------------------------

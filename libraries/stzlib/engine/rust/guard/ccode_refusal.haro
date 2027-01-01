@@ -9,7 +9,9 @@
 #
 #   haro ccode_refusal.haro <case>
 
-LoadLib(SysGet("STZ_CCODE_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_CCODE_DLL")
 
 # "whole" when tGot is tWant, or its length
 func Whole(tGot, tWant)

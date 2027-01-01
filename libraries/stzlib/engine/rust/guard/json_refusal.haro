@@ -8,7 +8,9 @@
 #
 #   haro json_refusal.haro <case>
 
-LoadLib(SysGet("STZ_JSON_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_JSON_DLL")
 tCase = sysargv[3]
 tQ = Char(34)
 tOut = ""

@@ -50,6 +50,7 @@
 # ASSERTION COUNT: 406 -- 55 for the seam, 334 in scenes 1 to 5, 17 in scene 6 (child processes).
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
@@ -59,11 +60,11 @@ if $tDll = ""
 	? "GUARD CANNOT RUN: STZ_LOGIC_DLL is not set (the absolute path of the library under test)"
 	Shutdown(255)
 end
-if not FExists($tDll)
+if not LibraryThere("STZ_LOGIC_DLL")
 	? "GUARD CANNOT RUN: no file at " + $tDll
 	Shutdown(255)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_LOGIC_DLL")
 ? "logic guard -- library: " + $tDll
 FFlush(stdout)
 

@@ -34,16 +34,17 @@
 # ASSERTION COUNT: 98 -- 15 for the seam, 14 + 16 + 15 + 20 + 4 in scenes 1 to 5, 14 in scene 6.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
 $nExpected = 98
 $tDll = SysGet("STZ_LOCALE_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_LOCALE_DLL")
 	? "GUARD CANNOT RUN: STZ_LOCALE_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_LOCALE_DLL")
 ? "locale guard -- library: " + $tDll
 FFlush(stdout)
 

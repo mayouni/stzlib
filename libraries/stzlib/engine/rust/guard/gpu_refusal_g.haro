@@ -9,7 +9,9 @@
 #
 #   haro gpu_refusal_g.haro <case>
 
-LoadLib(SysGet("STZ_GPU_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_GPU_DLL")
 tCase = sysargv[3]
 tOut = ""
 tSpec = "in a" + Char(10) + "out c" + Char(10) + "body { @c = @a * 2 }"

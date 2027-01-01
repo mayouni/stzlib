@@ -32,7 +32,9 @@
 # guard counts. When the device does not open (no adapter, a runtime that does not load), the third assertion FAILS and
 # the scene stops: the guard reports the rest as NOT RUN, so a machine with no device can never pass this scene.
 
-LoadLib(SysGet("STZ_STATS_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_STATS_DLL")
 tCase = sysargv[3]
 if tCase = "device"
 	DeviceE()

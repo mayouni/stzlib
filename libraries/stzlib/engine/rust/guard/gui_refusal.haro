@@ -9,7 +9,9 @@
 #
 #   haro gui_refusal.haro <case>
 
-LoadLib(SysGet("STZ_GUI_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_GUI_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

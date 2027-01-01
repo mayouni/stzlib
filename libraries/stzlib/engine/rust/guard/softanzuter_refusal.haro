@@ -8,7 +8,9 @@
 #
 #   haro softanzuter_refusal.haro <case>
 
-LoadLib(SysGet("STZ_SOFTANZUTER_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_SOFTANZUTER_DLL")
 tCase = sysargv[3]
 tCov = "covers the refusal cases"
 tOut = ""

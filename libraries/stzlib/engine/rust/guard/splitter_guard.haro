@@ -32,16 +32,17 @@
 # scene 9, 12 in scene 10.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
 $nExpected = 120
 $tDll = SysGet("STZ_SPLITTER_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_SPLITTER_DLL")
 	? "GUARD CANNOT RUN: STZ_SPLITTER_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_SPLITTER_DLL")
 ? "splitter guard -- library: " + $tDll
 FFlush(stdout)
 

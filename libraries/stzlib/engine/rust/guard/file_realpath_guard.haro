@@ -19,15 +19,17 @@
 # for its real path (stzAppServer.Static). Those assertions are here because file_guard.haro never lists a junction.
 #
 # ASSERTION COUNT: 33.
+load "outside_paths.haro"
+
 $nPass = 0
 $nFail = 0
 $nExpected = 33
 $tDll = SysGet("STZ_FILE_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_FILE_DLL")
 	? "GUARD CANNOT RUN: STZ_FILE_DLL names no library under test"
 	Shutdown(255)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_FILE_DLL")
 ? "file real path guard -- library: " + $tDll
 
 func Chk(tWhat, xGot, xWant)

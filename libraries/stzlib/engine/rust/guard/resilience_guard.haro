@@ -38,6 +38,7 @@
 # ASSERTION COUNT: 117 -- 13 for the seam, 82 in scenes 1 to 7, 7 in scene 8, 15 in scene 9.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
@@ -47,11 +48,11 @@ if $tDll = ""
 	? "GUARD CANNOT RUN: STZ_RESILIENCE_DLL is not set (the absolute path of the library under test)"
 	Shutdown($nExpected)
 end
-if not FExists($tDll)
+if not LibraryThere("STZ_RESILIENCE_DLL")
 	? "GUARD CANNOT RUN: no file at " + $tDll
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_RESILIENCE_DLL")
 ? "resilience guard -- library: " + $tDll
 FFlush(stdout)
 

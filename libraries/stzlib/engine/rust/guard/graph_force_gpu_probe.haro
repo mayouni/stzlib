@@ -8,7 +8,9 @@
 #
 #   STZ_GRAPH_DLL=<library> STZ_WGPU_DLL=<wgpu_native.dll> haro graph_force_gpu_probe.haro <nodes>
 
-LoadLib(SysGet("STZ_GRAPH_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_GRAPH_DLL")
 StzEngineGraphGpuRuntimePath(SysGet("STZ_WGPU_DLL"))
 $nN = Number(sysargv[3])
 

@@ -416,8 +416,8 @@ func SceneC0
 	end
 	stzenginesoundfree(xBuf)
 	try
-		if FExists(tFile)
-			Remove(tFile)
+		if FExists(Outside(tFile))
+			Remove(Outside(tFile))
 		end
 	catch e
 		? "  (could not remove the file of this scene: " + e + ")"
@@ -953,8 +953,8 @@ func SceneC7
 	Chk("a graph not prepared renders nothing: 3", stzenginesoundgraphtofile(xU, 8, SoundTempPath("none", ".wav"), 16), 3)
 	stzenginesoundgraphfree(xU)
 	try
-		if FExists(tFile)
-			Remove(tFile)
+		if FExists(Outside(tFile))
+			Remove(Outside(tFile))
 		end
 	catch e
 		? "  (could not remove the file of this scene: " + e + ")"

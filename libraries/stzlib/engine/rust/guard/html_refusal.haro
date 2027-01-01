@@ -8,7 +8,9 @@
 #
 #   haro html_refusal.haro <case>
 
-LoadLib(SysGet("STZ_HTML_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_HTML_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

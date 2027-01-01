@@ -66,23 +66,24 @@
 # 10 in scene 6, 18 in scene 7.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 $nPass = 0
 $nFail = 0
 $nAsked = 0
 $nExpected = 240
 $tDll = SysGet("STZ_GUI_DLL")
-if $tDll = "" or not FExists($tDll)
+if $tDll = "" or not LibraryThere("STZ_GUI_DLL")
 	? "GUARD CANNOT RUN: STZ_GUI_DLL does not name a library"
 	Shutdown($nExpected)
 end
-LoadLib($tDll)
+LoadEngineLibrary("STZ_GUI_DLL")
 # TempName() is not used: it answers the same name at every run, a folder another program may own
 $tDir = SysGet("TEMP") + "\stz-gui-guard"
-if not DirExists($tDir)
-	MakeDir($tDir)
+if not DirExists(Outside($tDir))
+	MakeDir(Outside($tDir))
 end
-if not DirExists($tDir)
+if not DirExists(Outside($tDir))
 	? "GUARD CANNOT RUN: cannot make a folder at " + $tDir
 	Shutdown($nExpected)
 end
@@ -678,7 +679,7 @@ end
 # ---- scene 4: fonts from bytes (36) ----------------------------------------------------------------------------------------
 
 func SceneFonts
-	$tArial = Read(SysGet("SystemRoot") + "/Fonts/arial.ttf")
+	$tArial = Read(Outside(SysGet("SystemRoot") + "/Fonts/arial.ttf"))
 	if Len($tArial) < 12
 		Raise("arial.ttf could not be read from the Windows fonts folder")
 	end
@@ -732,8 +733,8 @@ func SceneFonts
 	Refresh(xS)
 	Chk("the showcase: three boxes, 72 numbers of vertices, and two text commands", String(Len(stzengineguiverts())) + "," + String(Len(stzengineguitexts())), "72,2")
 	tPath = $tDir + "\gui-display-list.svg"
-	Write(tPath, SvgOf(480, 200))
-	Chk("gui-display-list.svg written", FExists(tPath), true)
+	Write(Outside(tPath), SvgOf(480, 200))
+	Chk("gui-display-list.svg written", FExists(Outside(tPath)), true)
 	Ask("Open " + tPath + " in a web browser. On a light grey page 480 x 200, do you see: a blue bar along the top; a translucent red rectangle at the left; a green square at the right; the word Softanza in black in the middle; and an Arabic word in dark red under it?")
 	stzengineguicontextfree(xS)
 end

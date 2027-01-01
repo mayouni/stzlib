@@ -8,7 +8,9 @@
 #
 #   haro arith_refusal.haro <case>
 
-LoadLib(SysGet("STZ_ARITH_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_ARITH_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

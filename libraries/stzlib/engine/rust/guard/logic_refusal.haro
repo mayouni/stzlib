@@ -8,7 +8,9 @@
 #
 #   haro logic_refusal.haro <case>
 
-LoadLib(SysGet("STZ_LOGIC_DLL"))
+load "outside_paths.haro"
+
+LoadEngineLibrary("STZ_LOGIC_DLL")
 tCase = sysargv[3]
 tOut = ""
 try

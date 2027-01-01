@@ -156,8 +156,8 @@ func F1Files
 end
 
 func F1MakeWork
-	if not DirExists(F1Work())
-		MakeDir(F1Work())
+	if not DirExists(Outside(F1Work()))
+		MakeDir(Outside(F1Work()))
 	end
 	F1RemoveWork()
 end
@@ -166,8 +166,8 @@ func F1RemoveWork
 	vF = F1Files()
 	nN = Len(vF)
 	for k = 1 to nN
-		if FExists(F1Path(vF[k]))
-			Remove(F1Path(vF[k]))
+		if FExists(Outside(F1Path(vF[k])))
+			Remove(Outside(F1Path(vF[k])))
 		end
 	end
 end
@@ -275,7 +275,7 @@ end
 # a file written in the part's folder and its digest recorded for this process (part A0's stzenginemodelexpect)
 func F1Put(tName, tBytes)
 	tP = F1Path(tName)
-	Write(tP, tBytes)
+	Write(Outside(tP), tBytes)
 	stzenginemodelexpect(tP, stzenginemodeldigest(tP))
 	return tP
 end
@@ -291,7 +291,7 @@ end
 
 func F1Stzt(tName, nRank, vDims, tValues)
 	tP = F1Path(tName)
-	Write(tP, F1Unhex(F1StztHex(nRank, vDims, tValues)))
+	Write(Outside(tP), F1Unhex(F1StztHex(nRank, vDims, tValues)))
 	return tP
 end
 
@@ -354,17 +354,17 @@ end
 
 # a file's bytes in hex, or "no file"
 func F1FileHex(tPath)
-	if not FExists(tPath)
+	if not FExists(Outside(tPath))
 		return "no file"
 	end
-	return F1Hex(Read(tPath))
+	return F1Hex(Read(Outside(tPath)))
 end
 
 func F1FileLen(tPath)
-	if not FExists(tPath)
+	if not FExists(Outside(tPath))
 		return -1
 	end
-	return Len(Read(tPath))
+	return Len(Read(Outside(tPath)))
 end
 
 # "<folder>/<name>", or "" when the folder variable is not set
@@ -545,14 +545,14 @@ func F1ParityOf(tKind, nN, fBand)
 		Chk("rec: the argmax of every CTC step agrees", F1At(xR, 6), 1)
 	end
 	tGot = "no file"
-	if FExists(tOut)
-		tGot = F1Hex(Left(Read(tOut), 40))
+	if FExists(Outside(tOut))
+		tGot = F1Hex(Left(Read(Outside(tOut)), 40))
 	end
-	Chk(tKind + ": the output file's header is the expected one's", tGot, F1Hex(Left(Read(tExp), 40)))
+	Chk(tKind + ": the output file's header is the expected one's", tGot, F1Hex(Left(Read(Outside(tExp)), 40)))
 	Chk(tKind + ": the output file holds 40 + 4 x " + String(nN) + " bytes", F1FileLen(tOut), 40 + 4 * nN)
 	xC = "no file"
-	if FExists(tOut)
-		xC = F1At(stzengineneuralf32compare(Right(Read(tOut), 4 * nN), Right(Read(tExp), 4 * nN)), 1)
+	if FExists(Outside(tOut))
+		xC = F1At(stzengineneuralf32compare(Right(Read(Outside(tOut)), 4 * nN), Right(Read(Outside(tExp)), 4 * nN)), 1)
 	end
 	Chk(tKind + ": f32compare of the two files' values: cosine above 0.9999", AboveF1(xC, 0.9999f), true)
 end
@@ -656,11 +656,11 @@ func SceneF1Refusals
 	tAbsent = F1Path("absent.gguf")
 	Chk("a file that does not exist", F1Why(stzengineneuralocrgraphinfo(tAbsent)), "the file could not be read: " + tAbsent)
 	tUn = F1Path("unrecorded.gguf")
-	Write(tUn, F1Gguf(F1Keys("y", ["y=relu(x;r=4)"], []), [["c9", [1], 0, F1F32("0")]]))
+	Write(Outside(tUn), F1Gguf(F1Keys("y", ["y=relu(x;r=4)"], []), [["c9", [1], 0, F1F32("0")]]))
 	Chk("a file whose digest nobody recorded", F1Why(stzengineneuralocrgraphinfo(tUn)),
 		"the model " + tUn + " has no recorded sha256 (no SHA256SUMS line beside it, no StzExpectModelDigest): refused before parsing")
 	tMis = F1Path("mismatch.gguf")
-	Write(tMis, F1Gguf(F1Keys("y", ["y=relu(x;r=4)"], []), [["c9", [1], 0, F1F32("0")]]))
+	Write(Outside(tMis), F1Gguf(F1Keys("y", ["y=relu(x;r=4)"], []), [["c9", [1], 0, F1F32("0")]]))
 	stzenginemodelexpect(tMis, Copy("0", 64))
 	Chk("a file whose digest differs from the recorded one", F1Why(stzengineneuralocrgraphinfo(tMis)),
 		"the model " + tMis + " is not the recorded file: its sha256 differs from the one recorded for it (SHA256SUMS beside it)")
@@ -669,7 +669,7 @@ func SceneF1Refusals
 	tG1 = F1Put("g1.gguf", F1Gguf(F1Keys("b", ["a=add(x,c0;r=4)", "b=relu(a;r=4)"], []), [["c0", [4], 0, F1F32("1 2 3 4")]]))
 	tX5 = F1Stzt("x5.bin", 4, [1, 1, 1, 5], F1F32("-5 0 1 2"))
 	Chk("dims of 5 values over 4 values: the failure's name", F1Join(stzengineneuralocrgraphparity(tG1, tX5, F1Path("y4.bin"), "", 2)), "InputSizeMismatch")
-	Write(F1Path("abc.bin"), "abc")
+	Write(Outside(F1Path("abc.bin")), "abc")
 	Chk("an expected file that is no STZT: the failure's name", F1Join(stzengineneuralocrgraphparity(tG1, F1Path("x4.bin"), F1Path("abc.bin"), "", 2)), "NotTensorFile")
 	Chk("an expected file that does not exist: the failure's name", F1Join(stzengineneuralocrgraphparity(tG1, F1Path("x4.bin"), F1Path("none.bin"), "", 2)), "FileNotFound")
 	tY3 = F1Stzt("y3.bin", 4, [1, 1, 1, 3], F1F32("1 2 3"))

@@ -23,6 +23,7 @@
 # The exit code is the number of assertions that failed or did not run.
 
 load "doors.haro"
+load "outside_paths.haro"
 
 # a case, the file it needs, its right answer, and the megabytes its children leave free, by reckoning ($nOwn is taken
 # for what the guard and an idle child use, so a small or negative number is still a few megabytes)
@@ -80,8 +81,8 @@ end
 if Len(sysargv) >= 4
 	vMine = $vCases[Number(sysargv[3])]
 	tMine = SysGet(vMine[2]) + "/" + vMine[3]
-	LoadLib(SysGet("STZ_NEURAL_DLL"))
-	LoadLib(SysGet("STZ_BYTES_DLL"))
+	LoadEngineLibrary("STZ_NEURAL_DLL")
+	LoadEngineLibrary("STZ_BYTES_DLL")
 	# the filler is the bytes library's, which gives its memory back at once (Haro keeps a dropped text's)
 	xFill = stzenginebytesfrom("x")
 	# what a process uses of itself changes by some megabytes from one day to the next, so a filler that is refused is
@@ -126,7 +127,7 @@ for i = $nFrom to $nTo
 	$nExpected = $nExpected + Len($vCases[i][5]) + 2
 end
 $nCap = Number("0" + SysGet("STZ_NOMEMORY_CAP"))
-if $nCap < 1500 or SysGet("STZ_NEURAL_DLL") = "" or not FExists(SysGet("STZ_NEURAL_DLL"))
+if $nCap < 1500 or SysGet("STZ_NEURAL_DLL") = "" or not FExists(Outside(SysGet("STZ_NEURAL_DLL")))
 	? "GUARD CANNOT RUN: STZ_NOMEMORY_CAP (1500 or more) or STZ_NEURAL_DLL is not set (see RUN in the header)"
 	Shutdown($nExpected)
 end
@@ -136,7 +137,7 @@ $sDoors = doors.Judge("DEFINE ROOT guard AS (AT " + $tQ + CurrentDir() + $tQ + "
 $nPass = 0
 $nFail = 0
 if $nTo = $nCases
-	Write($tWav, Silence())
+	Write(Outside($tWav), Silence())
 end
 # what the guard, its runner and an idle child commit
 $nOwn = 90
@@ -172,7 +173,7 @@ for i = $nFrom to $nTo
 	? ""
 	? "-- " + vCase[1] + ", " + vCase[3] + " --"
 	tFile = SysGet(vCase[2]) + "/" + vCase[3]
-	if not FExists(tFile)
+	if not FExists(Outside(tFile))
 		? "  NOT RUN: " + vCase[2] + " does not hold it"
 		loop
 	end
