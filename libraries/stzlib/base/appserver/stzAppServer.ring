@@ -118,6 +118,12 @@ class stzAppServer from stzObject
 	# Middleware: why the last one that raised did (kept for the operator, never sent)
 	@cMiddlewareWhy = ""
 
+	# The errors of the last requests that failed, kept for the operator (RADAR-QUIETERROR-01):
+	# [ reference, time in ms, request, reason ], the newest last, 100 at most
+	@aKeptErrors = []
+	@cOnError = ""
+	@bShowErrors = 0
+
 	# Static files: the largest file a request may read into memory, in bytes (10 MB)
 	@nStaticMaxBytes = 10485760
 
@@ -536,6 +542,58 @@ class stzAppServer from stzObject
 	#   see        Use
 	def MiddlewareWhy()
 		return @cMiddlewareWhy
+
+	# Returns why a request failed, from the reference its visitor was given.
+	#
+	#   cReference   the reference in the page, and in the header X-Error-Reference of the answer
+	#   returns      the error text, or an empty text when the reference is not among the last 100
+	#   note         The visitor never reads this text: it can name files, tables and accounts
+	#   see          KeptErrors, OnError, ShowErrorsHere
+	def ErrorReason(cReference)
+		_nKept_ = ring_len(@aKeptErrors)
+		for _i_ = _nKept_ to 1 step -1
+			if @aKeptErrors[_i_][1] = "" + cReference
+				return @aKeptErrors[_i_][4]
+			ok
+		next
+		return ""
+
+	# Returns the errors of the last 100 requests that failed, the newest last.
+	#
+	#   returns    a list of [ reference, time in milliseconds, method and path, reason ]; a reason is cut at
+	#              2000 characters, and the list is empty again when the server starts again
+	#   note       They are kept by the object that serves: a copy of the server has its own
+	#   see        ErrorReason, OnError
+	def KeptErrors()
+		return @aKeptErrors
+
+	# Sets the function that receives each error of a request, to write it where the operator keeps a log.
+	#
+	#   fHandler   the name of a function, called as fHandler(cReference, cRequest, cReason); "" for none
+	#   returns    the server, so calls can be chained
+	#   note       What fHandler raises is ignored: the visitor has an answer all the same
+	#   warning    A reason can hold a path, a query or a name: keep that log as the private thing it is
+	#   see        ErrorReason, KeptErrors
+	def OnError(fHandler)
+		if fHandler != "" and NOT This._IsPlainIdentifier(fHandler)
+			stzraise("stzAppServer.OnError: give the name of a function (letters, digits and underscore only).")
+		ok
+		@cOnError = fHandler
+		return This
+
+	# Shows the reason of an error in the page itself, to a visitor of this machine only, while a program is written.
+	#
+	#   bShow      1 to show it, 0 to stop; a new server does not show it
+	#   returns    the server, so calls can be chained
+	#   note       It shows nothing when the server listens beyond this machine, when the connection comes from
+	#              elsewhere, or when the request says that a proxy passed it on
+	#   warning    A proxy on this machine that adds no header to say so makes every visitor look local: never
+	#              leave it on behind one
+	#   see        ErrorReason, OnError
+	def ShowErrorsHere(bShow)
+		@bShowErrors = 0
+		if bShow = 1  @bShowErrors = 1  ok
+		return This
 
 	# Serves the files of a folder under a URL path prefix, for GET and HEAD requests that no route handles.
 	#
@@ -1262,7 +1320,10 @@ class stzAppServer from stzObject
 			ok
 			This._Dispatch(_oReq_, _oResp_)
 		catch
-			_oResp_.Status(400, "Bad Request").Text("Bad request: " + cCatchError)
+			_cWhy_ = "" + cCatchError
+			_cRef_ = This._KeepError(_cReqMethod_ + " " + _cReqPath_, _cWhy_)
+			_oResp_.Header("X-Error-Reference", _cRef_)
+			_oResp_.Status(400, "Bad Request").Text("Bad Request (reference " + _cRef_ + ")")
 		done
 		if NOT _oResp_.IsSent()
 			_oResp_.Text("")   # handler set nothing: empty 200
@@ -1392,7 +1453,18 @@ class stzAppServer from stzObject
 				oResp.NotFound("Route not found: " + oReq.Method() + " " + oReq.Path())
 			ok
 		catch
-			oResp.InternalError("Handler error: " + cCatchError)
+			_cWhy_ = "" + cCatchError
+			_cRef_ = This._KeepError(oReq.Method() + " " + This._BarePath(oReq.Path()), _cWhy_)
+			_cShown_ = "Internal Server Error (reference " + _cRef_ + ")"
+			if This._MayShowErrorTo(oReq) = 1
+				_cShown_ += char(10) + _cWhy_
+			ok
+			oResp.Header("X-Error-Reference", _cRef_)
+			if oResp.IsSent()
+				oResp.Status(500, "Internal Server Error")	# a page already written stays as it is
+			else
+				oResp.InternalError(_cShown_)
+			ok
 		done
 
 	  #-------------------------------------------#
@@ -1684,6 +1756,45 @@ class stzAppServer from stzObject
 	def _NoteMiddlewareWhy(pcWhy)
 		@cMiddlewareWhy = "" + pcWhy
 
+	# Keeps the reason of a failed request for the operator, and returns the reference its visitor is given.
+	def _KeepError(pcRequest, pcReason)
+		_cNew_ = StzEngineCryptoRandomHex(6)
+		_cKept_ = StzLeft("" + pcReason, 2000)
+		_cAsked_ = StzLeft("" + pcRequest, 300)
+		@aKeptErrors + [ _cNew_, StzEngineTimeNowMs(), _cAsked_, _cKept_ ]
+		if ring_len(@aKeptErrors) > 100
+			del(@aKeptErrors, 1)
+		ok
+		if @cOnError != ""
+			_fTell_ = @cOnError
+			try
+				call _fTell_(_cNew_, _cAsked_, _cKept_)
+			catch
+				# the visitor is answered all the same
+			done
+		ok
+		return _cNew_
+
+	# 1 when the reason of an error may be read by who sent this request: asked for, and nobody outside this machine.
+	def _MayShowErrorTo(poReq)
+		if @bShowErrors = 0
+			return 0
+		ok
+		if @cHost != "127.0.0.1" and @cHost != "localhost" and @cHost != "::1"
+			return 0
+		ok
+		_cWho_ = poReq.Caller()
+		if _cWho_ != "" and _cWho_ != "127.0.0.1" and _cWho_ != "::1"
+			return 0
+		ok
+		_aBy_ = [ "x-forwarded-for", "forwarded", "x-real-ip", "x-forwarded-host", "x-forwarded-proto", "via" ]
+		for _i_ = 1 to 6
+			if poReq.Header(_aBy_[_i_]) != ""
+				return 0
+			ok
+		next
+		return 1
+
 	# Runs the middleware that covers the request, in order. Returns 1 when the request goes on, 0 when it was answered.
 	def _RunMiddleware(poReq, poResp)
 		_aMw_ = @oRouter.Middleware()
@@ -1715,9 +1826,11 @@ class stzAppServer from stzObject
 				call _fMw_(poReq, poResp)
 			catch
 				_bRaised_ = 1
-				This._NoteMiddlewareWhy("" + cCatchError)
+				_cWhy_ = "" + cCatchError
+				This._NoteMiddlewareWhy(_cWhy_)
 			done
 			if _bRaised_
+				poResp.Header("X-Error-Reference", This._KeepError(poReq.Method() + " " + This._BarePath(poReq.Path()), _cWhy_))
 				poResp.Status(500, "Internal Server Error")
 				if NOT poResp.IsSent()
 					poResp.Text("Internal Server Error")

@@ -1,0 +1,205 @@
+# When a request fails inside stzAppServer, its visitor reads that it failed, and never why (RADAR-QUIETERROR-01).
+#
+# Until 2027-01-02 the answer to a handler that raised was "Handler error: " and the whole reason: a path, the name of
+# an account, a column of a table. A program that attacks a site reads that and corrects its next request.
+# Now the visitor has a reference, and the operator finds the reason under it.
+#
+#   haro quiet_error_narrated.haro      (STZ_ENGINE_DIR set; seconds)
+
+load "../../stzBase.ring"
+
+$nPass = 0
+$nFail = 0
+$tNl = Char(13) + Char(10)
+$tReason = "cannot open D:/secret/bank-key.pem for user payroll_admin"
+$tPlain = "Internal Server Error (reference "
+$vTold = []
+
+$oDb = new stzDatabase(":memory:")
+$oDb.Exec("CREATE TABLE clients (code TEXT, name TEXT)")
+$oSite = new stzAppServer()
+$oSite.Expose($oDb, "clients")
+$oSite.Get_("/pay", "QePay")
+$oSite.Get_("/fine", "QeFine")
+$oSite.Get_("/half", "QeHalf")
+$oSite.Use("/guarded", "QeGuard")
+$oSite.Get_("/guarded", "QeFine")
+
+Scene("1. over the network: a handler that raises")
+$oRe = new stzReactor()
+$oSite.Start(0, "127.0.0.1")
+$tAnswer = QeAsk("GET /pay?card=4111 HTTP/1.1" + $tNl + "Host: h" + $tNl)
+QeThen("it answers 500", Left($tAnswer, 12), "HTTP/1.1 500")
+QeThen("the page says that it failed, with a reference", SubStr($tAnswer, $tPlain) > 0, true)
+QeThen("the reason is nowhere in the answer", SubStr($tAnswer, "payroll_admin") + SubStr($tAnswer, "bank-key"), 0)
+$tRef = HeaderOf($tAnswer, "X-Error-Reference")
+QeThen("the reference is 12 characters", Len($tRef), 12)
+QeThen("the page and the header give the same one", SubStr($tAnswer, $tPlain + $tRef + ")") > 0, true)
+QeThen("the operator reads the reason under it", Trim($oSite.ErrorReason($tRef)), $tReason)
+$vKept = $oSite.KeptErrors()
+QeThen("with the request", $vKept[Len($vKept)][3], "GET /pay")
+QeThen("...without its query, which can hold a secret", SubStr($vKept[Len($vKept)][3], "4111"), 0)
+QeThen("the next request is served", SubStr(QeAsk("GET /fine HTTP/1.1" + $tNl + "Host: h" + $tNl), "all is well") > 0, true)
+
+Scene("2. the other ways to the same fault")
+$tAnswer = QeAsk("GET /api/clients/7 HTTP/1.1" + $tNl + "Host: h" + $tNl)
+QeThen("a table without an id column: 500", Left($tAnswer, 12), "HTTP/1.1 500")
+QeThen("...and no word of its columns or of SQL", SubStr(Lower($tAnswer), "column") + SubStr(Lower($tAnswer), "sql"), 0)
+QeThen("...which the operator has", SubStr($oSite.ErrorReason(HeaderOf($tAnswer, "X-Error-Reference")), "no such column") > 0, true)
+$tAnswer = QeAsk("NONSENSE-SENT-BY-SOMEBODY" + $tNl)
+QeThen("a request that cannot be read: 400 or closed", $tAnswer = "" or Left($tAnswer, 12) = "HTTP/1.1 400", true)
+QeThen("...and nothing of the reader's own words", SubStr($tAnswer, "Invalid request line"), 0)
+$tAnswer = QeAsk("GET /guarded HTTP/1.1" + $tNl + "Host: h" + $tNl)
+QeThen("a middleware that raises: the plain text", SubStr($tAnswer, $tNl + $tNl + "Internal Server Error") > 0, true)
+QeThen("...without the reason", SubStr($tAnswer, "payroll_admin"), 0)
+QeThen("...which is kept too", Trim($oSite.ErrorReason(HeaderOf($tAnswer, "X-Error-Reference"))), $tReason)
+$tAnswer = QeAsk("GET /half HTTP/1.1" + $tNl + "Host: h" + $tNl)
+QeThen("a handler that raises after it wrote: the page it wrote stays", SubStr($tAnswer, "half a page") > 0, true)
+QeThen("...without the reason", SubStr($tAnswer, "payroll_admin"), 0)
+QeThen("...and the operator finds it under the header's reference", Trim($oSite.ErrorReason(HeaderOf($tAnswer, "X-Error-Reference"))), $tReason)
+QeThen("...and the answer is a 500", Left($tAnswer, 12), "HTTP/1.1 500")
+$oSite.Stop()
+
+Scene("3. the operator's own function")
+$oSite.OnError("QeTold")
+$tPage = PageOf($oSite, "/pay", [], "")
+QeThen("it receives the error once", Len($vTold), 1)
+QeThen("with the reference of the page", SubStr($tPage, $vTold[1][1]) > 0, true)
+QeThen("and the reason", Trim($vTold[1][3]), $tReason)
+$oSite.OnError("QeTellsBadly")
+QeThen("one that raises itself changes nothing for the visitor", Left(PageOf($oSite, "/pay", [], ""), Len($tPlain)), $tPlain)
+$oSite.OnError("")
+QeThen("a name that is a call is refused", QeBadName(), true)
+
+Scene("4. what is kept has an end")
+for i = 1 to 130
+    PageOf($oSite, "/pay", [], "")
+end
+$vKept = $oSite.KeptErrors()
+QeThen("the last 100 and no more", Len($vKept), 100)
+QeThen("no two share a reference", AllDiffer($vKept), true)
+PageOf($oSite, "/pay?card=4111", [], "")
+$vKept = $oSite.KeptErrors()
+QeThen("a query is not kept, in a request made inside the program either", SubStr($vKept[100][3], "4111"), 0)
+QeThen("a reference that was never given answers nothing", $oSite.ErrorReason("000000000000"), "")
+$tReasonWas = $tReason
+$tReason = Copy("x", 5000)
+PageOf($oSite, "/pay", [], "")
+$vKept = $oSite.KeptErrors()
+QeThen("a reason is cut at 2000 characters", Len($vKept[100][4]), 2000)
+$tReason = $tReasonWas
+
+Scene("5. while a program is written: the reason in the page, on this machine only")
+QeThen("a new server does not show it", Shows($oSite, [], ""), false)
+$oSite.ShowErrorsHere(1)
+QeThen("asked for, it is in the page", Shows($oSite, [], "127.0.0.1"), true)
+QeThen("...for the other form of this machine's address", Shows($oSite, [], "::1"), true)
+QeThen("...and not for a visitor from elsewhere", Shows($oSite, [], "203.0.113.9"), false)
+for tName in ["X-Forwarded-For", "Forwarded", "X-Real-IP", "X-Forwarded-Host", "X-Forwarded-Proto", "Via"]
+    QeThen("...nor when a proxy passed it on and says so: " + tName, Shows($oSite, [[tName, "203.0.113.9"]], "127.0.0.1"), false)
+end
+$oSite.@cHost = "0.0.0.0"
+QeThen("...nor from a server that listens beyond this machine", Shows($oSite, [], "127.0.0.1"), false)
+$oSite.@cHost = "127.0.0.1"
+QeThen("...which was the only reason", Shows($oSite, [], "127.0.0.1"), true)
+$oSite.ShowErrorsHere(0)
+QeThen("switched off, it is gone", Shows($oSite, [], "127.0.0.1"), false)
+
+? ""
+? "TOTAL ASSERTIONS: " + String($nPass + $nFail) + "  FAILURES: " + String($nFail)
+if $nFail > 0
+    Shutdown(1)
+end
+
+func QePay(oReq, oResp)
+    StzRaise($tReason)
+end
+
+func QeFine(oReq, oResp)
+    oResp.Text("all is well")
+end
+
+func QeHalf(oReq, oResp)
+    oResp.Text("half a page")
+    StzRaise($tReason)
+end
+
+func QeGuard(oReq, oResp)
+    StzRaise($tReason)
+end
+
+func QeTold(tRef, tRequest, tReason)
+    $vTold + [tRef, tRequest, tReason]
+end
+
+func QeTellsBadly(tRef, tRequest, tReason)
+    StzRaise("the log is full")
+end
+
+func QeBadName
+    try
+        $oSite.OnError("QeTold()")
+        return false
+    catch
+        return true
+    end
+end
+
+func QeAsk(tHead)
+    nJob = $oRe.SubmitTcp("127.0.0.1", $oSite.Port(), tHead + "Connection: close" + $tNl + $tNl)
+    $oSite.ServeOne(3000)
+    return "" + $oRe.AwaitTcp(nJob, 3000)
+end
+
+func PageOf(oServer, tPath, vHeaders, tFrom)
+    oReq = new stzAppRequest("GET", tPath, vHeaders, "")
+    oReq.SetCaller(tFrom)
+    oResp = new stzAppResponse("")
+    oServer._Dispatch(oReq, oResp)
+    return oResp.Body()
+end
+
+func Shows(oServer, vHeaders, tFrom)
+    return SubStr(PageOf(oServer, "/pay", vHeaders, tFrom), "payroll_admin") > 0
+end
+
+func HeaderOf(tAnswer, tName)
+    nAt = SubStr(Lower(tAnswer), Lower(tName) + ": ")
+    if nAt = 0
+        return ""
+    end
+    tRest = Right(tAnswer, Len(tAnswer) - nAt - Len(tName) - 1)
+    return Left(tRest, SubStr(tRest, $tNl) - 1)
+end
+
+func AllDiffer(vRows)
+    for i = 1 to Len(vRows)
+        for j = i + 1 to Len(vRows)
+            if vRows[i][1] = vRows[j][1]
+                return false
+            end
+        end
+    end
+    return true
+end
+
+func Scene(tTitle)
+    ? ""
+    ? "SCENARIO " + tTitle
+end
+
+func QeThen(tSays, xGot, xWanted)
+    bSame = false
+    if Type(xGot) = Type(xWanted)
+        bSame = (xGot = xWanted)
+    end
+    if bSame
+        $nPass = $nPass + 1
+        ? "  THEN  " + tSays + "  [PASS]"
+    else
+        $nFail = $nFail + 1
+        ? "  THEN  " + tSays + "  [FAIL]"
+        ? "    expected: " + String(xWanted)
+        ? "    got:      " + String(xGot)
+    end
+end
